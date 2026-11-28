@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Split } from "lucide-react";
+import { Settings2, Split } from "lucide-react";
 import { api } from "../../api";
-import type { MultiWanProbe, MultiWanRequest, WanCandidate } from "../../types";
+import type { MultiWanProbe, MultiWanRequest, TrackSensitivity, WanCandidate } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Banner, Button, Card, ConfirmDialog,
-  Field, Pill, SegmentedControl, SkeletonRows, StatusDot,
+  Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, StatusDot,
 } from "../ui";
 import type { PillTone } from "../ui";
 import { useActionCycle } from "../wifi/action";
@@ -43,11 +43,12 @@ function stateLabel(c: WanCandidate): { key: string; tone: PillTone } {
 const isValidIp = (v: string) =>
   /^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split(".").every((n) => Number(n) <= 255);
 
-function UplinkRow({ c, mode, busy, onPrimary }: {
+function UplinkRow({ c, mode, busy, onPrimary, onSensitivity }: {
   c: WanCandidate;
   mode: Mode;
   busy: boolean;
   onPrimary?: (name: string) => void;
+  onSensitivity?: (name: string) => void;
 }) {
   const { t } = useTranslation();
   const state = stateLabel(c);
@@ -79,6 +80,17 @@ function UplinkRow({ c, mode, busy, onPrimary }: {
           {t("mwan.makePrimary")}
         </Button>
       )}
+      {onSensitivity && (
+        <button
+          type="button"
+          onClick={() => onSensitivity(c.name)}
+          aria-label={t("mwan.sensOpen", { name: c.name })}
+          title={t("mwan.sensOpen", { name: c.name })}
+          className="text-faint hover:text-accent transition-colors ring-focus rounded-sm p-1"
+        >
+          <Settings2 size={15} />
+        </button>
+      )}
     </div>
   );
 }
@@ -100,6 +112,9 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [pool, setPool] = useState<Record<string, boolean>>({});
   const [track, setTrack] = useState<Record<string, string>>({});
+  // #827: sensibilidad por conexión, tal como la tiene hoy el router.
+  const [sens, setSens] = useState<Record<string, TrackSensitivity>>({});
+  const [sensOpen, setSensOpen] = useState<string | null>(null);
   const [sticky, setSticky] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [takingOver, setTakingOver] = useState(false);
@@ -121,6 +136,10 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
     setWeights(Object.fromEntries(probe.candidates.map((c) => [c.name, c.weight || 1])));
     setPool(Object.fromEntries(probe.candidates.map((c) => [c.name, probe.mode === "balance" ? c.balance : !c.metered])));
     setTrack(Object.fromEntries(probe.candidates.map((c) => [c.name, c.track.join(", ")])));
+    setSens(Object.fromEntries(probe.candidates.map((c) => [
+      c.name,
+      { ...(c.sensitivity ?? { interval: 10, down: 5, up: 3 }) },
+    ])));
     setSticky(probe.mode === "balance" ? probe.sticky : true);
   }, [probe]);
 
@@ -176,6 +195,7 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
       balance: mode === "balance" ? pool : undefined,
       sticky: mode === "balance" ? sticky : undefined,
       track: parsedTrack,
+      sensitivity: sens,
     });
   };
 
@@ -239,9 +259,22 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
                   mode={configurable && !dirty ? mode : "off"}
                   busy={busy}
                   onPrimary={makePrimary}
+                  onSensitivity={configurable ? (name) => setSensOpen(name) : undefined}
                 />
               ))}
             </div>
+
+            {sensOpen && (
+              <SensitivityDialog
+                name={sensOpen}
+                value={sens[sensOpen] ?? { interval: 10, down: 5, up: 3 }}
+                onClose={() => setSensOpen(null)}
+                onSave={(v) => {
+                  setSens((cur) => ({ ...cur, [sensOpen]: v }));
+                  setSensOpen(null);
+                }}
+              />
+            )}
 
             {!probe.multi_wan_possible && (
               <p className="text-caption text-muted mt-2">{t("mwan.singleBody")}</p>
@@ -341,7 +374,15 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
                   )}
 
                   <div className="space-y-2">
-                    <span className="text-caption text-muted block">{t("mwan.tracking")}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-caption text-muted block">{t("mwan.tracking")}</span>
+                      {probe.candidates.length > 1 && (
+                        <Button size="sm" variant="ghost" icon={Settings2}
+                          onClick={() => setSensOpen(probe.candidates[0].name)}>
+                          {t("mwan.sensitivity")}
+                        </Button>
+                      )}
+                    </div>
                     <p className="text-caption text-muted">{t("mwan.trackingHint")}</p>
                     {probe.candidates.map((c) => (
                       <Field
@@ -408,5 +449,59 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
         busy={busy}
       />
     </>
+  );
+}
+
+/** Panel de sensibilidad de una conexión (#827). Los tres valores son los que
+ *  mwan3 usa para decidir si el enlace está vivo: cada cuánto lo comprueba,
+ *  cuántos fallos lo dan por caído y cuántos aciertos lo devuelven. */
+function SensitivityDialog({ name, value, onClose, onSave }: {
+  name: string;
+  value: TrackSensitivity;
+  onClose: () => void;
+  onSave: (v: TrackSensitivity) => void;
+}) {
+  const { t } = useTranslation();
+  const [interval, setInterval] = useState(String(value.interval));
+  const [down, setDown] = useState(String(value.down));
+  const [up, setUp] = useState(String(value.up));
+
+  const n = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const err =
+    n(interval) < 3 || n(interval) > 120 ? t("mwan.sensIntervalError")
+    : n(down) < 1 || n(down) > 20 ? t("mwan.sensCountError")
+    : n(up) < 1 || n(up) > 20 ? t("mwan.sensCountError")
+    : undefined;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t("mwan.sensTitle", { name })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button disabled={!!err} onClick={() => onSave({ interval: n(interval), down: n(down), up: n(up) })}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-small text-muted">{t("mwan.sensHint")}</p>
+        <Field label={t("mwan.sensInterval")} hint={t("mwan.sensIntervalHint")} error={err}>
+          <Input value={interval} onChange={(e) => setInterval(e.target.value)} inputMode="numeric" />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("mwan.sensDown")}>
+            <Input value={down} onChange={(e) => setDown(e.target.value)} inputMode="numeric" />
+          </Field>
+          <Field label={t("mwan.sensUp")}>
+            <Input value={up} onChange={(e) => setUp(e.target.value)} inputMode="numeric" />
+          </Field>
+        </div>
+        <p className="text-caption text-muted">{t("mwan.sensWarning")}</p>
+      </div>
+    </Modal>
   );
 }

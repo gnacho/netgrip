@@ -252,6 +252,14 @@ export interface FwdProbe {
 
 /** One internet connection. `name` is the UCI network section, which is also
  *  the name mwan3 addresses it by. */
+/** Cómo se comprueba un enlace (#827): cada cuántos segundos, cuántos fallos
+ *  lo dan por caído y cuántos aciertos lo devuelven. */
+export interface TrackSensitivity {
+  interval: number;
+  down: number;
+  up: number;
+}
+
 export interface WanCandidate {
   name: string;
   proto: string;
@@ -278,6 +286,8 @@ export interface WanCandidate {
   metered: boolean;
   managed: boolean;
   track: string[];
+  /** Timings this link is probed with today (#827). */
+  sensitivity?: TrackSensitivity;
   /** Which signal qualified it: zone | route | marker. */
   reason: string;
 }
@@ -290,6 +300,7 @@ export interface MultiWanRequest {
   weights?: Record<string, number>;
   balance?: Record<string, boolean>;
   track?: Record<string, string[]>;
+  sensitivity?: Record<string, TrackSensitivity>;
   sticky?: boolean;
   confirm_foreign?: boolean;
 }
