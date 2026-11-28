@@ -137,3 +137,30 @@ func TestWebDAVFoldersParseConfig(t *testing.T) {
 		t.Fatalf("folders = %v, want %v", got, want)
 	}
 }
+
+// #836: the init script ships with the panel, so it cannot mean "installed".
+func TestWebDAVInstalledNeedsLighttpd(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "webdav")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldInit, oldBin := webdavInitPath, storageServiceBinary["webdav"]
+	webdavInitPath = script
+	// A binary that does not exist stands in for a router without lighttpd.
+	storageServiceBinary["webdav"] = filepath.Join(dir, "no-such-lighttpd")
+	t.Cleanup(func() { webdavInitPath, storageServiceBinary["webdav"] = oldInit, oldBin })
+
+	if storageServiceReallyInstalled("webdav") {
+		t.Fatal("an init script alone must not count as installed")
+	}
+	// With the binary in place it does.
+	bin := filepath.Join(dir, "lighttpd")
+	if err := os.WriteFile(bin, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	storageServiceBinary["webdav"] = bin
+	if !storageServiceReallyInstalled("webdav") {
+		t.Fatal("binary present must count as installed")
+	}
+}
