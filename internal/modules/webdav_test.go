@@ -164,3 +164,24 @@ func TestWebDAVInstalledNeedsLighttpd(t *testing.T) {
 		t.Fatal("binary present must count as installed")
 	}
 }
+
+// #838: the hash is computed here, because the router has no openssl.
+func TestHtpasswdHashIsSHA(t *testing.T) {
+	line, err := htpasswdHash("casa", "prueba1234")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	// SHA-1 base64 of "prueba1234", the value lighttpd accepted on the AX9000.
+	if line != "casa:{SHA}AbY1YNsN1hUv/q0M809gpHQM37I=" {
+		t.Fatalf("line = %q", line)
+	}
+	if !reHtpasswd.MatchString(line) {
+		t.Fatal("the generated line must parse as an htpasswd entry")
+	}
+	// The same password twice gives the same line: {SHA} has no salt, which
+	// is why the file stays 0600.
+	again, _ := htpasswdHash("casa", "prueba1234")
+	if again != line {
+		t.Fatal("hash should be deterministic")
+	}
+}
