@@ -117,7 +117,9 @@ export function PortForwardCard({ probe, onChange }: {
   const [sort, setSort] = useState<Sort>({ key: "port", dir: 1 });
 
   const applicable = !!probe?.has_wan && !!probe?.firewall;
-  const rules = probe?.rules ?? [];
+  // Memoizado: `?? []` devuelve un array nuevo por render y rompe el useMemo
+  // que ordena las reglas (#869).
+  const rules = useMemo(() => probe?.rules ?? [], [probe?.rules]);
 
   const sorted = useMemo(() => {
     const dir = sort.dir;

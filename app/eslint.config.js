@@ -27,7 +27,15 @@ export default tseslint.config(
       // the action banner. They are warnings, not disabled, so new code is
       // visible in review and the count can only go down (#864).
       "@typescript-eslint/no-floating-promises": "warn",
-      "@typescript-eslint/no-misused-promises": "warn",
+      // JSX attributes are exempt on purpose: `onClick={save}` with an async
+      // save is the React idiom, and each handler already reports its own
+      // failure. What stays checked is the other half of the rule, a promise
+      // handed to setInterval/setTimeout, where a rejection really is lost
+      // (#869).
+      "@typescript-eslint/no-misused-promises": [
+        "warn",
+        { checksVoidReturn: { attributes: false } },
+      ],
     },
     languageOptions: {
       parserOptions: {

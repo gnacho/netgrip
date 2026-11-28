@@ -41,7 +41,7 @@ export function PortStatsCard() {
       }
     };
     void load();
-    const interval = setInterval(load, 3000);
+    const interval = setInterval(() => { void load(); }, 3000);
     return () => clearInterval(interval);
   }, []);
 
