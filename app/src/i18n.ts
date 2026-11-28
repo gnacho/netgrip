@@ -6,7 +6,7 @@ import en from "./locales/en";
 const stored = localStorage.getItem("netgrip-lang");
 const browser = navigator.language.startsWith("es") ? "es" : "en";
 
-i18n.use(initReactI18next).init({
+void i18n.use(initReactI18next).init({
   resources: { es: { translation: es }, en: { translation: en } },
   lng: stored || browser,
   fallbackLng: "en",

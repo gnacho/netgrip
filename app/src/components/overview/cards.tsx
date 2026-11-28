@@ -251,7 +251,7 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
 
   useEffect(() => {
     const load = () => api.cpu().then(setCpu).catch(() => {});
-    load();
+    void load();
     const id = setInterval(load, 5000);
     return () => clearInterval(id);
   }, []);

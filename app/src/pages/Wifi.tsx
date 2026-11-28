@@ -63,13 +63,13 @@ export function WifiPage({ iot, onIotChange, guest, onGuestChange }: {
     }
   }, [refreshBlocked]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   // Cargar claves de todas las radios al montar (autenticado).
   useEffect(() => {
     if (!ifaces) return;
     const main = mainIfaces(ifaces, guest, iot);
-    Promise.all(main.map((i) => api.wifiKey(i.section).catch(() => ({ key: "" }))))
+    void Promise.all(main.map((i) => api.wifiKey(i.section).catch(() => ({ key: "" }))))
       .then((results) => {
         const next: Record<string, string> = {};
         main.forEach((i, idx) => { next[i.section] = results[idx]?.key ?? ""; });
@@ -85,7 +85,7 @@ export function WifiPage({ iot, onIotChange, guest, onGuestChange }: {
     setIfaces((prev) => prev?.map((p) => (p.section === updated.section ? updated : p)));
     if (sessionKey) setKeys((k) => ({ ...k, [updated.section]: sessionKey }));
     // Un cambio puede afectar a varias bandas (unificar); refresca el estado real.
-    load();
+    void load();
   };
 
   return (

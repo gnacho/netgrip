@@ -88,7 +88,7 @@ export function RoleProfilesCard() {
       <ConfirmDialog
         open={!!confirmRole}
         onClose={() => setConfirmRole(undefined)}
-        onConfirm={() => { const r = confirmRole; setConfirmRole(undefined); if (r) apply(r); }}
+        onConfirm={() => { const r = confirmRole; setConfirmRole(undefined); if (r) { void apply(r); } }}
         title={t("roles.applyTitle", { role: confirmRole?.name ?? "", port: selectedPort })}
         consequence={t("roles.applyConsequence", { vid: confirmRole?.vid ?? "" })}
         confirmLabel={t("roles.applyConfirm")}

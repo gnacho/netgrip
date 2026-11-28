@@ -46,7 +46,7 @@ export function UpnpPage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const run = useCallback(async (fn: () => Promise<{ state?: UpnpProbe; error?: string }>) => {
     setBusy(true);
@@ -62,14 +62,14 @@ export function UpnpPage() {
       push({ tone: "danger", text: t("upnp.actionFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
-      load();
+      void load();
     }
   }, [load, push, t]);
 
   const onToggle = (next: boolean) => {
     if (busy) return;
     if (next) setConfirmEnable(true);
-    else run(() => api.upnpAction("disable"));
+    else void run(() => api.upnpAction("disable"));
   };
 
   const notInstalledView = (
@@ -219,7 +219,7 @@ export function UpnpPage() {
               <p className="text-caption text-faint mt-3">{t("upnp.mappingsNote")}</p>
             </Card>
 
-            <RulesCard probe={probe} busy={busy} onChanged={(p) => { setProbe(p); load(); }} onError={(m) => push({ tone: "danger", text: t("upnp.actionFailed"), detail: m })} />
+            <RulesCard probe={probe} busy={busy} onChanged={(p) => { setProbe(p); void load(); }} onError={(m) => push({ tone: "danger", text: t("upnp.actionFailed"), detail: m })} />
           </>
         )}
       </div>
@@ -227,7 +227,7 @@ export function UpnpPage() {
       <ConfirmDialog
         open={confirmEnable}
         onClose={() => setConfirmEnable(false)}
-        onConfirm={() => { setConfirmEnable(false); run(() => api.upnpAction("enable")); }}
+        onConfirm={() => { setConfirmEnable(false); void run(() => api.upnpAction("enable")); }}
         title={t("upnp.enableConfirmTitle")}
         consequence={t("upnp.enableConfirmBody")}
         confirmLabel={t("upnp.enable")}

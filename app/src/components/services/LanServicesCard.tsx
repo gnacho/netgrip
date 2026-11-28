@@ -94,7 +94,7 @@ export function LanServicesCard() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const services = probe?.services ?? [];
   const loading = probe === undefined && !loadError;
@@ -143,7 +143,7 @@ export function LanServicesCard() {
       });
       setSuggestions((prev) => prev.filter((x) => !(x.host === s.host && x.port === s.port && x.kind === s.kind)));
       toast.push({ tone: "ok", text: t("lanservices.savedOk", { name }) });
-      load();
+      void load();
     } catch (e) {
       toast.push({ tone: "danger", text: t("common.loadError"), detail: e instanceof Error ? e.message : String(e) });
     }
@@ -246,7 +246,7 @@ export function LanServicesCard() {
           setShowAdd(false);
           setEditing(undefined);
           toast.push({ tone: "ok", text: t("lanservices.savedOk", { name }) });
-          load();
+          void load();
         }}
       />
 

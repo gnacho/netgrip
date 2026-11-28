@@ -59,7 +59,7 @@ export function DpiPage() {
     await Promise.all([loadLegacy(), loadNetifyd()]);
   }, [loadLegacy, loadNetifyd]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
     if (!netifyd?.enabled || !netifyd?.running) return;
@@ -82,7 +82,7 @@ export function DpiPage() {
       setBanner({ phase: "failed", text: t("dpi.applyFailed"), detail: (e as Error).message });
     } finally {
       setBusy(false);
-      load();
+      void load();
     }
   };
 

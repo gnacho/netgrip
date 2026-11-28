@@ -41,7 +41,7 @@ export function PoECard({ index = 1 }: { index?: number }) {
 
   const setPower = (port: PoEPort, on: boolean) => {
     setBusyPort(port.name);
-    run(() => api.setSwitchPort({ name: port.name, poe_enabled: on })).then((res) => {
+    void run(() => api.setSwitchPort({ name: port.name, poe_enabled: on })).then((res) => {
       setBusyPort(undefined);
       if (res?.status === "applied") api.poe().then(setProbe).catch(() => {});
     });

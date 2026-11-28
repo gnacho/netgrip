@@ -16,7 +16,7 @@ export function useWifiQr(ssid: string, key: string, encryption: string, size: n
   const [qr, setQr] = useState<string>();
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       const open = encryption === "none";
       if (!ssid.trim() || (!open && key.length < 8)) {
         if (!cancelled) setQr(undefined);

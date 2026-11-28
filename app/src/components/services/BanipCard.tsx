@@ -82,7 +82,7 @@ export function BanipCard({ index = 0, onNavigate }: { index?: number; onNavigat
     if (busy) return;
     if (next) {
       if (!st.installed) setConfirmInstall(true);
-      else turnOn();
+      else void turnOn();
     } else if (st.installed) {
       setConfirmUninstall(true);
     }

@@ -74,7 +74,7 @@ export function SwitchModesCard() {
       <ConfirmDialog
         open={!!confirmMode}
         onClose={() => setConfirmMode(undefined)}
-        onConfirm={() => { const m = confirmMode; setConfirmMode(undefined); if (m) apply(m); }}
+        onConfirm={() => { const m = confirmMode; setConfirmMode(undefined); if (m) { void apply(m); } }}
         title={t("switchModes.applyTitle", { name: confirmMode?.name ?? "" })}
         consequence={t("switchModes.applyConsequence")}
         confirmLabel={t("switchModes.applyConfirm")}

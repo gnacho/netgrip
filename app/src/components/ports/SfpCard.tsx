@@ -19,7 +19,7 @@ export function SfpCard({ index = 0 }: { index?: number }) {
     try { setProbe(await api.physPorts()); }
     catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error || (probe && !probe.applicable)) return null;
   const cages = probe?.ports.filter((p) => p.sfp) ?? [];

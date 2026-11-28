@@ -107,7 +107,7 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
       setChecking(false);
     }
   };
-  useEffect(() => { checkPublic(false, true); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { void checkPublic(false, true); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   const protoLabel = (p: string) => t(PROTO_KEY[p] ?? p);
 
   const save = async () => {

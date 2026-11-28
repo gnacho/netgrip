@@ -27,7 +27,7 @@ export function ModeCard({ index = 0 }: { index?: number }) {
 
   const switchMode = (target: Mode) => {
     setConfirmTarget(undefined);
-    run(() => api.setMode(target)).then((res) => {
+    void run(() => api.setMode(target)).then((res) => {
       if (res?.status === "applied") {
         setMode(res.state);
         push({ tone: "ok", text: t(target === "ap" ? "mode.changedToastAp" : "mode.changedToastRouter") });

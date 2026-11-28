@@ -59,7 +59,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
     } finally { setBusy(false); }
   };
 
-  useEffect(() => { run(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { void run(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
 
   // The checks come from the server with the reason for each one.
   const checks = result?.checks ?? [];

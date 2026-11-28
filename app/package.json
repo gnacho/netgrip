@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "lint": "tsc --noEmit && eslint src --max-warnings=400",
-    "lint:eslint": "eslint src --max-warnings=400"
+    "lint": "tsc --noEmit && eslint src --max-warnings=212",
+    "lint:eslint": "eslint src --max-warnings=212"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",

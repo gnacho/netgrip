@@ -108,7 +108,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
   if (iface.encryption === "none") segments.push({ value: "none", label: t("wifi.open") });
 
   const save = () => {
-    run(async () => {
+    void run(async () => {
       if (perBand) {
         // Renombra primero las demás bandas del grupo (solo el nombre, para no
         // tocar su seguridad/emisión); la banda propia lleva el resto de campos.

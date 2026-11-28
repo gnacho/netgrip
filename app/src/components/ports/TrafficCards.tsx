@@ -51,7 +51,7 @@ export function MirrorCard() {
       // configurado): la card hace join() sobre el y crashearia.
       setProbe({ ...p, sources: p.sources ?? [] });    } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   // Sincroniza el borrador cuando cambia la config real (carga inicial y
   // tras aplicar); las ediciones del usuario no tocan el probe, asi que no
@@ -247,7 +247,7 @@ export function RateLimitCard() {
       setExtras((prev) => prev.filter((port) => p.ports.some((x) => x.port === port)));
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
@@ -306,7 +306,7 @@ export function RateLimitCard() {
   };
 
   const commitGlobal = () => {
-    if (appliedPct > 0 && globalPct !== appliedPct) void applyAll(globalPct);
+    if (appliedPct > 0 && globalPct !== appliedPct) { void applyAll(globalPct); }
   };
 
   return (
@@ -358,7 +358,7 @@ export function RateLimitCard() {
           const cur = pair(sp);
           const d = drafts[sp.port] ?? cur;
           const commit = () => {
-            if (d.in !== cur.in || d.out !== cur.out) void applyPort(sp.port, d.in, d.out);
+            if (d.in !== cur.in || d.out !== cur.out) { void applyPort(sp.port, d.in, d.out); }
           };
           return (
             <div key={sp.port} className="flex items-center gap-2 sm:gap-3">
