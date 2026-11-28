@@ -107,7 +107,7 @@ export function FleetPage() {
     }
   }, [loadNodes, loadDiscovered, loadDiscoveryConfig]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const checkAll = async () => {
     setCheckingAll(true);
@@ -315,7 +315,7 @@ export function FleetPage() {
         onAdded={(name) => {
           setShowAdd(false);
           toast.push({ tone: "ok", text: t("fleet.addedOk", { name }) });
-          loadNodes();
+          void loadNodes();
         }}
       />
 
@@ -326,8 +326,8 @@ export function FleetPage() {
         onAdopted={(name) => {
           setToAdopt(undefined);
           toast.push({ tone: "ok", text: t("fleet.adoptedOk", { name }) });
-          loadNodes();
-          loadDiscovered();
+          void loadNodes();
+          void loadDiscovered();
         }}
       />
 

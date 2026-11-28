@@ -44,7 +44,7 @@ export function PackagesCard({ upgradable, onChange, index = 1 }: {
 
   const upgradeAll = () => {
     const names = (upgradable ?? []).map((p) => p.name);
-    run(async () => {
+    void run(async () => {
       let remaining = upgradable ?? [];
       for (const name of names) {
         const r = await api.upgradePackage(name);

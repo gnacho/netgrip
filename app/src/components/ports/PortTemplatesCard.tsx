@@ -168,7 +168,7 @@ export function PortTemplatesCard() {
       <ConfirmDialog
         open={!!confirmDel}
         onClose={() => setConfirmDel(undefined)}
-        onConfirm={() => { const tpl = confirmDel; setConfirmDel(undefined); if (tpl) del(tpl.name); }}
+        onConfirm={() => { const tpl = confirmDel; setConfirmDel(undefined); if (tpl) { void del(tpl.name); } }}
         title={t("portTemplates.deleteTitle", { name: confirmDel?.name ?? "" })}
         consequence={t("portTemplates.deleteConsequence")}
         confirmLabel={t("portTemplates.deleteConfirm")}

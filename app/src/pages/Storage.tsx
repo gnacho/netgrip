@@ -37,7 +37,7 @@ export function StoragePage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const refresh = useCallback(() => {
     api.storage().then(setProbe).catch(() => {});
@@ -308,7 +308,7 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
 
   const toggle = (on: boolean) => {
     setDoneText(t(on ? "storage.svcOnOk" : "storage.svcOffOk", { name: label }));
-    run(async () => {
+    void run(async () => {
       const r = await api.setStorageService(svc.name, on ? "enable" : "disable");
       // El backend responde "ok"; el ciclo del banner entiende "applied".
       return { ...r, status: r.status === "ok" ? "applied" : r.status };

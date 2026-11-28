@@ -125,7 +125,7 @@ export function BanipPage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const run = useCallback(async (key: string, fn: () => Promise<{ state?: BanipProbe; error?: string }>) => {
     setBusy(key);
@@ -141,7 +141,7 @@ export function BanipPage() {
       push({ tone: "danger", text: t("banip.actionFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(null);
-      load();
+      void load();
     }
   }, [load, push, t]);
 
@@ -212,7 +212,7 @@ export function BanipPage() {
           <ConfirmDialog
             open={confirmReload}
             onClose={() => setConfirmReload(false)}
-            onConfirm={() => { setConfirmReload(false); run("reload", () => api.banipAction("reload")); }}
+            onConfirm={() => { setConfirmReload(false); void run("reload", () => api.banipAction("reload")); }}
             title={t("banip.reloadConfirmTitle")}
             consequence={t("banip.reloadNote")}
             confirmLabel={t("banip.reload")}
@@ -326,10 +326,10 @@ export function BanipPage() {
           />
 
           {tab === "feeds" && (
-            <FeedsTab probe={probe} busy={busy !== null} onSaved={(p) => { setProbe(p); push({ tone: "ok", text: t("banip.feedsSaved") }); load(); }} onError={fail} />
+            <FeedsTab probe={probe} busy={busy !== null} onSaved={(p) => { setProbe(p); push({ tone: "ok", text: t("banip.feedsSaved") }); void load(); }} onError={fail} />
           )}
           {tab === "search" && <SearchTab onError={fail} />}
-          {tab === "lists" && <ListsTab probe={probe} busy={busy !== null} onChanged={(p) => { setProbe(p); load(); }} onError={fail} />}
+          {tab === "lists" && <ListsTab probe={probe} busy={busy !== null} onChanged={(p) => { setProbe(p); void load(); }} onError={fail} />}
           {tab === "dos" && dosAvailable && <DosTab probe={probe} />}
         </div>
       </Card>
@@ -337,7 +337,7 @@ export function BanipPage() {
       <ConfirmDialog
         open={confirmReload}
         onClose={() => setConfirmReload(false)}
-        onConfirm={() => { setConfirmReload(false); run("reload", () => api.banipAction("reload")); }}
+        onConfirm={() => { setConfirmReload(false); void run("reload", () => api.banipAction("reload")); }}
         title={t("banip.reloadConfirmTitle")}
         consequence={t("banip.reloadNote")}
         confirmLabel={t("banip.reload")}
@@ -583,7 +583,7 @@ function SearchTab({ onError }: { onError: (msg: string) => void }) {
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-4">
       <p className="text-small font-medium text-secondary">{t("banip.searchTitle")}</p>
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (ip.trim()) search(); }}>
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (ip.trim()) { void search(); } }}>
         <div className="flex-1">
           <Field label={t("banip.searchLabel")}>
             <Input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="203.0.113.66" />
@@ -648,7 +648,7 @@ function ListCard({ list, entries, busy, onChanged, onError }: {
         const value = entry.trim();
         if (!value) return;
         setEntry("");
-        mutate(() => api.banipListAdd(list, value));
+        void mutate(() => api.banipListAdd(list, value));
       }}>
         <div className="flex-1">
           <Field label={t("banip.listAddLabel")}>

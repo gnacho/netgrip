@@ -55,7 +55,7 @@ export function IotWifiCard({ probe, mainSsid, onChange }: {
       setSetup(true);
       return;
     }
-    apply(on, on ? { ssid: probe.ssid, ...(sessionKey ? { key: sessionKey } : {}) } : {});
+    void apply(on, on ? { ssid: probe.ssid, ...(sessionKey ? { key: sessionKey } : {}) } : {});
   };
 
   return (

@@ -35,7 +35,7 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => { checkSession(); }, [checkSession]);
+  useEffect(() => { void checkSession(); }, [checkSession]);
 
   // Sesión muerta en caliente (#380): un 401 en cualquier llamada
   // autenticada devuelve la app al login en vez de dejar la página

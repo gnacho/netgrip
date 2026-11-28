@@ -39,7 +39,7 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
   const bandLabel = is5g ? t("wifi.band5") : t("wifi.band24");
 
   const save = () => {
-    run(() => api.setWifiRadio({
+    void run(() => api.setWifiRadio({
       radio: radio.name,
       channel,
       htmode,

@@ -73,18 +73,18 @@ export function GuestWifiCard({ probe, mainSsid, onChange }: {
       setSetup(true);
       return;
     }
-    apply(on, on ? { ssid: probe.ssid, ...(sessionKey ? { key: sessionKey } : {}) } : {});
+    void apply(on, on ? { ssid: probe.ssid, ...(sessionKey ? { key: sessionKey } : {}) } : {});
   };
 
   /** #712: el botón siempre se puede pulsar; el rojo aparece tras intentarlo. */
   const activate = () => {
     setTriedActivate(true);
     if (!ssid.trim() || key.length < 8 || !isValidIp(subnet)) return;
-    apply(true, { ssid, key, subnet: subnet.trim(), isolate });
+    void apply(true, { ssid, key, subnet: subnet.trim(), isolate });
   };
 
   const toggleIsolate = (value: boolean) => {
-    apply(true, { isolate: value }, t("guest.applied"));
+    void apply(true, { isolate: value }, t("guest.applied"));
   };
 
   const generate = () => {

@@ -45,7 +45,7 @@ export function SnmpCard({ index = 0 }: { index?: number }) {
     try { applyProbe(await api.snmp()); }
     catch { setError(true); }
   }, [applyProbe]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const install = async () => {
     setInstalling(true);

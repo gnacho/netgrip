@@ -115,7 +115,7 @@ export function SqmCard({ probe, onChange, index = 0 }: {
   const handleProfileChange = (value: string) => {
     if (busy) return;
     setProfile(value);
-    if (active) apply(true, value);
+    if (active) { void apply(true, value); }
   };
 
   return (

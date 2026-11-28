@@ -67,7 +67,7 @@ export function Ports({ ethports }: { ethports?: EthPort[] }) {
     }).catch(() => {});
     // Tráfico (#443): la pestaña se ofrece si ALGUNA de las dos funciones
     // es aplicable y su capacidad concreta funciona en este kernel.
-    Promise.allSettled([api.mirror(), api.rateLimit()]).then(([m, r]) => {
+    void Promise.allSettled([api.mirror(), api.rateLimit()]).then(([m, r]) => {
       if (!live) return;
       const mOk = m.status === "fulfilled" && m.value.applicable && m.value.mirror_supported !== false;
       const rOk = r.status === "fulfilled" && r.value.applicable &&

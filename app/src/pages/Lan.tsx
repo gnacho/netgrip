@@ -30,7 +30,7 @@ export function LanPage({ ipv6, onIpv6Change }: {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (cfg && !cfg.applicable) return null;
 

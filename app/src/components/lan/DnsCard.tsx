@@ -68,12 +68,12 @@ export function DnsCard({ index = 1 }: { index?: number }) {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     api.wireguard().then((w) => setVpnActive(w.active)).catch(() => {});
   }, [load]);
 
   const toggle = (key: DnsKey, value: boolean) => {
-    run(() => api.setDns({ [key]: value })).then((res) => {
+    void run(() => api.setDns({ [key]: value })).then((res) => {
       if (res?.status === "applied") setCfg(res.state);
     });
   };
@@ -88,7 +88,7 @@ export function DnsCard({ index = 1 }: { index?: number }) {
   };
 
   const host = (remove: boolean) => {
-    run(() => api.setDnsHost(hIp.trim(), hHost.trim(), remove)).then((res) => {
+    void run(() => api.setDnsHost(hIp.trim(), hHost.trim(), remove)).then((res) => {
       if (res?.status === "applied") {
         setCfg(res.state);
         if (!remove) { setHHost(""); setHIp(""); }
@@ -97,7 +97,7 @@ export function DnsCard({ index = 1 }: { index?: number }) {
   };
 
   const removeHost = (ip: string, hostname: string) => {
-    run(() => api.setDnsHost(ip, hostname, true)).then((res) => {
+    void run(() => api.setDnsHost(ip, hostname, true)).then((res) => {
       if (res?.status === "applied") setCfg(res.state);
     });
   };

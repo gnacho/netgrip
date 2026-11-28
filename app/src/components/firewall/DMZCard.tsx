@@ -25,7 +25,7 @@ export function DMZCard({ index = 0 }: { index?: number }) {
   }, []);
 
   const apply = (host: string) => {
-    run(() => api.setDMZ(host, true)).then((res) => {
+    void run(() => api.setDMZ(host, true)).then((res) => {
       if (res?.status === "applied") setProbe(res.state);
     });
   };

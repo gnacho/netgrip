@@ -285,7 +285,7 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
             onConfirm={() => {
               const name = delTarget;
               setDelTarget(undefined);
-              if (name) deleteClient(name);
+              if (name) { void deleteClient(name); }
             }}
             title={t("ovpn.revokeTitle", { name: delTarget ?? "" })}
             consequence={t("ovpn.revokeConsequence")}

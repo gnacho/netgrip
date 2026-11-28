@@ -95,7 +95,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       setConfirmScheme(true);
       return;
     }
-    applyPanel();
+    void applyPanel();
   };
 
   // Everything in the panel section is applied here, on Save. The HTTPS
@@ -231,7 +231,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       <ConfirmDialog
         open={confirmScheme}
         onClose={() => setConfirmScheme(false)}
-        onConfirm={() => { setConfirmScheme(false); applyPanel(); }}
+        onConfirm={() => { setConfirmScheme(false); void applyPanel(); }}
         title={t("access.panelSection")}
         consequence={t("access.panelHttpsConfirm", { url: schemeTarget(panelHttps) })}
         confirmLabel={t("access.save")}

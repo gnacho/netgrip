@@ -117,13 +117,13 @@ export function ReservationsCard({ cfg, onChange, index = 1 }: {
     const old = editing.mac;
     const [name, mac, ip] = [eName.trim(), eMac.trim().toLowerCase(), eIp.trim()];
     setEditing(undefined);
-    run(() => api.updateReservation(old, mac, ip, name)).then((res) => {
+    void run(() => api.updateReservation(old, mac, ip, name)).then((res) => {
       if (res?.status === "applied") onChange(res.state);
     });
   };
 
   const apply = (fn: () => Promise<Awaited<ReturnType<typeof api.setReservation>>>) => {
-    run(fn).then((res) => {
+    void run(fn).then((res) => {
       if (res?.status === "applied") onChange(res.state);
     });
   };

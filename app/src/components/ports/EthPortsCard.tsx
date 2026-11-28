@@ -77,7 +77,7 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
   }, []);
   const loadPhys = useCallback(async () => {
@@ -117,7 +117,7 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
 
   const setAdmin = (port: SwitchPort, up: boolean) => {
     setBusyPort(port.name);
-    run(() => api.setSwitchPort({ name: port.name, admin_up: up })).then((res) => {
+    void run(() => api.setSwitchPort({ name: port.name, admin_up: up })).then((res) => {
       setBusyPort(undefined);
       if (res?.status === "applied") setProbe(res.state);
     });

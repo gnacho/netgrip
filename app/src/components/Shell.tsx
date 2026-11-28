@@ -151,7 +151,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   // Título de la pestaña (#159): "nombre del router | NetGrip"; antes del
   // primer dato de board se queda en "NetGrip" (igual que en el login).

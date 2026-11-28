@@ -112,7 +112,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
                     onChange={(e) => {
                       const start = Number(e.target.value);
                       const end = start + 2 <= 24 ? start + 2 : start + 2 - 24;
-                      save({ windowStart: start, windowEnd: end });
+                      void save({ windowStart: start, windowEnd: end });
                     }}
                   >
                     {Array.from({ length: 24 }, (_, h) => (
