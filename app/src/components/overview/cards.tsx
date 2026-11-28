@@ -405,7 +405,7 @@ export function LiveTrafficCard() {
       // error parcial §8: solo si nunca llegaron datos; con datos, se conservan
       if (!prev.current) setFailed(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   // Muestreo rápido al montar (600ms) hasta tener tres muestras; después el
@@ -425,7 +425,7 @@ export function LiveTrafficCard() {
     };
     void tick();
     return () => { cancelled = true; clearTimeout(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [poll]);
 
   const loadHistory = useCallback(() => {
@@ -470,7 +470,7 @@ export function LiveTrafficCard() {
     });
     const totalDown = deltas.reduce((a, d) => a + d.rxBytes, 0);
     const totalUp = deltas.reduce((a, d) => a + d.txBytes, 0);
-    const peak = deltas.reduce((m, d) => (d.rx > m.rx ? m = d : m), deltas[0]);
+    const peak = deltas.reduce((m, d) => (d.rx > m.rx ? d : m), deltas[0]);
     return { deltas, totalDown, totalUp, peak };
   }, [entries, mode]);
 

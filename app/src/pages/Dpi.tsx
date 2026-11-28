@@ -133,7 +133,7 @@ export function DpiPage() {
   const filteredApps = useMemo(() => {
     const list = timeline?.top ?? apps ?? [];
     const term = search.trim().toLowerCase();
-    let rows = term
+    const rows = term
       ? list.filter((a) => {
           const name = a.name === UNKNOWN_APP ? t("dpi.unknownApp") : a.name;
           return a.name.toLowerCase().includes(term) || name.toLowerCase().includes(term);
