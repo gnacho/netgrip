@@ -205,3 +205,37 @@ func ints(v []int) []string {
 	}
 	return out
 }
+
+// A signal can drop in the middle of a scan and leave a key without a value
+// ("freq:", "signal: "). Go's Field indexing would panic on that line.
+func TestParseScanNeighborsToleratesEmptyFields(t *testing.T) {
+	fixture := "BSS aa:bb:cc:dd:ee:ff(on wlan0)\n" +
+		"\tfreq:\n" +
+		"\tsignal: \n" +
+		"\tchannel width: \n" +
+		"\tSSID: test\n"
+
+	// A panic here fails the test with a stack trace, which is the signal.
+	got, ok := parseScanNeighbors(fixture)
+	if ok || len(got) != 0 {
+		t.Fatalf("an unusable BSS must be dropped, got %+v ok=%v", got, ok)
+	}
+}
+
+// A well-formed block with an empty optional field must keep the values it
+// does carry.
+func TestParseScanNeighborsKeepsKnownValues(t *testing.T) {
+	fixture := "BSS aa:bb:cc:dd:ee:ff(on wlan0)\n" +
+		"\tfreq: 2412\n" +
+		"\tsignal: \n" +
+		"\tchannel width: \n" +
+		"\tSSID: casa\n"
+
+	got, ok := parseScanNeighbors(fixture)
+	if !ok || len(got) != 1 {
+		t.Fatalf("want one neighbour, got %+v ok=%v", got, ok)
+	}
+	if got[0].Channel != 1 || got[0].Width != 20 || got[0].SSID != "casa" {
+		t.Fatalf("unexpected neighbour: %+v", got[0])
+	}
+}

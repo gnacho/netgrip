@@ -307,18 +307,24 @@ func parseScanNeighbors(out string) ([]WifiChanNeighbor, bool) {
 			line = strings.TrimSpace(line)
 			switch {
 			case strings.HasPrefix(line, "freq:"):
-				f, _ := strconv.ParseFloat(strings.Fields(line)[1], 64)
-				freq := int(f)
-				n.Freq = freq
-				n.Channel = freqToChannel(freq)
+				// A scan aborted by the driver leaves keys without a value
+				// ("freq:"), and indexing Fields blindly panics the whole
+				// handler (#858).
+				if f, ok := fieldFloat(line, 1); ok {
+					freq := int(f)
+					n.Freq = freq
+					n.Channel = freqToChannel(freq)
+				}
 			case strings.HasPrefix(line, "signal:"):
-				sig, _ := strconv.ParseFloat(strings.Fields(line)[1], 64)
-				n.Signal = sig
+				if sig, ok := fieldFloat(line, 1); ok {
+					n.Signal = sig
+				}
 			case strings.HasPrefix(line, "SSID:"):
 				n.SSID = strings.TrimSpace(strings.TrimPrefix(line, "SSID:"))
 			case strings.HasPrefix(line, "channel width:"):
-				w, _ := strconv.Atoi(strings.Fields(line)[2])
-				n.Width = w
+				if f, ok := fieldFloat(line, 2); ok {
+					n.Width = int(f)
+				}
 			}
 		}
 		if n.Width == 0 {
@@ -329,6 +335,18 @@ func parseScanNeighbors(out string) ([]WifiChanNeighbor, bool) {
 		}
 	}
 	return outN, len(outN) > 0
+}
+
+// fieldFloat parses the n-th whitespace-separated field of line, reporting
+// false when the field is missing or not a number. "channel width: 20 MHz"
+// carries the number in field 2 because the key itself has a space.
+func fieldFloat(line string, n int) (float64, bool) {
+	f := strings.Fields(line)
+	if len(f) <= n {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(f[n], 64)
+	return v, err == nil
 }
 
 // freqToChannel maps a frequency in MHz to a Wi-Fi channel number.
