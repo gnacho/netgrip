@@ -9,6 +9,7 @@ import {
   Field, IconTile, Input, Modal, SegmentedControl, SettingRow, Toggle,
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
+import { maskPrefix } from "../../lib/lanMask";
 
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -18,6 +19,8 @@ export function isValidIp(s: string): boolean {
 }
 
 const MASKS: Record<string, string> = { "24": "255.255.255.0", "16": "255.255.0.0" };
+
+
 
 /** Segundos de concesión DHCP (lease_time viene en segundos, estilo dnsmasq). */
 const LEASES = [
@@ -183,7 +186,10 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
       {/* #707: IP, lápiz de edición, reparto y caducidad en la misma fila. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2 shrink-0">
-          <p className="stat-lg font-mono">{cfg.ipaddr}</p>
+          {/* #823: la subred se lee de un vistazo, con su máscara. */}
+          <p className="stat-lg font-mono" title={`${cfg.ipaddr}/${cfg.netmask}`}>
+            {cfg.ipaddr}<span className="text-muted">{maskPrefix(cfg.netmask)}</span>
+          </p>
           {!editingIp && (
             <button
               type="button"
@@ -240,8 +246,31 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
 
       {editingIp && (
         <div className="mt-3">
-          <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip}
-            inputProps={{ value: ipaddr, onChange: (e) => setIpaddr(e.target.value), inputMode: "decimal" }} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip}
+              inputProps={{ value: ipaddr, onChange: (e) => setIpaddr(e.target.value), inputMode: "decimal" }} />
+            {/* #823: la máscara se edita al lado de la IP, no escondida. */}
+            <Field label={t("lan.netmask")} mono error={errors.mask}
+              hint={maskPrefix(netmask) ? t("lan.netmaskPreview", { prefix: maskPrefix(netmask) }) : undefined}>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("lan.netmask")}
+                value={maskMode}
+                onChange={(v) => setMaskMode(v)}
+                options={[
+                  { value: "24", label: `/24` },
+                  { value: "16", label: `/16` },
+                  { value: "custom", label: t("lan.netmaskCustom") },
+                ]}
+              />
+            </Field>
+          </div>
+          {maskMode === "custom" && (
+            <div className="mt-2">
+              <Field label={t("lan.netmaskValue")} mono
+                inputProps={{ value: customMask, onChange: (e) => setCustomMask(e.target.value), inputMode: "decimal" }} />
+            </div>
+          )}
           <div className="flex gap-2 mt-2">
             <Button variant="ghost" size="sm" onClick={() => { setEditingIp(false); setIpaddr(cfg.ipaddr); }}>
               {t("common.cancel")}
