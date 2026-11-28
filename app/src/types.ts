@@ -1695,6 +1695,21 @@ export interface StorageService {
   paths: string[];
 }
 
+/** Estado del servicio WebDAV (#826): lighttpd con mod_webdav sirviendo las
+ *  carpetas del disco con usuario y contraseña. */
+export interface WebDAVProbe {
+  applicable: boolean;
+  installed: boolean;
+  available: boolean;
+  running: boolean;
+  enabled: boolean;
+  user: string;
+  port: number;
+  read_only: boolean;
+  paths: string[];
+  url: string;
+}
+
 export interface StorageProbe {
   applicable: boolean;
   /** El equipo tiene buses USB aunque no haya ningún disco conectado. */
@@ -1705,6 +1720,7 @@ export interface StorageProbe {
   usb_storage_loaded: boolean;
   devices: StorageDevice[];
   services: StorageService[];
+  webdav?: WebDAVProbe;
 }
 
 export interface MACACLPort {

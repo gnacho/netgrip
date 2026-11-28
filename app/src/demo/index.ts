@@ -52,6 +52,7 @@ const state = {
   offload: { ...D.demoOffload },
   mode: { ...D.demoMode },
   time: { ...D.demoTime },
+  webdav: { ...D.demoWebDAV },
   igmp: { ...D.demoIgmp },
   access: structuredClone(D.demoAccess),
   remote: { ...D.demoRemoteAccess },
@@ -258,6 +259,23 @@ export const demoApi: typeof api = {
 
   // servicios
   ipv6: () => get(state.ipv6),
+  setWebDAV: async (cfg) => {
+    state.webdav = {
+      ...state.webdav,
+      installed: true,
+      running: true,
+      enabled: true,
+      user: cfg.user,
+      port: cfg.port,
+      read_only: cfg.read_only,
+      paths: cfg.paths,
+    };
+    return write({ ...state.webdav });
+  },
+  webdavPassword: async () => {
+    await wait(150, 400);
+    return { password: "k7Qm2xRtb9Wz" };
+  },
   setIpv6: async (enabled) => {
     await wait(800, 1500);
     state.ipv6.state = enabled ? "enabled" : "disabled";

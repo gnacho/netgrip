@@ -24,7 +24,7 @@ func snmpFixture() map[string]uciSection {
 		snmpRWCom2sec: {Type: "com2sec", Options: map[string][]string{
 			"secname": {"rw"}, "source": {"default"}, "community": {"ops"},
 		}},
-		snmpROGroup: {Type: "group"},
+		snmpROGroup:  {Type: "group"},
 		snmpRWAccess: {Type: "access"},
 	}
 }

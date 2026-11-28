@@ -256,6 +256,16 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }),
+  setWebDAV: (cfg: { paths: string[]; port: number; user: string; password?: string; read_only: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").WebDAVProbe>>("/api/storage/webdav", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
+  webdavPassword: () =>
+    request<{ password: string }>("/api/storage/webdav/password", {
+      method: "POST",
+    }),
   mode: () => request<import("./types").ModeProbe>("/api/mode"),
   setMode: (target: "router" | "ap") =>
     request<import("./types").ModuleResult<import("./types").ModeProbe>>("/api/mode", {

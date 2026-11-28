@@ -186,6 +186,10 @@ func sambaSectionName(path string) string {
 var storageServicePackages = map[string][]string{
 	"samba4":   {"samba4-server"},
 	"minidlna": {"minidlna"},
+	// #826: WebDAV son cinco paquetes (lighttpd y sus módulos). Lleva la
+	// lista entera porque el servicio se llama como el protocolo y no como
+	// un paquete.
+	"webdav": webdavPackages,
 }
 
 // StorageServicePackages returns the packages to install for name, validating
@@ -215,6 +219,9 @@ type StorageProbe struct {
 	USBStorageLoaded bool             `json:"usb_storage_loaded"`
 	Devices          []StorageDevice  `json:"devices"`
 	Services         []StorageService `json:"services"`
+	// WebDAV (#826) no es un StorageService más: lleva credenciales, puerto
+	// y lista de carpetas, y la página lo pinta en su propia tarjeta.
+	WebDAV *WebDAVProbe `json:"webdav"`
 }
 
 // usbHostPresent reports whether the kernel registered any USB bus: un router
@@ -356,6 +363,7 @@ func ProbeStorage() StorageProbe {
 			USBStorageLoaded: usbStorageLoaded(),
 			Devices:          []StorageDevice{},
 			Services:         []StorageService{},
+			WebDAV:           ProbeWebDAV(),
 		}
 	}
 
@@ -371,6 +379,7 @@ func ProbeStorage() StorageProbe {
 		USBStorageLoaded: usbStorageLoaded(),
 		Devices:          devices,
 		Services:         services,
+		WebDAV:           ProbeWebDAV(),
 	}
 }
 

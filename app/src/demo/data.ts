@@ -315,6 +315,19 @@ export const demoTime: T.TimeProbe = {
   ],
 };
 
+export const demoWebDAV: T.WebDAVProbe = {
+  applicable: true,
+  installed: true,
+  available: true,
+  running: false,
+  enabled: false,
+  user: "",
+  port: 8081,
+  read_only: true,
+  paths: [],
+  url: "http://192.168.8.1:8081/",
+};
+
 export const demoMode: T.ModeProbe = {
   mode: "router",
   hardware_class: "router",
@@ -781,6 +794,7 @@ export const demoStorage: T.StorageProbe = {
     { name: "nfs", running: false, enabled: false, installed: true, available: true, paths: [] },
     { name: "minidlna", running: false, enabled: false, installed: true, available: true, paths: ["/mnt"] },
   ],
+  webdav: demoWebDAV,
 };
 
 export const demoL2Clients: T.L2Probe = {

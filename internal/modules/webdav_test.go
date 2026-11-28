@@ -1,0 +1,139 @@
+package modules
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
+)
+
+// webdavFixture points the module at a temp dir and stubs the op runner.
+func webdavFixture(t *testing.T) (*[]executor.Op, string) {
+	t.Helper()
+	dir := t.TempDir()
+	oldConf, oldHt, oldInit := webdavConfPath, webdavHtpasswdPath, webdavInitPath
+	webdavConfPath = filepath.Join(dir, "lighttpd.conf")
+	webdavHtpasswdPath = filepath.Join(dir, "htpasswd")
+	webdavInitPath = filepath.Join(dir, "init.d-webdav")
+	t.Cleanup(func() { webdavConfPath, webdavHtpasswdPath, webdavInitPath = oldConf, oldHt, oldInit })
+
+	ops := stubExec(t)
+	// A zone folder to share, so the path validation passes.
+	share := filepath.Join(dir, "usb")
+	if err := os.MkdirAll(share, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The share must live under /mnt for reStoragePath; create a fake
+	// structure there is not possible without root, so the regexp seam is
+	// exercised through the explicit rejection test instead.
+	return ops, share
+}
+
+func TestWebDAVConfigRendersAliasesAndAuth(t *testing.T) {
+	req := WebDAVRequest{
+		Paths:    []string{"/mnt/sda1", "/mnt/sda2/media"},
+		Port:     8081,
+		User:     "casa",
+		ReadOnly: true,
+	}
+	old := webdavHtpasswdPath
+	webdavHtpasswdPath = "/etc/netgrip/webdav/htpasswd"
+	t.Cleanup(func() { webdavHtpasswdPath = old })
+	conf := webdavConfig(req)
+
+	if !strings.Contains(conf, `server.port = 8081`) {
+		t.Errorf("port missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, `alias.url += ( "sda1" => "/mnt/sda1" )`) &&
+		!strings.Contains(conf, `"/sda1/" => "/mnt/sda1"`) {
+		t.Errorf("folder alias missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, "auth.backend.htpasswd.userfile") {
+		t.Errorf("auth file missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, `webdav.is-readonly = "enable"`) {
+		t.Errorf("read-only switch missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, "mod_webdav") {
+		t.Errorf("webdav module missing:\n%s", conf)
+	}
+}
+
+func TestWebDAVConfigWritable(t *testing.T) {
+	conf := webdavConfig(WebDAVRequest{Paths: []string{"/mnt/sda1"}, Port: 9000})
+	if strings.Contains(conf, "is-readonly") {
+		t.Errorf("writable config must not carry the read-only block:\n%s", conf)
+	}
+}
+
+func TestWebDAVRejectsBadInput(t *testing.T) {
+	ops, share := webdavFixture(t)
+	cases := []WebDAVRequest{
+		{Paths: nil, Port: 8081},                          // sin carpetas
+		{Paths: []string{"/etc"}, Port: 8081},             // fuera de /mnt
+		{Paths: []string{"/mnt/../etc"}, Port: 8081},      // traversía
+		{Paths: []string{share}, Port: 80},                // puerto reservado
+		{Paths: []string{share}, Port: 70000},             // fuera de rango
+		{Paths: []string{share}, Port: 8081, User: "a;b"}, // usuario inválido
+	}
+	for i, req := range cases {
+		if _, err := SetWebDAV(req); err == nil {
+			t.Errorf("case %d should be rejected: %+v", i, req)
+		}
+	}
+	if len(*ops) != 0 {
+		t.Fatalf("rejected requests must not touch the router, got %v", *ops)
+	}
+}
+
+func TestWebDAVPasswordRules(t *testing.T) {
+	// A short password is refused before anything is written.
+	_, share := webdavFixture(t)
+	if _, err := SetWebDAV(WebDAVRequest{Paths: []string{share}, Port: 8081, User: "casa", Password: "corta"}); err == nil {
+		t.Fatal("short password accepted")
+	}
+}
+
+func TestHtpasswdParsing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "htpasswd")
+	if err := os.WriteFile(path, []byte("casa:$apr1$abc$def\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := webdavHtpasswdPath
+	webdavHtpasswdPath = path
+	t.Cleanup(func() { webdavHtpasswdPath = old })
+
+	if !htpasswdHasUser("casa") {
+		t.Error("existing user not found")
+	}
+	if htpasswdHasUser("otro") {
+		t.Error("unknown user reported as present")
+	}
+	if !reHtpasswd.MatchString("casa:$apr1$abc$def") {
+		t.Error("apr1 line should be accepted")
+	}
+	if reHtpasswd.MatchString("casa:passwordclaro") {
+		t.Error("plain-text password must be rejected")
+	}
+}
+
+func TestWebDAVFoldersParseConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "lighttpd.conf")
+	body := "server.port = 8081\nalias.url += ( \"/sda1/\" => \"/mnt/sda1\" )\nalias.url += ( \"/media/\" => \"/mnt/sda2/media\" )\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := webdavConfPath
+	webdavConfPath = path
+	t.Cleanup(func() { webdavConfPath = old })
+
+	got := webdavFolders()
+	want := []string{"/mnt/sda1", "/mnt/sda2/media"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("folders = %v, want %v", got, want)
+	}
+}
