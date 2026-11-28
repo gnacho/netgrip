@@ -827,7 +827,7 @@ export const demoWizardSetup: T.WizardSetupProbe = {
     { id: "core", title_key: "wizard.setup.required", packages: ["rpcd-mod-file"] },
     { id: "netpulse", title_key: "wizard.setup.netpulse", packages: ["tailscale"] },
     { id: "diagnostics", title_key: "wizard.setup.diagnostics", packages: ["ethtool-full", "tcpdump-mini"] },
-    { id: "storage", title_key: "wizard.setup.storage", packages: ["kmod-usb-storage", "kmod-fs-vfat"] },
+    { id: "storage", title_key: "wizard.setup.storage", packages: ["kmod-usb-storage", "kmod-fs-vfat", "samba4-server", "minidlna"] },
     { id: "extras", title_key: "wizard.setup.extras", packages: [] },
   ],
 };
