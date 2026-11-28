@@ -974,3 +974,93 @@ func TestMwanLiveOfReportsWhatTheTrackerKnows(t *testing.T) {
 		t.Errorf("online set: %v, want only rds", online)
 	}
 }
+
+// #827: per-link probe timings instead of one hardcoded set.
+func TestSensitivityPerConnection(t *testing.T) {
+	cands := classifyFixture(t)
+	names := []string{}
+	for _, c := range cands {
+		names = append(names, c.Name)
+	}
+	if len(names) < 2 {
+		t.Fatalf("fixture needs two uplinks, got %v", names)
+	}
+	first, second := names[0], names[1]
+	req := MultiWanRequest{
+		Mode:    MWModeFailover,
+		Primary: first,
+		Sensitivity: map[string]TrackSensitivity{
+			first:  {Interval: 5, Down: 3, Up: 2},
+			second: {Interval: 30, Down: 8, Up: 5},
+		},
+	}
+	plan, err := buildMwanPlan(req, cands)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	got := map[string]TrackSensitivity{}
+	for _, ifc := range plan.Ifaces {
+		got[ifc.Name] = ifc.Sensitivity
+	}
+	if got[first] != (TrackSensitivity{5, 3, 2}) {
+		t.Errorf("%s = %+v", first, got[first])
+	}
+	if got[second] != (TrackSensitivity{30, 8, 5}) {
+		t.Errorf("%s = %+v", second, got[second])
+	}
+}
+
+// An apply that only changes the mode must not reset someone's tuning.
+func TestSensitivityKeepsCurrentWhenNotSent(t *testing.T) {
+	cands := classifyFixture(t)
+	for i := range cands {
+		cands[i].Sensitivity = TrackSensitivity{Interval: 45, Down: 7, Up: 4}
+	}
+	primary := cands[0].Name
+	plan, err := buildMwanPlan(MultiWanRequest{Mode: MWModeFailover, Primary: primary}, cands)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	for _, ifc := range plan.Ifaces {
+		if ifc.Sensitivity.Interval != 45 || ifc.Sensitivity.Down != 7 {
+			t.Errorf("%s lost its sensitivity: %+v", ifc.Name, ifc.Sensitivity)
+		}
+	}
+}
+
+func TestSensitivityValidation(t *testing.T) {
+	cands := classifyFixture(t)
+	bad := []TrackSensitivity{
+		{Interval: 1, Down: 5, Up: 3},   // demasiado rápido
+		{Interval: 500, Down: 5, Up: 3}, // demasiado lento
+		{Interval: 10, Down: 0, Up: 3},  // sin fallos no hay caída
+		{Interval: 10, Down: 30, Up: 3}, // una caída tardaría minutos
+		{Interval: 10, Down: 5, Up: 0},
+	}
+	for i, s := range bad {
+		req := MultiWanRequest{Mode: MWModeFailover, Primary: cands[0].Name, Sensitivity: map[string]TrackSensitivity{cands[0].Name: s}}
+		if _, err := buildMwanPlan(req, cands); err == nil {
+			t.Errorf("case %d should be rejected: %+v", i, s)
+		}
+	}
+	// Un nombre que no es una conexión del router se rechaza con su nombre.
+	if _, err := buildMwanPlan(MultiWanRequest{Mode: MWModeFailover, Primary: cands[0].Name,
+		Sensitivity: map[string]TrackSensitivity{"wifi-inventado": {Interval: 10, Down: 5, Up: 3}}}, cands); err == nil {
+		t.Error("unknown interface accepted")
+	}
+}
+
+func TestSensitivityDefaultsWhenNoOptions(t *testing.T) {
+	if got := sensitivityFromOptions(map[string][]string{}); got != defaultSensitivity {
+		t.Fatalf("got %+v", got)
+	}
+	got := sensitivityFromOptions(map[string][]string{"interval": {"20"}, "down": {"4"}, "up": {"2"}})
+	if got != (TrackSensitivity{20, 4, 2}) {
+		t.Fatalf("got %+v", got)
+	}
+	// Una opción corrupta no tumba la lectura: se queda el valor por defecto.
+	got = sensitivityFromOptions(map[string][]string{"interval": {"nope"}, "down": {"0"}})
+	if got.Interval != defaultSensitivity.Interval || got.Down != defaultSensitivity.Down {
+		t.Fatalf("got %+v", got)
+	}
+}

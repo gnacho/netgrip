@@ -105,6 +105,10 @@ type WanCandidate struct {
 	Metered  bool     `json:"metered"`
 	Managed  bool     `json:"managed"`
 	Track    []string `json:"track"`
+	// Sensitivity (#827): tiempos de comprobación de esta conexión, los que
+	// tiene ahora en mwan3. La UI los abre por conexión porque un enlace
+	// móvil lento y una fibra no aguantan los mismos.
+	Sensitivity TrackSensitivity `json:"sensitivity"`
 	// Reason records which signal qualified this interface, so a surprising
 	// list can be explained instead of argued with.
 	Reason string `json:"reason"` // zone|route|marker
@@ -366,6 +370,9 @@ type mwanIface struct {
 	// ours to switch back on when multi-WAN is turned off again.
 	Disabled bool
 	Track    []string
+	// Sensitivity is the timings the section carries today, so the probe can
+	// show them and an apply that does not mention them keeps them.
+	Sensitivity TrackSensitivity
 }
 
 // readMwanConfig interprets `uci show mwan3`. The mode is inferred from the
@@ -387,10 +394,11 @@ func readMwanConfig(show string) mwanConfig {
 		switch sec.Type {
 		case "interface":
 			cfg.Ifaces[name] = mwanIface{
-				Enabled:  sec.Option("enabled") != "0",
-				Ours:     sec.Option(mwanManagedOpt) == "1",
-				Disabled: sec.Option(mwanDisabledOpt) == "1",
-				Track:    uciListParts(sec.Options["track_ip"]),
+				Enabled:     sec.Option("enabled") != "0",
+				Ours:        sec.Option(mwanManagedOpt) == "1",
+				Disabled:    sec.Option(mwanDisabledOpt) == "1",
+				Track:       uciListParts(sec.Options["track_ip"]),
+				Sensitivity: sensitivityFromOptions(sec.Options),
 			}
 		case "member":
 			m := mwanMember{Section: name, Interface: sec.Option("interface"), Ours: isOurs}
@@ -567,6 +575,7 @@ func buildMultiWanProbe(
 		}
 		if ifc, ok := cfg.Ifaces[c.Name]; ok {
 			c.Managed = ifc.Ours
+			c.Sensitivity = ifc.Sensitivity
 			if len(ifc.Track) > 0 {
 				c.Track = ifc.Track
 			}
@@ -676,6 +685,8 @@ type MultiWanRequest struct {
 	Weights map[string]int      `json:"weights"`
 	Balance map[string]bool     `json:"balance"`
 	Track   map[string][]string `json:"track"`
+	// Sensitivity per connection (#827). Missing means "keep what it has".
+	Sensitivity map[string]TrackSensitivity `json:"sensitivity"`
 	// Sticky keeps each device on the connection it started on. Unset
 	// means yes, which is what stops a video call dying mid-sentence;
 	// turning it off spreads every new connection by weight instead.
@@ -693,9 +704,64 @@ type mwanPlan struct {
 	Sticky  bool
 }
 
+// TrackSensitivity is how a link is probed (#827): every how many seconds,
+// how many failed probes mark it down and how many good ones bring it back.
+type TrackSensitivity struct {
+	Interval int `json:"interval"` // seconds between probes
+	Down     int `json:"down"`     // failed probes before the link is down
+	Up       int `json:"up"`       // good probes before it comes back
+}
+
+// defaultSensitivity is what every link gets when nobody sets otherwise: the
+// same values the panel has always written.
+var defaultSensitivity = TrackSensitivity{Interval: 10, Down: 5, Up: 3}
+
+// reSensitivity bounds: a probe interval under 3 s floods a metered link and a
+// down threshold over 20 keeps a dead link alive for minutes.
+func validateSensitivity(s TrackSensitivity) error {
+	if s.Interval < 3 || s.Interval > 120 {
+		return fmt.Errorf("the probe interval must be between 3 and 120 seconds")
+	}
+	if s.Down < 1 || s.Down > 20 {
+		return fmt.Errorf("the number of failed probes must be between 1 and 20")
+	}
+	if s.Up < 1 || s.Up > 20 {
+		return fmt.Errorf("the number of good probes must be between 1 and 20")
+	}
+	return nil
+}
+
+// sensitivityFromOptions reads the three values out of a mwan3 interface
+// section, falling back to the default when an option is missing.
+func sensitivityFromOptions(opts map[string][]string) TrackSensitivity {
+	out := defaultSensitivity
+	first := func(key string) int {
+		vals, ok := opts[key]
+		if !ok || len(vals) == 0 {
+			return 0
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(vals[0]))
+		if err != nil || n <= 0 {
+			return 0
+		}
+		return n
+	}
+	if n := first("interval"); n > 0 {
+		out.Interval = n
+	}
+	if n := first("down"); n > 0 {
+		out.Down = n
+	}
+	if n := first("up"); n > 0 {
+		out.Up = n
+	}
+	return out
+}
+
 type mwanPlanIface struct {
-	Name  string
-	Track []string
+	Name        string
+	Track       []string
+	Sensitivity TrackSensitivity
 }
 
 type mwanPlanMember struct {
@@ -756,6 +822,15 @@ func buildMwanPlan(req MultiWanRequest, candidates []WanCandidate) (mwanPlan, er
 			if !reIPv4Only.MatchString(ip) {
 				return plan, fmt.Errorf("%q is not an IPv4 address", ip)
 			}
+		}
+	}
+
+	for name, sens := range req.Sensitivity {
+		if _, ok := byName[name]; !ok {
+			return plan, fmt.Errorf("%q is not an internet connection on this router", name)
+		}
+		if err := validateSensitivity(sens); err != nil {
+			return plan, fmt.Errorf("%s: %w", name, err)
 		}
 	}
 
@@ -827,7 +902,13 @@ func buildMwanPlan(req MultiWanRequest, candidates []WanCandidate) (mwanPlan, er
 		if len(track) == 0 {
 			track = defaultTrackIPs
 		}
-		plan.Ifaces = append(plan.Ifaces, mwanPlanIface{Name: m.Iface, Track: track})
+		// Keep what the link has today unless the request changes it, so an
+		// apply that only switches mode does not reset someone's tuning.
+		sens := c.Sensitivity
+		if v, ok := req.Sensitivity[m.Iface]; ok {
+			sens = v
+		}
+		plan.Ifaces = append(plan.Ifaces, mwanPlanIface{Name: m.Iface, Track: track, Sensitivity: sens})
 	}
 	return plan, nil
 }
@@ -933,11 +1014,18 @@ func buildMwanOps(plan mwanPlan, cfg mwanConfig, takeover bool) []executor.Op {
 			set(base+".size", mwanTrackSize)
 			set(base+".max_ttl", mwanTrackTTL)
 			set(base+".timeout", mwanTrackTimeout)
-			set(base+".interval", mwanTrackInterval)
-			set(base+".failure_interval", mwanTrackFailInt)
-			set(base+".recovery_interval", mwanTrackRecInt)
-			set(base+".down", mwanTrackDown)
-			set(base+".up", mwanTrackUp)
+			// #827: los tiempos salen de la sensibilidad de esta conexión,
+			// no de constantes globales. failure/recovery van a la mitad del
+			// intervalo para que un reintento no tarde más que dos ciclos.
+			sens := ifc.Sensitivity
+			if sens.Interval == 0 {
+				sens = defaultSensitivity
+			}
+			set(base+".interval", strconv.Itoa(sens.Interval))
+			set(base+".failure_interval", strconv.Itoa(sens.Interval/2))
+			set(base+".recovery_interval", strconv.Itoa(sens.Interval/2))
+			set(base+".down", strconv.Itoa(sens.Down))
+			set(base+".up", strconv.Itoa(sens.Up))
 			set(base+"."+mwanManagedOpt, "1")
 			if len(cfg.Ifaces[base].Track) > 0 {
 				ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{mwanPkg + "." + base + ".track_ip"}})
