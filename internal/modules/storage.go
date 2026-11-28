@@ -199,7 +199,9 @@ func StorageServicePackages(name string) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown storage service %q", name)
 	}
-	if _, err := os.Stat("/etc/init.d/" + name); err == nil {
+	// El init script no basta: el de webdav viaja en el paquete de netgrip y
+	// existe aunque no haya lighttpd, así que se comprueba el binario (#836).
+	if storageServiceReallyInstalled(name) {
 		return nil, nil
 	}
 	return pkgs, nil
@@ -451,9 +453,7 @@ func detectUSBStorage() []StorageDevice {
 func probeStorageService(name string) StorageService {
 	svc := StorageService{Name: name}
 
-	if _, err := os.Stat("/etc/init.d/" + name); err == nil {
-		svc.Installed = true
-	}
+	svc.Installed = storageServiceReallyInstalled(name)
 	svc.Available = svc.Installed || storagePackageAvailable(storageServicePackages[name])
 	svc.Paths = storageServicePaths(name)
 

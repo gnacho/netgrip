@@ -75,8 +75,9 @@ func ProbeWebDAV() *WebDAVProbe {
 		Paths:      []string{},
 		Port:       webdavDefaultPort,
 	}
-	_, err := os.Stat(webdavInitPath)
-	p.Installed = err == nil
+	// El init script no prueba nada: viaja con el panel (#836). Lo que
+	// decide es tener lighttpd.
+	p.Installed = storageServiceReallyInstalled(webdavService)
 	p.Available = p.Installed || storageOnePackageAvailable("lighttpd-mod-webdav")
 	if p.Installed {
 		p.Running = executor.ServiceRunning(webdavService)
