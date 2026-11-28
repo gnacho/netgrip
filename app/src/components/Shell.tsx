@@ -163,7 +163,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     if (!loadError) return;
     const delay = [5000, 10000, 30000][Math.min(failCount, 2)];
-    const id = setTimeout(load, delay);
+    const id = setTimeout(() => { void load(); }, delay);
     return () => clearTimeout(id);
   }, [loadError, failCount, load]);
 

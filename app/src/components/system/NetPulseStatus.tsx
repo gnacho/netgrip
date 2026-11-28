@@ -25,7 +25,7 @@ function useNetPulseState() {
   useEffect(() => {
     const refresh = () => api.netpulse().then(setState).catch(() => {});
     void refresh();
-    const poll = setInterval(refresh, STATUS_POLL_MS);
+    const poll = setInterval(() => { void refresh(); }, STATUS_POLL_MS);
     const tick = setInterval(() => forceTick((n) => n + 1), 30_000);
     return () => { clearInterval(poll); clearInterval(tick); };
   }, []);

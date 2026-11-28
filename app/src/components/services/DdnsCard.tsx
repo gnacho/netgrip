@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AtSign, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../../api";
@@ -113,6 +113,12 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
   const [doneMsg, setDoneMsg] = useState<string>();
   const [busyDomain, setBusyDomain] = useState<string | null>(null);
   const [editing, setEditing] = useState<DDNSEntry>();
+  // Re-read the probe a few seconds after a force, because the provider
+  // updates its own record asynchronously. The handle is kept so an
+  // unmount cancels it: updating a gone component was the old behaviour,
+  // and a failed re-read used to vanish into the timer's void (#869).
+  const refreshTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(refreshTimer.current), []);
   const [eService, setEService] = useState("");
   const [eDomain, setEDomain] = useState("");
   const [eLookup, setELookup] = useState("");
@@ -205,7 +211,12 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
     setBusyDomain(section);
     const res = await run(() => api.forceDdns(section));
     handleResult(res, t("ddns.forceDone"));
-    setTimeout(async () => onChange(await api.ddns()), 6000);
+    clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => {
+      api.ddns()
+        .then((p) => onChange(p))
+        .catch(() => { /* the manual refresh button reports the failure */ });
+    }, 6000);
     setBusyDomain(null);
   };
 

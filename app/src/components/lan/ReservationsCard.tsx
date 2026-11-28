@@ -34,7 +34,9 @@ export function ReservationsCard({ cfg, onChange, index = 1 }: {
     api.clients().then((r) => setClients(r.clients)).catch(() => {});
   }, []);
 
-  const reservations = cfg.reservations ?? [];
+  // Memoizado: `?? []` devuelve un array nuevo por render y rompe los useMemo
+  // que dependen de él (#869).
+  const reservations = useMemo(() => cfg.reservations ?? [], [cfg.reservations]);
 
   // Primera IP libre del rango DHCP (start..start+limit-1) no reservada.
   const defaultIp = () => {

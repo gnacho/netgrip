@@ -22,7 +22,7 @@ export function CpuDetailModal({ open, onClose }: { open: boolean; onClose: () =
     let alive = true;
     const load = () => api.cpu().then((c) => { if (alive) setCpu(c); }).catch(() => {});
     void load();
-    const id = setInterval(load, 2000);
+    const id = setInterval(() => { void load(); }, 2000);
     return () => { alive = false; clearInterval(id); };
   }, [open]);
 
