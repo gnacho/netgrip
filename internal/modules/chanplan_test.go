@@ -263,3 +263,23 @@ func TestNeighbourLoadIsNeverNegative(t *testing.T) {
 		t.Fatalf("a saturated channel must be left: rec=%d reason=%s", rec, reason)
 	}
 }
+
+// #855: when the verdict is "keep", the best score shown is the block's own
+// neighbour load, not the score inflated by the airtime in use.
+func TestKeepShowsTheBlockLoadAsBest(t *testing.T) {
+	scores := bandBlocks("2g", 20)
+	for i := range scores {
+		scores[i].Score, scores[i].Neighbors = 0, 0
+	}
+	scores[0].Score, scores[0].Neighbors = 900, 1   // ch 1 worse
+	scores[5].Score, scores[5].Neighbors = 400, 2   // ch 6 in use
+	scores[10].Score, scores[10].Neighbors = 900, 1 // ch 11 worse
+
+	rec, reason, _, best := recommendFromScores(scores, 6, 20, "2g", 25, true)
+	if rec != 6 || reason != "current_ok" {
+		t.Fatalf("rec=%d reason=%s", rec, reason)
+	}
+	if best != 400 {
+		t.Fatalf("best shown = %d, want the block's load 400", best)
+	}
+}
