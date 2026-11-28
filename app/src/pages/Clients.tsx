@@ -10,6 +10,7 @@ import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, P
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
+import { compareIP, hasIP } from "../lib/ipSort";
 
 function fmtDateTime(ts: number): string {
   const d = new Date(ts * 1000);
@@ -255,7 +256,11 @@ export function ClientsPage() {
       switch (key) {
         case "name": return a.name.localeCompare(b.name) * mult;
         case "traffic": return ((a.rx_bytes + a.tx_bytes) - (b.rx_bytes + b.tx_bytes)) * mult;
-        case "ip": return ((a.ip ?? "") <= (b.ip ?? "") ? -1 : 1) * mult;
+        case "ip": {
+          // Sin dirección, al final en los dos sentidos (#820).
+          if (!hasIP(a.ip) || !hasIP(b.ip)) return compareIP(a.ip, b.ip);
+          return compareIP(a.ip, b.ip) * mult;
+        }
         case "type": return connectionKey(a).localeCompare(connectionKey(b)) * mult;
         case "lease": {
           const av = a.lease_expiry ?? Number.MAX_SAFE_INTEGER;
