@@ -197,8 +197,8 @@ func TestEqualNeighbourLoadKeepsTheChannel(t *testing.T) {
 	// Real shape from the AX9000: 5 GHz on 36, loads 0 everywhere except a
 	// faint neighbour on 52, and a measured 2.8% airtime on the current one.
 	scores := bandBlocks("5g", 80)
-	scores[0].Score, scores[0].Neighbors = 0, 0  // 36
-	scores[1].Score, scores[1].Neighbors = 5, 1  // 52, DFS
+	scores[0].Score, scores[0].Neighbors = 0, 0 // 36
+	scores[1].Score, scores[1].Neighbors = 5, 1 // 52, DFS
 	rec, reason, _, _ := recommendFromScores(scores, 36, 80, "5g", 2.8, true)
 	if rec != 36 || reason != "current_ok" {
 		t.Fatalf("an idle radio must stay: rec=%d reason=%s", rec, reason)

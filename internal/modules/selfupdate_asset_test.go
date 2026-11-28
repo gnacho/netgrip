@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -51,17 +52,39 @@ func TestBinaryAssetNameUsesReleaseArchitecture(t *testing.T) {
 	}
 }
 
-func stubUpdater(t *testing.T) (*atomic.Bool, *[]string) {
+// updaterStub records what the updater runner was asked to do. The runner
+// executes on a goroutine started by StartSelfUpdate, so both the completion
+// flag and the URL list are guarded: flagging completion with an atomic before
+// appending the URL let the test read a half-written slice (#856).
+type updaterStub struct {
+	mu    sync.Mutex
+	urls  []string
+	ready atomic.Bool
+}
+
+func (s *updaterStub) called() bool { return s.ready.Load() }
+
+func (s *updaterStub) recorded() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.urls...)
+}
+
+func stubUpdater(t *testing.T) *updaterStub {
 	t.Helper()
-	called := &atomic.Bool{}
-	var urls []string
+	stub := &updaterStub{}
 	orig := runSelfUpdateF
 	runSelfUpdateF = func(target selfUpdateTarget, _ string) {
-		called.Store(true)
-		urls = append(urls, target.AssetURL)
+		stub.mu.Lock()
+		stub.urls = append(stub.urls, target.AssetURL)
+		hadOne := len(stub.urls) >= 1
+		stub.mu.Unlock()
+		if hadOne {
+			stub.ready.Store(true)
+		}
 	}
 	t.Cleanup(func() { runSelfUpdateF = orig })
-	return called, &urls
+	return stub
 }
 
 func resetUpdateState(t *testing.T) {
@@ -179,20 +202,20 @@ func TestCheckSelfUpdateReportsFailedCheck(t *testing.T) {
 
 func TestStartSelfUpdateRechecksEmptyCache(t *testing.T) {
 	withAPI(t, releaseWithAsset)
-	called, urls := stubUpdater(t)
+	stub := stubUpdater(t)
 
 	if err := StartSelfUpdate("0.62.0"); err != nil {
 		t.Fatalf("StartSelfUpdate: %v", err)
 	}
-	waitFor(t, called.Load)
-	if len(*urls) != 1 || (*urls)[0] != "http://example.com/"+binaryAssetName() {
-		t.Fatalf("runner urls = %v", *urls)
+	waitFor(t, stub.called)
+	if got := stub.recorded(); len(got) != 1 || got[0] != "http://example.com/"+binaryAssetName() {
+		t.Fatalf("runner urls = %v", got)
 	}
 }
 
 func TestStartSelfUpdateRechecksStaleCache(t *testing.T) {
 	withAPI(t, releaseWithAsset)
-	called, _ := stubUpdater(t)
+	stub := stubUpdater(t)
 
 	updateMu.Lock()
 	updateCheck = &SelfUpdateCheck{Current: "0.62.0", Latest: "v9.9.9", AssetsPending: true}
@@ -201,12 +224,12 @@ func TestStartSelfUpdateRechecksStaleCache(t *testing.T) {
 	if err := StartSelfUpdate("0.62.0"); err != nil {
 		t.Fatalf("StartSelfUpdate with stale cache: %v", err)
 	}
-	waitFor(t, called.Load)
+	waitFor(t, stub.called)
 }
 
 func TestStartSelfUpdateAssetsPendingError(t *testing.T) {
 	withAPI(t, releaseNoAssets)
-	called, _ := stubUpdater(t)
+	stub := stubUpdater(t)
 
 	err := StartSelfUpdate("0.62.0")
 	if err == nil {
@@ -215,7 +238,7 @@ func TestStartSelfUpdateAssetsPendingError(t *testing.T) {
 	if !strings.Contains(err.Error(), "assets not published") {
 		t.Fatalf("err = %v, want assets-not-published message", err)
 	}
-	if called.Load() {
+	if stub.called() {
 		t.Fatal("runner must not launch while assets are missing")
 	}
 }
@@ -228,7 +251,7 @@ func TestStartSelfUpdateUsesValidCacheWithoutRecheck(t *testing.T) {
 	githubAPIURL = srv.URL
 	t.Cleanup(func() { githubAPIURL = orig })
 
-	called, urls := stubUpdater(t)
+	stub := stubUpdater(t)
 
 	updateMu.Lock()
 	updateCheck = &SelfUpdateCheck{
@@ -245,9 +268,9 @@ func TestStartSelfUpdateUsesValidCacheWithoutRecheck(t *testing.T) {
 	if err := StartSelfUpdate("0.62.0"); err != nil {
 		t.Fatalf("StartSelfUpdate with valid cache: %v", err)
 	}
-	waitFor(t, called.Load)
-	if len(*urls) != 1 || (*urls)[0] != "http://example.com/cached" {
-		t.Fatalf("runner urls = %v, want cached url", *urls)
+	waitFor(t, stub.called)
+	if got := stub.recorded(); len(got) != 1 || got[0] != "http://example.com/cached" {
+		t.Fatalf("runner urls = %v, want cached url", got)
 	}
 }
 
