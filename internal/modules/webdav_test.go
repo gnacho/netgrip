@@ -185,3 +185,42 @@ func TestHtpasswdHashIsSHA(t *testing.T) {
 		t.Fatal("hash should be deterministic")
 	}
 }
+
+// #840: a fresh router has no /etc/config/webdav, so the config is created
+// before the section is declared.
+func TestWebDAVConfiguresFreshRouter(t *testing.T) {
+	ops := stubExec(t)
+	dir := t.TempDir()
+	oldConf, oldHt, oldInit := webdavConfPath, webdavHtpasswdPath, webdavInitPath
+	webdavConfPath = filepath.Join(dir, "lighttpd.conf")
+	webdavHtpasswdPath = filepath.Join(dir, "htpasswd")
+	webdavInitPath = filepath.Join(dir, "webdav")
+	t.Cleanup(func() { webdavConfPath, webdavHtpasswdPath, webdavInitPath = oldConf, oldHt, oldInit })
+	oldValid := webdavPathValid
+	webdavPathValid = func(string) bool { return true }
+	oldRun := webdavRunning
+	webdavRunning = func() bool { return true }
+	t.Cleanup(func() { webdavPathValid = oldValid; webdavRunning = oldRun })
+	share := "/mnt/netgrip-webdav-test"
+	if err := os.WriteFile(filepath.Join(dir, "webdav"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := SetWebDAV(WebDAVRequest{Paths: []string{share}, Port: 8081, User: "casa", Password: "prueba1234", ReadOnly: true}); err != nil {
+		t.Fatalf("SetWebDAV: %v", err)
+	}
+	joined := ""
+	for _, op := range *ops {
+		joined += op.Kind + " " + strings.Join(op.Args, " ") + "\n"
+	}
+	if !strings.Contains(joined, "uci_init webdav") {
+		t.Errorf("the config must be created first:\n%s", joined)
+	}
+	// And the init op must come before the section, or uci fails.
+	if strings.Index(joined, "uci_init webdav") > strings.Index(joined, "uci_set webdav.main service") {
+		t.Errorf("uci_init must precede the section:\n%s", joined)
+	}
+	if !strings.Contains(joined, "uci_set webdav.main.enabled 1") {
+		t.Errorf("enabled missing:\n%s", joined)
+	}
+}
