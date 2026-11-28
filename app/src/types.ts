@@ -446,6 +446,25 @@ export interface HostEntry {
   hostname: string;
 }
 
+/** Clock state of the router (#822). Zone may be "" on an image that never
+ *  set one, which is what leaves every date in the panel in UTC. */
+export interface TimeProbe {
+  applicable: boolean;
+  zone: string;
+  posix_tz: string;
+  ntp_server: string;
+  ntp_enabled: boolean;
+  ntp_synced: boolean;
+  local_time: string;
+  utc: string;
+  zones: TimeZone[];
+}
+
+export interface TimeZone {
+  id: string;
+  label: string;
+}
+
 export interface DNSConfig {
   applicable: boolean;
   rebind_protection: boolean;
