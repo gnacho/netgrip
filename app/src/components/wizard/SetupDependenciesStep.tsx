@@ -164,6 +164,11 @@ export function SetupDependenciesStep({ probe, onDone, onBack, onSkip }: {
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-small font-medium text-text">{t(g.title_key)}</span>
+                    {/* #825: el grupo de almacenamiento dice qué comparte y
+                        cuánto ocupa, que es lo que no decía antes. */}
+                    {g.id === "storage" && (
+                      <span className="mt-0.5 block text-caption text-muted">{t("wizard.setup.storageHint")}</span>
+                    )}
                     <span className="mt-0.5 block font-mono text-caption text-faint break-all">
                       {g.packages.length === 0 ? t("wizard.packages.installed") : g.packages.join(" ")}
                     </span>
