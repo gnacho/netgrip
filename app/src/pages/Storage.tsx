@@ -12,6 +12,7 @@ import { InstallProgress, useInstallJob } from "../components/wizard/common";
 import type { InstallJob } from "../api";
 import { useActionCycle } from "../components/wifi/action";
 import { fmtBytes } from "../lib/format";
+import { WebDAVCard } from "../components/storage/WebDAVCard";
 
 /** Mapeo de nombre técnico → bloque i18n llano (storage.service.*). */
 function serviceKey(name: string): "samba" | "minidlna" | "nfs" | undefined {
@@ -139,6 +140,15 @@ export function StoragePage() {
           </div>
         )}
       </Card>
+
+      {/* #826: WebDAV va tras los servicios clásicos, con su propia tarjeta
+          porque pide credenciales y puerto. */}
+      <WebDAVCard
+        index={2}
+        probe={probe?.webdav}
+        mounts={(probe?.devices ?? []).map((d) => d.mount_point).filter((m): m is string => !!m)}
+        onChanged={refresh}
+      />
     </div>
   );
 }

@@ -281,6 +281,10 @@ export default {
       title: "Reloj y zona horaria",
       body: "Sin zona el router cuenta en UTC y todas las fechas del panel salen corridas unas horas. Elegir la tuya arregla los registros, los leases y la hora de los eventos.",
     },
+    webdav: {
+      title: "¿Qué es WebDAV?",
+      body: "Una forma de abrir el disco desde apps que no hablan SMB, como Archivos en iOS o la mayoría de gestores de Android. Va con usuario y contraseña y, por defecto, solo deja leer.",
+    },
     dns: {
       title: "¿Qué es el DNS?",
       body: "Traduce nombres como 'nas' o 'wikipedia.org' a direcciones. Estas opciones controlan quién hace esa traducción.",
@@ -2890,6 +2894,26 @@ export default {
     mountPoint: "Punto de montaje",
     notMounted: "Sin montar",
     notMountedHint: "El router no lo ha montado. Se puede montar por consola o volviendo a enchufarlo.",
+    webdav: {
+      title: "WebDAV",
+      desc: "Las mismas carpetas por HTTP, para iOS y gestores de archivos que no hablan SMB. Va con usuario y contraseña.",
+      configure: "Configurar",
+      configureTitle: "WebDAV: carpetas y acceso",
+      folders: "Carpetas que se comparten",
+      user: "Usuario",
+      userHint: "El que escribas en el cliente WebDAV.",
+      port: "Puerto",
+      portHint: "8081 por defecto. Tiene que estar libre.",
+      password: "Contraseña",
+      passwordHint: "Mínimo 8 caracteres. Se guarda cifrada; no se puede volver a leer.",
+      generate: "Generar",
+      copy: "Copiar",
+      copied: "Copiada",
+      readOnly: "solo lectura",
+      readOnlyLabel: "Solo lectura",
+      readOnlyHint: "Se puede abrir y descargar, pero no subir ni borrar.",
+      saved: "WebDAV guardado.",
+    },
     shareTitle: "Compartir en tu red",
     serviceOn: "Activo",
     serviceOff: "Apagado",
@@ -2930,6 +2954,10 @@ export default {
       minidlna: {
         label: "Compartir vídeos y música (DLNA)",
         desc: "Las TVs y reproductores de tu red verán las películas y la música del disco.",
+      },
+      webdav: {
+        label: "Compartir por WebDAV",
+        desc: "Los equipos y móviles que no hablan SMB (iOS, gestores de archivos) verán el disco por HTTP.",
       },
       nfs: {
         label: "Compartir entre equipos Linux (NFS)",

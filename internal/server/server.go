@@ -365,6 +365,8 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("POST /api/storage/mount", s.requireAuth(s.handleStorageMount))
 	s.mux.HandleFunc("POST /api/storage/unmount", s.requireAuth(s.handleStorageUnmount))
 	s.mux.HandleFunc("POST /api/storage/paths", s.requireAuth(s.handleStoragePaths))
+	s.mux.HandleFunc("POST /api/storage/webdav", s.requireAuth(s.handleWebDAVSet))
+	s.mux.HandleFunc("POST /api/storage/webdav/password", s.requireAuth(s.handleWebDAVPassword))
 	s.mux.HandleFunc("GET /api/mac-acl", s.requireAuth(s.handleMACACLGet))
 	s.mux.HandleFunc("POST /api/mac-acl", s.requireAuth(s.handleMACACLSet))
 	s.mux.HandleFunc("GET /api/netpulse", s.requireAuth(s.handleNetPulseGet))
@@ -3554,6 +3556,28 @@ func (s *Server) handleStorageUnmount(w http.ResponseWriter, r *http.Request) {
 
 // handleStorageInstall (#720): instala el paquete de samba4 o minidlna y
 // devuelve el job de instalación, que el front sigue con /api/wizard/job.
+// handleWebDAVSet configures the WebDAV service (#826): folders, port,
+// credentials and read-only. The module validates and rolls back on failure.
+func (s *Server) handleWebDAVSet(w http.ResponseWriter, r *http.Request) {
+	var req modules.WebDAVRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.SetWebDAV(req)
+	if err != nil {
+		writeModuleResult(w, probe, true, err)
+		return
+	}
+	writeJSON(w, map[string]any{"status": "applied", "state": probe})
+}
+
+// handleWebDAVPassword hands out a generated password for the card to show
+// once. It does not touch the router: the save endpoint writes it.
+func (s *Server) handleWebDAVPassword(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]any{"password": modules.NewWebDAVPassword()})
+}
+
 func (s *Server) handleStorageInstall(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`

@@ -45,17 +45,17 @@ type WifiChanSuggestion struct {
 
 // WifiChanRadio is the RF survey probe for one radio.
 type WifiChanRadio struct {
-	Radio        string               `json:"radio"`
-	Band         string               `json:"band"`
-	Ifname       string               `json:"ifname"`
-	Channel      int                  `json:"channel"`
-	Width        int                  `json:"width"`
-	Htmode       string               `json:"htmode"`
-	Utilization  float64              `json:"utilization"`
-	Noise        float64              `json:"noise"`
-	Neighbors    []WifiChanNeighbor   `json:"neighbors"`
-	ScanComplete bool                 `json:"scan_complete"`
-	Suggestion   *WifiChanSuggestion  `json:"suggestion,omitempty"`
+	Radio        string              `json:"radio"`
+	Band         string              `json:"band"`
+	Ifname       string              `json:"ifname"`
+	Channel      int                 `json:"channel"`
+	Width        int                 `json:"width"`
+	Htmode       string              `json:"htmode"`
+	Utilization  float64             `json:"utilization"`
+	Noise        float64             `json:"noise"`
+	Neighbors    []WifiChanNeighbor  `json:"neighbors"`
+	ScanComplete bool                `json:"scan_complete"`
+	Suggestion   *WifiChanSuggestion `json:"suggestion,omitempty"`
 }
 
 // dfsChannels is the 5 GHz DFS range (channels 52-64 and 100-140).
@@ -282,7 +282,7 @@ func freqToChannel(freq int) int {
 		if freq == 2484 {
 			return 14
 		}
-		return (freq-2407)/5
+		return (freq - 2407) / 5
 	case freq >= 5180 && freq <= 5885:
 		return (freq - 5000) / 5
 	}
