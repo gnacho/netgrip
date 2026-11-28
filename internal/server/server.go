@@ -1743,6 +1743,14 @@ func (s *Server) handleModeSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "explicit confirmation required")
 		return
 	}
+	// The change restarts the network, which takes the management session
+	// with it, and in AP mode the LAN then waits for a DHCP lease. The client
+	// gives up on a dead connection long before that finishes, which is how
+	// the panel used to report `Failed to fetch` for a change that was in
+	// fact applied and then rolled back by a healthcheck that had no time to
+	// wait (#819). Announce the wait so a proxy or the browser does not cut
+	// the request early, and answer with the real reason if it fails.
+	w.Header().Set("X-NetGrip-Slow-Apply", "mode")
 	probe, rolledBack, err := modules.SetMode(req.Target)
 	writeModuleResult(w, probe, rolledBack, err)
 }

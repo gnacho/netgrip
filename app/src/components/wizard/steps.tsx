@@ -65,6 +65,26 @@ export function WelcomeStep({ onStart, onSkipAll }: { onStart: () => void; onSki
 
 type ModeChoice = "router" | "ap" | "switch";
 
+/** Tras un corte de conexión no se sabe si el cambio se aplicó: la red se
+ *  reinicia y la petición puede morir con el cambio hecho. Se espera a que el
+ *  router vuelva y se le pregunta el modo real (#819). Devuelve undefined si
+ *  no vuelve a responder en la ventana. */
+async function checkModeAfterDrop(want: "router" | "ap", windowMs = 45000): Promise<ModeProbe | undefined> {
+  const deadline = Date.now() + windowMs;
+  const step = 2000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, step));
+    try {
+      const now = await api.mode();
+      // Router y AP son estados distintos: si ya no es el de origen, cambió.
+      if (now.mode === want) return now;
+    } catch {
+      // el router aún no responde en su dirección nueva
+    }
+  }
+  return undefined;
+}
+
 export function ModeStep({ mode, onApplied, onNext, onBack }: {
   mode: ModeProbe;
   onApplied: (m: ModeProbe, chosen: "router" | "ap") => void;
@@ -77,6 +97,7 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
     mode.hardware_class === "switch" ? "switch" : mode.mode,
   );
   const [fails, setFails] = useState(0);
+  const [checkingMode, setCheckingMode] = useState(false);
 
   /* Tono del sistema de acentos por opción (design-rev2 §1): router = accent
    * (interacción primaria), AP = teal (WiFi/red), switch = violet. */
@@ -104,9 +125,24 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
     if (res?.status === "applied") {
       onApplied(res.state, choice);
       onNext();
-    } else {
-      setFails((f) => f + 1);
+      return;
     }
+    // Sin respuesta no se sabe qué pasó: el cambio reinicia la red y la
+    // petición se puede morir a mitad aunque el router lo haya aplicado. Antes
+    // se afirmaba "todo como estaba" sin comprobarlo, y en AP el healthcheck
+    // se rendía antes de que llegara el lease DHCP (#819). Se pregunta al
+    // router, que es el único que sabe el estado real.
+    if (!res) {
+      setCheckingMode(true);
+      const real = await checkModeAfterDrop(choice);
+      setCheckingMode(false);
+      if (real?.mode === choice) {
+        onApplied(real, choice);
+        onNext();
+        return;
+      }
+    }
+    setFails((f) => f + 1);
   };
 
   return (
@@ -115,12 +151,19 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
       title={t("wizard.mode.title")}
       footer={
         <>
-          {phase && (
+          {checkingMode && (
+            <div className="mt-4">
+              {/* La red del router se está reiniciando: no hay respuesta que
+                  enseñar todavía, y decir que falló sería mentira. */}
+              <ActionBanner phase="checking" detail={t("wizard.mode.reconnecting")} onDone={() => {}} />
+            </div>
+          )}
+          {phase && !checkingMode && (
             <div className="mt-4">
               <ActionBanner phase={phase} detail={detail} onDone={clear} />
             </div>
           )}
-          <StepFooter onBack={onBack} onNext={save} busy={busy} fails={fails}
+          <StepFooter onBack={onBack} onNext={save} busy={busy || checkingMode} fails={fails}
             onSkip={fails >= 2 ? onNext : undefined} />
         </>
       }
