@@ -255,7 +255,6 @@ export const demoApi: typeof api = {
   setTime: async (patch) => {
     if (patch.zone !== undefined) {
       state.time.zone = patch.zone;
-      state.time.zones = state.time.zones;
     }
     if (patch.ntp_server !== undefined) state.time.ntp_server = patch.ntp_server;
     state.time.local_time = new Date().toISOString();
