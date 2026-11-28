@@ -67,6 +67,25 @@ Output: `bin/packages/aarch64_cortex-a53/base/netgrip-0.83.0-r1.apk` (5.2 MB).
 - **The version and the two hashes move together.** A package pinned to a
   version without a frontend asset fails at download time. v0.79.0 has none.
 
+## Before cutting a version
+
+```sh
+deploy/feed-packages/check-hashes.sh
+```
+
+It reads `PKG_VERSION` from the Makefile and checks that GitHub serves exactly
+the two pinned hashes. A mismatch means the buildroot will fail at download
+time, which is a slow way to find out. Exit code 1 on any mismatch.
+
+```
+fuente 0.83.0     ok (60afa9ff...)
+frontend 0.83.0   ok (d62b4b62...)
+```
+
+The frontend hash cannot be predicted: the packer is deterministic, but the
+asset only exists once the release workflow published it, and it packs the
+`dist/` of that build, not a local one.
+
 ## Sending it upstream
 
 The PR to `openwrt/packages` is for the maintainer to send: their policy asks
