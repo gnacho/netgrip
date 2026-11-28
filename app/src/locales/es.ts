@@ -2282,6 +2282,7 @@ export default {
     dohProviderLabel: "Proveedor",
     dohCustomOption: "Personalizado",
     dohCustomPlaceholder: "https://dns.example.com/dns-query",
+    dohCustomUrl: "Dirección del proveedor personalizado",
     dohApplying: "Aplicando DNS sobre HTTPS. AdGuard se reinicia (unos 20 s la primera vez); no cierres la ventana.",
     dohEnabled: "DNS sobre HTTPS activado",
     dohDisabled: "DNS sobre HTTPS desactivado",

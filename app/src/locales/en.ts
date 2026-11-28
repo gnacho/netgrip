@@ -2283,6 +2283,7 @@ export default {
     dohProviderLabel: "Provider",
     dohCustomOption: "Custom",
     dohCustomPlaceholder: "https://dns.example.com/dns-query",
+    dohCustomUrl: "Custom provider address",
     dohApplying: "Applying DNS-over-HTTPS. AdGuard restarts (about 20 s the first time); do not close the window.",
     dohEnabled: "DNS-over-HTTPS activated",
     dohDisabled: "DNS-over-HTTPS deactivated",
