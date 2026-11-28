@@ -1,14 +1,15 @@
 package executor
 
 import (
-	"time"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Op is a single allowlisted operation. Nothing outside these kinds can run.
@@ -162,6 +163,14 @@ func Validate(op Op) error {
 		if len(op.Args) != 1 || !reUCIConfig.MatchString(op.Args[0]) {
 			return fmt.Errorf("invalid uci_commit args: %v", op.Args)
 		}
+	case "uci_init":
+		// Args: <config>. Creates an empty /etc/config/<config> so a named
+		// section can be declared on a fresh router, where `uci set
+		// <config>.<section>=<type>` fails with "Entry not found" (#840).
+		// Never overwrites an existing file.
+		if len(op.Args) != 1 || !reUCIConfig.MatchString(op.Args[0]) {
+			return fmt.Errorf("invalid uci_init args: %v", op.Args)
+		}
 	case "pkg_add", "apk_upgrade":
 		// Args: package names; apk on 25.12+, opkg on older releases.
 		// NOTE: `apk add <pkg>` does NOT upgrade an installed package in
@@ -232,6 +241,18 @@ func Run(op Op) error {
 		cmd = exec.Command("uci", "delete", op.Args[0])
 	case "uci_commit":
 		cmd = exec.Command("uci", "commit", op.Args[0])
+	case "uci_init":
+		path := filepath.Join(uciConfigDir, op.Args[0])
+		if _, err := os.Stat(path); err == nil {
+			return nil
+		}
+		if err := os.MkdirAll(uciConfigDir, 0o755); err != nil {
+			return fmt.Errorf("uci_init %s: %w", op.Args[0], err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			return fmt.Errorf("uci_init %s: %w", op.Args[0], err)
+		}
+		return nil
 	case "pkg_add":
 		if _, err := exec.LookPath("apk"); err == nil {
 			cmd = exec.Command("apk", append([]string{"add"}, op.Args...)...)
@@ -348,6 +369,10 @@ func Restore(config, content string) error {
 	}
 	return Run(Op{Kind: "uci_commit", Args: []string{config}})
 }
+
+// uciConfigDir is where UCI keeps its packages; a var so tests can point it
+// elsewhere instead of writing to /etc/config.
+var uciConfigDir = "/etc/config"
 
 // rcdDir holds the boot symlinks; a var so tests can point it elsewhere.
 var rcdDir = "/etc/rc.d"

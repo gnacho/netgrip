@@ -143,11 +143,8 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 		return ProbeWebDAV(), fmt.Errorf("pick at least one folder")
 	}
 	for _, p := range req.Paths {
-		if !reStoragePath.MatchString(p) {
+		if !webdavPathValid(p) {
 			return ProbeWebDAV(), fmt.Errorf("invalid folder %q", p)
-		}
-		if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
-			return ProbeWebDAV(), fmt.Errorf("%s is not a folder on this router", p)
 		}
 	}
 	if req.Port == 0 {
@@ -188,6 +185,9 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 	}
 
 	ops := []executor.Op{
+		// Creating the config first: `uci set webdav.main=service` on a
+		// router without /etc/config/webdav fails with "Entry not found".
+		{Kind: "uci_init", Args: []string{"webdav"}},
 		{Kind: "uci_set", Args: []string{"webdav.main", "service"}},
 		{Kind: "uci_set", Args: []string{"webdav.main.enabled", "1"}},
 		{Kind: "uci_set", Args: []string{"webdav.main.port", fmt.Sprintf("%d", req.Port)}},
@@ -204,9 +204,9 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 
 	// The service must answer on its port: lighttpd starts, loads mod_webdav
 	// and dies without it, which leaves the card saying "running" while the
-	// port is closed.
+	// port is closed. The check is a seam for the same reason as execOps.
 	time.Sleep(1500 * time.Millisecond)
-	if !executor.ServiceRunning(webdavService) {
+	if !webdavRunning() {
 		restoreFile(webdavConfPath, oldConf, hadConf)
 		_ = execRun(executor.Op{Kind: "initd", Args: []string{webdavService, "restart"}})
 		return ProbeWebDAV(), fmt.Errorf("the WebDAV server did not stay up with those settings; previous ones restored")
@@ -303,6 +303,20 @@ webdav.activate = "enable"
 
 accesslog.filename = "/var/log/webdav.log"
 `, req.Port, webdavHtpasswdPath, readOnly, aliases.String())
+}
+
+// webdavRunning reports whether the daemon is alive. A seam so tests do not
+// need a running lighttpd.
+var webdavRunning = func() bool { return executor.ServiceRunning(webdavService) }
+
+// webdavPathValid checks one share folder: inside /mnt and an existing
+// directory. A seam so the flow can be tested off a router.
+var webdavPathValid = func(p string) bool {
+	if !reStoragePath.MatchString(p) {
+		return false
+	}
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }
 
 // WebDAVRequest is what the card sends to configure the service.
