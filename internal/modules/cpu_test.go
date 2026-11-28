@@ -46,6 +46,20 @@ intr 12345
 // The first sample has nothing to compare against. Reporting a percentage
 // from boot-time totals would describe the average since boot, which is not
 // what a live card is claiming to show.
+// A counter that goes down must not become a huge negative rate. Interface
+// restarts reset the softnet columns to zero, and the rate is a difference
+// against the previous poll.
+func TestSoftnetRateAfterCounterReset(t *testing.T) {
+	var prev, cur int64 = 5000, 0 // the interface restarted
+	if got := counterRate(prev, cur, 2); got != 0 {
+		t.Fatalf("a reset counter must report 0, got %v", got)
+	}
+	// Going up still works, and the elapsed time divides it.
+	if got := counterRate(100, 300, 2); got != 100 {
+		t.Fatalf("normal growth: got %v want 100", got)
+	}
+}
+
 func TestProbeCPUWarmsUpBeforeReporting(t *testing.T) {
 	cpuState.mu.Lock()
 	cpuState.at, cpuState.cores, cpuState.softnet, cpuState.procs = timeZero(), nil, nil, nil

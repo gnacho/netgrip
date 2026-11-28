@@ -140,6 +140,17 @@ func readSoftnet() []softnetRow {
 	return parseSoftnet(string(b))
 }
 
+// counterRate is the per-second growth of a monotonic-looking counter between
+// two polls. The softnet columns are reset to zero when an interface restarts,
+// and a plain subtraction turns that into a huge negative rate for one poll:
+// a reset reports 0, which is the honest reading (#860).
+func counterRate(prev, cur int64, elapsed float64) float64 {
+	if cur <= prev || elapsed <= 0 {
+		return 0
+	}
+	return float64(cur-prev) / elapsed
+}
+
 // parseSoftnet decodes the hex columns of /proc/net/softnet_stat.
 func parseSoftnet(doc string) []softnetRow {
 	var out []softnetRow
@@ -317,8 +328,8 @@ func ProbeCPU() *CPUProbe {
 			core.Dropped = softnet[i].dropped
 			core.Squeezed = softnet[i].squeezed
 			if i < len(prevSoftnet) {
-				core.DroppedRate = round1(float64(softnet[i].dropped-prevSoftnet[i].dropped) / elapsed)
-				core.SqueezedRate = round1(float64(softnet[i].squeezed-prevSoftnet[i].squeezed) / elapsed)
+				core.DroppedRate = round1(counterRate(prevSoftnet[i].dropped, softnet[i].dropped, elapsed))
+				core.SqueezedRate = round1(counterRate(prevSoftnet[i].squeezed, softnet[i].squeezed, elapsed))
 			}
 		}
 		p.Cores = append(p.Cores, core)
