@@ -44,12 +44,22 @@ func CachedRead[T any](key string, ttl time.Duration, compute func() (T, error))
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.value != nil && time.Since(e.at) < ttl {
-		return e.value.(T), e.err
+	// Only a successful read is cached. A failure (uci busy during a commit,
+	// a command that timed out) says nothing about the next second, and
+	// caching it blanks every page reading that package until the ttl
+	// expires (#862).
+	if e.value != nil && e.err == nil && time.Since(e.at) < ttl {
+		return e.value.(T), nil
 	}
 	value, err := compute()
-	e.value, e.err, e.at = value, err, time.Now()
-	return value, err
+	if err != nil {
+		// Keep the key present so concurrent callers still dedupe through
+		// e.mu, but leave it empty so the next one retries.
+		e.value, e.err, e.at = nil, nil, time.Time{}
+		return value, err
+	}
+	e.value, e.err, e.at = value, nil, time.Now()
+	return value, nil
 }
 
 // InvalidateKey drops one cached entry (no-op when absent).
