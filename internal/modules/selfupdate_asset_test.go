@@ -333,3 +333,51 @@ func TestElfArchMatches(t *testing.T) {
 		t.Fatalf("unknown arch must fail closed, got %v %v", ok, err)
 	}
 }
+
+// A router on a network where github.com drops the connection while
+// api.github.com answers lost the whole update to one failed fetch (#811).
+func TestDownloadRetriesTransientFailure(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if hits.Add(1) < 3 {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+			return
+		}
+		_, _ = w.Write([]byte("asset-bytes"))
+	}))
+	defer srv.Close()
+
+	body, err := downloadBytesWithRetry(srv.URL, 3, 0)
+	if err != nil {
+		t.Fatalf("a transient failure must be retried, got: %v", err)
+	}
+	if string(body) != "asset-bytes" {
+		t.Fatalf("body = %q", body)
+	}
+	if got := hits.Load(); got != 3 {
+		t.Fatalf("server saw %d attempts, want 3", got)
+	}
+}
+
+// The final error has to name the cause and the attempts, so the panel can
+// say "cannot download the release asset" instead of a raw dial error.
+func TestDownloadFailureNamesTheCause(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close()
+		}
+	}))
+	defer srv.Close()
+
+	_, err := downloadBytesWithRetry(srv.URL, 2, 0)
+	if err == nil {
+		t.Fatal("every attempt failed, an error is expected")
+	}
+	if msg := err.Error(); !strings.Contains(msg, "attempts") {
+		t.Fatalf("the error must state how many attempts were made: %q", msg)
+	}
+}
