@@ -404,6 +404,7 @@ export const demoWifiChan: T.WifiChanRadio[] = [
       { bssid: "11:22:33:44:55:66", ssid: "Movistar-Plus", freq: 2437, channel: 6, signal: -80, width: 20 },
     ],
     suggestion: { channel: 11, width: 40, htmode: "HE40", reason: "less_congested", confidence: "high" },
+    plan: {"radio":"radio0","band":"2g","channel":6,"width":40,"htmode":"HE40","utilization":64,"scores":[{"channel":1,"score":2511,"neighbors":1,"strongest":-56,"dfs":false,"recommendable":true},{"channel":2,"score":627,"neighbors":1,"strongest":-56,"dfs":false,"recommendable":false},{"channel":3,"score":627,"neighbors":1,"strongest":-56,"dfs":false,"recommendable":false},{"channel":4,"score":27,"neighbors":2,"strongest":-70,"dfs":false,"recommendable":false},{"channel":5,"score":27,"neighbors":2,"strongest":-70,"dfs":false,"recommendable":false},{"channel":6,"score":110,"neighbors":2,"strongest":-70,"dfs":false,"recommendable":true},{"channel":7,"score":27,"neighbors":2,"strongest":-70,"dfs":false,"recommendable":false},{"channel":8,"score":27,"neighbors":2,"strongest":-70,"dfs":false,"recommendable":false},{"channel":9,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":10,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":11,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":true},{"channel":12,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":13,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false}],"recommended":11,"current_score":6510,"best_score":0,"reason":"less_congested","confidence":"high"},
   },
   {
     radio: "radio1", band: "5g", ifname: "phy1-ap0", channel: 44, width: 80, htmode: "HE80",
@@ -412,6 +413,7 @@ export const demoWifiChan: T.WifiChanRadio[] = [
       { bssid: "77:88:99:AA:BB:CC", ssid: "Vecinos-5G", freq: 5180, channel: 36, signal: -75, width: 80 },
     ],
     suggestion: { channel: 44, width: 80, htmode: "HE80", reason: "current_ok", confidence: "high" },
+    plan: {"radio":"radio1","band":"5g","channel":44,"width":80,"htmode":"HE80","utilization":12,"scores":[{"channel":36,"score":31,"neighbors":1,"strongest":-75,"dfs":false,"recommendable":true},{"channel":52,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":68,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":84,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":100,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":116,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":132,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":149,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":true}],"recommended":149,"current_score":1231,"best_score":0,"reason":"less_congested","confidence":"high"},
   },
 ];
 
