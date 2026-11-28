@@ -243,3 +243,23 @@ func TestRealReadingsVerdict(t *testing.T) {
 		t.Fatalf("5 GHz should stay on 36: rec=%d reason=%s", rec, reason)
 	}
 }
+
+// #852: the neighbour load is never negative, even when the channel in use
+// carries a lot of measured airtime.
+func TestNeighbourLoadIsNeverNegative(t *testing.T) {
+	scores := bandBlocks("2g", 20)
+	for i := range scores {
+		scores[i].Score, scores[i].Neighbors = 0, 0
+	}
+	// Channel 1 quiet, channel 11 with a real neighbour.
+	scores[0].Score, scores[0].Neighbors = 100, 1
+	scores[10].Score, scores[10].Neighbors = 900, 2
+
+	// 80% airtime on channel 1: the load of 1 is 100, not negative, so a
+	// quieter recommendable channel wins. 6 and 11 are both at 0, so the
+	// assertion is "leaves channel 1", not a specific target.
+	rec, reason, _, _ := recommendFromScores(scores, 1, 20, "2g", 80, true)
+	if rec == 1 || reason != "less_congested" {
+		t.Fatalf("a saturated channel must be left: rec=%d reason=%s", rec, reason)
+	}
+}
