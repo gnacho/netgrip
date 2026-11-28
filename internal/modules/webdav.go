@@ -41,7 +41,6 @@ const (
 var webdavModules = map[string]string{
 	"mod_auth":       "lighttpd-mod-auth",
 	"mod_authn_file": "lighttpd-mod-authn_file",
-	"mod_alias":      "lighttpd-mod-alias",
 	"mod_webdav":     "lighttpd-mod-webdav",
 }
 
@@ -50,7 +49,6 @@ var webdavPackages = []string{
 	"lighttpd-mod-webdav",
 	"lighttpd-mod-auth",
 	"lighttpd-mod-authn_file",
-	"lighttpd-mod-alias",
 }
 
 // WebDAVProbe is the state of the WebDAV service.
@@ -282,25 +280,47 @@ func htpasswdHash(user, password string) (string, error) {
 	return line, nil
 }
 
-// webdavConfig renders the lighttpd config. Everything is explicit: the panel
-// replaces the whole file, so a hand edit is not silently lost, it is
-// overwritten on the next save.
+// webdavConfig renders the lighttpd config.
+//
+// WebDAV is served from a document root, not from a path prefix: with
+// alias.url the root answers 403 and nothing is reachable (#844, measured on
+// lighttpd 1.4.85). One folder is the root, several become one $HTTP block
+// each keyed on their own name, which is how the client sees them
+// (/<folder>/...). The panel replaces the whole file, so a hand edit is not
+// silently lost, it is overwritten on the next save.
 func webdavConfig(req WebDAVRequest) string {
-	var aliases strings.Builder
-	for _, p := range req.Paths {
-		alias := "/" + filepath.Base(p) + "/"
-		fmt.Fprintf(&aliases, "alias.url += ( %q => %q )\n", alias, p)
-	}
 	readOnly := ""
 	if req.ReadOnly {
 		// The module refuses a write when the directory is marked read-only.
-		readOnly = "\n        $HTTP[\"url\"] =~ \"^/\" {\n            webdav.is-readonly = \"enable\"\n        }\n"
+		readOnly = "webdav.is-readonly = \"enable\"\n"
 	}
+
+	var body string
+	switch len(req.Paths) {
+	case 1:
+		body = fmt.Sprintf(`server.document-root = %q
+webdav.activate = "enable"
+%s`, req.Paths[0], readOnly)
+	default:
+		// One location per folder. The document root is the first one so a
+		// bare "/" keeps answering, and the rest are matched by name.
+		body = fmt.Sprintf("server.document-root = %q\n", req.Paths[0])
+		for _, p := range req.Paths {
+			alias := "/" + filepath.Base(p)
+			body += fmt.Sprintf(`
+$HTTP["url"] =~ "^%s(/|$)" {
+    server.document-root = %q
+    webdav.activate = "enable"
+    %s
+}
+`, alias, p, readOnly)
+		}
+	}
+
 	return fmt.Sprintf(`# Generado por NetGrip (#826). No editar a mano: se sobrescribe.
-server.document-root = "/usr/share/lighttpd/dav-root"
 server.port = %d
 server.bind = "0.0.0.0"
-server.modules += ( "mod_auth", "mod_authn_file", "mod_alias", "mod_webdav" )
+server.modules += ( "mod_auth", "mod_authn_file", "mod_webdav" )
 
 auth.backend = "htpasswd"
 auth.backend.htpasswd.userfile = %q
@@ -310,11 +330,9 @@ auth.require = ( "/" => (
     "require" => "valid-user"
 ) )
 
-webdav.activate = "enable"
 %s
-%sindex-file.names = ()
-
-`, req.Port, webdavHtpasswdPath, readOnly, aliases.String())
+index-file.names = ()
+`, req.Port, webdavHtpasswdPath, body)
 }
 
 // webdavRunning reports whether the daemon is alive. A seam so tests do not
