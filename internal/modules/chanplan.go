@@ -197,8 +197,12 @@ type ChannelPlan struct {
 // conservative on purpose.
 func recommendFromScores(scores []ChannelScore, current, width int, band string, utilization float64, scanComplete bool) (recommended int, reason, confidence string, bestScore int) {
 	var (
-		bestCh, best         int
-		currentScore         = math.MaxInt
+		bestCh, best int
+		currentScore = math.MaxInt
+		// currentLoad is the neighbour load of the block in use, WITHOUT the
+		// measured airtime: that is the number a candidate has to beat, and
+		// it is copied, never recomputed by subtraction (#852).
+		currentLoad          int
 		currentRecommendable bool
 	)
 	best = math.MaxInt
@@ -211,6 +215,7 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		}
 		if current >= b.Channel && current <= b.Channel+blockSpan*4 {
 			currentScore = score
+			currentLoad = b.Score
 			currentRecommendable = b.Recommendable
 		}
 		if b.Recommendable && score < best {
@@ -231,18 +236,18 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 	}
 
 	// The measured airtime belongs to the channel in use: a new channel has
-	// no history, not less noise. When both carry the same neighbour load,
-	// the airtime is not a reason to move (#848), or an idle 5 GHz radio
-	// would hop every time it measures 2% busy and find an empty block.
-	// This comes after the DFS rule on purpose: radar kicks you out
-	// whatever the noise.
-	currentNeighbourLoad := currentScore - addUtilization(0, utilization)
+	// no history, not less noise, so the candidate is compared against the
+	// neighbour load of the block in use and not against its score. The load
+	// is read straight from the block (#852: subtracting the airtime from a
+	// score that never contained it produced a negative load and froze the
+	// verdict on 2.4 GHz).
 
 	// A 2.4 GHz channel outside 1/6/11 is not represented as a block of its
 	// own, so it is not a candidate to stay: it is scored directly and the
 	// usual 30% rule decides.
 	if currentScore == math.MaxInt {
 		currentScore = channelScoreFor(scores, current)
+		currentLoad = currentScore
 		currentRecommendable = false
 	}
 
@@ -253,13 +258,13 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		// Out of DFS (or out of an overlapped channel on 2.4 GHz) even with
 		// no neighbours: radar kicks you out anyway.
 		return bestCh, "avoid_dfs", "high", best
-	case bestCh != 0 && neighbors > 0 && best < currentNeighbourLoad && best*100 <= currentScore*70:
+	case bestCh != 0 && neighbors > 0 && best < currentLoad && best*100 <= currentScore*70:
 		// 30% quieter or it is not worth dropping every client. Compared
 		// against the neighbour load, not the raw score: the airtime of the
 		// channel in use is not something a new channel improves on, and a
 		// strictly lower load does get through here (#850).
 		return bestCh, "less_congested", "high", best
-	case best >= currentNeighbourLoad:
+	case best >= currentLoad:
 		// Same neighbour load: the rest of the current score is airtime of
 		// the channel already in use, and a new channel has no history, not
 		// less noise. Without this an idle 5 GHz radio would hop every time
