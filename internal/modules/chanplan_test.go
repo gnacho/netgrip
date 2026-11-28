@@ -218,3 +218,28 @@ func TestRealDifferenceStillMoves(t *testing.T) {
 		t.Fatalf("a crowded block must move: rec=%d reason=%s", rec, reason)
 	}
 }
+
+// #850: the real AX9000 readings, both of them.
+func TestRealReadingsVerdict(t *testing.T) {
+	// 2.4 GHz on channel 1: two neighbours (-66 on 1, -62 on 9) plus a very
+	// loud one on 4/6. Channel 11 is quieter, so it must move.
+	n24 := []WifiChanNeighbor{
+		{Channel: 1, Signal: -66}, {Channel: 4, Signal: -25}, {Channel: 4, Signal: -80},
+		{Channel: 6, Signal: -25}, {Channel: 6, Signal: -78}, {Channel: 9, Signal: -62},
+	}
+	scores := bandBlocks("2g", 20)
+	for i := range scores {
+		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(n24, scores[i].Channel)
+	}
+	if rec, reason, _, _ := recommendFromScores(scores, 1, 20, "2g", 29.7, true); rec != 11 || reason != "less_congested" {
+		t.Fatalf("2.4 GHz should move to 11: rec=%d reason=%s", rec, reason)
+	}
+
+	// 5 GHz on 36 with a faint neighbour on 52 and 2.8% airtime: nothing
+	// reaches 149, so it stays.
+	five := bandBlocks("5g", 80)
+	five[1].Score, five[1].Neighbors = 5, 1
+	if rec, reason, _, _ := recommendFromScores(five, 36, 80, "5g", 2.8, true); rec != 36 || reason != "current_ok" {
+		t.Fatalf("5 GHz should stay on 36: rec=%d reason=%s", rec, reason)
+	}
+}
