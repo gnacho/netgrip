@@ -373,17 +373,33 @@ func StartSelfUpdate(currentVersion string) error {
 func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 	setUpdateStatus("downloading", 0, "")
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Get(target.AssetURL)
-	if err != nil {
-		failUpdate("download: %v", err)
-		return
+	// The binary is the big download, and the one that used to die on a
+	// single dropped connection (#811). Retry the request itself; a failure
+	// mid-stream restarts the file, which is cheaper than losing the update.
+	var (
+		resp *http.Response
+		err  error
+	)
+	delay := 2 * time.Second
+	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		client := &http.Client{Timeout: 120 * time.Second}
+		resp, err = client.Get(target.AssetURL)
+		if err == nil && resp.StatusCode == 200 {
+			break
+		}
+		if err == nil {
+			err = fmt.Errorf("HTTP %d", resp.StatusCode)
+			resp.Body.Close()
+		}
+		if attempt == downloadAttempts {
+			failUpdate("cannot download the release asset after %d attempts, check outbound HTTPS from the router: %v", downloadAttempts, err)
+			return
+		}
+		setUpdateStatus("downloading", 0, "")
+		time.Sleep(delay)
+		delay *= 2
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		failUpdate("download: HTTP %d", resp.StatusCode)
-		return
-	}
 
 	total := target.AssetSize
 	if total <= 0 {
@@ -738,6 +754,48 @@ func parseSemver(v string) (out [3]int, ok bool) {
 	return [3]int{a, b, c}, true
 }
 
+// downloadAttempts is how many times a release asset fetch is tried. The check
+// itself (api.github.com) and the asset host (github.com, raw.githubusercontent.com)
+// are different endpoints, and on some networks the first one answers while the
+// others drop the connection: a single attempt lost the whole update (#811).
+const downloadAttempts = 4
+
+// downloadBytesWithRetry fetches a small asset, retrying transient failures
+// with a short backoff. The final error says how many attempts were made, so
+// the panel can tell the user what to look at instead of one raw dial error.
+func downloadBytesWithRetry(url string, attempts int, baseDelay time.Duration) ([]byte, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+	var lastErr error
+	delay := baseDelay
+	for i := 0; i < attempts; i++ {
+		if i > 0 && delay > 0 {
+			time.Sleep(delay)
+			delay *= 2
+		}
+		body, err := downloadBytesOnce(url)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+	}
+	return nil, fmt.Errorf("cannot download the release asset after %d attempts, check outbound HTTPS from the router: %w", attempts, lastErr)
+}
+
+func downloadBytesOnce(url string) ([]byte, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
+}
+
 // downloadToFile streams a release asset to path.
 func downloadToFile(url, path string) error {
 	client := &http.Client{Timeout: 120 * time.Second}
@@ -761,18 +819,10 @@ func downloadToFile(url, path string) error {
 	return f.Close()
 }
 
-// downloadBytes fetches a small release asset (digest/signature) into memory.
+// downloadBytes fetches a small release asset (digest/signature) into memory,
+// retrying a transient failure.
 func downloadBytes(url string) ([]byte, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return io.ReadAll(resp.Body)
+	return downloadBytesWithRetry(url, downloadAttempts, 2*time.Second)
 }
 
 // verifyReleaseDigest checks the ed25519 signature over the .sha256 file
