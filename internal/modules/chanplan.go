@@ -268,12 +268,14 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		// Same neighbour load: the rest of the current score is airtime of
 		// the channel already in use, and a new channel has no history, not
 		// less noise. Without this an idle 5 GHz radio would hop every time
-		// it measures 2% busy and finds an empty block (#848).
-		return current, "current_ok", "high", best
+		// it measures 2% busy and finds an empty block (#848). The best score
+		// shown is the block's own load, not the score inflated by airtime,
+		// which read as "now 3299, best 3299" on the deployed router (#855).
+		return current, "current_ok", "high", currentLoad
 	case !scanComplete:
-		return current, "partial", "low", best
+		return current, "partial", "low", currentLoad
 	default:
-		return current, "current_ok", "high", best
+		return current, "current_ok", "high", currentLoad
 	}
 }
 
