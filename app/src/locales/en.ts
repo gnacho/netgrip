@@ -286,6 +286,10 @@ export default {
       title: "What is WebDAV?",
       body: "A way to open the disk from apps that do not speak SMB, such as Files on iOS or most Android file managers. It uses a user and a password, and by default it only lets you read.",
     },
+    dmz: {
+      title: "DMZ",
+      body: "One device receives all traffic coming from the internet. A console that wants open NAT asks for it, but that device stops being protected by the router.",
+    },
     dns: {
       title: "What is DNS?",
       body: "Translates names like 'nas' or 'wikipedia.org' into addresses. These options control who does the translating.",
@@ -2977,6 +2981,23 @@ export default {
       },
     },
     freeOf: "{{free}} free of {{total}}",
+  },
+
+
+  dmz: {
+    title: "DMZ",
+    desc: "One device receives all incoming internet traffic, without opening ports one by one. Useful for a console that wants open NAT. That device loses the router's protection.",
+    active: "DMZ active",
+    activeHint: "All incoming traffic that matches no other rule goes to that device. Remove it as soon as you stop needing it.",
+    remove: "Remove DMZ",
+    choose: "Pick a device",
+    put: "Put in DMZ",
+    saved: "DMZ saved.",
+    foreign: "A DMZ already exists outside NetGrip and points at {{host}}. It is shown here but not touched.",
+    confirmTitle: "Put a device in the DMZ?",
+    confirmBody: "All internet traffic that matches no other rule will go to {{host}} ({{ip}}). That device is exposed: a security flaw in it lets anyone use it to get into your network.",
+    removeTitle: "Remove the DMZ?",
+    removeBody: "{{ip}} goes back behind the firewall. Whatever needed open ports will stop working.",
   },
   fleet: {
     title: "Router Fleet",

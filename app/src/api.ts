@@ -266,6 +266,13 @@ const realApi = {
     request<{ password: string }>("/api/storage/webdav/password", {
       method: "POST",
     }),
+  dmz: () => request<import("./types").DMZProbe>("/api/firewall/dmz"),
+  setDMZ: (host: string, confirm: boolean) =>
+    request<import("./types").ModuleResult<import("./types").DMZProbe>>("/api/firewall/dmz", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ host, confirm }),
+    }),
   mode: () => request<import("./types").ModeProbe>("/api/mode"),
   setMode: (target: "router" | "ap") =>
     request<import("./types").ModuleResult<import("./types").ModeProbe>>("/api/mode", {
