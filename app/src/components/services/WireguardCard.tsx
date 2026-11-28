@@ -450,7 +450,7 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
             onConfirm={() => {
               const p = delTarget;
               setDelTarget(undefined);
-              if (p) apply(() => api.deleteWgPeer(p.public_key), t("wg.peerDeleted"));
+              if (p) { void apply(() => api.deleteWgPeer(p.public_key), t("wg.peerDeleted")); }
             }}
             title={t("wg.deleteTitle", { name: delTarget?.name || shortKey(delTarget?.public_key ?? "") })}
             consequence={t("wg.deleteConsequence")}

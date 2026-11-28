@@ -138,7 +138,7 @@ export function PortForwardCard({ probe, onChange }: {
   };
 
   const addRule = (srcDport: string, destIP: string, destPort: string, proto: string) => {
-    run(() => api.addFwdRule(srcDport, destIP, destPort, proto)).then((res) => {
+    void run(() => api.addFwdRule(srcDport, destIP, destPort, proto)).then((res) => {
       if (res?.status === "applied") {
         onChange(res.state);
         setModal(undefined);
@@ -147,7 +147,7 @@ export function PortForwardCard({ probe, onChange }: {
   };
 
   const updateRule = (section: string, draft: FwdDraft) => {
-    run(() => api.updateFwdRule(section, draft.name, draft.srcDport, draft.destIP, draft.destPort, draft.proto)).then((res) => {
+    void run(() => api.updateFwdRule(section, draft.name, draft.srcDport, draft.destIP, draft.destPort, draft.proto)).then((res) => {
       if (res?.status === "applied") {
         onChange(res.state);
         setEditing(undefined);
@@ -156,7 +156,7 @@ export function PortForwardCard({ probe, onChange }: {
   };
 
   const deleteRule = (r: FwdRule) => {
-    run(() => api.deleteFwdRule(r.section)).then(async (res) => {
+    void run(() => api.deleteFwdRule(r.section)).then(async (res) => {
       if (res?.status === "applied") onChange(res.state);
       else onChange(await api.portforward().catch(() => probe!));
     });

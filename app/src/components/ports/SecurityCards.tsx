@@ -33,7 +33,7 @@ export function PortIsolationCard() {
       setProbe(p);
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
@@ -124,7 +124,7 @@ export function PortSecurityCard() {
       setProbe(p);
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
@@ -209,7 +209,7 @@ export function PortSecurityCard() {
                   <Toggle
                     checked={p.learning}
                     busy={busyPort === p.port}
-                    onChange={(v) => { if (!v) requestLearningOff(p.port); else void setLearning(p.port, true); }}
+                    onChange={(v) => { if (!v) requestLearningOff(p.port); else { void setLearning(p.port, true); } }}
                     label={t("ports.learnTitle")}
                   />
                 </div>
@@ -270,7 +270,7 @@ export function PortSecurityCard() {
               type="text"
               value={macText}
               onChange={(e) => setMacText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void addMac(); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { void addMac(); } }}
               placeholder={t("ports.fdbMacPlaceholder")}
               aria-label={t("ports.fdbMacPlaceholder")}
               className="h-9 w-44 max-w-full rounded-sm border border-border bg-surface-2 px-3 font-mono text-small outline-none focus:border-accent ring-focus"
@@ -294,7 +294,7 @@ export function PortSecurityCard() {
           const port = pendingLearning;
           setConfirmLearn(undefined);
           setPendingLearning(undefined);
-          if (port) void setLearning(port, false);
+          if (port) { void setLearning(port, false); }
         }}
         title={t("ports.learnOffTitle")}
         consequence={t("ports.learnOffConfirm", { port: confirmLearn ?? "" })}

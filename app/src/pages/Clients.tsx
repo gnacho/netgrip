@@ -228,12 +228,12 @@ export function ClientsPage() {
   }, []);
 
   // Polls stop while the tab is hidden and resume on the way back (#815).
-  useEffect(() => { loadBlocked(); loadQos(); loadParental(); }, [loadBlocked, loadQos, loadParental]);
+  useEffect(() => { void loadBlocked(); void loadQos(); void loadParental(); }, [loadBlocked, loadQos, loadParental]);
   usePolling(load, 5000);
   usePolling(loadQuota, 30000);
 
   useEffect(() => {
-    if (detailTarget) { loadQos(); loadQuota(); }
+    if (detailTarget) { void loadQos(); void loadQuota(); }
   }, [detailTarget, loadQos, loadQuota]);
 
   const filtered = useMemo(() => {
@@ -735,7 +735,7 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
             {error && <p className="text-small text-danger mb-2">{error}</p>}
             <div className="flex items-center justify-between mb-3">
               <span className="text-small font-medium">{t("clients.limitTitle")}</span>
-              <Toggle checked={enabled} onChange={(v) => { setEnabled(v); if (!v) removeLimit(); }} label={t("clients.limitTitle")} />
+              <Toggle checked={enabled} onChange={(v) => { setEnabled(v); if (!v) { void removeLimit(); } }} label={t("clients.limitTitle")} />
             </div>
             {enabled && (
               <div className="flex flex-col gap-3">
@@ -755,7 +755,7 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
                   </Field>
                 </div>
                 <div className="flex justify-end gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); removeLimit(); }}>{t("common.remove")}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); void removeLimit(); }}>{t("common.remove")}</Button>
                   <Button size="sm" loading={busy} onClick={saveLimit}>{t("common.save")}</Button>
                 </div>
               </div>
@@ -979,7 +979,7 @@ function QuotaSection({ client, quota, usage, applicable, onChanged }: {
 
   const toggle = (v: boolean) => {
     setEnabled(v);
-    if (!v) remove();
+    if (!v) { void remove(); }
   };
 
   return (
@@ -1049,7 +1049,7 @@ function QuotaSection({ client, quota, usage, applicable, onChanged }: {
             </Field>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); remove(); }}>{t("common.remove")}</Button>
+            <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); void remove(); }}>{t("common.remove")}</Button>
             <Button size="sm" loading={busy} onClick={save}>{t("common.save")}</Button>
           </div>
         </div>

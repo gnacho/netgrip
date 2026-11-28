@@ -40,7 +40,7 @@ export function PortStatsCard() {
         // se reintenta en el próximo poll
       }
     };
-    load();
+    void load();
     const interval = setInterval(load, 3000);
     return () => clearInterval(interval);
   }, []);

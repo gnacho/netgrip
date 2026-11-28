@@ -87,9 +87,9 @@ export function useLang() {
     try { localStorage.setItem(LANG_KEY, v); } catch { /* sin persistencia */ }
     if (v === "auto") {
       const browserLang = navigator.language.startsWith("es") ? "es" : "en";
-      i18n.changeLanguage(browserLang);
+      void i18n.changeLanguage(browserLang);
     } else {
-      i18n.changeLanguage(v);
+      void i18n.changeLanguage(v);
     }
   }, [i18n]);
 

@@ -138,7 +138,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
   const ipChanged = ipaddr.trim() !== cfg.ipaddr;
 
   const save = () => {
-    run(async () => {
+    void run(async () => {
       let last: Awaited<ReturnType<typeof api.setLan>> | undefined;
       if (lanDirty) {
         last = await api.setLan({ ipaddr: ipaddr.trim(), netmask, confirm: ipChanged });

@@ -56,7 +56,7 @@ export function WebDAVCard({ probe, mounts, onChanged, index = 2 }: {
   };
 
   const save = () => {
-    run(() => api.setWebDAV({
+    void run(() => api.setWebDAV({
       paths,
       port: Number(port) || 8081,
       user: user.trim(),

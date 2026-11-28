@@ -59,7 +59,7 @@ export function UpdateCard({ board, update, onChange }: {
       const j = await begin(() => api.wizardPackages(["owut"]));
       if (j.phase === "done") {
         push({ tone: "ok", text: t("update.owutInstalled") });
-        recheck();
+        void recheck();
       } else {
         push({ tone: "danger", text: j.error || t("update.failed") });
       }
@@ -177,7 +177,7 @@ export function UpdateCard({ board, update, onChange }: {
                       onChange={(e) => {
                         const start = Number(e.target.value);
                         const end = start + 2 <= 24 ? start + 2 : start + 2 - 24;
-                        saveSched({ windowStart: start, windowEnd: end });
+                        void saveSched({ windowStart: start, windowEnd: end });
                       }}
                     >
                       {Array.from({ length: 24 }, (_, h) => (

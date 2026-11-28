@@ -39,7 +39,7 @@ export function TimeCard({ index = 0 }: { index?: number }) {
     if (zone && zone !== probe?.zone) patch.zone = zone;
     if (ntp !== (probe?.ntp_server ?? "")) patch.ntp_server = ntp;
     if (Object.keys(patch).length === 0) return;
-    run(() => api.setTime(patch)).then((res) => {
+    void run(() => api.setTime(patch)).then((res) => {
       if (res) setProbe(res.state);
     });
   };

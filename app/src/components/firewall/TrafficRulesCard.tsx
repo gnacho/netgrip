@@ -204,7 +204,7 @@ export function TrafficRulesCard() {
 
   const addRule = (rule: FirewallRuleAdd) => {
     const risk = lockoutRisk(rule, probe?.mgmt_cidr);
-    run(() => api.addFirewallRule(rule, risk)).then((res) => {
+    void run(() => api.addFirewallRule(rule, risk)).then((res) => {
       if (res?.status !== "applied") return;
       setModal(false);
       if (res.confirm) {
@@ -217,7 +217,7 @@ export function TrafficRulesCard() {
 
   const updateRule = (section: string, rule: FirewallRuleAdd) => {
     const risk = lockoutRisk(rule, probe?.mgmt_cidr);
-    run(() => api.updateFirewallRule(section, rule, risk)).then((res) => {
+    void run(() => api.updateFirewallRule(section, rule, risk)).then((res) => {
       if (res?.status !== "applied") return;
       setEditing(undefined);
       if (res.confirm) {
@@ -229,7 +229,7 @@ export function TrafficRulesCard() {
   };
 
   const delRule = (section: string) => {
-    run(() => api.deleteFirewallRule(section)).then((res) => {
+    void run(() => api.deleteFirewallRule(section)).then((res) => {
       if (res) setProbe(res.state);
     });
   };

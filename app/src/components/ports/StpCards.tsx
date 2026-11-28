@@ -40,7 +40,7 @@ export function StpBridgeCard({ index = 0 }: { index?: number }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error || (probe && !probe.applicable)) return null;
   if (!probe || !form) {
@@ -168,7 +168,7 @@ export function StpPortsCard({ index = 1 }: { index?: number }) {
       setExtras((prev) => prev.filter((port) => p.ports.some((x) => x.port === port)));
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error || (probe && !probe.applicable)) return null;
   if (!probe) {
@@ -208,7 +208,7 @@ export function StpPortsCard({ index = 1 }: { index?: number }) {
     if (!Number.isNaN(cost) && cost !== port.path_cost) edit.path_cost = cost;
     if (!Number.isNaN(prio) && prio !== port.priority) edit.priority = prio;
     setDrafts((prev) => { const next = { ...prev }; delete next[port.port]; return next; });
-    if (edit.path_cost !== undefined || edit.priority !== undefined) void apply(port, edit);
+    if (edit.path_cost !== undefined || edit.priority !== undefined) { void apply(port, edit); }
   };
 
   /** Devuelve la boca a los valores por defecto del kernel y la quita. */

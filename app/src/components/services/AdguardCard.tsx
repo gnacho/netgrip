@@ -45,7 +45,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
   const rc = useRollbackConfirm();
 
   const load = () => api.dns().then(setCfg).catch(() => {});
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
 
   const credState = cfg?.adguard_credentials;
   useEffect(() => {
@@ -80,7 +80,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.protectionFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusyWith(null);
-      load();
+      void load();
     }
   };
 
@@ -98,7 +98,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.protectionFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusyWith(null);
-      load();
+      void load();
     }
   };
 
@@ -109,7 +109,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       if (res.error) push({ tone: "danger", text: t("adguard.actionFailed"), detail: res.error });
       else {
         if (res.state) setCfg(res.state);
-        load();
+        void load();
       }
     } finally {
       setBusyWith(null);
@@ -144,7 +144,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.clientsFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setClientsBusy(false);
-      load();
+      void load();
     }
   };
 
@@ -163,7 +163,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.forwardersFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setFwdBusy(false);
-      load();
+      void load();
     }
   };
 
@@ -180,7 +180,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.dohFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setDohBusy(false);
-      load();
+      void load();
     }
   };
 
@@ -197,7 +197,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.dohFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setDohBusy(false);
-      load();
+      void load();
     }
   };
 
@@ -215,7 +215,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       push({ tone: "danger", text: t("adguard.credFailed"), detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setCredBusy(false);
-      load();
+      void load();
     }
   };
 
@@ -451,7 +451,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
         confirmLabel={t("adguard.disableConfirm")}
         busy={busy}
       />
-          <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={rc.keep} onRevert={() => { rc.revert(); load(); }} />
+          <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={rc.keep} onRevert={() => { rc.revert(); void load(); }} />
 </Card>
   );
 }

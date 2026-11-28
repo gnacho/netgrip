@@ -69,7 +69,7 @@ export function Wizard({ onDone }: { onDone: () => void }) {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     return () => window.clearTimeout(timer.current);
   }, [load]);
 
@@ -123,7 +123,7 @@ export function Wizard({ onDone }: { onDone: () => void }) {
   const next = useCallback(() => {
     const idx = steps.indexOf(step);
     if (idx >= 0 && idx < steps.length - 1) go(steps[idx + 1]);
-    else finish();
+    else { void finish(); }
   }, [steps, step, go, finish]);
 
   const prev = useCallback(() => {

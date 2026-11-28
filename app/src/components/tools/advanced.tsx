@@ -27,7 +27,7 @@ export function IgmpCard() {
     try { setProbe(await api.igmp()); }
     catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
@@ -107,7 +107,7 @@ export function StormControlCard() {
       setExtras((prev) => prev.filter((port) => p.ports.some((x) => x.port === port)));
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
@@ -150,7 +150,7 @@ export function StormControlCard() {
   };
 
   const commitGlobal = () => {
-    if (appliedPct > 0 && globalPct !== appliedPct) void applyAll(globalPct);
+    if (appliedPct > 0 && globalPct !== appliedPct) { void applyAll(globalPct); }
   };
 
   return (
@@ -195,7 +195,7 @@ export function StormControlCard() {
         {shown.map((sp) => {
           const pct = drafts[sp.port] ?? sp.percent;
           const commit = () => {
-            if (pct !== sp.percent) void applyPort(sp.port, pct);
+            if (pct !== sp.percent) { void applyPort(sp.port, pct); }
           };
           return (
             <div key={sp.port} className="flex items-center gap-2 sm:gap-3">
@@ -273,7 +273,7 @@ export function MacAclCard() {
       setExtras((prev) => prev.filter((port) => p.ports.some((x) => x.port === port)));
     } catch { setError(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   if (error) {
     return (
