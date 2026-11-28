@@ -386,7 +386,10 @@ function FeedDirectionControl({ feed, onChange }: { feed: BanipFeed; onChange: (
 function FeedsTab({ probe, busy, onSaved, onError }: { probe: BanipProbe; busy: boolean; onSaved: (p: BanipProbe) => void; onError: (msg: string) => void }) {
   const { t } = useTranslation();
   // Defensivo: una version vieja del backend puede mandar null (#616).
-  const feeds = probe.feeds ?? [];
+  // Memoizado: `?? []` crea un array nuevo en cada render, y el efecto de
+  // abajo lo usa como dependencia, así que sin esto se re-disparaba en cada
+  // render y machacaba lo que el usuario estaba editando (#869).
+  const feeds = useMemo(() => probe.feeds ?? [], [probe.feeds]);
   const [draft, setDraft] = useState<BanipFeed[]>(feeds);
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);

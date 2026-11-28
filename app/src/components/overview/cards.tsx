@@ -252,7 +252,7 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
   useEffect(() => {
     const load = () => api.cpu().then(setCpu).catch(() => {});
     void load();
-    const id = setInterval(load, 5000);
+    const id = setInterval(() => { void load(); }, 5000);
     return () => clearInterval(id);
   }, []);
 
@@ -421,7 +421,7 @@ export function LiveTrafficCard() {
       await poll();
       if (cancelled) return;
       const n = samplesRef.current?.length ?? 0;
-      timer = window.setTimeout(tick, n >= 3 ? 2000 : 600);
+      timer = window.setTimeout(() => { void tick(); }, n >= 3 ? 2000 : 600);
     };
     void tick();
     return () => { cancelled = true; clearTimeout(timer); };
@@ -637,7 +637,7 @@ export function ClientsCard({ onNavigate, wireless, role = "router", className =
 
   useEffect(() => {
     load().catch(() => {});
-    const id = window.setInterval(() => load().catch(() => {}), 3000);
+    const id = window.setInterval(() => { void load().catch(() => {}); }, 3000);
     return () => clearInterval(id);
   }, [load]);
 

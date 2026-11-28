@@ -303,7 +303,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               <span className="text-small whitespace-nowrap">{t("access.forceHttps")}</span>
               <Toggle checked={webForce} onChange={setWebForce} label={t("access.forceHttps")} />
             </>,
-            saveWeb, web,
+            () => { void saveWeb(); }, web,
           )}
 
           {sectionRow(
@@ -317,7 +317,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               <Input type="number" mono min={1} max={65535} value={sshPort}
                 aria-label={t("access.sshPort")} onChange={(e) => setSshPort(e.target.value)} className="w-20" />
             </>,
-            saveSsh, ssh,
+            () => { void saveSsh(); }, ssh,
           )}
         </div>
       )}
