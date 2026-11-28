@@ -253,13 +253,18 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		// Out of DFS (or out of an overlapped channel on 2.4 GHz) even with
 		// no neighbours: radar kicks you out anyway.
 		return bestCh, "avoid_dfs", "high", best
-	case best >= currentNeighbourLoad:
-		// Nothing to gain: same neighbour load, the rest is airtime of the
-		// channel already in use.
-		return current, "current_ok", "high", best
-	case bestCh != 0 && neighbors > 0 && best < currentScore && best*100 <= currentScore*70:
-		// 30% quieter or it is not worth dropping every client.
+	case bestCh != 0 && neighbors > 0 && best < currentNeighbourLoad && best*100 <= currentScore*70:
+		// 30% quieter or it is not worth dropping every client. Compared
+		// against the neighbour load, not the raw score: the airtime of the
+		// channel in use is not something a new channel improves on, and a
+		// strictly lower load does get through here (#850).
 		return bestCh, "less_congested", "high", best
+	case best >= currentNeighbourLoad:
+		// Same neighbour load: the rest of the current score is airtime of
+		// the channel already in use, and a new channel has no history, not
+		// less noise. Without this an idle 5 GHz radio would hop every time
+		// it measures 2% busy and finds an empty block (#848).
+		return current, "current_ok", "high", best
 	case !scanComplete:
 		return current, "partial", "low", best
 	default:
