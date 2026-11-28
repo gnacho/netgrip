@@ -38,7 +38,7 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
     const poll = setInterval(refresh, STATUS_POLL_MS);
     const tick = setInterval(() => forceTick((n) => n + 1), 30_000);
     return () => { clearInterval(poll); clearInterval(tick); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   const save = async () => {

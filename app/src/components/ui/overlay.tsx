@@ -65,7 +65,11 @@ export function Modal({ open, onClose, title, children, footer, wide = false, xl
           p-4 md:p-5 animate-fade-up`}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border-strong md:hidden" aria-hidden="true" />
-        {(title || true) && (
+        {/* Sin título no hay barra: el modal se cierra con Escape, con el
+            fondo o desde el botón de su footer. Antes la condición era
+            `title || true`, que siempre es cierta y dejaba una barra vacía
+            con una X huérfana en los modales que no pasan título. */}
+        {title && (
           <div className="flex items-center gap-2 mb-3">
             {title && <h2 className="text-h2 flex-1 min-w-0">{title}</h2>}
             <button type="button" onClick={onClose} aria-label="×"
