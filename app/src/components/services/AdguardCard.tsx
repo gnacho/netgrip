@@ -367,12 +367,26 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
           )}
 
           <div className="mt-4 border-t border-border pt-3">
-            <div className="flex items-center gap-3">
-              <span className="flex flex-1 min-w-0 items-center gap-1.5 text-small font-medium text-secondary">
+            {/* #824: el proveedor vive en la misma fila que el interruptor.
+                Solo baja a su propia línea cuando no cabe. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-small font-medium text-secondary">
                 {t("adguard.dohTitle")}
                 <HelpTip title={t("adguard.dohTitle")} body={t("adguard.dohHint")} />
               </span>
-              {cfg.doh_enabled && (
+              {!cfg.doh_enabled ? (
+                <select
+                  value={effectiveProvider}
+                  onChange={(e) => setProvider(e.target.value)}
+                  aria-label={t("adguard.dohProviderLabel")}
+                  className={SELECT_CLS}
+                >
+                  {(cfg.doh_providers ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>{t(`adguard.dohProviders.${p.id}`)}</option>
+                  ))}
+                  <option value="custom">{t("adguard.dohCustomOption")}</option>
+                </select>
+              ) : (
                 <span className="text-small text-muted">{t("adguard.dohActive", { count: dohUpstreamCount })}</span>
               )}
               {/* #715: la misma palanca que el resto de opciones. */}
@@ -385,28 +399,16 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
               />
             </div>
 
-            {!cfg.doh_enabled && (
-              <div className="mt-2 flex flex-col gap-2">
-                <Field label={t("adguard.dohProviderLabel")}>
-                  <select
-                    value={effectiveProvider}
-                    onChange={(e) => setProvider(e.target.value)}
-                    aria-label={t("adguard.dohProviderLabel")}
-                    className={SELECT_CLS}
-                  >
-                    {(cfg.doh_providers ?? []).map((p) => (
-                      <option key={p.id} value={p.id}>{t(`adguard.dohProviders.${p.id}`)}</option>
-                    ))}
-                    <option value="custom">{t("adguard.dohCustomOption")}</option>
-                  </select>
-                </Field>
-                {effectiveProvider === "custom" && (
+            {!cfg.doh_enabled && effectiveProvider === "custom" && (
+              <div className="mt-2">
+                <Field label={t("adguard.dohProviderLabel")} mono>
                   <Input
                     value={customUrl}
                     onChange={(e) => setCustomUrl(e.target.value)}
                     placeholder={t("adguard.dohCustomPlaceholder")}
+                    aria-label={t("adguard.dohCustomUrl")}
                   />
-                )}
+                </Field>
               </div>
             )}
 
