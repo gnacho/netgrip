@@ -3,6 +3,8 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -222,5 +224,49 @@ func TestWebDAVConfiguresFreshRouter(t *testing.T) {
 	}
 	if !strings.Contains(joined, "uci_set webdav.main.enabled 1") {
 		t.Errorf("enabled missing:\n%s", joined)
+	}
+}
+
+// #842: every module the generated config loads must be in the package list,
+// or lighttpd refuses to start on a router where it is missing.
+func TestWebDAVConfigOnlyLoadsInstalledModules(t *testing.T) {
+	conf := webdavConfig(WebDAVRequest{Paths: []string{"/mnt/usb"}, Port: 8081})
+	var line string
+	for _, l := range strings.Split(conf, "\n") {
+		if strings.HasPrefix(l, "server.modules") {
+			line = l
+			break
+		}
+	}
+	if line == "" {
+		t.Fatal("no server.modules line")
+	}
+	mods := regexp.MustCompile(`"([a-z_]+)"`).FindAllStringSubmatch(line, -1)
+	if len(mods) == 0 {
+		t.Fatalf("no modules in %q", line)
+	}
+	for _, m := range mods {
+		pkg, ok := webdavModules[m[1]]
+		if !ok {
+			t.Errorf("module %q has no package mapped", m[1])
+			continue
+		}
+		if !slices.Contains(webdavPackages, pkg) {
+			t.Errorf("module %q needs %q, which the panel does not install", m[1], pkg)
+		}
+	}
+	// And mod_accesslog is the one that broke it: it must not come back.
+	if strings.Contains(conf, "mod_accesslog") || strings.Contains(conf, "accesslog.filename") {
+		t.Error("mod_accesslog is not installed on the router and cannot be loaded")
+	}
+}
+
+// Every module in the map must be one the config actually loads.
+func TestWebDAVModulesMapMatchesConfig(t *testing.T) {
+	conf := webdavConfig(WebDAVRequest{Paths: []string{"/mnt/usb"}, Port: 8081})
+	for mod := range webdavModules {
+		if !strings.Contains(conf, `"`+mod+`"`) {
+			t.Errorf("%q is mapped but the config does not load it", mod)
+		}
 	}
 }
