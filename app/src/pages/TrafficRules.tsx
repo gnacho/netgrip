@@ -1,4 +1,5 @@
 import { TrafficRulesCard } from "../components/firewall/TrafficRulesCard";
+import { DMZCard } from "../components/firewall/DMZCard";
 
 /**
  * Reglas de tráfico (#444): editor de políticas de firewall estilo UniFi
@@ -10,6 +11,9 @@ export function TrafficRulesPage() {
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       <TrafficRulesCard />
+      {/* #828: el DMZ va tras las reglas, porque es la excepción a todas
+          ellas y conviene leerlo después. */}
+      <DMZCard index={1} />
     </div>
   );
 }

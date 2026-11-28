@@ -328,6 +328,19 @@ export const demoWebDAV: T.WebDAVProbe = {
   url: "http://192.168.8.1:8081/",
 };
 
+export const demoDmz: T.DMZProbe = {
+  applicable: true,
+  enabled: false,
+  host: undefined,
+  foreign: false,
+  lan_subnet: "192.168.8.0/24",
+  devices: [
+    { ip: "192.168.8.10", name: "NAS", mac: "00:11:32:9a:bc:10" },
+    { ip: "192.168.8.131", name: "TV Samsung Salón", mac: "70:2a:d5:44:09:e1" },
+    { ip: "192.168.8.112", name: "Pixel 8 Pro (Marta)", mac: "9c:b6:d0:12:ab:77" },
+  ],
+};
+
 export const demoMode: T.ModeProbe = {
   mode: "router",
   hardware_class: "router",

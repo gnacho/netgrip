@@ -281,6 +281,8 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("GET /api/nlbwmon/top", s.requireAuth(s.handleNlbwmonTopGet))
 	s.mux.HandleFunc("POST /api/nlbwmon", s.requireAuth(s.handleNlbwmonSet))
 	s.mux.HandleFunc("GET /api/firewall", s.requireAuth(s.handleFirewallGet))
+	s.mux.HandleFunc("GET /api/firewall/dmz", s.requireAuth(s.handleDMZGet))
+	s.mux.HandleFunc("POST /api/firewall/dmz", s.requireAuth(s.handleDMZSet))
 	s.mux.HandleFunc("POST /api/firewall", s.requireAuth(s.handleFirewallAddRule))
 	s.mux.HandleFunc("DELETE /api/firewall", s.requireAuth(s.handleFirewallDelRule))
 	s.mux.HandleFunc("POST /api/firewall/update", s.requireAuth(s.handleFirewallUpdateRule))
@@ -3011,6 +3013,37 @@ func (s *Server) handleNlbwmonSet(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetNlbwmon(cfg)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+// handleDMZGet returns the DMZ state (#828).
+func (s *Server) handleDMZGet(w http.ResponseWriter, _ *http.Request) {
+	probe, _ := modules.CachedRead("dmz", probeCacheTTL, func() (*modules.DMZProbe, error) {
+		return modules.ProbeDMZ(), nil
+	})
+	writeJSON(w, probe)
+}
+
+// handleDMZSet points the DMZ at one host ("" removes it). It changes what the
+// internet can reach, so the request must say confirm:true explicitly.
+func (s *Server) handleDMZSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Host    string `json:"host"`
+		Confirm bool   `json:"confirm"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if !req.Confirm {
+		writeError(w, http.StatusBadRequest, "explicit confirmation required")
+		return
+	}
+	probe, err := modules.SetDMZ(req.Host)
+	if err != nil {
+		writeModuleResult(w, probe, true, err)
+		return
+	}
+	writeJSON(w, map[string]any{"status": "applied", "state": probe})
 }
 
 func (s *Server) handleFirewallGet(w http.ResponseWriter, _ *http.Request) {

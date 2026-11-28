@@ -53,6 +53,7 @@ const state = {
   mode: { ...D.demoMode },
   time: { ...D.demoTime },
   webdav: { ...D.demoWebDAV },
+  dmz: { ...D.demoDmz },
   igmp: { ...D.demoIgmp },
   access: structuredClone(D.demoAccess),
   remote: { ...D.demoRemoteAccess },
@@ -244,6 +245,11 @@ export const demoApi: typeof api = {
   wakeOnLan: async () => { await wait(400, 900); return { status: "ok" }; },
   netdev: async () => { await wait(150, 400); return nextNetdev(); },
   history: () => get({ entries: state.history }),
+  dmz: () => get(state.dmz),
+  setDMZ: async (host) => {
+    state.dmz = { ...state.dmz, enabled: host !== "", host };
+    return write({ ...state.dmz });
+  },
   mode: () => get(state.mode),
   time: () => get(state.time),
   setTime: async (patch) => {

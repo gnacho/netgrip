@@ -294,6 +294,17 @@ export interface WanCandidate {
 
 /** What the panel asks for. Weights and balance only mean anything while
  *  balancing; primary only in failover. */
+/** DMZ (#828): un equipo de la LAN recibe todo el tráfico entrante. */
+export interface DMZProbe {
+  applicable: boolean;
+  enabled: boolean;
+  host?: string;
+  /** Hay una DMZ creada fuera del panel: se muestra, no se toca. */
+  foreign: boolean;
+  lan_subnet?: string;
+  devices?: { ip: string; name?: string; mac?: string }[];
+}
+
 export interface MultiWanRequest {
   mode: string;
   primary?: string;

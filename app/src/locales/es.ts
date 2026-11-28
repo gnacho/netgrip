@@ -285,6 +285,10 @@ export default {
       title: "¿Qué es WebDAV?",
       body: "Una forma de abrir el disco desde apps que no hablan SMB, como Archivos en iOS o la mayoría de gestores de Android. Va con usuario y contraseña y, por defecto, solo deja leer.",
     },
+    dmz: {
+      title: "DMZ",
+      body: "Un equipo recibe todo el tráfico que llega de Internet. Lo pide una consola con NAT abierto, pero ese equipo deja de estar protegido por el router.",
+    },
     dns: {
       title: "¿Qué es el DNS?",
       body: "Traduce nombres como 'nas' o 'wikipedia.org' a direcciones. Estas opciones controlan quién hace esa traducción.",
@@ -2976,6 +2980,23 @@ export default {
       },
     },
     freeOf: "{{free}} libres de {{total}}",
+  },
+
+
+  dmz: {
+    title: "DMZ",
+    desc: "Un equipo recibe todo el tráfico que entra de Internet, sin abrir puertos uno a uno. Útil para una consola con NAT abierto. Ese equipo pierde la protección del router.",
+    active: "DMZ activa",
+    activeHint: "Todo el tráfico entrante que no encaja en otra regla va a ese equipo. Quítalo en cuanto dejes de necesitarlo.",
+    remove: "Quitar DMZ",
+    choose: "Elige un equipo",
+    put: "Poner en DMZ",
+    saved: "DMZ guardada.",
+    foreign: "Ya hay una DMZ configurada fuera de NetGrip y apunta a {{host}}. Aquí se muestra pero no se toca.",
+    confirmTitle: "¿Poner un equipo en la DMZ?",
+    confirmBody: "Todo el tráfico de Internet que no encaje en otra regla irá a {{host}} ({{ip}}). Ese equipo queda expuesto: si tiene un fallo de seguridad, cualquiera podrá usarlo para entrar en tu red.",
+    removeTitle: "¿Quitar la DMZ?",
+    removeBody: "El equipo {{ip}} vuelve a quedar detrás del cortafuegos. Lo que necesitara puertos abiertos dejará de funcionar.",
   },
   fleet: {
     title: "Flota de routers",
