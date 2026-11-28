@@ -40,9 +40,15 @@ var setupGroups = []SetupGroup{
 		Packages: []string{"ethtool-full", "tcpdump-mini"},
 	},
 	{
+		// #825: el grupo monta el disco Y lo comparte. Sin samba4 ni minidlna
+		// la "instalación completa" dejaba un USB montado y nada visible
+		// desde la red, que es justo lo que el usuario buscaba.
 		ID:       "storage",
 		TitleKey: "wizard.setup.storage",
-		Packages: []string{"kmod-usb-storage", "block-mount", "kmod-fs-ext4", "kmod-fs-vfat", "kmod-fs-exfat"},
+		Packages: []string{
+			"kmod-usb-storage", "block-mount", "kmod-fs-ext4", "kmod-fs-vfat", "kmod-fs-exfat",
+			"samba4-server", "minidlna",
+		},
 	},
 	{
 		ID:       "extras",
