@@ -584,6 +584,36 @@ export interface WifiChanRadio {
   neighbors: WifiChanNeighbor[];
   scan_complete: boolean;
   suggestion?: WifiChanSuggestion;
+  /** Plan de toda la banda con el motor portado de NetPulse (#846). */
+  plan?: ChannelPlan;
+}
+
+/** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
+export interface ChannelScore {
+  channel: number;
+  /** Carga ponderada; menor es más limpio. */
+  score: number;
+  neighbors: number;
+  /** dBm de la vecina más fuerte contada; 0 cuando no hay. */
+  strongest: number;
+  dfs: boolean;
+  recommendable: boolean;
+}
+
+export interface ChannelPlan {
+  radio: string;
+  band: string;
+  channel: number;
+  width: number;
+  htmode: string;
+  utilization: number;
+  scan_error?: string;
+  scores: ChannelScore[];
+  recommended: number;
+  current_score: number;
+  best_score: number;
+  reason: string;
+  confidence: string;
 }
 
 export interface OffloadProbe {

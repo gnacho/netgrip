@@ -56,6 +56,10 @@ type WifiChanRadio struct {
 	Neighbors    []WifiChanNeighbor  `json:"neighbors"`
 	ScanComplete bool                `json:"scan_complete"`
 	Suggestion   *WifiChanSuggestion `json:"suggestion,omitempty"`
+	// Plan is the whole band scored (#846), from the engine ported from
+	// NetPulse. The old Suggestion stays for the card that only needs the
+	// verdict; the page reads the plan.
+	Plan *ChannelPlan `json:"plan,omitempty"`
 }
 
 // dfsChannels is the 5 GHz DFS range (channels 52-64 and 100-140).
@@ -122,9 +126,61 @@ func ProbeWifiChan() []WifiChanRadio {
 		}
 		sug, _ := recommendChannel(buildChanLoads(rec), cur, rec.Width, r.Band, r.Htmode, rec.ScanComplete)
 		rec.Suggestion = &sug
+		rec.Plan = buildChannelPlan(rec)
 		out = append(out, rec)
 	}
 	return out
+}
+
+// buildChannelPlan scores every channel of the radio's band and decides,
+// with the engine ported from NetPulse (#846).
+func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
+	width := rec.Width
+	if width <= 0 {
+		width = htmodeWidth(rec.Htmode)
+	}
+	scores := bandBlocks(rec.Band, width)
+	if len(scores) == 0 {
+		return nil
+	}
+	for i := range scores {
+		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel)
+	}
+	sortScores(scores)
+
+	recommended, reason, confidence, best := recommendFromScores(scores, rec.Channel, width, rec.Band, rec.Utilization, rec.ScanComplete)
+	current := 0
+	blockSpan := 0
+	if rec.Band != "2g" {
+		blockSpan = width/20 - 1
+		if blockSpan < 0 {
+			blockSpan = 0
+		}
+	}
+	for _, b := range scores {
+		if rec.Channel >= b.Channel && rec.Channel <= b.Channel+blockSpan*4 {
+			current = addUtilization(b.Score, rec.Utilization)
+			break
+		}
+	}
+	plan := &ChannelPlan{
+		Radio:        rec.Radio,
+		Band:         rec.Band,
+		Channel:      rec.Channel,
+		Width:        width,
+		Htmode:       rec.Htmode,
+		Utilization:  rec.Utilization,
+		Scores:       scores,
+		Recommended:  recommended,
+		CurrentScore: current,
+		BestScore:    best,
+		Reason:       reason,
+		Confidence:   confidence,
+	}
+	if !rec.ScanComplete {
+		plan.ScanError = "scan_refused"
+	}
+	return plan
 }
 
 // ApplyWifiChan applies a channel recommendation reusing SetWifiRadio, so the
