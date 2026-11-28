@@ -278,6 +278,10 @@ export default {
       title: "Automatic address lending (DHCP)",
       body: "The router lends addresses for a while. You almost never need to touch this.",
     },
+    clock: {
+      title: "Clock and time zone",
+      body: "Without a zone the router counts in UTC and every date in the panel is off by a few hours. Picking yours fixes logs, leases and event times.",
+    },
     dns: {
       title: "What is DNS?",
       body: "Translates names like 'nas' or 'wikipedia.org' into addresses. These options control who does the translating.",
@@ -398,6 +402,21 @@ export default {
       title: "Folder sharing (Samba)",
       body: "It's the protocol Windows, Mac and most TVs understand. Turn it on and look for \\\\casa or \\\\192.168.8.1 from your computer.",
     },
+  },
+  clock: {
+    title: "Clock and time zone",
+    noZone: "no zone (UTC)",
+    noZoneHint: "This router never picked a zone, so it counts in UTC. Pick yours so the dates in the panel line up.",
+    searchLabel: "Search zone",
+    searchPlaceholder: "Madrid, Canary, UTC…",
+    noMatches: "No zone matches.",
+    ntpLabel: "Time server",
+    ntpHint: "Empty uses the system server. If you type one, yours wins.",
+    ntpPlaceholder: "pool.ntp.org",
+    ntpOff: "Clock not synchronised",
+    preview: "With {{zone}} the clock would read that time. Right now the router is at {{utc}} UTC.",
+    save: "Save",
+    saved: "Time zone saved.",
   },
   system: {
     title: "Settings",

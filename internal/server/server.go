@@ -66,7 +66,7 @@ type Server struct {
 	// rpcd validates the router's password and is what the panel asks to
 	// change it. It tries the ubus socket first, so a router without a web
 	// server in front of rpcd can still log in (#813).
-	rpcd auth.Backend
+	rpcd    auth.Backend
 	version string
 	// servingCert: the path of the pair this process actually opened, empty
 	// when it is not serving TLS. Configured and served need not agree -
@@ -225,6 +225,8 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("POST /api/lan/reservation/update", s.requireAuth(s.handleReservationUpdate))
 	s.mux.HandleFunc("POST /api/lan/reservations/clear", s.requireAuth(s.handleReservationsClear))
 	s.mux.HandleFunc("GET /api/dns", s.requireAuth(s.handleDNSGet))
+	s.mux.HandleFunc("GET /api/time", s.requireAuth(s.handleTimeGet))
+	s.mux.HandleFunc("POST /api/time", s.requireAuth(s.handleTimeSet))
 	s.mux.HandleFunc("POST /api/dns", s.requireAuth(s.handleDNSSet))
 	s.mux.HandleFunc("POST /api/dns/adguard/action", s.requireAuth(s.handleAdGuardAction))
 	s.mux.HandleFunc("GET /api/dns/adguard/credentials", s.requireAuth(s.handleAdGuardCredentials))
@@ -2022,6 +2024,44 @@ func (s *Server) handleReservationsClear(w http.ResponseWriter, _ *http.Request)
 
 func (s *Server) handleDNSGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeDNS())
+}
+
+func (s *Server) handleTimeGet(w http.ResponseWriter, _ *http.Request) {
+	probe, _ := modules.CachedRead("time", probeCacheTTL, func() (*modules.TimeProbe, error) {
+		return modules.ProbeTime(), nil
+	})
+	writeJSON(w, probe)
+}
+
+// handleTimeSet applies the zone and/or the NTP server (#822). Both writes
+// are allowlisted uci ops and the clock stack is reloaded, so it is not
+// connectivity-risky and needs no confirm window.
+func (s *Server) handleTimeSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Zone      *string `json:"zone,omitempty"`
+		NTPServer *string `json:"ntp_server,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Zone == nil && req.NTPServer == nil {
+		writeError(w, http.StatusBadRequest, "nothing to change")
+		return
+	}
+	var probe *modules.TimeProbe
+	var err error
+	if req.Zone != nil {
+		probe, err = modules.SetTimeZone(*req.Zone)
+		if err != nil {
+			writeModuleResult(w, probe, false, err)
+			return
+		}
+	}
+	if req.NTPServer != nil {
+		probe, err = modules.SetNTPServer(*req.NTPServer)
+	}
+	writeModuleResult(w, probe, false, err)
 }
 
 type dnsSetRequest struct {
