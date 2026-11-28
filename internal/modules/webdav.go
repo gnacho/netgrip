@@ -31,7 +31,20 @@ const (
 )
 
 // webdavPackages is what the panel installs for WebDAV. All five are in the
-// 25.12 feed (verified against aarch64_cortex-a53).
+// 25.12 feed (verified against aarch64_cortex-a53). A module named in the
+// generated config but missing from this list makes lighttpd refuse to start
+// (#842: mod_accesslog), so webdavModules maps every module to its package
+// and a test keeps both in step.
+// webdavModules lists the lighttpd modules the generated config loads and the
+// package that provides each. Only these four: mod_dirlisting and
+// mod_accesslog are shipped separately and are not needed here.
+var webdavModules = map[string]string{
+	"mod_auth":       "lighttpd-mod-auth",
+	"mod_authn_file": "lighttpd-mod-authn_file",
+	"mod_alias":      "lighttpd-mod-alias",
+	"mod_webdav":     "lighttpd-mod-webdav",
+}
+
 var webdavPackages = []string{
 	"lighttpd",
 	"lighttpd-mod-webdav",
@@ -287,7 +300,7 @@ func webdavConfig(req WebDAVRequest) string {
 server.document-root = "/usr/share/lighttpd/dav-root"
 server.port = %d
 server.bind = "0.0.0.0"
-server.modules += ( "mod_auth", "mod_authn_file", "mod_alias", "mod_webdav", "mod_accesslog" )
+server.modules += ( "mod_auth", "mod_authn_file", "mod_alias", "mod_webdav" )
 
 auth.backend = "htpasswd"
 auth.backend.htpasswd.userfile = %q
@@ -301,7 +314,6 @@ webdav.activate = "enable"
 %s
 %sindex-file.names = ()
 
-accesslog.filename = "/var/log/webdav.log"
 `, req.Port, webdavHtpasswdPath, readOnly, aliases.String())
 }
 
