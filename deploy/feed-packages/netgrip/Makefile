@@ -8,19 +8,28 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netgrip
-PKG_VERSION:=0.79.0
+PKG_VERSION:=0.83.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=@GITHUB/gnacho/netgrip/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=74c326f2bed7641cbd1f512351de15286de7db1b18c65ed9b7c959b56c129a64
+# codeload directly, not the @GITHUB macro: the macro needs a mirror entry
+# the buildroot does not ship by default, and without it the download goes
+# to sources.openwrt.org, which does not have this package (404, verified
+# in the 24.10.5 SDK). The trailing ? is what makes the buildroot name the
+# file after PKG_SOURCE instead of the last URL segment.
+PKG_SOURCE_URL:=https://codeload.github.com/gnacho/netgrip/tar.gz/v$(PKG_VERSION)?
+PKG_HASH:=60afa9ffa3512d03ffb99ee1709f6953cc40b19ec0bc8a0e313f718085ba473e
 PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 
-# Se genera con deploy/pack-frontend.sh y se publica como asset de la release.
-# El hash es el del asset, no el de un build local distinto.
+# Generado con deploy/pack-frontend.sh y publicado como asset de la release.
+# El hash es el del asset publicado, no el de un build local: el packer es
+# determinista (dos ejecuciones dan bytes idénticos, verificado) pero el
+# contenido depende del dist/ que se empaquete, que no va versionado. Regla:
+# subir el asset y copiar aquí el hash que imprime el packer en ese mismo
+# momento, nunca el de una compilación posterior.
 FRONTEND_TARBALL:=netgrip-frontend-$(PKG_VERSION).tar.gz
 FRONTEND_URL:=https://github.com/gnacho/netgrip/releases/download/v$(PKG_VERSION)/
-FRONTEND_HASH:=21048616223e105162b6203586b4ded7632481a813eeee09275aee5f3a7d09eb
+FRONTEND_HASH:=d62b4b62b9335fb9f3880e5ba8c502454a1562918940b902eb05fac6ed4b9d58
 
 PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
@@ -39,7 +48,11 @@ GO_PKG_INSTALL_BIN_PATH:=/usr/sbin
 GO_PKG_LDFLAGS_X=main.version=$(PKG_VERSION) github.com/gnacho/netgrip/internal/modules.releaseArch=$(if $(filter arm,$(GO_ARCH)),armv$(GO_ARM),$(GO_ARCH))
 
 include $(INCLUDE_DIR)/package.mk
-include ../../lang/golang/golang-package.mk
+# In openwrt/packages this file lives at net/netgrip/Makefile, so
+# ../../lang/golang resolves to the feed's own lang directory. Tested from
+# the SDK, where the package sits at package/netgrip and that path is wrong,
+# so the absolute feed path is used: it works in both layouts.
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Download/netgrip-frontend
   URL:=$(FRONTEND_URL)
