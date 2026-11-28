@@ -190,3 +190,31 @@ func TestChannelInBand(t *testing.T) {
 		}
 	}
 }
+
+// #848: the measured airtime of the current channel is not a reason to move
+// when the alternative has the same neighbour load.
+func TestEqualNeighbourLoadKeepsTheChannel(t *testing.T) {
+	// Real shape from the AX9000: 5 GHz on 36, loads 0 everywhere except a
+	// faint neighbour on 52, and a measured 2.8% airtime on the current one.
+	scores := bandBlocks("5g", 80)
+	scores[0].Score, scores[0].Neighbors = 0, 0  // 36
+	scores[1].Score, scores[1].Neighbors = 5, 1  // 52, DFS
+	rec, reason, _, _ := recommendFromScores(scores, 36, 80, "5g", 2.8, true)
+	if rec != 36 || reason != "current_ok" {
+		t.Fatalf("an idle radio must stay: rec=%d reason=%s", rec, reason)
+	}
+}
+
+// But a real difference in neighbour load still moves it, airtime included.
+func TestRealDifferenceStillMoves(t *testing.T) {
+	scores := bandBlocks("5g", 80)
+	// 149 is UNII-3, recommendable; 36 is UNII-1 and clean.
+	for i := range scores {
+		scores[i].Score, scores[i].Neighbors = 0, 0
+	}
+	scores[len(scores)-1].Score, scores[len(scores)-1].Neighbors = 900, 2 // 149, crowded
+	rec, reason, _, _ := recommendFromScores(scores, 149, 80, "5g", 0, true)
+	if rec != 36 || reason != "less_congested" {
+		t.Fatalf("a crowded block must move: rec=%d reason=%s", rec, reason)
+	}
+}
