@@ -2663,6 +2663,7 @@ export default {
       done: "Done",
     },
     mode: {
+      reconnecting: "The router is restarting its network. Waiting for it to come back to check the result…",
       title: "What will this router do?",
       router: "Main router",
       routerDesc: "Shares Internet at home. The usual choice if it plugs straight into the modem.",

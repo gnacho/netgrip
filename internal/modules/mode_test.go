@@ -1,6 +1,9 @@
 package modules
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestComputeRole(t *testing.T) {
 	cases := []struct {
@@ -50,5 +53,47 @@ func TestIsGatewayByUplinkNames(t *testing.T) {
 func TestProbeModeAlwaysSetsRole(t *testing.T) {
 	if p := ProbeMode(); p.Role == "" {
 		t.Errorf("ProbeMode role is empty (probe: %+v)", p)
+	}
+}
+
+// On AP mode the LAN becomes a DHCP client: the bridge holds no address
+// until the upstream hands a lease, which takes seconds. Probing once,
+// immediately after `network restart`, failed on a healthy transition and
+// rolled the change back (#819).
+func TestAwaitLanAddressWaitsForLateLease(t *testing.T) {
+	var calls int
+	hasAddr := func() bool {
+		calls++
+		return calls >= 4
+	}
+	if !awaitRouterAlive(hasAddr, 500*time.Millisecond, 5*time.Millisecond) {
+		t.Fatalf("a lease that arrives in the window must count as alive (calls=%d)", calls)
+	}
+	if calls < 4 {
+		t.Fatalf("probe was not retried: calls=%d", calls)
+	}
+}
+
+func TestAwaitLanAddressGivesUpAfterTheWindow(t *testing.T) {
+	var calls int
+	start := time.Now()
+	if awaitRouterAlive(func() bool { calls++; return false }, 40*time.Millisecond, 10*time.Millisecond) {
+		t.Fatal("no address must report dead")
+	}
+	if calls < 2 {
+		t.Fatalf("probe was not retried before giving up: calls=%d", calls)
+	}
+	if time.Since(start) < 30*time.Millisecond {
+		t.Fatal("gave up before the DHCP window elapsed")
+	}
+}
+
+func TestAwaitLanAddressReturnsImmediatelyWhenUp(t *testing.T) {
+	start := time.Now()
+	if !awaitRouterAlive(func() bool { return true }, time.Second, 10*time.Millisecond) {
+		t.Fatal("an address already present must count as alive")
+	}
+	if time.Since(start) > 200*time.Millisecond {
+		t.Fatal("must not sleep when the address is already there")
 	}
 }

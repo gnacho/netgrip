@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 	"github.com/gnacho/netgrip/internal/ubus"
@@ -167,9 +168,18 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 	// Healthcheck: the router must remain reachable on the LAN. On Router
 	// mode the lan keeps its static IP; on AP mode it becomes a DHCP client,
 	// so we only require the bridge to have an address (from either source).
-	if !routerAlive() {
+	//
+	// The check has to wait. `network restart` returns before the bridge has
+	// an address, and in AP mode that address comes from a DHCP lease taken
+	// on the uplink: probing once, immediately, failed on a perfectly healthy
+	// transition and rolled the change back (the LED blink of the restart,
+	// then "everything is back the way it was" while the router was actually
+	// fine). #819
+	if !awaitRouterAlive(routerAlive, lanAddressWindow, lanAddressStep) {
 		rollback()
-		return ProbeMode(), true, fmt.Errorf("router unreachable after mode change, rolled back")
+		return ProbeMode(), true, fmt.Errorf(
+			"no address on %s within %s after the mode change, rolled back (in AP mode the LAN waits for a DHCP lease from the upstream gateway)",
+			LANDevice(), lanAddressWindow)
 	}
 	after := ProbeMode()
 	if after.Mode != target {
@@ -186,9 +196,32 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 // the bridge there reports a healthy router as dead and triggers a
 // needless rollback.
 func routerAlive() bool {
-	resolved, err := exec.Command("sh", "-c",
-		"ip -4 -o addr show "+LANDevice()+" | grep -q 'inet '").Output()
-	return err == nil || len(resolved) > 0
+	return exec.Command("sh", "-c",
+		"ip -4 -o addr show "+LANDevice()+" | grep -q 'inet '").Run() == nil
+}
+
+// lanAddressWindow is how long the LAN is given to come back with an address
+// after a mode change. A static LAN is up in well under a second, so this
+// only waits long on a DHCP LAN, where the lease comes from the upstream
+// gateway and is normally a couple of seconds.
+var (
+	lanAddressWindow = 25 * time.Second
+	lanAddressStep   = 500 * time.Millisecond
+)
+
+// awaitRouterAlive polls hasAddr until it reports true or the window runs
+// out. It returns at once when the address is already there.
+func awaitRouterAlive(hasAddr func() bool, window, step time.Duration) bool {
+	deadline := time.Now().Add(window)
+	for {
+		if hasAddr() {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(step)
+	}
 }
 
 func modeOps(target string, probe *ModeProbe) ([]executor.Op, error) {
