@@ -115,7 +115,7 @@ export function MirrorCard() {
   const requestApply = () => {
     if (!valid) return;
     if (warnMonitor || warnSource) setConfirmApply(true);
-    else void apply();
+    else { void apply(); }
   };
 
   const removeSource = (port: string) =>

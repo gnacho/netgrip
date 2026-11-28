@@ -209,7 +209,7 @@ export function PortSecurityCard() {
                   <Toggle
                     checked={p.learning}
                     busy={busyPort === p.port}
-                    onChange={(v) => { if (!v) requestLearningOff(p.port); else void setLearning(p.port, true); }}
+                    onChange={(v) => { if (!v) requestLearningOff(p.port); else { void setLearning(p.port, true); } }}
                     label={t("ports.learnTitle")}
                   />
                 </div>

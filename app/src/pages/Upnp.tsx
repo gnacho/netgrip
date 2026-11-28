@@ -69,7 +69,7 @@ export function UpnpPage() {
   const onToggle = (next: boolean) => {
     if (busy) return;
     if (next) setConfirmEnable(true);
-    else void run(() => api.upnpAction("disable"));
+    else { void run(() => api.upnpAction("disable")); }
   };
 
   const notInstalledView = (
