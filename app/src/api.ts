@@ -249,6 +249,13 @@ const realApi = {
       body: JSON.stringify({ section }),
     }),
   netdev: () => request<{ counters: import("./types").IfaceCounters[]; ts: number }>("/api/netdev"),
+  time: () => request<import("./types").TimeProbe>("/api/time"),
+  setTime: (patch: { zone?: string; ntp_server?: string }) =>
+    request<import("./types").ModuleResult<import("./types").TimeProbe>>("/api/time", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
   mode: () => request<import("./types").ModeProbe>("/api/mode"),
   setMode: (target: "router" | "ap") =>
     request<import("./types").ModuleResult<import("./types").ModeProbe>>("/api/mode", {

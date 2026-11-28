@@ -277,6 +277,10 @@ export default {
       title: "Reparto automático (DHCP)",
       body: "El router presta direcciones por un tiempo. Casi nunca hace falta tocar esto.",
     },
+    clock: {
+      title: "Reloj y zona horaria",
+      body: "Sin zona el router cuenta en UTC y todas las fechas del panel salen corridas unas horas. Elegir la tuya arregla los registros, los leases y la hora de los eventos.",
+    },
     dns: {
       title: "¿Qué es el DNS?",
       body: "Traduce nombres como 'nas' o 'wikipedia.org' a direcciones. Estas opciones controlan quién hace esa traducción.",
@@ -397,6 +401,21 @@ export default {
       title: "Compartir carpetas (Samba)",
       body: "Es el protocolo que entienden Windows, Mac y la mayoría de TVs. Actívalo y busca \\\\casa o \\\\192.168.8.1 desde tu equipo.",
     },
+  },
+  clock: {
+    title: "Reloj y zona horaria",
+    noZone: "sin zona (UTC)",
+    noZoneHint: "Este router nunca eligió zona, así que cuenta en UTC. Elige la tuya para que las fechas del panel cuadren.",
+    searchLabel: "Buscar zona",
+    searchPlaceholder: "Madrid, Canary, UTC…",
+    noMatches: "Ninguna zona coincide.",
+    ntpLabel: "Servidor de hora",
+    ntpHint: "Vacío usa el servidor del sistema. Si escribes uno, manda el tuyo.",
+    ntpPlaceholder: "pool.ntp.org",
+    ntpOff: "Hora no sincronizada",
+    preview: "Con {{zone}} el reloj marcaría esa hora. Ahora el router está en {{utc}} UTC.",
+    save: "Guardar",
+    saved: "Zona horaria guardada.",
   },
   system: {
     title: "Ajustes",

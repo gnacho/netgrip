@@ -296,6 +296,25 @@ export const demoPortRoles: T.PortRolesProbe = {
   ],
 };
 
+export const demoTime: T.TimeProbe = {
+  applicable: true,
+  zone: "Europe/Madrid",
+  posix_tz: "CET-1CEST,M3.5.0,M10.5.0/3",
+  ntp_server: "",
+  ntp_enabled: true,
+  ntp_synced: true,
+  local_time: new Date().toISOString(),
+  utc: new Date().toISOString(),
+  zones: [
+    { id: "Atlantic/Canary", label: "Canary (Atlantic)" },
+    { id: "Europe/Lisbon", label: "Lisbon (Europe)" },
+    { id: "Europe/London", label: "London (Europe)" },
+    { id: "Europe/Madrid", label: "Madrid (Europe)" },
+    { id: "Europe/Paris", label: "Paris (Europe)" },
+    { id: "UTC", label: "UTC" },
+  ],
+};
+
 export const demoMode: T.ModeProbe = {
   mode: "router",
   hardware_class: "router",

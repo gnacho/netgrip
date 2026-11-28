@@ -13,6 +13,7 @@ import { UpdateCard } from "../components/system/UpdateCard";
 import { SelfUpdateCard } from "../components/system/SelfUpdateCard";
 import { WizardRelaunchCard } from "../components/system/WizardRelaunchCard";
 import { OptionsCard } from "../components/system/OptionsCard";
+import { TimeCard } from "../components/system/TimeCard";
 import { MdnsCard } from "../components/services/MdnsCard";
 import { NetPulseStandaloneBanner, NetPulseStatusChip } from "../components/system/NetPulseStatus";
 import { useTranslation } from "react-i18next";
@@ -72,8 +73,11 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             switches gestionados no aplica. */}
         {canSwitchMode && <MdnsCard probe={mdnsProbe} onChange={setMdnsProbe} index={3} />}
         <ConfigBackupCard index={4} />
-        <OptionsCard index={5} />
-        {isRouter && <WizardRelaunchCard index={6} />}
+        {/* #822: el reloj va con las preferencias del equipo, no en la
+            sección de actualizaciones: es lo que arregla las fechas. */}
+        <TimeCard index={5} />
+        <OptionsCard index={6} />
+        {isRouter && <WizardRelaunchCard index={7} />}
       </section>
 
       {/* Actualizaciones (#499): última sección, con la identidad y el

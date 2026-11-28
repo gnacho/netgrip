@@ -51,6 +51,7 @@ const state = {
   upnp: structuredClone(D.demoUpnp),
   offload: { ...D.demoOffload },
   mode: { ...D.demoMode },
+  time: { ...D.demoTime },
   igmp: { ...D.demoIgmp },
   access: structuredClone(D.demoAccess),
   remote: { ...D.demoRemoteAccess },
@@ -243,6 +244,16 @@ export const demoApi: typeof api = {
   netdev: async () => { await wait(150, 400); return nextNetdev(); },
   history: () => get({ entries: state.history }),
   mode: () => get(state.mode),
+  time: () => get(state.time),
+  setTime: async (patch) => {
+    if (patch.zone !== undefined) {
+      state.time.zone = patch.zone;
+      state.time.zones = state.time.zones;
+    }
+    if (patch.ntp_server !== undefined) state.time.ntp_server = patch.ntp_server;
+    state.time.local_time = new Date().toISOString();
+    return write({ ...state.time });
+  },
   setMode: async (target) => { state.mode.mode = target; return write({ ...state.mode }); },
 
   // servicios
