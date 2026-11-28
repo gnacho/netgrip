@@ -2662,6 +2662,7 @@ export default {
       done: "Listo",
     },
     mode: {
+      reconnecting: "El router está reiniciando la red. Esperando a que vuelva para comprobar el resultado…",
       title: "¿Qué hará este router?",
       router: "Router principal",
       routerDesc: "Reparte Internet en tu casa. Es lo normal si se conecta directo al módem.",
