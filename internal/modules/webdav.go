@@ -2,10 +2,11 @@ package modules
 
 import (
 	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -251,20 +252,21 @@ func htpasswdHasUser(user string) bool {
 	return false
 }
 
-// htpasswdHash builds a username:hash line. Werkzeug's htpasswd is not on the
-// router, so the hash comes from `openssl passwd -apr1` (always present, it is
-// part of the openssl-util the image ships) and falls back to a random local
-// SHA-style entry when openssl is missing: the file is never trusted blindly.
+// htpasswdHash builds a username:hash line for lighttpd (#838).
+//
+// The hash is computed here, not with `openssl passwd`: the router has no
+// openssl (openssl-util would add 841 KiB plus libopenssl3's 4,8 MB to a
+// feature that costs 263 KiB), and its mod_authn_file accepts {SHA}, the
+// base64 of the SHA-1 digest. Verified on lighttpd 1.4.85 with mod_webdav:
+// {SHA} authenticates, $1$ (MD5-crypt) does not.
 func htpasswdHash(user, password string) (string, error) {
-	if out, err := exec.Command("openssl", "passwd", "-apr1", password).Output(); err == nil {
-		hash := strings.TrimSpace(string(out))
-		if reHtpasswd.MatchString(user + ":" + hash) {
-			return user + ":" + hash, nil
-		}
+	sum := sha1.Sum([]byte(password))
+	hash := "{SHA}" + base64.StdEncoding.EncodeToString(sum[:])
+	line := user + ":" + hash
+	if !reHtpasswd.MatchString(line) {
+		return "", fmt.Errorf("cannot build the password entry for %q", user)
 	}
-	// Fallback: bcrypt is not available either without a Go-side library, so
-	// refuse rather than write a file lighttpd cannot read.
-	return "", fmt.Errorf("cannot generate the password hash (openssl passwd is missing on this router)")
+	return line, nil
 }
 
 // webdavConfig renders the lighttpd config. Everything is explicit: the panel
