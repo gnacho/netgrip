@@ -48,9 +48,16 @@ func TestWebDAVConfigRendersAliasesAndAuth(t *testing.T) {
 	if !strings.Contains(conf, `server.port = 8081`) {
 		t.Errorf("port missing:\n%s", conf)
 	}
-	if !strings.Contains(conf, `alias.url += ( "sda1" => "/mnt/sda1" )`) &&
-		!strings.Contains(conf, `"/sda1/" => "/mnt/sda1"`) {
-		t.Errorf("folder alias missing:\n%s", conf)
+	// #844: with several folders each one is a location with its own root,
+	// keyed on its name, because alias.url does not work with mod_webdav.
+	if !strings.Contains(conf, `$HTTP["url"] =~ "^/sda1(/|$)"`) {
+		t.Errorf("folder location missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, `server.document-root = "/mnt/sda1"`) {
+		t.Errorf("first folder must be the root:\n%s", conf)
+	}
+	if strings.Contains(conf, "alias.url") {
+		t.Errorf("alias.url does not serve WebDAV:\n%s", conf)
 	}
 	if !strings.Contains(conf, "auth.backend.htpasswd.userfile") {
 		t.Errorf("auth file missing:\n%s", conf)
@@ -268,5 +275,23 @@ func TestWebDAVModulesMapMatchesConfig(t *testing.T) {
 		if !strings.Contains(conf, `"`+mod+`"`) {
 			t.Errorf("%q is mapped but the config does not load it", mod)
 		}
+	}
+}
+
+// #844: a single folder is the document root, which is the form measured
+// working on lighttpd 1.4.85 (GET 200, PROPFIND 207).
+func TestWebDAVSingleFolderIsTheRoot(t *testing.T) {
+	conf := webdavConfig(WebDAVRequest{Paths: []string{"/mnt/sda1"}, Port: 8081, ReadOnly: true})
+	if !strings.Contains(conf, `server.document-root = "/mnt/sda1"`) {
+		t.Errorf("root missing:\n%s", conf)
+	}
+	if !strings.Contains(conf, `webdav.activate = "enable"`) {
+		t.Errorf("webdav not active:\n%s", conf)
+	}
+	if !strings.Contains(conf, "webdav.is-readonly") {
+		t.Errorf("read-only switch lost:\n%s", conf)
+	}
+	if strings.Contains(conf, "$HTTP[") {
+		t.Errorf("a single folder needs no location block:\n%s", conf)
 	}
 }
