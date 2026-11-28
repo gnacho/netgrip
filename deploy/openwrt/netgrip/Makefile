@@ -33,6 +33,10 @@ define Package/netgrip/install
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/usr/libexec/netgrip-restore-rules $(1)/usr/libexec/netgrip-restore-rules
 	$(INSTALL_BIN) ./files/usr/libexec/netgrip-heal-register $(1)/usr/libexec/netgrip-heal-register
+	# WebDAV (#826): init script for the service the panel configures. It is
+	# dormant until webdav.main.enabled=1 and an htpasswd file exist.
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/etc/init.d/webdav $(1)/etc/init.d/webdav
 endef
 
 define Package/netgrip/postinst

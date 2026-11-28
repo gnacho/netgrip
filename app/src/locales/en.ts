@@ -282,6 +282,10 @@ export default {
       title: "Clock and time zone",
       body: "Without a zone the router counts in UTC and every date in the panel is off by a few hours. Picking yours fixes logs, leases and event times.",
     },
+    webdav: {
+      title: "What is WebDAV?",
+      body: "A way to open the disk from apps that do not speak SMB, such as Files on iOS or most Android file managers. It uses a user and a password, and by default it only lets you read.",
+    },
     dns: {
       title: "What is DNS?",
       body: "Translates names like 'nas' or 'wikipedia.org' into addresses. These options control who does the translating.",
@@ -2891,6 +2895,26 @@ export default {
     mountPoint: "Mount point",
     notMounted: "Not mounted",
     notMountedHint: "The router has not mounted it. It can be mounted from the console or by plugging it again.",
+    webdav: {
+      title: "WebDAV",
+      desc: "The same folders over HTTP, for iOS and file managers that do not speak SMB. It uses a user and a password.",
+      configure: "Configure",
+      configureTitle: "WebDAV: folders and access",
+      folders: "Shared folders",
+      user: "User",
+      userHint: "The one you type in the WebDAV client.",
+      port: "Port",
+      portHint: "8081 by default. It has to be free.",
+      password: "Password",
+      passwordHint: "At least 8 characters. Stored hashed, it cannot be read back.",
+      generate: "Generate",
+      copy: "Copy",
+      copied: "Copied",
+      readOnly: "read-only",
+      readOnlyLabel: "Read-only",
+      readOnlyHint: "Can open and download, cannot upload or delete.",
+      saved: "WebDAV saved.",
+    },
     shareTitle: "Share on your network",
     serviceOn: "On",
     serviceOff: "Off",
@@ -2931,6 +2955,10 @@ export default {
       minidlna: {
         label: "Share videos and music (DLNA)",
         desc: "TVs and players on your network will see the movies and music on the drive.",
+      },
+      webdav: {
+        label: "Share over WebDAV",
+        desc: "Devices and phones that do not speak SMB (iOS, file managers) see the disk over HTTP.",
       },
       nfs: {
         label: "Share with Linux machines (NFS)",
