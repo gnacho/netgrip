@@ -1,6 +1,25 @@
 {
  "announcements": [
   {
+   "id": "v0840-2026-11",
+   "urgency": "info",
+   "title": {
+    "es": "Novedades de la v0.84.0",
+    "en": "What's new in v0.84.0"
+   },
+   "body": {
+    "es": "El panel ya entra en un OpenWrt limpio: el login va por el socket de ubus y no necesita LuCI ni el puente HTTP de rpcd. Los discos USB se montan y se comparten por Samba, DLNA y WebDAV desde el panel, con usuarios y modo solo lectura, y montar WebDAV ya no le quita el puerto 80 a la interfaz del router. Además host DMZ sobre firewall4, zona horaria y NTP, sensibilidad por conexión en MWAN, planificador de canales con el motor de NetPulse y cambio de modo asíncrono opcional. En routers sin radio, la WiFi ya no bloquea el wizard con un 502.",
+    "en": "The panel now gets into a stock OpenWrt: login goes over the ubus socket and needs neither LuCI nor rpcd's HTTP bridge. USB disks are mounted and shared over Samba, DLNA and WebDAV from the panel, with users and a read-only switch, and enabling WebDAV no longer takes port 80 from the router's web UI. Plus a DMZ host on firewall4, time zone and NTP, per-connection MWAN probe sensitivity, a channel planner scored with the NetPulse engine, and an optional asynchronous mode change. On routers without radios, Wi-Fi no longer blocks the wizard with a 502."
+   },
+   "url": "https://github.com/gnacho/netgrip/releases/tag/v0.84.0",
+   "urlLabel": {
+    "es": "Ver la release",
+    "en": "See the release"
+   },
+   "starts": "2026-11-29",
+   "expires": "2026-12-31"
+  },
+  {
    "id": "v0830-2026-11",
    "urgency": "info",
    "title": {

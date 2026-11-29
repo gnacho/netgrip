@@ -360,13 +360,15 @@ Binary size (release assets, UI embedded):
 
 | Architecture | Unpacked | Release asset (UPX) |
 | --- | ---: | ---: |
-| arm64 | 13.9 MB | 4.0 MB |
-| amd64 | 15.1 MB | 4.9 MB |
-| armv5 / armv6 | 14.5 MB | 4.1 MB |
-| armv7 | 14.5 MB | 4.1 MB |
-| mips / mipsle | 16.4 MB | 4.0 MB |
+| arm64 | 14.2 MB | 4.1 MB |
+| amd64 | 15.4 MB | 5.0 MB |
+| armv5 | 14.9 MB | 4.2 MB |
+| armv6 | 14.8 MB | 4.2 MB |
+| armv7 | 14.8 MB | 4.2 MB |
+| mips | 16.8 MB | 4.1 MB |
+| mipsle | 16.7 MB | 4.1 MB |
 
-Those are `v0.83.0` assets. Release assets ship **UPX-packed at 24-32% of the unpacked size** (arm64: 13.9 MB to 4.0 MB), so the footprint on the router is roughly a quarter of the table. UPX compresses the executable and its stub decompresses it in memory at startup. The unpacked binary is published next to the packed one with a `.raw` suffix, unsigned and for debugging only, since `gdb` sees the stub rather than the program. To unpack in place: `upx -d /usr/sbin/netgrip`.
+Those are `v0.84.0` assets. Release assets ship **UPX-packed at 24-32% of the unpacked size** (arm64: 14.2 MB to 4.1 MB), so the footprint on the router is roughly a quarter of the table. UPX compresses the executable and its stub decompresses it in memory at startup. The unpacked binary is published next to the packed one with a `.raw` suffix, unsigned and for debugging only, since `gdb` sees the stub rather than the program. To unpack in place: `upx -d /usr/sbin/netgrip`.
 
 The unpacked build is the whole autonomous daemon, not the UI. It is the Go
 runtime plus the backend (ubus/rpcd client, probes, MQTT, the NetPulse
