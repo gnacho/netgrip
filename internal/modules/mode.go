@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -54,7 +55,7 @@ func ProbeMode() *ModeProbe {
 		HasWifi:       hasWifiRadios(),
 		PortCount:     len(bridgePortList()),
 	}
-	out, err := exec.Command("ip", "-o", "link", "show", wanPortName()).Output()
+	out, err := exec.Command("ip", "-o", "link", "show", wanPhysicalPort()).Output()
 	if err == nil && strings.Contains(string(out), "master "+LANBridge()) {
 		p.WanInBridge = true
 	}
@@ -151,8 +152,21 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 		_ = executor.Restore("dhcp", snapDhcp)
 		_ = executor.Restore("firewall", snapFirewall)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
+		for _, op := range restoreServiceOps(probe) {
+			_ = executor.Run(op)
+		}
 		if executor.ServiceEnabled("firewall") {
 			_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		}
+	}
+
+	// The AP conversion replaces the LAN's static address with a DHCP client.
+	// Remember the address first: the way back has nothing else to restore,
+	// and without it the return trip fails the healthcheck and rolls back,
+	// leaving the router stuck in AP (measured on a lab router, #819).
+	if target == "ap" && uciGet("network.lan.proto") == "static" {
+		if err := saveLanState(uciGet("network.lan.ipaddr"), uciGet("network.lan.netmask")); err != nil {
+			return probe, false, err
 		}
 	}
 
@@ -167,15 +181,33 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 
 	// Healthcheck: the router must remain reachable on the LAN. On Router
 	// mode the lan keeps its static IP; on AP mode it becomes a DHCP client,
-	// so we only require the bridge to have an address (from either source).
+	// so the LAN must hold a leased address before the change is accepted.
 	//
+	// The mode probe reads the live link state, and `network restart` returns
+	// before netifd applies the new topology: probing once, right after the
+	// restart, still sees the old one and rolled back a healthy change
+	// (measured on a lab router, #819).
+	if !awaitMode(target, ProbeMode, lanAddressWindow, lanAddressStep) {
+		rollback()
+		return ProbeMode(), true, fmt.Errorf(
+			"the router did not reach %s mode within %s, rolled back", target, lanAddressWindow)
+	}
 	// The check has to wait. `network restart` returns before the bridge has
 	// an address, and in AP mode that address comes from a DHCP lease taken
 	// on the uplink: probing once, immediately, failed on a perfectly healthy
 	// transition and rolled the change back (the LED blink of the restart,
 	// then "everything is back the way it was" while the router was actually
 	// fine). #819
-	if !awaitRouterAlive(routerAlive, lanAddressWindow, lanAddressStep) {
+	//
+	// In AP mode the address must be a dynamic one: the static address of
+	// router mode survives the restart for an instant, and counting it as
+	// alive would report an AP that no upstream ever answered for, leaving the
+	// router without a management path.
+	alive := routerAlive
+	if target == "ap" {
+		alive = lanHasLeasedAddr
+	}
+	if !awaitRouterAlive(alive, lanAddressWindow, lanAddressStep) {
 		rollback()
 		return ProbeMode(), true, fmt.Errorf(
 			"no address on %s within %s after the mode change, rolled back (in AP mode the LAN waits for a DHCP lease from the upstream gateway)",
@@ -185,6 +217,9 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 	if after.Mode != target {
 		rollback()
 		return ProbeMode(), true, fmt.Errorf("mode did not change as expected, rolled back")
+	}
+	if target == "router" {
+		clearLanState()
 	}
 	return after, false, nil
 }
@@ -200,6 +235,43 @@ func routerAlive() bool {
 		"ip -4 -o addr show "+LANDevice()+" | grep -q 'inet '").Run() == nil
 }
 
+// lanHasLeasedAddr asks netifd whether the LAN is an up DHCP client with an
+// address. Reading the kernel's `ip addr` output is not enough: OpenWrt's DHCP
+// script adds the lease without the dynamic flag, so a leased address looks
+// static there and the check rejected a healthy AP (measured on a lab router,
+// #819).
+func lanHasLeasedAddr() bool {
+	raw, err := ubus.Call("network.interface.lan", "status")
+	if err != nil {
+		return false
+	}
+	return lanLeased(raw)
+}
+
+// lanLeased is the pure half of lanHasLeasedAddr: netifd reports the proto it
+// brought up and the addresses it assigned.
+func lanLeased(raw []byte) bool {
+	var st struct {
+		Up    bool   `json:"up"`
+		Proto string `json:"proto"`
+		Addrs []struct {
+			Address string `json:"address"`
+		} `json:"ipv4-address"`
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return false
+	}
+	if !st.Up || st.Proto != "dhcp" {
+		return false
+	}
+	for _, a := range st.Addrs {
+		if a.Address != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // lanAddressWindow is how long the LAN is given to come back with an address
 // after a mode change. A static LAN is up in well under a second, so this
 // only waits long on a DHCP LAN, where the lease comes from the upstream
@@ -208,6 +280,50 @@ var (
 	lanAddressWindow = 25 * time.Second
 	lanAddressStep   = 500 * time.Millisecond
 )
+
+// awaitMode polls until the probe reports the target mode. The network
+// restart returns before netifd has applied the new config and the mode probe
+// reads the live link state (a port inside the LAN bridge, a named WAN
+// section), so the first probe after the restart still sees the old topology.
+func awaitMode(target string, probe func() *ModeProbe, window, step time.Duration) bool {
+	deadline := time.Now().Add(window)
+	for {
+		if p := probe(); p != nil && p.Mode == target {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(step)
+	}
+}
+
+// restoreServiceOps returns the ops that put dnsmasq and the firewall back
+// where the probe found them. The forward AP path disables and stops both, so
+// restoring only the config files left a rolled-back router forwarding with no
+// firewall and no DHCP server (measured on a lab router, #819).
+func restoreServiceOps(before *ModeProbe) []executor.Op {
+	if before == nil {
+		return nil
+	}
+	return append(
+		serviceStateOps("dnsmasq", before.DnsmasqOn),
+		serviceStateOps("firewall", before.FirewallOn)...,
+	)
+}
+
+func serviceStateOps(name string, wasOn bool) []executor.Op {
+	if wasOn {
+		return []executor.Op{
+			{Kind: "initd", Args: []string{name, "enable"}},
+			{Kind: "initd", Args: []string{name, "start"}},
+		}
+	}
+	return []executor.Op{
+		{Kind: "initd", Args: []string{name, "disable"}},
+		{Kind: "initd", Args: []string{name, "stop"}},
+	}
+}
 
 // awaitRouterAlive polls hasAddr until it reports true or the window runs
 // out. It returns at once when the address is already there.
@@ -244,15 +360,26 @@ func modeOps(target string, probe *ModeProbe) ([]executor.Op, error) {
 	if bridgeSec == "" {
 		bridgeSec = "@device[0]"
 	}
-	wanPort := wanPortName()
+	wanPort := wanPhysicalPort()
 
 	if target == "router" {
 		// Gate: restore WAN as a real interface (DHCP client), pull it out of
-		// the LAN bridge, and enable dnsmasq + firewall.
+		// the LAN bridge, and enable dnsmasq + firewall. The LAN gets its
+		// static address back: the AP conversion turned it into a DHCP client
+		// and there is no server on the LAN to answer it.
+		lan, ok := loadLanState()
+		if !ok {
+			return nil, fmt.Errorf("the LAN static address to restore is unknown: set one in the network config first, then switch back")
+		}
 		del("network."+bridgeSec+".ports", wanPort)
 		set("network.wan", "interface")
 		set("network.wan.device", wanPort)
 		set("network.wan.proto", "dhcp")
+		set("network.lan.proto", "static")
+		set("network.lan.ipaddr", lan.IPAddr)
+		if lan.Netmask != "" {
+			set("network.lan.netmask", lan.Netmask)
+		}
 		ops = append(ops,
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "enable"}},
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "start"}},
@@ -271,7 +398,6 @@ func modeOps(target string, probe *ModeProbe) ([]executor.Op, error) {
 		ops = append(ops,
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "disable"}},
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "stop"}},
-			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}},
 			executor.Op{Kind: "initd", Args: []string{"firewall", "disable"}},
 			executor.Op{Kind: "initd", Args: []string{"firewall", "stop"}},
 		)
