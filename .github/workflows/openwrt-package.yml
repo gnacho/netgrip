@@ -369,7 +369,12 @@ jobs:
             go run deploy/sign-release.go "$apk"
           done
           gh release upload "$TAG" dist/packages/*.${{ matrix.format }} --clobber
-          gh release upload "$TAG" dist/packages/*.apk.sha256 dist/packages/*.apk.sha256.sig --clobber
+          # An ipk job produces no apk checksums, and the literal glob makes
+          # gh exit 1 after the real assets are already uploaded (#889), which
+          # in turn skipped the feed jobs.
+          if ls dist/packages/*.apk.sha256 >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/packages/*.apk.sha256 dist/packages/*.apk.sha256.sig --clobber
+          fi
 
       # The native asset name is the package architecture. Keep the old
       # generic ABI name as an alias so devices running an older heal script
