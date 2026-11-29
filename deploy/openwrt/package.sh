@@ -71,6 +71,10 @@ cp "$REPO_ROOT/deploy/openwrt/netgrip/files/netgrip-restore-rules" "$PKG_DIR/usr
 chmod 755 "$PKG_DIR/usr/libexec/netgrip-restore-rules"
 cp "$REPO_ROOT/deploy/openwrt/netgrip/files/usr/libexec/netgrip-heal-register" "$PKG_DIR/usr/libexec/netgrip-heal-register"
 chmod 755 "$PKG_DIR/usr/libexec/netgrip-heal-register"
+# WebDAV (#826): the package Makefile installs this init script, so it has to
+# be in the staging tree or every SDK build dies at .pkgdir (#889).
+cp "$REPO_ROOT/deploy/openwrt/netgrip/files/etc/init.d/webdav" "$PKG_DIR/etc/init.d/webdav"
+chmod 755 "$PKG_DIR/etc/init.d/webdav"
 
 # CONTROL files
 cat > "$PKG_DIR/CONTROL/control" << CTRL
