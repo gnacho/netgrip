@@ -30,12 +30,23 @@ type WirelessRadio struct {
 	Interfaces []WirelessInterface `json:"interfaces"`
 }
 
+// wirelessStatusRaw is the seam the tests swap: Call forks ubusd in
+// production, and the absent-object path has no router behind it in CI.
+var wirelessStatusRaw = func() (json.RawMessage, error) {
+	return Call("network.wireless", "status")
+}
+
 // GetWirelessStatus merges `ubus call network.wireless status` with
 // hostapd get_clients. The wireless status payload includes the PSK in
 // plaintext ("key"): it is deliberately never unmarshalled into the output.
+// A device without wireless hardware answers status 4 and gets an empty
+// list: the panel must hide Wi-Fi, not fail the whole page.
 func GetWirelessStatus() ([]WirelessRadio, error) {
-	raw, err := Call("network.wireless", "status")
+	raw, err := wirelessStatusRaw()
 	if err != nil {
+		if IsNotFound(err) {
+			return []WirelessRadio{}, nil
+		}
 		return nil, err
 	}
 	var payload map[string]struct {
