@@ -147,6 +147,35 @@ func TestWebDAVFoldersParseConfig(t *testing.T) {
 	}
 }
 
+// With one share the generated config is a document root and carries no alias
+// line, so reading only aliases came back empty and the card forgot the folder
+// after a reload (measured on a router while verifying #884).
+func TestWebDAVFoldersParseSingleDocumentRoot(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "lighttpd.conf")
+	body := "server.port = 8081\nserver.document-root = \"/mnt/usb\"\nwebdav.activate = \"enable\"\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := webdavConfPath
+	webdavConfPath = path
+	t.Cleanup(func() { webdavConfPath = old })
+
+	got := webdavFolders()
+	if strings.Join(got, ",") != "/mnt/usb" {
+		t.Fatalf("folders = %v, want [/mnt/usb]", got)
+	}
+}
+
+func TestWebDAVFoldersEmptyWhenNoConfig(t *testing.T) {
+	old := webdavConfPath
+	webdavConfPath = filepath.Join(t.TempDir(), "missing.conf")
+	t.Cleanup(func() { webdavConfPath = old })
+	if got := webdavFolders(); got == nil || len(got) != 0 {
+		t.Fatalf("folders = %v, want an empty slice", got)
+	}
+}
+
 // #836: the init script ships with the panel, so it cannot mean "installed".
 func TestWebDAVInstalledNeedsLighttpd(t *testing.T) {
 	dir := t.TempDir()
@@ -231,6 +260,18 @@ func TestWebDAVConfiguresFreshRouter(t *testing.T) {
 	}
 	if !strings.Contains(joined, "uci_set webdav.main.enabled 1") {
 		t.Errorf("enabled missing:\n%s", joined)
+	}
+	// Measured on a router: the save started the service but never enabled
+	// its init script, so it did not come back after a reboot, and the user
+	// was never written to UCI, so the card showed the field empty.
+	if !strings.Contains(joined, "initd webdav enable") {
+		t.Errorf("the init script must be enabled at boot:\n%s", joined)
+	}
+	if !strings.Contains(joined, "uci_set webdav.main.user casa") {
+		t.Errorf("the user must be kept in UCI:\n%s", joined)
+	}
+	if strings.Index(joined, "initd webdav enable") > strings.Index(joined, "initd webdav restart") {
+		t.Errorf("enable must precede restart:\n%s", joined)
 	}
 }
 

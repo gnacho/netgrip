@@ -128,7 +128,7 @@ func webdavFolders() []string {
 	if err != nil {
 		return []string{}
 	}
-	var out []string
+	out := []string{}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, `alias.url += ( "/`) {
@@ -142,6 +142,22 @@ func webdavFolders() []string {
 		path := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(parts[1]), ")"))
 		path = strings.Trim(path, `"`)
 		out = append(out, path)
+	}
+	if len(out) == 0 {
+		// A single share is the document root and has no alias line: without
+		// this the card came back with no folder after a reload (measured on
+		// a router while verifying #884).
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if !strings.HasPrefix(line, "server.document-root = ") {
+				continue
+			}
+			path := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "server.document-root = ")), `"`)
+			if path != "" {
+				out = append(out, path)
+			}
+			break
+		}
 	}
 	return out
 }
@@ -174,6 +190,11 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 		return ProbeWebDAV(), fmt.Errorf("the password needs at least 8 characters")
 	}
 
+	// A stock lighttpd left enabled (an install from before this guard, or a
+	// manual enable) keeps port 80 and the router's web UI broken: fix it
+	// before our own instance restarts.
+	disableStockLighttpd()
+
 	oldConf, hadConf := readFileOrEmpty(webdavConfPath)
 	oldHtpass, hadHtpass := readFileOrEmpty(webdavHtpasswdPath)
 
@@ -203,9 +224,17 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 		{Kind: "uci_set", Args: []string{"webdav.main.enabled", "1"}},
 		{Kind: "uci_set", Args: []string{"webdav.main.port", fmt.Sprintf("%d", req.Port)}},
 		{Kind: "uci_set", Args: []string{"webdav.main.read_only", bool01(req.ReadOnly)}},
-		{Kind: "uci_commit", Args: []string{"webdav"}},
-		{Kind: "initd", Args: []string{webdavService, "restart"}},
 	}
+	if req.User != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"webdav.main.user", req.User}})
+	}
+	ops = append(ops,
+		executor.Op{Kind: "uci_commit", Args: []string{"webdav"}},
+		// Enabling the init script is what makes the share come back after a
+		// reboot: restart alone starts it until the next boot.
+		executor.Op{Kind: "initd", Args: []string{webdavService, "enable"}},
+		executor.Op{Kind: "initd", Args: []string{webdavService, "restart"}},
+	)
 	if err := execOps(ops, nil); err != nil {
 		restoreFile(webdavConfPath, oldConf, hadConf)
 		restoreFile(webdavHtpasswdPath, oldHtpass, hadHtpass)
