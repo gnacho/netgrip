@@ -61,7 +61,7 @@ func ProbeWifiUI() ([]WifiUI, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []WifiUI
+	out := []WifiUI{}
 	seen := make(map[string]bool)
 	for _, r := range radios {
 		for _, iface := range r.Interfaces {
