@@ -202,6 +202,10 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("POST /api/snmp", s.requireAuth(s.handleSNMPSet))
 	s.mux.HandleFunc("GET /api/mode", s.requireAuth(s.handleMode))
 	s.mux.HandleFunc("POST /api/mode", s.requireAuth(s.handleModeSet))
+	// Same change, answered at once: a mode swap restarts the network, and a
+	// held POST dies with it (#819). Additive, discovered via async_apply.
+	s.mux.HandleFunc("POST /api/mode/apply", s.requireAuth(s.handleModeApplySet))
+	s.mux.HandleFunc("GET /api/mode/apply", s.requireAuth(s.handleModeApplyGet))
 	s.mux.HandleFunc("GET /api/access", s.requireAuth(s.handleAccessGet))
 	s.mux.HandleFunc("POST /api/access", s.requireAuth(s.handleAccessSet))
 	s.mux.HandleFunc("GET /api/remoteaccess", s.requireAuth(s.handleRemoteGet))
@@ -1725,7 +1729,13 @@ func (s *Server) handleMode(w http.ResponseWriter, _ *http.Request) {
 	probe, _ := modules.CachedRead("mode", probeCacheTTL, func() (*modules.ModeProbe, error) {
 		return modules.ProbeMode(), nil
 	})
-	writeJSON(w, probe)
+	// async_apply advertises POST /api/mode/apply, so a client can stop
+	// holding a connection across the network restart. Older clients ignore
+	// the field and keep using POST /api/mode (#819).
+	writeJSON(w, struct {
+		*modules.ModeProbe
+		AsyncApply bool `json:"async_apply"`
+	}{probe, true})
 }
 
 type modeSetRequest struct {

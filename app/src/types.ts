@@ -399,6 +399,18 @@ export interface ModeProbe {
   firewall_on: boolean;
   has_wifi: boolean;
   port_count: number;
+  /** The server offers POST /api/mode/apply, which answers before the
+   *  network restarts. Older servers omit it and the panel keeps using the
+   *  synchronous POST (#819). */
+  async_apply?: boolean;
+}
+
+/** State of an asynchronous mode change, polled after POST /api/mode/apply. */
+export interface ModeApplyState {
+  running: boolean;
+  target?: "router" | "ap";
+  status: "running" | "applied" | "rolled_back" | "failed";
+  error?: string;
 }
 
 export interface PanelAccess {
