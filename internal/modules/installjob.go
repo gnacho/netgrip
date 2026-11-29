@@ -74,6 +74,9 @@ func StartInstallPackages(pkgs []string) InstallProgress {
 				failInstall(fmt.Sprintf("install %s: %s", pkg, err))
 				return
 			}
+			if hook, ok := installHooks[pkg]; ok {
+				hook()
+			}
 			if pkgInstalled(pkg) {
 				installJob.mu.Lock()
 				installJob.state.Done = i + 1
@@ -88,6 +91,13 @@ func StartInstallPackages(pkgs []string) InstallProgress {
 	}()
 
 	return JobStatus()
+}
+
+// installHooks run right after their package is installed. Only packages
+// whose postinst starts something the panel replaces belong here: lighttpd's
+// own service binds port 80 and takes the web UI with it (#884).
+var installHooks = map[string]func(){
+	"lighttpd": disableStockLighttpd,
 }
 
 func installedSnapshot() []string {
