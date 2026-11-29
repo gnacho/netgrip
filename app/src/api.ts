@@ -274,6 +274,14 @@ const realApi = {
       body: JSON.stringify({ host, confirm }),
     }),
   mode: () => request<import("./types").ModeProbe>("/api/mode"),
+  // Answers 202 before the network restarts; poll modeApply() for the result.
+  modeApply: (target: "router" | "ap") =>
+    request<import("./types").ModeApplyState>("/api/mode/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target, confirm: true }),
+    }),
+  modeApplyState: () => request<import("./types").ModeApplyState>("/api/mode/apply"),
   setMode: (target: "router" | "ap") =>
     request<import("./types").ModuleResult<import("./types").ModeProbe>>("/api/mode", {
       method: "POST",

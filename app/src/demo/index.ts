@@ -251,6 +251,14 @@ export const demoApi: typeof api = {
     return write({ ...state.dmz });
   },
   mode: () => get(state.mode),
+  // La demo no puede cambiar de modo de verdad (reiniciaría la red del
+  // dispositivo desde el que se mira), así que responde como si el router
+  // hubiera aceptado y terminado al instante.
+  modeApply: async (target: "router" | "ap") => {
+    state.mode = { ...state.mode, mode: target };
+    return { running: false, target, status: "applied" as const };
+  },
+  modeApplyState: async () => ({ running: false, status: "applied" as const }),
   time: () => get(state.time),
   setTime: async (patch) => {
     if (patch.zone !== undefined) {

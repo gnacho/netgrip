@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { api } from "../../api";
 import type {
-  GuestProbe, IoTProbe, ModeProbe, ModuleResult, OptionalPackage, WGProbe, WifiUI,
+  GuestProbe, IoTProbe, ModeApplyState, ModeProbe, ModuleResult, OptionalPackage, WGProbe, WifiUI,
 } from "../../types";
 import {
   ActionBanner, Banner, Button, ConfirmDialog, Field, Input, Pill, SegmentedControl, SettingRow,
@@ -65,6 +65,23 @@ export function WelcomeStep({ onStart, onSkipAll }: { onStart: () => void; onSki
 
 type ModeChoice = "router" | "ap" | "switch";
 
+/** Espera el final de un cambio de modo lanzado en asíncrono. El router se
+ *  reinicia la red, así que la primera consulta puede fallar: se reintenta
+ *  hasta que responda o se agote la ventana (#819). */
+async function awaitModeApply(windowMs = 60000): Promise<ModeApplyState | undefined> {
+  const deadline = Date.now() + windowMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const st = await api.modeApplyState();
+      if (!st.running) return st;
+    } catch {
+      // la red del router aún no ha vuelto: se reintenta
+    }
+  }
+  return undefined;
+}
+
 /** Tras un corte de conexión no se sabe si el cambio se aplicó: la red se
  *  reinicia y la petición puede morir con el cambio hecho. Se espera a que el
  *  router vuelva y se le pregunta el modo real (#819). Devuelve undefined si
@@ -121,6 +138,29 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
   const save = async () => {
     if (unchanged) { onNext(); return; }
     if (choice === "switch") return; // la API solo expone router/ap
+    // Con async_apply el POST contesta antes de reiniciar la red, así que no
+    // hay conexión que se caiga a mitad: se lanza y se consulta el resultado.
+    if (mode.async_apply) {
+      setCheckingMode(true);
+      try {
+        await api.modeApply(choice);
+      } catch {
+        // el lanzamiento puede morir igualmente si la red cae justo ahora;
+        // el estado del trabajo sigue siendo la fuente de verdad
+      }
+      const st = await awaitModeApply();
+      setCheckingMode(false);
+      if (st?.status === "applied") {
+        // El router ya contestó al poll, así que está en pie: se lee el modo
+        // directamente en vez de esperar otra ventana de reconexión.
+        const real = await api.mode().catch(() => undefined);
+        onApplied(real ?? mode, choice);
+        onNext();
+        return;
+      }
+      setFails((f) => f + 1);
+      return;
+    }
     const res = await run(() => api.setMode(choice));
     if (res?.status === "applied") {
       onApplied(res.state, choice);
