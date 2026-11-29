@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"strconv"
@@ -120,6 +121,52 @@ func wanPortName() string {
 		return p
 	}
 	return "wan"
+}
+
+// wanPhysicalPort is the port the WAN cable lands on, resolved from the board
+// description first. The live uplink is not a stable source: in AP mode it
+// resolves to the LAN bridge, so the mode probe ended up asking whether
+// br-lan was a slave of itself and never saw the AP it had just applied
+// (measured on a lab router, #819).
+func wanPhysicalPort() string {
+	if p := boardWanPort(readBoardJSON()); p != "" {
+		return p
+	}
+	return wanPortName()
+}
+
+// boardWanPort is the pure half of wanPhysicalPort: OpenWrt writes the ports
+// it found at first boot to /etc/board.json, so it keeps naming the WAN port
+// after the running configuration stops declaring one.
+func boardWanPort(data []byte) string {
+	var board struct {
+		Network struct {
+			Wan struct {
+				Device string   `json:"device"`
+				Ports  []string `json:"ports"`
+			} `json:"wan"`
+		} `json:"network"`
+	}
+	if err := json.Unmarshal(data, &board); err != nil {
+		return ""
+	}
+	if d := board.Network.Wan.Device; d != "" {
+		return d
+	}
+	if len(board.Network.Wan.Ports) > 0 {
+		return board.Network.Wan.Ports[0]
+	}
+	return ""
+}
+
+// readBoardJSON returns /etc/board.json, or nil when the board has none (x86,
+// some vendor images).
+func readBoardJSON() []byte {
+	data, err := os.ReadFile("/etc/board.json")
+	if err != nil {
+		return nil
+	}
+	return data
 }
 
 // linkMasters returns the netdevs that are the master of a physical port:
