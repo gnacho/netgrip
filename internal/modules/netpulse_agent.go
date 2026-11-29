@@ -514,6 +514,7 @@ func applyNetPulseAgent(p netpulsePaths) {
 		EnvFile:        p.env,
 		Version:        version,
 		Kind:           "netgrip",
+		Logger:         netPulseAgentLogger(),
 		SelfMQTT:       netPulseSelfMQTT,
 		OnUpgrade:      netPulseUpgradeTrigger,
 		OnConfigBackup: netPulseConfigBackupTrigger,
