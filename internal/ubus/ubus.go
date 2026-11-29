@@ -2,6 +2,7 @@ package ubus
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -29,6 +30,24 @@ func Call(object, method string) (json.RawMessage, error) {
 		return nil, fmt.Errorf("ubus call %s %s: %w", object, method, err)
 	}
 	return json.RawMessage(out), nil
+}
+
+// IsNotFound reports whether a ubus call failed because the object or the
+// method does not exist. A wired-only router (no wireless hardware, no
+// wifi-scripts) makes netifd skip the network.wireless object, so ubus
+// answers UBUS_STATUS_NOT_FOUND (4): the native client returns a StatusError
+// and the CLI exits with that code. That is an empty state, not a device
+// failure (CONTRIBUTING: "a missing tool is an empty state, not an error").
+func IsNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	var st *ubusconn.StatusError
+	if errors.As(err, &st) {
+		return st.Code == ubusconn.StatusNotFound || st.Code == ubusconn.StatusMethodNotFound
+	}
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == ubusconn.StatusNotFound
 }
 
 // callNative dials per call: the client is not concurrent-safe, callers are,
