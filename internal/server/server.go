@@ -121,6 +121,7 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/board", s.requireAuth(s.handleBoard))
 	s.mux.HandleFunc("GET /api/system", s.requireAuth(s.handleSystem))
+	s.mux.HandleFunc("GET /api/version", s.requireAuth(s.handleVersion))
 	s.mux.HandleFunc("GET /api/wan", s.requireAuth(s.handleWan))
 	s.mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.handleWanConfigGet))
 	s.mux.HandleFunc("POST /api/wan/config", s.requireAuth(s.handleWanConfigPost))
@@ -693,6 +694,15 @@ func (s *Server) handleBoard(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(raw)
+}
+
+// handleVersion answers the version of the process serving the request. An
+// open tab watches it so a binary replaced behind its back (self-update
+// scheduler, another device) reloads the page instead of painting stale
+// state (#891). /api/me answers void and /api/system reads ubus, so neither
+// carries it.
+func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]string{"version": s.version})
 }
 
 func (s *Server) handleSystem(w http.ResponseWriter, _ *http.Request) {
