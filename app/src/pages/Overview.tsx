@@ -2,7 +2,7 @@ import { useMode } from "../hooks/useMode";
 import type { Board, DriftProbe, EthPort, GuestProbe, IoTProbe, ModeProbe, SystemInfo, WanStatus, WirelessRadio } from "../types";
 import type { HealthScore } from "../hooks/useHealthScore";
 import {
-  ClientsCard, DriftSection, HealthHero, InternetCard, LiveTrafficCard, ResourcesCard,
+  ClientsCard, DriftSection, HealthHero, LiveTrafficCard, ResourcesCard, UplinkCard,
 } from "../components/overview/cards";
 import { GatewayOverview } from "../components/overview/GatewayOverview";
 import { ApOverview } from "../components/overview/ApOverview";
@@ -46,8 +46,9 @@ export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, h
         <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
           wireless={wireless} iot={iot} guest={guest}
           role={isSwitch ? "switch" : "router"} />
-        {/* El enlace y su tráfico en vivo, cada uno a todo el ancho (#598). */}
-        {!isSwitch && <InternetCard wan={wan} mode={mode} />}
+        {/* El enlace (datos y velocidad) y su tráfico en vivo, cada uno a
+            todo el ancho (#598, #927). */}
+        {!isSwitch && <UplinkCard wan={wan} mode={mode} />}
         <LiveTrafficCard />
         {/* CPU, memoria y almacenamiento comparten tarjeta (#601). */}
         <ResourcesCard system={system} />

@@ -23,6 +23,7 @@ import { CpuDetailModal } from "../CpuDetailModal";
 import { MemoryDetailModal } from "../MemoryDetailModal";
 import { FlashDetailModal } from "../FlashDetailModal";
 import { fmtBytes, fmtDate, fmtMB, fmtRate, fmtTime, fmtUptime } from "../../lib/format";
+import { SpeedtestBody, useSpeedtest } from "./SpeedtestCard";
 
 /** Título de tarjeta a una línea (design-rev2 §3): ellipsis + tooltip nativo. */
 export function oneLine(text: string) {
@@ -334,7 +335,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   );
 }
 
-/* ══════════════ Fila 1 — Internet / Memoria / Espacio §3 ══════════════ */
+/* ══════════════ Fila 1 — El enlace (Internet + velocidad) §3 ══════════════ */
 
 /** Etiqueta pequeña sobre el dato, dentro de la fila del enlace (#610). */
 function WanItem({ label, value }: { label: string; value: string }) {
@@ -346,18 +347,30 @@ function WanItem({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function InternetCard({ wan, mode }: { wan?: WanStatus; mode?: ModeProbe }) {
+/**
+ * El enlace, en una sola tarjeta (#927). La conexión (IP, puerta de enlace,
+ * DNS, tiempo conectado) y la velocidad de la línea (última medida con su
+ * hora y su origen, la contratada y el botón de medir) son el mismo tema: el
+ * cable que sale a Internet. Sin configuración dentro: eso vive en
+ * Ajustes > Diagnóstico.
+ *
+ * Se conservan las dos anclas que ya existían: la tarjeta es `internet` y el
+ * bloque de la medida `velocidad`, para que nada que apunte a ellas se rompa.
+ */
+export function UplinkCard({ wan, mode, index = 1 }: { wan?: WanStatus; mode?: ModeProbe; index?: number }) {
   const { t } = useTranslation();
+  const speed = useSpeedtest();
   const ap = mode?.mode === "ap" || !wan?.present;
   return (
-    <Card index={1} id="internet" className="md:col-span-4"
+    <Card index={index} id="internet" className="md:col-span-12"
       title={oneLine(t("overview.internet"))} icon={Globe} help="internet"
       status={wan && (
         ap
           ? <Pill tone="muted">{t("overview.apMode")}</Pill>
           : <Pill tone={wan.up ? "ok" : "danger"}>{wan.up ? t("overview.connected") : t("overview.down")}</Pill>
-      )}>
-      {!wan ? <SkeletonRows rows={1} /> : ap ? (
+      )}
+      action={speed.probe?.running ? <Pill tone="warn" live>{t("speedtest.running")}</Pill> : undefined}>
+      {!wan ? <SkeletonRows rows={2} /> : ap ? (
         <p className="text-small text-muted">{t("wan.absent")}</p>
       ) : (
         <>
@@ -376,6 +389,12 @@ export function InternetCard({ wan, mode }: { wan?: WanStatus; mode?: ModeProbe 
               <WanItem label={t("wan.uptimeLabel")} value={fmtUptime(t, wan.uptime)} />
             )}
           </div>
+          {/* La línea declarada y su última medida, en la misma tarjeta y con
+              su propio ancla. */}
+          <section id="velocidad" className="mt-4 border-t border-border pt-4">
+            <h3 className="text-small font-medium text-muted">{t("speedtest.title")}</h3>
+            <div className="mt-2"><SpeedtestBody state={speed} /></div>
+          </section>
         </>
       )}
     </Card>
