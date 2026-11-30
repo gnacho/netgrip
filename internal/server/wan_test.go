@@ -44,7 +44,7 @@ func TestWanHandlerWithFakeBackend(t *testing.T) {
 		DNS:     []string{"192.0.2.1"},
 	}}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/wan", "")
 	if rec.Code != http.StatusOK {
@@ -67,7 +67,7 @@ func TestWanHandlerWithFakeBackend(t *testing.T) {
 func TestWanHandlerBackendError(t *testing.T) {
 	fake := &fakeWanBackend{err: errors.New("no ubus here")}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/wan", "")
 	if rec.Code != http.StatusBadGateway {
