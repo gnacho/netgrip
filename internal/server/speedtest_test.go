@@ -31,7 +31,7 @@ func stubSpeedTestHandlers(t *testing.T, wan bool, res modules.SpeedTestResult) 
 // programación y si aquí se puede medir.
 func TestSpeedTestGetHandler(t *testing.T) {
 	stubSpeedTestHandlers(t, false, modules.SpeedTestResult{})
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
 
 	rec := authedRequest(t, s, "GET", "/api/speedtest", "")
 	if rec.Code != http.StatusOK {
@@ -58,7 +58,7 @@ func TestSpeedTestGetHandler(t *testing.T) {
 // En AP el botón no manda nada a la red: 409 con la razón.
 func TestSpeedTestPostWithoutWanIsConflict(t *testing.T) {
 	stubSpeedTestHandlers(t, false, modules.SpeedTestResult{})
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
 
 	rec := authedRequest(t, s, "POST", "/api/speedtest", "")
 	if rec.Code != http.StatusConflict {
@@ -77,7 +77,7 @@ func TestSpeedTestPostRunsAndReportsTheResult(t *testing.T) {
 		StartedAt: time.Now().Unix(), FinishedAt: time.Now().Unix(), Server: "speed.cloudflare.com",
 	}
 	stubSpeedTestHandlers(t, true, measured)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
 
 	if rec := authedRequest(t, s, "POST", "/api/speedtest", ""); rec.Code != http.StatusOK {
 		t.Fatalf("POST /api/speedtest: %d, want 200: %s", rec.Code, rec.Body.String())
@@ -127,7 +127,7 @@ func TestSpeedTestConfigHandler(t *testing.T) {
 		}
 		return nil, http.ErrNotSupported
 	})
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
 
 	body := `{"enabled":true,"interval_hours":12,"isp":"Movistar","down_mbps":600,"up_mbps":600}`
 	rec := authedRequest(t, s, "PUT", "/api/speedtest/config", body)
