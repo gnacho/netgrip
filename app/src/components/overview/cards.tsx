@@ -51,6 +51,13 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   role?: "router" | "ap" | "switch";
 }) {
   const { t } = useTranslation();
+  // #893: la versión del panel que está corriendo, para la columna de
+  // identidad. Sale del endpoint que añadió #891 y no del check de GitHub:
+  // aquí importa el binario en marcha, no cuál es la última release.
+  const [version, setVersion] = useState<string>();
+  useEffect(() => {
+    api.version().then((r) => setVersion(r.version)).catch(() => {});
+  }, []);
   const go = (page: string, anchor?: string) => {
     if (page === "overview" && anchor) {
       document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -75,7 +82,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const hasUplink = ports !== undefined;
   const extras = (hasWifi ? 1 : 0) + (hasUplink ? 1 : 0);
   const columns = extras === 0
-    ? "md:grid-cols-[minmax(0,1fr)_auto]"
+    ? "md:grid-cols-[minmax(0,1fr)_16rem]"
     : extras === 1 ? "md:grid-cols-2" : "md:grid-cols-3";
 
   return (
@@ -163,7 +170,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
 
         {/* Identidad del equipo (#706): columna propia a la derecha, una
             línea por dato. En móvil cae debajo del resto. */}
-        <div id="equipo" className={`min-w-0 border-t border-border pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0 ${extras === 0 ? "md:text-right" : ""}`}>
+        <div id="equipo" className={`min-w-0 border-t border-border pt-4 md:flex md:flex-col md:justify-center md:border-l md:border-t-0 md:pl-5 md:pt-0 ${extras === 0 ? "md:text-right" : ""}`}>
           <div className="flex flex-col gap-1 text-caption text-muted">
             <span className="truncate">
               <span className="text-faint">{t("overview.model")}:</span>{" "}
@@ -172,6 +179,10 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             <span className="truncate">
               <span className="text-faint">{t("overview.firmware")}:</span>{" "}
               <span className="text-text">{board?.release ? `${board.release.distribution} ${board.release.version}` : "…"}</span>
+            </span>
+            <span className="truncate">
+              <span className="text-faint">{t("overview.netgrip")}:</span>{" "}
+              <span className="text-text">{version ?? "…"}</span>
             </span>
             <span className="truncate">
               <span className="text-faint">{t("system.uptime")}:</span>{" "}

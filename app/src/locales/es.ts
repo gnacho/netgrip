@@ -1528,6 +1528,7 @@ export default {
     consumption: "Consumo",
     model: "Modelo",
     firmware: "Firmware",
+    netgrip: "NetGrip",
     uplink: "Uplink",
     uplinkDown: "Sin enlace",
     uplinkVia: "Conectado por {{port}} · {{speed}}",
