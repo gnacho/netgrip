@@ -2937,6 +2937,9 @@ type httpsRequest struct {
 	// the SAN) or "router" (uhttpd's, the same one the router web UI serves). Empty
 	// keeps whatever was already configured.
 	Cert string `json:"cert"`
+	// Port moves the panel to the standard port for the new scheme in the
+	// same restart (80 for HTTP, 443 for HTTPS). Nobody wants TLS on 8090.
+	Port int `json:"port,omitempty"`
 }
 
 // handleHTTPSSet turns the panel's own TLS on or off. It takes effect on the
@@ -2953,16 +2956,27 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	// state has to agree as well as the configuration: between a change
 	// and the restart that applies it the two differ, and that gap is
 	// exactly when the restart is still owed.
-	if s.secure == enable && modules.HTTPSEnabled() == enable &&
+	currentPort := modules.ProbeAccess().Panel.HTTPPort
+	portOwed := req.Port > 0 && req.Port != currentPort
+	if s.secure == enable && modules.HTTPSEnabled() == enable && !portOwed &&
 		(!enable || req.Cert == "" || req.Cert == modules.CertSource()) {
 		writeJSON(w, map[string]any{"status": "unchanged", "https": enable, "restarting": false})
 		return
 	}
 
 	if !enable {
+		prevEnabled := modules.HTTPSEnabled()
+		prevCert, prevKey := modules.HTTPSCertPaths()
 		if err := modules.DisableHTTPS(); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
+		}
+		if portOwed {
+			if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
+				_ = modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey)
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		s.respondHTTPSChange(w, false)
 		return
@@ -3011,6 +3025,18 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if used != certFile {
 		log.Printf("https: %s could not be opened, the panel will serve %s", certFile, used)
+	}
+	// Scheme and port in one restart, and one revert record that puts both
+	// back: TLS on the old port would answer HTTP with "Client sent an HTTP
+	// request to an HTTPS server", which is the state to avoid.
+	if portOwed {
+		if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
+			if rerr := modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey); rerr != nil {
+				log.Printf("https: restoring the previous configuration failed: %v", rerr)
+			}
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	s.respondHTTPSChange(w, true)
 }

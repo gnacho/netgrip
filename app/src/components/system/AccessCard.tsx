@@ -137,6 +137,11 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const routerUrl = (https: boolean, port: number) =>
     `${https ? "https" : "http"}://${window.location.hostname}:${port}/`;
 
+  // La dirección "sin puerto": el puerto estándar del esquema no se escribe.
+  const defaultPort = (https: boolean) => (https ? 443 : 80);
+  const bareUrl = (https: boolean, port: number) =>
+    `${https ? "https" : "http"}://${window.location.hostname}${port === defaultPort(https) ? "" : `:${port}`}/`;
+
   // Anything that restarts the panel is asked about first rather than done
   // underneath the person who pressed Save. A certificate change counts: it
   // restarts too, and it often lands the browser on an interstitial for a
@@ -157,13 +162,26 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       const schemeChanged = panelHttps !== appliedHttps;
       const certChanged = panelHttps && panelCert !== appliedCert;
       const portChanged = panelPort !== probe?.panel.http_port;
-      // Dos reinicios en un solo guardado dejan la pestaña sin saber a qué
-      // dirección volver, así que cada cosa va en su guardado.
-      if (portChanged && (schemeChanged || certChanged)) {
-        push({ tone: "danger", text: t("access.panelOneChangeAtATime") });
+      await api.setPanelSessionTtl(ttlMin);
+      if (schemeChanged || certChanged) {
+        // Simplificado a propósito: HTTPS va al puerto estándar (443) y HTTP
+        // al suyo (80), en el mismo reinicio. Dejar TLS en 8090 obliga a
+        // escribir el puerto y HTTP en ese mismo puerto responde "Client sent
+        // an HTTP request to an HTTPS server".
+        const targetPort = defaultPort(panelHttps);
+        setPanelPort(targetPort);
+        const res = await api.setPanelHttps(panelHttps, panelCert, targetPort);
+        setAppliedHttps(panelHttps);
+        setAppliedCert(panelCert);
+        if (!res.restarting) return { status: "applied" as const };
+        push({ tone: "ok", text: t("access.panelHttpsRestarting") });
+        if (!(await waitForRestart())) {
+          push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(panelHttps, targetPort) }) });
+          return { status: "applied" as const };
+        }
+        window.location.href = bareUrl(panelHttps, targetPort);
         return { status: "applied" as const };
       }
-      await api.setPanelSessionTtl(ttlMin);
       if (portChanged) {
         const res = await api.setPanelPort(panelPort);
         if (res.restarting) {
@@ -172,7 +190,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             push({ tone: "danger", text: t("access.panelPortNoRestart") });
             return { status: "applied" as const };
           }
-          window.location.href = routerUrl(panelHttps, panelPort);
+          window.location.href = bareUrl(panelHttps, panelPort);
         }
         return { status: "applied" as const };
       }
@@ -357,7 +375,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   };
   const revertPendingPort = async () => {
     await api.revertPanelPort().catch(() => {});
-    if (await waitForRestart()) window.location.href = routerUrl(panelHttps, pendingFrom);
+    if (await waitForRestart()) window.location.href = bareUrl(!!probe?.panel.pending_from_https, pendingFrom);
   };
 
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
@@ -416,12 +434,15 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               {t("access.portPendingTitle", { port: probe?.panel.serving_port || probe?.panel.http_port })}
             </p>
             <p className="text-caption text-muted">
-              {t("access.portPendingBody", { from: pendingFrom, seconds: pendingLeft })}
+              {t("access.portPendingBody", {
+                from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom),
+                seconds: pendingLeft,
+              })}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => { void revertPendingPort(); }}>
-              {t("access.portRevertNow", { from: pendingFrom })}
+              {t("access.portRevertNow", { from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom) })}
             </Button>
             <Button size="sm" onClick={() => { void keepPendingPort(); }}>
               {t("access.portKeep")}

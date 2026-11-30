@@ -49,8 +49,9 @@ type PanelAccess struct {
 	// confirmed from the new address. It reverts on its own if the browser
 	// never says it got there: a door that can close behind you needs one.
 	// Zero means nothing is pending.
-	PendingFrom  int    `json:"pending_from,omitempty"`
-	PendingUntil string `json:"pending_until,omitempty"`
+	PendingFrom      int    `json:"pending_from,omitempty"`
+	PendingFromHTTPS bool   `json:"pending_from_https,omitempty"`
+	PendingUntil     string `json:"pending_until,omitempty"`
 }
 
 // WebAccess covers uhttpd, which serves the router's web UI.
@@ -75,8 +76,9 @@ type SSHAccess struct {
 // not known here: the server that owns it stamps it on with ProbeAccessServing.
 func ProbeAccess() *AccessProbe {
 	panel := probePanelAccess()
-	if from, until, ok := PendingPanelPort(); ok {
+	if from, fromHTTPS, until, ok := PendingPanelPort(); ok {
 		panel.PendingFrom = from
+		panel.PendingFromHTTPS = fromHTTPS
 		panel.PendingUntil = until.UTC().Format(time.RFC3339)
 	}
 	return &AccessProbe{
@@ -140,17 +142,27 @@ func probePanelAccess() PanelAccess {
 // to come up and puts the old one back if it does not: the panel cannot revert
 // its own port change, since the process that would do it is the one that
 // failed to start.
+// SetPanelPort moves the panel to another port, keeping the current scheme.
 func SetPanelPort(port int) error {
+	return movePanelPort(port, currentPanelPort(), HTTPSEnabled())
+}
+
+// SetPanelPortWithRevert moves the panel to another port when the scheme also
+// changed: EnableHTTPS has already run, so the state to go back to is the one
+// captured before it.
+func SetPanelPortWithRevert(port, revertPort int, revertHTTPS bool) error {
+	return movePanelPort(port, revertPort, revertHTTPS)
+}
+
+func movePanelPort(port, revertPort int, revertHTTPS bool) error {
 	if port <= 0 || port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
-	old := defaultPanelPort
-	if v, err := strconv.Atoi(uciGet(panelPortPath)); err == nil && v > 0 && v <= 65535 {
-		old = v
-	}
-	if port == old {
+	if port == currentPanelPort() {
 		return nil
 	}
+	// Binding is the only honest test: the process that would report a clash
+	// is the one being moved.
 	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return fmt.Errorf("port %d is already in use: %w", port, err)
@@ -163,11 +175,26 @@ func SetPanelPort(port int) error {
 		return err
 	}
 	// The marker is what the new process reads to ask "did you get here?",
-	// and what the watchdog waits on before reverting.
+	// and what the watchdog reverts to. It carries the scheme too: going from
+	// http on 80 to https on 443 has to go back to http on 80, not to https
+	// on 80, which answers HTTP with "Client sent an HTTP request to an
+	// HTTPS server".
 	deadline := time.Now().Add(panelPortConfirmTimeout)
-	_ = os.WriteFile(panelPortMarker, []byte(fmt.Sprintf("%d %d", old, deadline.Unix())), 0o600)
-	armPanelPortRevert(old, port)
+	httpsFlag := 0
+	if revertHTTPS {
+		httpsFlag = 1
+	}
+	_ = os.WriteFile(panelPortMarker,
+		[]byte(fmt.Sprintf("%d %d %d %d", revertPort, httpsFlag, port, deadline.Unix())), 0o600)
+	armPanelPortRevert(revertPort, revertHTTPS, port)
 	return nil
+}
+
+func currentPanelPort() int {
+	if v, err := strconv.Atoi(uciGet(panelPortPath)); err == nil && v > 0 && v <= 65535 {
+		return v
+	}
+	return defaultPanelPort
 }
 
 // panelPortMarker is a file rather than process state because the process
@@ -175,31 +202,32 @@ func SetPanelPort(port int) error {
 // reads it and turns it into the confirmation prompt.
 const panelPortMarker = "/tmp/netgrip-port-pending"
 
-// panelPortConfirmTimeout leaves room to land on the new port, notice the
+// panelPortConfirmTimeout leaves room to land on the new address, notice the
 // panel is there and say so.
 const panelPortConfirmTimeout = 120 * time.Second
 
-// PendingPanelPort reports an unconfirmed port change: the port it came from
-// and when it will revert by itself.
-func PendingPanelPort() (from int, until time.Time, ok bool) {
+// PendingPanelPort reports an unconfirmed address change: the port and scheme
+// it came from, and when it will revert by itself.
+func PendingPanelPort() (from int, fromHTTPS bool, until time.Time, ok bool) {
 	raw, err := os.ReadFile(panelPortMarker)
 	if err != nil {
-		return 0, time.Time{}, false
+		return 0, false, time.Time{}, false
 	}
 	fields := strings.Fields(string(raw))
-	if len(fields) != 2 {
-		return 0, time.Time{}, false
+	if len(fields) != 4 {
+		return 0, false, time.Time{}, false
 	}
 	from, err1 := strconv.Atoi(fields[0])
-	unix, err2 := strconv.ParseInt(fields[1], 10, 64)
-	if err1 != nil || err2 != nil || from <= 0 {
-		return 0, time.Time{}, false
+	https, err2 := strconv.Atoi(fields[1])
+	unix, err4 := strconv.ParseInt(fields[3], 10, 64)
+	if err1 != nil || err2 != nil || err4 != nil || from <= 0 {
+		return 0, false, time.Time{}, false
 	}
 	until = time.Unix(unix, 0)
 	if time.Now().After(until) {
-		return 0, time.Time{}, false
+		return 0, false, time.Time{}, false
 	}
-	return from, until, true
+	return from, https == 1, until, true
 }
 
 // KeepPanelPort confirms the change: the marker goes away, so the watchdog
@@ -211,17 +239,23 @@ func KeepPanelPort() error {
 	return nil
 }
 
-// RevertPanelPort puts the panel back on the port an unconfirmed change came
-// from. The watchdog runs the same restore in shell: once the panel sits on a
-// port nobody reaches, nothing in this process can be asked for help.
+// RevertPanelPort puts the panel back on the address an unconfirmed change
+// came from, scheme included. The watchdog runs the same restore in shell:
+// once the panel sits somewhere nobody reaches, nothing in this process can be
+// asked for help.
 func RevertPanelPort() error {
-	from, _, ok := PendingPanelPort()
+	from, fromHTTPS, _, ok := PendingPanelPort()
 	if !ok {
 		return fmt.Errorf("no pending port change")
 	}
 	_ = os.Remove(panelPortMarker)
+	httpsVal := "0"
+	if fromHTTPS {
+		httpsVal = "1"
+	}
 	if err := applyNetgripConfig([]executor.Op{
 		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(from)}},
+		{Kind: "uci_set", Args: []string{"netgrip.main.https", httpsVal}},
 	}); err != nil {
 		return err
 	}
@@ -234,27 +268,39 @@ func RevertPanelPort() error {
 	return nil
 }
 
-// armPanelPortRevert starts a detached shell that gives the panel 45 seconds to
-// listen on the new port and restores the previous one otherwise. Setsid keeps
-// it alive across the restart it is watching for.
-func armPanelPortRevert(oldPort, newPort int) {
+func armPanelPortRevert(revertPort int, revertHTTPS bool, newPort int) {
+	// The marker names the change it belongs to (previous port, scheme, new
+	// port, deadline). A later change rewrites it, and this watchdog then
+	// finds a different third field and leaves it alone: without that, a
+	// watchdog left over from an earlier test reverted a later change whose
+	// listener had just moved away from the port it was watching.
+	//
 	// Two ways out: the new port never listens (broken, revert early), or it
-	// listens but nobody confirms from it before the deadline (locked out).
+	// listens but nobody confirms before the deadline (locked out).
+	httpsVal := 0
+	if revertHTTPS {
+		httpsVal = 1
+	}
 	script := fmt.Sprintf(
-		`sleep 45
+		`marker=%s
+sleep 45
+read -r m_from m_https m_new m_deadline < "$marker" 2>/dev/null
+[ "$m_from" = "%d" ] && [ "$m_new" = "%d" ] || exit 0
 if ! netstat -ltn 2>/dev/null | grep -q ":%d "; then
-  uci set %s="%d" && uci commit netgrip && rm -f %s && /etc/init.d/netgrip restart
+  uci set %s="%d" && uci set netgrip.main.https="%d" && uci commit netgrip && rm -f "$marker" && /etc/init.d/netgrip restart
   exit 0
 fi
 i=0
 while [ $i -lt 75 ]; do
-  [ -f %s ] || exit 0
+  read -r m_from m_https m_new m_deadline < "$marker" 2>/dev/null
+  [ "$m_new" = "%d" ] || exit 0
   sleep 1
   i=$((i+1))
 done
-uci set %s="%d" && uci commit netgrip && rm -f %s && /etc/init.d/netgrip restart`,
-		newPort, panelPortPath, oldPort, panelPortMarker,
-		panelPortMarker, panelPortPath, oldPort, panelPortMarker,
+uci set %s="%d" && uci set netgrip.main.https="%d" && uci commit netgrip && rm -f "$marker" && /etc/init.d/netgrip restart`,
+		panelPortMarker, revertPort, newPort,
+		newPort, panelPortPath, revertPort, httpsVal,
+		newPort, panelPortPath, revertPort, httpsVal,
 	)
 	cmd := exec.Command("sh", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

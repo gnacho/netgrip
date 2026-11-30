@@ -767,10 +767,10 @@ const realApi = {
       cert: "panel" | "router" | "custom"; router_cert: boolean;
       serving_cert: string; serving_source: "" | "panel" | "router" | "custom";
     }>("/api/https"),
-  setPanelHttps: (enabled: boolean, cert?: "panel" | "router" | "custom") =>
+  setPanelHttps: (enabled: boolean, cert?: "panel" | "router" | "custom", port?: number) =>
     request<{ status: string; https: boolean; restarting: boolean }>("/api/https", {
       method: "POST",
-      body: JSON.stringify({ enabled, cert }),
+      body: JSON.stringify({ enabled, cert, port }),
     }),
   wakeOnLan: (mac: string) =>
     request<{ status: string }>("/api/wol", {
