@@ -174,7 +174,7 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
   const tierBar = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", off: "bg-border" } as const;
 
   return (
-    <Card index={index} className={className}
+    <Card index={index} id="puertos" className={className}
       title={oneLine(t("overview.ports"))} icon={Cable} iconTone="teal"
       action={
         <span className="flex items-center gap-2">
