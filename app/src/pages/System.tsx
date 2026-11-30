@@ -15,7 +15,7 @@ import { WizardRelaunchCard } from "../components/system/WizardRelaunchCard";
 import { OptionsCard } from "../components/system/OptionsCard";
 import { TimeCard } from "../components/system/TimeCard";
 import { MdnsCard } from "../components/services/MdnsCard";
-import { NetPulseStandaloneBanner, NetPulseStatusChip } from "../components/system/NetPulseStatus";
+import { NetPulseStandaloneBanner } from "../components/system/NetPulseStatus";
 import { useTranslation } from "react-i18next";
 
 // Hidden by design (#146): zero-touch NetPulse integration. The embedded
@@ -65,7 +65,6 @@ export function System({ board, update, onUpdateChange, onLogout }: {
       <section className="flex flex-col gap-[var(--card-gap)]">
         <GroupLabel>{t("system.groupDevice")}</GroupLabel>
         <NetPulseStandaloneBanner />
-        <NetPulseStatusChip />
         {canSwitchMode && <ModeCard index={0} />}
         {!NETPULSE_CARD_HIDDEN && <NetPulseCard index={1} />}
         <IntegrationsCard index={2} />
