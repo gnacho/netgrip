@@ -8,8 +8,9 @@ import {
 import { api } from "../../api";
 import type {
   Board, Client, DriftProbe, EthPort,
+  GuestProbe,
   HistoryEntry,
-  IfaceCounters, ModeProbe, SystemInfo, WanStatus, WirelessRadio,
+  IfaceCounters, IoTProbe, ModeProbe, SystemInfo, WanStatus, WirelessRadio,
   CPUProbe,
 } from "../../types";
 import type { HealthScore } from "../../hooks/useHealthScore";
@@ -39,13 +40,25 @@ function portSpeed(p: EthPort) {
   return p.speed_mbps >= 1000 ? `${p.speed_mbps / 1000} Gb/s` : `${p.speed_mbps} Mb/s`;
 }
 
-export function HealthHero({ health, board, system, onNavigate, wireless, ports, ap = false, role = "router" }: {
+/** Banda corta para la fila de identidad (#916): "WiFi" ya lo dice la etiqueta. */
+function shortBand(t: TFunction, band: string): string {
+  if (band === "2g") return t("overview.bandShort24");
+  if (band === "5g") return t("overview.bandShort5");
+  if (band === "6g") return t("overview.bandShort6");
+  return band;
+}
+
+export function HealthHero({ health, board, system, onNavigate, wireless, ports, iot, guest, ap = false, role = "router" }: {
   health: HealthScore;
   board?: Board;
   system?: SystemInfo;
   onNavigate: (page: string, anchor?: string) => void;
   wireless?: WirelessRadio[];
   ports?: EthPort[];
+  /** Estado de la red IoT y de invitados (#916), pedidos en el arranque del
+   *  Shell. Sin probe no se pinta el campo: no se afirma que esté apagada. */
+  iot?: IoTProbe;
+  guest?: GuestProbe;
   ap?: boolean;
   /** Rol detectado (#610): el título dice router, punto de acceso o switch. */
   role?: "router" | "ap" | "switch";
@@ -72,18 +85,71 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const wifiClients = ifaces.reduce((n, i) => n + (i.clients?.length ?? 0), 0);
   const bands = [...new Set(radios.map((r) => t(r.band === "5g" ? "wifi.band5" : "wifi.band24")))];
   const emitting = radios.length > 0 && ifaces.length > 0;
+  // #916: la WiFi principal de la fila de identidad sale de las interfaces
+  // activas, no de las radios, y deja fuera invitados e IoT, que se anuncian
+  // aparte. Un AX9000 con radio0 y radio1 caídas sigue teniendo WiFi.
+  const secondaryIfaces = new Set([...(guest?.ifaces ?? []), ...(iot?.ifaces ?? [])]);
+  const secondarySsids = new Set([guest?.ssid, iot?.ssid].filter(Boolean));
+  const mainIfaces = radios
+    .flatMap((r) => r.interfaces
+      .filter((i) => !i.disabled && !secondaryIfaces.has(i.ifname) && !secondarySsids.has(i.ssid))
+      .map((i) => ({ ssid: i.ssid, band: r.band })));
+  const mainSsids = [...new Set(mainIfaces.map((i) => i.ssid))];
+  const mainBands = [...new Set(mainIfaces.map((i) => i.band))]
+    .sort((a, b) => BAND_ORDER.indexOf(a) - BAND_ORDER.indexOf(b));
+  // El probe de radios puede faltar (petición caída) o venir vacío (equipo
+  // sin WiFi): en ninguno de los dos casos se pinta el campo ni se dice
+  // "apagada". Apagada solo cuando hay radios y ninguna interfaz activa.
+  const hasWifiHardware = (wireless?.length ?? 0) > 0;
+  // Las bandas comparten la unidad ("2.4 + 5 GHz") para que la fila quepa
+  // en una línea en escritorio sin perder el dato.
+  const bandUnits = mainBands.map((b) => shortBand(t, b));
+  const bandText = bandUnits.length > 1
+    ? `${bandUnits.map((b) => b.replace(/\s*GHz$/, "")).join(" + ")} GHz`
+    : bandUnits.join("");
+  const mainWifi = mainSsids.length === 0
+    ? t("overview.wifiOff")
+    : `${mainSsids.join(" / ")}${bandText ? ` · ${bandText}` : ""}`;
   const uplink = !ports ? undefined : [...ports]
     .filter((p) => p.up)
     .sort((a, b) =>
       (Number(b.wan) - Number(a.wan)) ||
       (b.devices.length > 0 ? 1 : 0) - (a.devices.length > 0 ? 1 : 0) ||
       b.speed_mbps - a.speed_mbps)[0];
-  const hasWifi = wireless !== undefined;
+  // #916: la columna de WiFi con su contador y su enlace sigue siendo del AP,
+  // que es quien emite. En el gateway el SSID y las bandas ya van en la fila
+  // de identidad de abajo, y una columna más le robaba ancho al gauge.
+  const hasWifi = wireless !== undefined && role === "ap";
   const hasUplink = ports !== undefined;
   const extras = (hasWifi ? 1 : 0) + (hasUplink ? 1 : 0);
-  const columns = extras === 0
-    ? "md:grid-cols-[minmax(0,1fr)_16rem]"
-    : extras === 1 ? "md:grid-cols-2" : "md:grid-cols-3";
+  // La identidad ya no es columna (#916): la fila de arriba solo reparte la
+  // salud con las columnas de WiFi y uplink que existan.
+  const columns = extras === 0 ? "" : extras === 1 ? "md:grid-cols-2" : "md:grid-cols-3";
+  // Datos de la fila de identidad. Los de red solo cuando hay radios: un
+  // switch no tiene WiFi y ahí no se afirma nada de invitados ni de IoT.
+  const facts: { key: string; label: string; value: string }[] = [
+    { key: "model", label: t("overview.model"), value: board?.model ?? "…" },
+    { key: "firmware", label: t("overview.firmware"), value: board?.release ? `${board.release.distribution} ${board.release.version}` : "…" },
+    { key: "netgrip", label: t("overview.netgrip"), value: version ?? "…" },
+    { key: "uptime", label: t("system.uptime"), value: system ? fmtUptime(t, system.uptime) : "…" },
+  ];
+  if (hasWifiHardware) {
+    facts.push({ key: "wifi", label: t("overview.mainWifi"), value: mainWifi });
+  }
+  if (hasWifiHardware && iot) {
+    facts.push({
+      key: "iot",
+      label: t("overview.iotWifi"),
+      value: iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff"),
+    });
+  }
+  if (hasWifiHardware && guest) {
+    facts.push({
+      key: "guest",
+      label: t("overview.guestWifi"),
+      value: guest.active ? t("overview.guestOn") : t("overview.guestOff"),
+    });
+  }
 
   return (
     <Card index={0} id="salud" className="md:col-span-12 order-1 md:order-none">
@@ -167,29 +233,19 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             )}
           </div>
         )}
+      </div>
 
-        {/* Identidad del equipo (#706): columna propia a la derecha, una
-            línea por dato. En móvil cae debajo del resto. */}
-        <div id="equipo" className={`min-w-0 border-t border-border pt-4 md:flex md:flex-col md:justify-center md:border-l md:border-t-0 md:pl-5 md:pt-0 ${extras === 0 ? "md:text-right" : ""}`}>
-          <div className="flex flex-col gap-1 text-caption text-muted">
-            <span className="truncate">
-              <span className="text-faint">{t("overview.model")}:</span>{" "}
-              <span className="text-text">{board?.model ?? "…"}</span>
-            </span>
-            <span className="truncate">
-              <span className="text-faint">{t("overview.firmware")}:</span>{" "}
-              <span className="text-text">{board?.release ? `${board.release.distribution} ${board.release.version}` : "…"}</span>
-            </span>
-            <span className="truncate">
-              <span className="text-faint">{t("overview.netgrip")}:</span>{" "}
-              <span className="text-text">{version ?? "…"}</span>
-            </span>
-            <span className="truncate">
-              <span className="text-faint">{t("system.uptime")}:</span>{" "}
-              <span className="text-text">{system ? fmtUptime(t, system.uptime) : "…"}</span>
-            </span>
-          </div>
-        </div>
+      {/* Identidad del equipo (#706, #916): una fila a todo el ancho bajo el
+          bloque de salud, con los datos separados por puntos. Envuelve en
+          pantallas estrechas en vez de recortar. Sin tarjeta propia. */}
+      <div id="equipo" className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border pt-3 text-caption text-muted">
+        {facts.map((f, i) => (
+          <span key={f.key} className="min-w-0">
+            {i > 0 && <span aria-hidden="true" className="text-faint">· </span>}
+            <span className="text-faint">{f.label}:</span>{" "}
+            <span className="text-text">{f.value}</span>
+          </span>
+        ))}
       </div>
     </Card>
   );
