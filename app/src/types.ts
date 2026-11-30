@@ -423,6 +423,12 @@ export interface PanelAccess {
   serving_port?: number;
   /** Esquema real del proceso; solo vale si serving_port > 0. */
   serving_https?: boolean;
+  /** Puerto anterior mientras un cambio de puerto espera confirmación. */
+  pending_from?: number;
+  /** Esquema del puerto anterior (true = HTTPS), para revertir los dos a la vez. */
+  pending_from_https?: boolean;
+  /** Momento (RFC3339) en el que ese cambio se revierte solo. */
+  pending_until?: string;
 }
 
 export interface WebAccess {
