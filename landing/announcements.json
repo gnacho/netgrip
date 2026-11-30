@@ -1,6 +1,18 @@
 {
  "announcements": [
   {
+   "id": "v0850-2026-12",
+   "urgency": "info",
+   "title": {
+    "es": "Novedades de la v0.85.0",
+    "en": "What's new in v0.85.0"
+   },
+   "body": {
+    "es": "La tarjeta de acceso dice por fin la verdad: enseña el puerto que está sirviendo de verdad y su fila de LuCI solo aparece si LuCI está activa. Cambiar el puerto ya no es un viaje de ida: el panel se abre en la dirección nueva, con cuenta atrás para confirmar, y vuelve solo si no lo haces. HTTPS es un interruptor y sin puerto: pasa al 443 y el 80 redirige a él. Además el asistente se centra y se ensancha en pantallas grandes, el resumen junta identidad y salud en una fila, el test de velocidad usa varios flujos y la red local abre en 60 ms.",
+    "en": "The access card finally tells the truth: it shows the port that is really serving and its LuCI row only appears when LuCI is active. Changing the port is no longer a one-way trip: the panel opens on the new address with a countdown to confirm, and comes back on its own if you do not. HTTPS is one switch and no port: it moves to 443 and plain HTTP on 80 redirects there. Also the wizard is centred and wider on large screens, the overview folds identity and health into one row, the speed test uses several streams and the local network page opens in 60 ms."
+   }
+  },
+  {
    "id": "v0840-2026-11",
    "urgency": "info",
    "title": {
