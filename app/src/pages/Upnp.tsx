@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, Globe, Plus, TriangleAlert, Trash2 } from "lucide-react";
 import { api } from "../api";
 import type { UpnpProbe, UpnpRuleConfig, UpnpStatus } from "../types";
-import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, IconTile, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 const fmtInt = new Intl.NumberFormat();
 
@@ -74,16 +74,23 @@ export function UpnpPage() {
 
   const notInstalledView = (
     <>
-      {/* Inside a card like the rest of the page, as one horizontal row:
-          state and explanation on the left, the action on the right. On a
-          phone the button wraps under the text. */}
-      <Card index={0} icon={ArrowLeftRight} iconTone="accent" title={t("upnp.enableTitle")} help="upnp">
+      {/* #897: one card, one row. The title, the state and the install action
+          go together, so the card has no header of its own. On a phone the
+          button wraps under the text. */}
+      <Card index={0}>
         <div
-          className="flex flex-wrap items-center gap-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2"
           style={{ minHeight: "var(--row-min-h)", paddingBlock: "var(--row-pad-y)" }}
         >
-          <p className="flex-1 min-w-0 text-body font-medium">{t("upnp.notInstalledTitle")}</p>
-          <Button size="sm" onClick={() => setConfirmInstall(true)}>{t("upnp.install")}</Button>
+          <span className="flex items-center gap-2.5">
+            <IconTile icon={ArrowLeftRight} tone="accent" />
+            <span className="flex items-center gap-1.5">
+              <h2 className="text-body font-medium">{t("upnp.enableTitle")}</h2>
+              <HelpTip title={t("help.upnp.title")} body={t("help.upnp.body")} />
+            </span>
+          </span>
+          <p className="text-small text-muted">{t("upnp.notInstalledTitle")}</p>
+          <Button className="ml-auto" size="sm" onClick={() => setConfirmInstall(true)}>{t("upnp.install")}</Button>
         </div>
       </Card>
       <ConfirmDialog
