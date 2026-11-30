@@ -8,7 +8,7 @@ import (
 // El handler valida antes de tocar uci: un cuerpo sin puerto es un 400 y no
 // un intento de mover "nada" en la configuración del router.
 func TestPortRoleHandlersRejectEmptyPort(t *testing.T) {
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 	cases := []struct{ path, body string }{
 		{"/api/ports/role", `{"port":"","role":"wan"}`},
 		{"/api/ports/role", `not json`},

@@ -26,10 +26,22 @@ type AccessProbe struct {
 
 // PanelAccess covers the netgrip web server.
 type PanelAccess struct {
+	// HTTPPort is the port the panel is configured to serve on. It is the
+	// same option /etc/init.d/netgrip reads, and it carries the same
+	// default (8090): the card used to report 8080 while the process
+	// listened on 8090, because it read an option nothing ever wrote (#912).
 	HTTPPort     int    `json:"http_port"`
 	HTTPSEnabled bool   `json:"https_enabled"`
 	ForceHTTPS   bool   `json:"force_https"`
 	SessionTtl   string `json:"session_ttl"` // human string, e.g. "12h0m0s"
+	// ServingPort and ServingHTTPS are what the process answering this
+	// request is listening on. They need not match the configured pair: the
+	// init script reads the port at start, so a new value applies on the
+	// next restart, and TLS comes from the -https flag. ServingPort is 0
+	// when the process did not report it, and ServingHTTPS is only
+	// meaningful next to a non-zero ServingPort.
+	ServingPort  int  `json:"serving_port"`
+	ServingHTTPS bool `json:"serving_https"`
 }
 
 // WebAccess covers uhttpd, which serves the router's web UI.
@@ -50,7 +62,8 @@ type SSHAccess struct {
 	Port    string `json:"port"`
 }
 
-// ProbeAccess reads the current admin access state.
+// ProbeAccess reads the current admin access state. The running listener is
+// not known here: the server that owns it stamps it on with ProbeAccessServing.
 func ProbeAccess() *AccessProbe {
 	return &AccessProbe{
 		Panel: probePanelAccess(),
@@ -59,19 +72,45 @@ func ProbeAccess() *AccessProbe {
 	}
 }
 
+// ProbeAccessServing is ProbeAccess with the listener this process actually
+// serves on, which the caller knows and UCI does not (#912).
+func ProbeAccessServing(port int, https bool) *AccessProbe {
+	return WithServing(ProbeAccess(), port, https)
+}
+
+// WithServing stamps the running listener onto a probe built without it, so
+// the responses to a save say the same thing as a fresh read.
+func WithServing(p *AccessProbe, port int, https bool) *AccessProbe {
+	if p == nil {
+		return p
+	}
+	p.Panel.ServingPort = port
+	p.Panel.ServingHTTPS = https && port > 0
+	return p
+}
+
 // panelSessionTTLMinutePath is the UCI option (in minutes) that governs how
 // long a panel session token lives. Absent means the default of 12h.
 const panelSessionTTLMinutePath = "netgrip.main.session_timeout"
 
+// panelPortPath is the UCI option /etc/init.d/netgrip reads for the listen
+// port. Absent means 8090, the same fallback the init script uses. The card
+// used to read netgrip.main.http_port, a name nothing writes, so every router
+// without the section reported 8080 while the panel served on 8090 (#912).
+const panelPortPath = "netgrip.main.port"
+
+// defaultPanelPort matches the init script's fallback.
+const defaultPanelPort = 8090
+
 func probePanelAccess() PanelAccess {
 	p := PanelAccess{
-		HTTPPort:   8080,
+		HTTPPort:   defaultPanelPort,
 		SessionTtl: PanelSessionTTLString(),
 	}
 	if p.HTTPSEnabled = uciGet("netgrip.main.https") == "1"; p.HTTPSEnabled {
 		p.ForceHTTPS = uciGet("netgrip.main.force_https") == "1"
 	}
-	if v, err := strconv.Atoi(uciGet("netgrip.main.http_port")); err == nil && v > 0 {
+	if v, err := strconv.Atoi(uciGet(panelPortPath)); err == nil && v > 0 && v <= 65535 {
 		p.HTTPPort = v
 	}
 	return p

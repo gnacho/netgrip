@@ -46,7 +46,7 @@ func TestWirelessHandlerWithFakeBackend(t *testing.T) {
 	}}}
 	ubus.SetBackendForTest(t, fake)
 	modules.InvalidateKey("wireless") // the probe cache outlives tests; start cold
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/wireless", "")
 	if rec.Code != http.StatusOK {
@@ -70,7 +70,7 @@ func TestWirelessHandlerBackendError(t *testing.T) {
 	fake := &fakeWirelessBackend{err: errors.New("no ubus here")}
 	ubus.SetBackendForTest(t, fake)
 	modules.InvalidateKey("wireless") // CachedRead caches errors too; start cold
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/wireless", "")
 	if rec.Code != http.StatusBadGateway {
