@@ -11,7 +11,7 @@ import (
 // behind its back (#891). It reports the version of the process serving the
 // request, so the test pins the value given to New and checks the auth wall.
 func TestVersionHandlerReportsRunningVersion(t *testing.T) {
-	s := New("http://127.0.0.1/ubus", "v9.9.9", false, "")
+	s := New("http://127.0.0.1/ubus", "v9.9.9", false, "", 8090)
 
 	rec := authedRequest(t, s, "GET", "/api/version", "")
 	if rec.Code != http.StatusOK {
@@ -29,7 +29,7 @@ func TestVersionHandlerReportsRunningVersion(t *testing.T) {
 }
 
 func TestVersionHandlerRequiresAuth(t *testing.T) {
-	s := New("http://127.0.0.1/ubus", "v9.9.9", false, "")
+	s := New("http://127.0.0.1/ubus", "v9.9.9", false, "", 8090)
 	req := httptest.NewRequest("GET", "/api/version", nil)
 	rec := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec, req)

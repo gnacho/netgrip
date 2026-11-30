@@ -17,6 +17,13 @@ const write = async <V>(state: V): Promise<T.ModuleResult<V>> => {
   return { status: "applied", rolled_back: false, state };
 };
 
+// demoArm simula la ventana de confirmación del servidor (uhttpd, SSH) para
+// que la demo enseñe el mismo diálogo keep/revert que el router.
+const demoArm = <V,>(res: T.ModuleResult<V>, confirm?: boolean): T.ModuleResult<V> => {
+  if (confirm) res.confirm = { id: `demo-${Date.now()}`, expires: Math.floor(Date.now() / 1000) + 120 };
+  return res;
+};
+
 // ── Estado mutable del escenario ──────────────────────────────────────────
 const state = {
   clients: structuredClone(D.demoClients),
@@ -104,6 +111,10 @@ const state = {
   history: D.buildDemoHistory(),
   netifyd: { ...D.demoNetifyd },
 };
+
+// Estado previo de la tarjeta de acceso, para que la ventana keep/revert de
+// la demo deshaga de verdad el cambio como hace el servidor.
+let accessSnapshot: { web?: T.WebAccess; ssh?: T.SSHAccess } = {};
 
 // ── Contadores de tráfico que evolucionan con ruido suave acotado ─────────
 const rates: Record<string, { rx: number; tx: number }> = {
@@ -944,12 +955,40 @@ export const demoApi: typeof api = {
   snapshotDiff: () => get({ diffs: [] }),
   rollbackSnapshot: async () => { await wait(800, 1500); return { status: "ok" }; },
   confirmStatus: async () => get({ pending: false }),
-  confirmKeep: async () => { await wait(300, 600); return { status: "kept" }; },
-  confirmRevert: async () => { await wait(300, 600); return { status: "reverted" }; },
+  confirmKeep: async () => {
+    await wait(300, 600);
+    accessSnapshot = {};
+    return { status: "kept" };
+  },
+  confirmRevert: async () => {
+    await wait(300, 600);
+    if (accessSnapshot.web) state.access.web = accessSnapshot.web;
+    if (accessSnapshot.ssh) state.access.ssh = accessSnapshot.ssh;
+    accessSnapshot = {};
+    return { status: "reverted" };
+  },
   drift: () => get(state.drift),
-  access: () => get(state.access),
-  setWebAccess: async (web) => { state.access.web = { ...web }; return write(state.access); },
-  setSshAccess: async (ssh) => { state.access.ssh = { ...ssh }; return write(state.access); },
+  access: () => {
+    // El panel real informa del puerto en marcha: en la demo es el mismo que
+    // el configurado, y el esquema sigue al interruptor de HTTPS.
+    state.access.panel.serving_port = state.access.panel.http_port;
+    state.access.panel.serving_https = state.panelHttps;
+    state.access.panel.https_enabled = state.panelHttps;
+    return get(state.access);
+  },
+  // El estado de la tarjeta se guarda entero: `installed` lo pone el
+  // servidor y el cliente no lo envía, así que se conserva. Con confirm se
+  // devuelve la ventana keep/revert como el servidor real.
+  setWebAccess: async (web, confirm) => {
+    if (confirm) accessSnapshot = { ...accessSnapshot, web: structuredClone(state.access.web) };
+    state.access.web = { ...state.access.web, ...web };
+    return demoArm(await write(state.access), confirm);
+  },
+  setSshAccess: async (ssh, confirm) => {
+    if (confirm) accessSnapshot = { ...accessSnapshot, ssh: structuredClone(state.access.ssh) };
+    state.access.ssh = { ...state.access.ssh, ...ssh };
+    return demoArm(await write(state.access), confirm);
+  },
   setPanelSessionTtl: async (minutes) => {
     await wait(400, 800);
     state.access.panel.session_ttl = `${minutes}m`;
