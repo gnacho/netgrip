@@ -73,6 +73,7 @@ func main() {
 	modules.StartNetPulseAgent(version)
 	modules.StartMQTT(version)
 	modules.StartSelfUpdateScheduler(version)
+	modules.StartSpeedTestScheduler()
 	modules.StartSysUpdateScheduler()
 	modules.StartParentalScheduler()
 	modules.StartQuotaScheduler()
