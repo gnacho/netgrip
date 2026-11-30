@@ -19,9 +19,9 @@ import { fmtTime, signalColor } from "../lib/format";
  * que un router sin radios, sin forma de reintentar.
  */
 
-/** El router lanza un `iw scan` por radio y el sondeo no se puede acelerar
- *  desde el navegador. 240 s es el peor caso del backend (cuatro sondeos de
- *  25 s por radio): pasado eso, el driver está colgado y hay que decirlo. */
+/** El sondeo lo hace el router con dos órdenes `iw` por radio (estudio y
+ *  escaneo) e iwRead corta cada una a 25 s, así que cuatro radios pueden
+ *  tardar 200 s. Pasado ese techo el driver está colgado y hay que decirlo. */
 const SCAN_TIMEOUT_MS = 240_000;
 
 type ScanError = { code: "http" | "network" | "timeout"; status?: number };
