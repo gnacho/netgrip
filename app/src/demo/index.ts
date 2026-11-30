@@ -221,7 +221,7 @@ function speedTestProbe(): T.SpeedTestProbe {
     running,
     applicable,
     next_run: cfg.enabled && applicable ? next : undefined,
-    data_usage_mb: 192,
+    data_usage_mb: 1038,
   };
 }
 
