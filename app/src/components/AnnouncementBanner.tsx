@@ -6,7 +6,10 @@ import type { Announcement } from "../types";
 import { Banner, Button } from "./ui";
 
 const DISMISS_KEY = "netgrip:announcement.dismissed";
-const POLL_MS = 6 * 60 * 60 * 1000;
+// 15 min, not 6 h: a release announcement used to take half a day to show
+// because the process and the tab each refreshed every 6 h (#891). The file
+// is 17 kB served from our own landing, so the traffic is nothing.
+const POLL_MS = 15 * 60 * 1000;
 
 const pick = (m: Record<string, string> | undefined, lang: string) =>
   (m && (m[lang] || m.en || m.es || "")) || "";
@@ -33,7 +36,16 @@ export function AnnouncementBanner() {
     } catch { /* sin localStorage: siempre visible */ }
     fetchA();
     const id = window.setInterval(fetchA, POLL_MS);
-    return () => window.clearInterval(id);
+    // A tab left open in the background for hours comes back with stale
+    // news: refetch when it becomes visible again.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fetchA();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [fetchA]);
 
   if (!a || a.id === dismissed) return null;

@@ -663,6 +663,9 @@ const realApi = {
       body: JSON.stringify({ enabled }),
     }),
   loops: () => request<import("./types").LoopResult>("/api/loops"),
+  /** Version of the process answering right now (#891): an open tab compares
+   *  it with the one it loaded with and reloads when the binary changed. */
+  version: () => request<{ version: string }>("/api/version"),
   selfUpdateCheck: () =>
     request<import("./types").SelfUpdateCheck>("/api/selfupdate"),
   selfUpdateApply: () =>
