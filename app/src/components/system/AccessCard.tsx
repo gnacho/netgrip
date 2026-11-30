@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Lock, Pencil, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, isDemo } from "../../api";
 import type { AccessProbe } from "../../types";
-import { ActionBanner, Button, Card, ConfirmDialog, HelpTip, Input, SegmentedControl, SkeletonRows, Toggle, useToast } from "../ui";
+import {
+  ActionBanner, Banner, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
+  SegmentedControl, SkeletonRows, Toggle, useToast,
+} from "../ui";
+import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
 import { useActionCycle } from "../wifi/action";
 
 /** Which certificate the panel serves. "custom" is a pair somebody
  *  configured by hand; it is offered so that saving anything else in the card
  *  does not quietly rewrite the paths and throw that choice away. */
 type CertSource = "panel" | "router" | "custom";
+
+/** What the keep/revert window should tell the user, if anything. */
+type ConfirmNote = { kind: "web"; url: string } | { kind: "ssh"; port: string };
 
 // durationToMin turns a Go time.Duration ("12h0m0s") into minutes.
 function durationToMin(d: string): number {
@@ -26,16 +34,25 @@ function durationToMin(d: string): number {
   return Math.round(total) || 720;
 }
 
+function fmtMinutes(min: number): string {
+  return min % 60 === 0 ? `${min / 60} h` : `${min} min`;
+}
+
 /** Three separate services live in this card: the panel, the router web UI
  *  and SSH.
- *  Each one saves on its own deliberately - with a single button, turning
- *  The router web UI's "force HTTPS" off reapplied SSH as well and could
- *  fail with an
- *  error about dropbear, which is not what anybody had touched. */
+ *
+ *  It opens in reading mode, because it is a page of facts about where each
+ *  door is before it is a form (#912). The pencil turns it into the form, and
+ *  cancelling puts back exactly what the probe said.
+ *
+ *  Each service saves on its own deliberately - with a single button,
+ *  changing the router web UI's ports reapplied SSH as well and could fail
+ *  with an error about dropbear, which is not what anybody had touched. */
 export function AccessCard({ index = 2 }: { index?: number }) {
   const { t } = useTranslation();
   const { push } = useToast();
   const [probe, setProbe] = useState<AccessProbe>();
+  const [editing, setEditing] = useState(false);
   const [webHttp, setWebHttp] = useState(80);
   const [webHttps, setWebHttps] = useState(443);
   const [webForce, setWebForce] = useState(false);
@@ -55,10 +72,14 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [panelHttps, setPanelHttps] = useState(false);
   const [panelCert, setPanelCert] = useState<CertSource>("panel");
   const [confirmScheme, setConfirmScheme] = useState(false);
+  const [confirmNote, setConfirmNote] = useState<ConfirmNote | null>(null);
 
   const panel = useActionCycle();
   const web = useActionCycle();
   const ssh = useActionCycle();
+  // The same keep/revert window LAN uses: the server arms it and reverts
+  // unless the browser says it can still reach what it just changed.
+  const rc = useRollbackConfirm();
 
   const reload = () => {
     api.access().then((p) => {
@@ -83,8 +104,27 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   };
   useEffect(reload, []);
 
+  // Editing can always be backed out, and Escape is what people try first.
+  // It is ignored while the rollback window is up: that one owns the modal
+  // and its own Escape.
+  useEffect(() => {
+    if (!editing || rc.pending) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setEditing(false);
+      reload();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editing, rc.pending]);
+
   const schemeTarget = (https: boolean) =>
     `${https ? "https" : "http"}://${window.location.host}${window.location.pathname}`;
+
+  // The router web UI answers on the router, so its new address is the host
+  // this panel was reached on plus the port that was just applied.
+  const routerUrl = (https: boolean, port: number) =>
+    `${https ? "https" : "http"}://${window.location.hostname}:${port}/`;
 
   // Anything that restarts the panel is asked about first rather than done
   // underneath the person who pressed Save. A certificate change counts: it
@@ -129,17 +169,42 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       }
       window.location.href = target;
       return { status: "applied" as const };
-    }).then(() => reload());
+    }).then((res) => { if (res?.status === "applied") { setEditing(false); reload(); } });
 
-  const saveWeb = () =>
-    web.run(() =>
-      api.setWebAccess({ http_port: webHttp, https_port: webHttps, force_https: webForce, enabled: true }),
-    ).then((res) => { if (res?.status === "applied") reload(); });
+  const saveWeb = async () => {
+    if (!probe) return;
+    // A new port or scheme is the door being moved: the server then arms the
+    // revert window, and the browser has to say it can still get in.
+    const risky = webHttp !== probe.web.http_port
+      || webHttps !== probe.web.https_port
+      || webForce !== probe.web.force_https;
+    const res = await web.run(() => api.setWebAccess(
+      { http_port: webHttp, https_port: webHttps, force_https: webForce, enabled: true },
+      risky,
+    ));
+    if (res?.status !== "applied") return;
+    if (res.confirm) {
+      setConfirmNote({ kind: "web", url: routerUrl(webForce, webForce ? webHttps : webHttp) });
+      rc.arm(res.confirm);
+    }
+    setEditing(false);
+    reload();
+  };
 
-  const saveSsh = () =>
-    ssh.run(() => api.setSshAccess({ enabled: sshEnabled, port: sshPort })).then((res) => {
-      if (res?.status === "applied") reload();
-    });
+  const saveSsh = async () => {
+    if (!probe) return;
+    // Changing the port or turning SSH off can leave somebody outside, so
+    // those two arm the window. Turning it on cannot.
+    const risky = sshPort !== (probe.ssh.port || "22") || (probe.ssh.enabled && !sshEnabled);
+    const res = await ssh.run(() => api.setSshAccess({ enabled: sshEnabled, port: sshPort }, risky));
+    if (res?.status !== "applied") return;
+    if (res.confirm) {
+      setConfirmNote({ kind: "ssh", port: sshPort });
+      rc.arm(res.confirm);
+    }
+    setEditing(false);
+    reload();
+  };
 
   // Changing the panel's own scheme means restarting it, so the tab that
   // asked is left on a URL that no longer answers.
@@ -177,7 +242,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     return false;
   };
 
-
   // The router's option appears only when that pair can be served: offering
   // one that saving would refuse is a promise the card cannot keep. The
   // current value is always among the options, or the control renders with
@@ -212,7 +276,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   );
 
   /** Sección de UNA fila (#500): título, controles en línea y Guardar. */
-  const sectionRow = (title: string, controls: React.ReactNode, save: () => void, cycle: ReturnType<typeof useActionCycle>, disabled?: boolean) => (
+  const sectionRow = (title: string, controls: ReactNode, save: () => void, cycle: ReturnType<typeof useActionCycle>, disabled?: boolean) => (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border/60 px-3 py-2.5">
       <span className="text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">{title}</span>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 flex-1 min-w-0">{controls}</div>
@@ -226,8 +290,39 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     </div>
   );
 
+  /** Bloque de lectura, con la misma rejilla que la fila editable. */
+  const readBlock = (title: string, value: ReactNode) => (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border/60 px-3 py-2.5">
+      <span className="text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">{title}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-1 min-w-0">{value}</div>
+    </div>
+  );
+
+  // What this process is really serving. serving_port is 0 when the server
+  // did not report it (an older build), and then the configured value is the
+  // only one there is; the two are never mixed up silently.
+  const runningPort = probe && probe.panel.serving_port && probe.panel.serving_port > 0
+    ? probe.panel.serving_port
+    : probe?.panel.http_port;
+  const portDiffers = !!probe && (probe.panel.serving_port ?? 0) > 0
+    && probe.panel.serving_port !== probe.panel.http_port;
+  const panelTls = probe && (probe.panel.serving_port ?? 0) > 0 ? !!probe.panel.serving_https : servingTls;
+
+  const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
+
   return (
-    <Card index={index} title={t("access.title")} icon={Lock} help="access">
+    <Card
+      index={index}
+      title={t("access.title")}
+      icon={Lock}
+      help="access"
+      action={probe && !editing ? (
+        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}
+          aria-label={t("access.edit")} title={t("access.edit")}>
+          <Pencil size={16} />
+        </Button>
+      ) : undefined}
+    >
       <ConfirmDialog
         open={confirmScheme}
         onClose={() => setConfirmScheme(false)}
@@ -236,9 +331,24 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         consequence={t("access.panelHttpsConfirm", { url: schemeTarget(panelHttps) })}
         confirmLabel={t("access.save")}
       />
+      <RollbackConfirmModal
+        pending={rc.pending}
+        seconds={rc.seconds}
+        onKeep={() => { void rc.keep(); }}
+        onRevert={() => { void rc.revert().then(() => reload()); }}
+        note={confirmNote && (confirmNote.kind === "web" ? (
+          <span>
+            {t("access.confirmNewUrl")}{" "}
+            <a href={confirmNote.url} target="_blank" rel="noreferrer"
+              className="font-mono text-accent underline break-all">{confirmNote.url}</a>
+          </span>
+        ) : (
+          <span>{t("access.confirmNewSshPort", { port: confirmNote.port })}</span>
+        ))}
+      />
       {!probe ? (
         <SkeletonRows rows={3} />
-      ) : (
+      ) : editing ? (
         <div className="flex flex-col gap-2">
           {sectionRow(
             t("access.panelSection"),
@@ -250,13 +360,13 @@ export function AccessCard({ index = 2 }: { index?: number }) {
                   onChange={(e) => setTtlMin(Number(e.target.value))} className="w-16" />
                 <span className="text-small text-muted">{t("access.minutes")}</span>
               </div>
-              <span className="text-border-strong" aria-hidden="true">·</span>
+              {dot}
               <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
               <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
               <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
               {panelHttps && (
                 <>
-                  <span className="text-border-strong" aria-hidden="true">·</span>
+                  {dot}
                   <span className="text-small text-muted whitespace-nowrap">{t("access.certSource")}</span>
                   <HelpTip title={t("access.certSource")} body={certHintBody} />
                   <SegmentedControl
@@ -290,7 +400,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
 
           {/* Sin interfaz web en el router esos puertos no llevan a ningún
               panel (#638). */}
-          {probe?.web?.installed && sectionRow(
+          {probe.web.installed && sectionRow(
             t("access.webSection"),
             <>
               <span className="text-small text-muted whitespace-nowrap">{t("access.webPorts")}</span>
@@ -299,11 +409,16 @@ export function AccessCard({ index = 2 }: { index?: number }) {
                 <span className="text-small text-muted">/</span>
                 {numPort(webHttps, setWebHttps, t("access.webHttps"))}
               </div>
-              <span className="text-border-strong" aria-hidden="true">·</span>
+              {dot}
               <span className="text-small whitespace-nowrap">{t("access.forceHttps")}</span>
               <Toggle checked={webForce} onChange={setWebForce} label={t("access.forceHttps")} />
+              <span className="text-caption text-muted w-full sm:w-auto">{t("access.webPortHint")}</span>
             </>,
             () => { void saveWeb(); }, web,
+          )}
+
+          {probe.web.installed && probe.web.http_port === 80 && (
+            <Banner tone="warn">{t("access.plainHttpWarn")}</Banner>
           )}
 
           {sectionRow(
@@ -312,15 +427,69 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               <span className="text-small whitespace-nowrap">{t("access.enableSsh")}</span>
               <HelpTip title={t("access.enableSsh")} body={t("access.sshHint")} />
               <Toggle checked={sshEnabled} onChange={setSshEnabled} label={t("access.enableSsh")} />
-              <span className="text-border-strong" aria-hidden="true">·</span>
+              {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sshPort")}</span>
               <Input type="number" mono min={1} max={65535} value={sshPort}
                 aria-label={t("access.sshPort")} onChange={(e) => setSshPort(e.target.value)} className="w-20" />
             </>,
             () => { void saveSsh(); }, ssh,
           )}
+
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            <Button variant="ghost" size="sm" onClick={() => { setEditing(false); reload(); }} disabled={panel.busy || web.busy || ssh.busy}>
+              {t("common.cancel")}
+            </Button>
+            <span className="text-caption text-muted">{t("access.cancelHint")}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {readBlock(t("access.panelSection"), <>
+            <span className="text-small text-muted">{t("access.port")}</span>
+            <span className="font-mono text-body">{runningPort}</span>
+            <Pill tone={panelTls ? "ok" : "muted"}>{panelTls ? t("access.schemeHttps") : t("access.schemeHttp")}</Pill>
+            {dot}
+            <span className="text-small text-muted">{t("access.sessionLasts")}</span>
+            <span className="text-small">{fmtMinutes(ttlMin)}</span>
+            {portDiffers && (
+              <span className="text-caption text-warn w-full">
+                {t("access.portDiffers", { running: runningPort, configured: probe.panel.http_port })}
+              </span>
+            )}
+          </>)}
+
+          {readBlock(t("access.webSection"), probe.web.installed ? <>
+            <span className="text-small text-muted">{t("access.portHttp")}</span>
+            <span className="font-mono text-body">{probe.web.http_port}</span>
+            {dot}
+            <span className="text-small text-muted">{t("access.portHttps")}</span>
+            <span className="font-mono text-body">{probe.web.https_port}</span>
+            {dot}
+            <span className="text-small text-muted">{t("access.forceHttps")}</span>
+            <Pill tone={probe.web.force_https ? "ok" : "muted"}>
+              {probe.web.force_https ? t("access.on") : t("access.off")}
+            </Pill>
+          </> : <span className="text-small text-muted">{t("access.webNotInstalled")}</span>)}
+
+          {probe.web.installed && probe.web.http_port === 80 && (
+            <Banner tone="warn">{t("access.plainHttpWarn")}</Banner>
+          )}
+
+          {readBlock(t("access.sshSection"), <>
+            <Pill tone={probe.ssh.enabled ? "ok" : "muted"}>
+              {probe.ssh.enabled ? t("access.enabled") : t("access.disabled")}
+            </Pill>
+            {dot}
+            <span className="text-small text-muted">{t("access.sshPort")}</span>
+            <span className="font-mono text-body">{probe.ssh.port || "22"}</span>
+          </>)}
         </div>
       )}
+
+      <p className="mt-3 flex items-start gap-2 text-caption text-muted">
+        <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+        <span>{t("access.sensitiveNote")}</span>
+      </p>
     </Card>
   );
 }

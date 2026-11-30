@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { Button, IconTile, Modal } from "./ui";
@@ -41,13 +42,13 @@ export function useRollbackConfirm() {
   const keep = () => {
     const id = pending?.id;
     setPending(null);
-    if (id) api.confirmKeep(id).catch(() => {});
+    return id ? api.confirmKeep(id).catch(() => {}) : Promise.resolve();
   };
 
   const revert = () => {
     const id = pending?.id;
     setPending(null);
-    if (id) api.confirmRevert(id).catch(() => {});
+    return id ? api.confirmRevert(id).catch(() => {}) : Promise.resolve();
   };
 
   const arm = (confirm?: { id: string; expires: number }) => {
@@ -57,11 +58,13 @@ export function useRollbackConfirm() {
   return { pending, seconds, keep, revert, arm };
 }
 
-export function RollbackConfirmModal({ pending, seconds, onKeep, onRevert }: {
+export function RollbackConfirmModal({ pending, seconds, onKeep, onRevert, note }: {
   pending: PendingConfirm | null;
   seconds: number;
   onKeep: () => void;
   onRevert: () => void;
+  /** Línea extra bajo el texto, p. ej. la dirección nueva a la que ir. */
+  note?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -71,6 +74,7 @@ export function RollbackConfirmModal({ pending, seconds, onKeep, onRevert }: {
         <div className="min-w-0">
           <h2 className="text-h2">{t("common.rollbackTitle")}</h2>
           <p className="text-small text-muted mt-1">{t("common.rollbackBody", { seconds })}</p>
+          {note && <div className="text-small mt-2">{note}</div>}
         </div>
       </div>
       <div className="mt-5 flex justify-end gap-2">
