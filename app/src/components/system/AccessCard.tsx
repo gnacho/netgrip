@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, Pencil, ShieldCheck } from "lucide-react";
+import { Lock, Pencil, ShieldCheck, X } from "lucide-react";
 import { api, isDemo } from "../../api";
 import type { AccessProbe } from "../../types";
 import {
@@ -321,12 +321,18 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       title={t("access.title")}
       icon={Lock}
       help="access"
-      action={probe && !editing ? (
+      action={probe && (editing ? (
+        <Button variant="secondary" size="sm" onClick={() => { setEditing(false); reload(); }}
+          aria-label={t("common.cancel")}
+          disabled={panel.busy || web.busy || ssh.busy}>
+          <X size={16} aria-hidden="true" /> {t("common.cancel")}
+        </Button>
+      ) : (
         <Button variant="ghost" size="sm" onClick={() => setEditing(true)}
           aria-label={t("access.edit")} title={t("access.edit")}>
           <Pencil size={16} />
         </Button>
-      ) : undefined}
+      ))}
     >
       <ConfirmDialog
         open={confirmScheme}
@@ -452,12 +458,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             () => { void saveSsh(); }, ssh,
           )}
 
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            <Button variant="ghost" size="sm" onClick={() => { setEditing(false); reload(); }} disabled={panel.busy || web.busy || ssh.busy}>
-              {t("common.cancel")}
-            </Button>
-            <span className="text-caption text-muted">{t("access.cancelHint")}</span>
-          </div>
+          <p className="mt-1 text-caption text-muted">{t("access.cancelHint")}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
