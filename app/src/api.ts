@@ -904,12 +904,18 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ role_id: roleId, port }),
     }),
-  speedtest: () => request<import("./types").SpeedTestResult>("/api/speedtest"),
+  speedtest: () => request<import("./types").SpeedTestProbe>("/api/speedtest"),
   startSpeedtest: () =>
-    request<import("./types").SpeedTestResult>("/api/speedtest", {
+    request<import("./types").SpeedTestProbe>("/api/speedtest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
+    }),
+  speedtestConfig: (patch: Partial<import("./types").SpeedTestConfig>) =>
+    request<import("./types").SpeedTestProbe>("/api/speedtest/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
     }),
   dpi: () =>
     request<import("./types").DPIProbe>("/api/dpi"),
