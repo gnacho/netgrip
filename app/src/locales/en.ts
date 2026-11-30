@@ -1336,7 +1336,7 @@ export default {
     tplCustomDesc: "You set the port and protocol",
   },
   ts: {
-    cloudWarn: "Tailscale depends on the Tailscale cloud, a third-party service. Devices find each other through its servers, so without internet, or if that service changes, the VPN stops working. If you prefer not to depend on anyone, use WireGuard.",
+    cloudWarn: "Tailscale, a third-party service that can change its terms or monitor your activity. If you would rather not depend on third parties, use WireGuard.",
     connected: "Connected",
     needsLogin: "Login needed",
     off: "Off",
