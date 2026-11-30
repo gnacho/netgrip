@@ -13,10 +13,15 @@ import type { OverviewVariantProps } from "./props";
  * es la que más superficie gestiona.
  */
 export function GatewayOverview(props: OverviewVariantProps) {
-  const { board, system, wan, drift, onDriftChange, health, mode, ethports, wireless, onNavigate } = props;
+  const { board, system, wan, drift, onDriftChange, health, mode, ethports, wireless, iot, guest, onNavigate } = props;
   return (
     <>
-      <HealthHero health={health} board={board} system={system} onNavigate={onNavigate} role="router" />
+      {/* #916: el gateway también pasa sus radios y el estado de invitados e
+          IoT: la fila de identidad los necesita y antes no llegaban.
+          #918: y sus bocas, para que la columna de uplink salga igual que en
+          el AP. Las tres columnas son la forma acordada. */}
+      <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
+        wireless={wireless} ports={ethports} iot={iot} guest={guest} role="router" />
       {/* El enlace y su tráfico en vivo, cada uno a todo el ancho (#598). */}
       <InternetCard wan={wan} mode={mode} />
       {/* La línea declarada y su última medida (#919): proveedor, velocidad

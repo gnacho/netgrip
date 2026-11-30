@@ -11,11 +11,11 @@ import type { OverviewVariantProps } from "./props";
  * de gateway (Internet/WAN, dnsmasq) ni de switch (VLANs, STP).
  */
 export function ApOverview(props: OverviewVariantProps) {
-  const { board, system, health, wireless, ethports, onNavigate } = props;
+  const { board, system, health, wireless, ethports, iot, guest, onNavigate } = props;
   return (
     <>
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
-        wireless={wireless} ports={ethports} ap role="ap" />
+        wireless={wireless} ports={ethports} iot={iot} guest={guest} ap role="ap" />
       <LiveTrafficCard />
       {/* Lo que gestiona un AP: sus bocas y clientes asociados. */}
       <EthPortsCard ports={ethports} />

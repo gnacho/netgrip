@@ -188,6 +188,27 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
 
   const { mode, modeReady } = useMode();
 
+  // #891: la actualización no siempre pasa por el diálogo de esta pestaña
+  // (el planificador la aplica de madrugada, u otro equipo). Se vigila la
+  // versión que sirve el proceso y, cuando cambia, se recarga: para entonces
+  // el reinicio ya se llevó por delante las peticiones en vuelo, así que no
+  // se pierde nada que el usuario estuviera guardando.
+  useEffect(() => {
+    let loaded: string | undefined;
+    const check = () => {
+      api.version().then((r) => {
+        if (loaded === undefined) {
+          if (r.version) loaded = r.version;
+          return;
+        }
+        if (r.version && r.version !== loaded) window.location.reload();
+      }).catch(() => { /* router reiniciando: el siguiente sondeo lo pilla */ });
+    };
+    check();
+    const id = window.setInterval(check, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   // #522: probe de puertos físicos SOLO cuando el equipo tiene bocas de
   // switch (ethtool por puerto no es gratis; en un AP/router sin switch no
   // aplica). En segundo plano, como el resto de checks lentos.
@@ -463,7 +484,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           board={board} system={system} wan={wan}
           drift={drift} onDriftChange={setDrift}
           isSwitch={role === "switch"} health={health} mode={mode}
-          wireless={wireless} ethports={ethports} onNavigate={navigate}
+          wireless={wireless} ethports={ethports} iot={iot} guest={guest} onNavigate={navigate}
         />
       )}
       {activePage === "clients" && (isSwitch ? <L2ClientsPage /> : <ClientsPage />)}
