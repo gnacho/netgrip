@@ -85,22 +85,74 @@ func probeApIsolation() bool {
 	return false
 }
 
+// probeReservations reads every static lease from one `uci show dhcp`. The
+// old version ran four `uci get` per host section, and a router with 118 of
+// them spent 1.5 s forking uci before Local network could paint (#899).
 func probeReservations() []Reservation {
+	out, err := exec.Command("uci", "show", "dhcp").Output()
+	if err != nil {
+		return []Reservation{}
+	}
+	return parseReservations(string(out))
+}
+
+// parseReservations turns a `uci show dhcp` dump into the reservation list,
+// in the order the hosts are declared. Anonymous sections print as
+// `dhcp.@host[0]`, and values come single-quoted.
+func parseReservations(uciShow string) []Reservation {
+	var order []string
+	values := map[string]map[string]string{}
+	for _, line := range strings.Split(uciShow, "\n") {
+		head, val, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		pkg, rest, ok := strings.Cut(head, ".")
+		if !ok || pkg != "dhcp" {
+			continue
+		}
+		section, option, ok := strings.Cut(rest, ".")
+		if !ok {
+			// `dhcp.<section>=host|dnsmasq|...`: the section declaration.
+			if option == "" && section != "" && strings.TrimSpace(val) == "host" {
+				order = append(order, section)
+			}
+			continue
+		}
+		if section == "" || option == "" {
+			continue
+		}
+		if values[section] == nil {
+			values[section] = map[string]string{}
+		}
+		values[section][option] = unquoteUCI(val)
+	}
+
 	list := []Reservation{}
-	for _, section := range hostSections() {
-		mac := strings.ToLower(strings.TrimSpace(uciGet("dhcp." + section + ".mac")))
-		ip := uciGet("dhcp." + section + ".ip")
+	for _, section := range order {
+		mac := strings.ToLower(strings.TrimSpace(values[section]["mac"]))
+		ip := values[section]["ip"]
 		if mac == "" || ip == "" {
 			continue
 		}
 		list = append(list, Reservation{
 			MAC:     mac,
 			IP:      ip,
-			Name:    uciGet("dhcp." + section + ".name"),
+			Name:    values[section]["name"],
 			Managed: strings.HasPrefix(section, "netgrip_host_"),
 		})
 	}
 	return list
+}
+
+func unquoteUCI(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) >= 2 {
+		if (v[0] == '\'' && v[len(v)-1] == '\'') || (v[0] == '"' && v[len(v)-1] == '"') {
+			return v[1 : len(v)-1]
+		}
+	}
+	return v
 }
 
 func dhcpLeaseMinutes() int {
