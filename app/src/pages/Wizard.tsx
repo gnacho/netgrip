@@ -312,10 +312,10 @@ export function Wizard({ onDone }: { onDone: () => void }) {
           <Stepper step={currentIdx + 1} total={steps.length} />
         </div>
 
-        <div className="flex flex-1 items-start lg:items-center justify-center p-5 md:justify-start md:p-8">
+        <div className="flex flex-1 items-start lg:items-center justify-center p-5 md:p-8">
           <div
             key={step}
-            className={`w-full max-w-[560px] ${
+            className={`w-full max-w-[560px] xl:max-w-[680px] 2xl:max-w-[780px] ${
               leaving ? "opacity-0 transition-opacity duration-100" : "animate-fade-up"
             }`}
           >
