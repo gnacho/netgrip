@@ -312,6 +312,9 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const portDiffers = !!probe && (probe.panel.serving_port ?? 0) > 0
     && probe.panel.serving_port !== probe.panel.http_port;
   const panelTls = probe && (probe.panel.serving_port ?? 0) > 0 ? !!probe.panel.serving_https : servingTls;
+  // The router web UI only belongs here while it is actually serving: installed
+  // but stopped means those ports lead nowhere, so the row is not shown at all.
+  const webActive = !!probe && probe.web.installed && probe.web.enabled;
 
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
 
@@ -422,7 +425,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
 
           {/* Sin interfaz web en el router esos puertos no llevan a ningún
               panel (#638). */}
-          {probe.web.installed && sectionRow(
+          {webActive && sectionRow(
             <>
               {t("access.webSection")}
               {probe.web.http_port === 80 && (
@@ -476,7 +479,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             )}
           </>)}
 
-          {readBlock(t("access.webSection"), probe.web.installed ? <>
+          {webActive && readBlock(t("access.webSection"), <>
             <span className="text-small text-muted">{t("access.portHttp")}</span>
             <span className="font-mono text-body">{probe.web.http_port}</span>
             {dot}
@@ -487,7 +490,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             <Pill tone={probe.web.force_https ? "ok" : "muted"}>
               {probe.web.force_https ? t("access.on") : t("access.off")}
             </Pill>
-          </> : <span className="text-small text-muted">{t("access.webNotInstalled")}</span>)}
+          </>)}
 
           {readBlock(t("access.sshSection"), <>
             <Pill tone={probe.ssh.enabled ? "ok" : "muted"}>
