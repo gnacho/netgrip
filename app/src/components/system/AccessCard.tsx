@@ -296,7 +296,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">
         {title}
         {title === t("access.webSection") && probe?.web.http_port === 80 && (
-          <HelpTip title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
+          <HelpTip hover title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
         )}
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-1 min-w-0">{value}</div>
@@ -420,7 +420,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             <>
               {t("access.webSection")}
               {probe.web.http_port === 80 && (
-                <HelpTip title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
+                <HelpTip hover title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
               )}
             </>,
             <>
