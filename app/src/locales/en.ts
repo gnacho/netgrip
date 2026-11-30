@@ -2094,7 +2094,7 @@ export default {
     speedDownloading: "Measuring download…",
     speedUploading: "Measuring upload…",
     speedPing: "Latency",
-    speedNote: "Measured from the router against Cloudflare servers: this is your line, not the Wi-Fi of the phone you are using. A fast test is capped by the router CPU, so on lines above 500 Mb/s read it as a minimum.",
+    speedNote: "Measured from the router against Cloudflare servers: this is your line, not the Wi-Fi of the phone you are using. Download uses several parallel streams, so it follows the line. Upload is encrypted by the router CPU and on modest boxes stays below it: read it as a minimum.",
     speedIdle: "Not measured yet. The test takes about 20 s and uses data.",
     speedFailed: "The test could not complete.",
     shareTitle: "Network diagnostics",

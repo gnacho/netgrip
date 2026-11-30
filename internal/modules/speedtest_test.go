@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -18,13 +19,16 @@ func stubSpeedTestBounds(t *testing.T) {
 	t.Helper()
 	old := speedTestBounds
 	speedTestBounds = speedTestBoundsT{
-		downMinDur:   0,
-		downMaxBytes: 64 << 10,
-		upMinDur:     0,
-		upMaxBytes:   64 << 10,
-		downChunk:    16 << 10,
-		upChunk:      16 << 10,
-		pings:        2,
+		ramp:        20 * time.Millisecond,
+		downWindow:  400 * time.Millisecond,
+		upWindow:    400 * time.Millisecond,
+		downStreams: 4,
+		upStreams:   4,
+		downChunk:   16 << 10,
+		upChunk:     16 << 10,
+		maxDown:     64 << 20,
+		maxUp:       64 << 20,
+		pings:       2,
 	}
 	t.Cleanup(func() { speedTestBounds = old })
 }
@@ -59,12 +63,16 @@ func stubSpeedTestWan(t *testing.T, wan bool) {
 }
 
 // fakeSpeedTestServer answers the three Cloudflare endpoints: a light ping, a
-// download of exactly `bytes` and a drain for the upload.
-func fakeSpeedTestServer(t *testing.T, bytes int, downStatus, upStatus int) *httptest.Server {
+// download of exactly `bytes` and a drain for the upload. `pace` is slept
+// before every non-ping answer, so parallel streams aggregate a predictable
+// per-stream rate. `failEvery > 0` fails one request out of that many.
+func fakeSpeedTestServer(t *testing.T, bytes int, downStatus, upStatus int, pace time.Duration, failEvery int) *httptest.Server {
 	t.Helper()
+	var seen atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost:
+			time.Sleep(pace)
 			_, _ = w.Write([]byte("ok"))
 			if upStatus != http.StatusOK {
 				w.WriteHeader(upStatus)
@@ -72,6 +80,11 @@ func fakeSpeedTestServer(t *testing.T, bytes int, downStatus, upStatus int) *htt
 		case strings.HasPrefix(r.URL.RawQuery, "bytes=0"):
 			_, _ = w.Write([]byte("pong"))
 		default:
+			if failEvery > 0 && seen.Add(1)%int64(failEvery) == 0 {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			time.Sleep(pace)
 			if downStatus != http.StatusOK {
 				w.WriteHeader(downStatus)
 				return
@@ -88,7 +101,7 @@ func fakeSpeedTestServer(t *testing.T, bytes int, downStatus, upStatus int) *htt
 // tráfico.
 func TestRunSpeedTestReportsMeasuredNumbers(t *testing.T) {
 	stubSpeedTestBounds(t)
-	srv := fakeSpeedTestServer(t, 32<<10, http.StatusOK, http.StatusOK)
+	srv := fakeSpeedTestServer(t, 32<<10, http.StatusOK, http.StatusOK, 0, 0)
 	down, up, ping := srv.URL+"/__down", srv.URL+"/__up", srv.URL+"/__down?bytes=0"
 
 	res, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
@@ -110,7 +123,7 @@ func TestRunSpeedTestReportsMeasuredNumbers(t *testing.T) {
 // ceros que parezcan medidos.
 func TestRunSpeedTestFailsWithoutNumbers(t *testing.T) {
 	stubSpeedTestBounds(t)
-	srv := fakeSpeedTestServer(t, 32<<10, http.StatusInternalServerError, http.StatusOK)
+	srv := fakeSpeedTestServer(t, 32<<10, http.StatusInternalServerError, http.StatusOK, 0, 0)
 	down, up, ping := srv.URL+"/__down", srv.URL+"/__up", srv.URL+"/__down?bytes=0"
 
 	res, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
@@ -306,4 +319,73 @@ func saveRecordForTest(rec speedTestRecord, path string) {
 	speedTest.Lock()
 	speedTest.record = nil
 	speedTest.Unlock()
+}
+
+// Cuatro flujos paralelos agregan: con un servidor que tarda lo mismo por
+// petición, la tasa con 4 flujos es varias veces la de uno solo. Es el
+// arreglo del 60 Mb/s: un flujo no llena la línea.
+func TestSpeedTestAggregatesParallelStreams(t *testing.T) {
+	stubSpeedTestBounds(t)
+	srv := fakeSpeedTestServer(t, 32<<10, http.StatusOK, http.StatusOK, 25*time.Millisecond, 0)
+	down, up, ping := srv.URL+"/__down", srv.URL+"/__up", srv.URL+"/__down?bytes=0"
+
+	old := speedTestBounds
+	defer func() { speedTestBounds = old }()
+
+	speedTestBounds.downStreams = 1
+	one, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
+	if err != nil {
+		t.Fatalf("one stream: %v", err)
+	}
+	speedTestBounds.downStreams = 4
+	four, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
+	if err != nil {
+		t.Fatalf("four streams: %v", err)
+	}
+	if four.DownMbps < one.DownMbps*2.5 {
+		t.Fatalf("4 streams = %.1f Mbps, 1 stream = %.1f: the streams are not aggregating", four.DownMbps, one.DownMbps)
+	}
+}
+
+// Un flujo que falla de vez en cuando no rompe la media: los demás siguen
+// sumando y el test devuelve cifras. Solo un servidor que no entrega NADA es
+// un fallo.
+func TestSpeedTestSlowStreamDoesNotBreakTheAverage(t *testing.T) {
+	stubSpeedTestBounds(t)
+	srv := fakeSpeedTestServer(t, 32<<10, http.StatusOK, http.StatusOK, 10*time.Millisecond, 3)
+	down, up, ping := srv.URL+"/__down", srv.URL+"/__up", srv.URL+"/__down?bytes=0"
+
+	res, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
+	if err != nil {
+		t.Fatalf("a third of the requests fail and the run must still measure: %v", err)
+	}
+	if res.DownMbps <= 0 || res.UpMbps <= 0 {
+		t.Fatalf("measured %.1f/%.1f, want positive numbers", res.DownMbps, res.UpMbps)
+	}
+}
+
+// El tope de bytes acota lo que un test puede gastar: al alcanzarlo, la
+// medida termina antes de la ventana y se calcula con el tiempo real medido.
+func TestSpeedTestStopsAtTheByteBudget(t *testing.T) {
+	stubSpeedTestBounds(t)
+	srv := fakeSpeedTestServer(t, 64<<10, http.StatusOK, http.StatusOK, 0, 0)
+	down, up, ping := srv.URL+"/__down", srv.URL+"/__up", srv.URL+"/__down?bytes=0"
+
+	old := speedTestBounds
+	defer func() { speedTestBounds = old }()
+	speedTestBounds.maxDown = 4 * (16 << 10) // four chunks, then stop
+	speedTestBounds.downWindow = 5 * time.Second
+	speedTestBounds.ramp = 0 // the ramp spends budget too: keep it out of this case
+
+	start := time.Now()
+	res, err := runSpeedTestEndpoints(context.Background(), SpeedTestProviderCloudflare, down, up, ping, nil)
+	if err != nil {
+		t.Fatalf("budget run: %v", err)
+	}
+	if res.DownMbps <= 0 {
+		t.Fatal("a budgeted run still measures the bytes it moved")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("the run took %s: the byte budget did not stop it", elapsed)
+	}
 }

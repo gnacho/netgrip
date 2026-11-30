@@ -2093,7 +2093,7 @@ export default {
     speedDownloading: "Midiendo la bajada…",
     speedUploading: "Midiendo la subida…",
     speedPing: "Latencia",
-    speedNote: "Medido desde el router contra los servidores de Cloudflare: es la velocidad de tu línea, no la del WiFi del móvil con el que abres el panel. Un test rápido se queda corto por la CPU del router, así que en líneas de más de 500 Mb/s tómalo como un mínimo.",
+    speedNote: "Medido desde el router contra los servidores de Cloudflare: es la velocidad de tu línea, no la del WiFi del móvil con el que abres el panel. La bajada usa varios flujos en paralelo, así que sigue a la línea. La subida va cifrada por la CPU del router y en equipos modestos se queda por debajo: tómala como un mínimo.",
     speedIdle: "Sin medir todavía. El test tarda unos 20 s y consume datos.",
     speedFailed: "El test no pudo completarse.",
     shareTitle: "Diagnóstico de red",

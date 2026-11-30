@@ -19,7 +19,6 @@ package modules
 // se anuncia aparte con su propia fecha.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -276,31 +276,57 @@ func saveSpeedTestRecordLocked() {
 
 /* ── runner HTTP ────────────────────────────────────────────────────────── */
 
-// speedTestBounds bounds one measurement. A variable so tests can measure for
-// a few milliseconds against an httptest server instead of waiting the real
-// four seconds, without changing what production does.
+// speedTestBounds bounds one measurement. Measured on an AX9000 (four cores,
+// 1 Gbps line): a single stream stalls at 60-270 Mbps, four streams reach
+// ~700, eight reach 822 and sixteen 900, while the CPU peaks at 65-80 % of a
+// core and averages under 40 % overall. So download runs eight parallel
+// streams of 4 MiB. Upload is CPU-bound on the router (encrypting one core):
+// four streams gave the best result (200-425 Mbps), and more streams made it
+// worse, so it keeps four.
+//
+// The window is measured after a ramp that is discarded: the first second and
+// a half is TLS handshakes and TCP slow start, and averaging it in is exactly
+// what made the old runner report a fraction of the line. The byte caps bound
+// the data a run can spend, and the card says that number.
 type speedTestBoundsT struct {
-	downMinDur   time.Duration
-	downMaxBytes int64
-	upMinDur     time.Duration
-	upMaxBytes   int64
-	downChunk    int64
-	upChunk      int64
-	pings        int
+	ramp        time.Duration
+	downWindow  time.Duration
+	upWindow    time.Duration
+	downStreams int
+	upStreams   int
+	downChunk   int64
+	upChunk     int64
+	maxDown     int64
+	maxUp       int64
+	pings       int
 }
 
 var speedTestBounds = speedTestBoundsT{
-	downMinDur:   4 * time.Second,
-	downMaxBytes: 128 << 20,
-	upMinDur:     3 * time.Second,
-	upMaxBytes:   64 << 20,
-	downChunk:    8 << 20,
-	upChunk:      4 << 20,
-	pings:        5,
+	ramp:        1500 * time.Millisecond,
+	downWindow:  5 * time.Second,
+	upWindow:    5 * time.Second,
+	downStreams: 8,
+	upStreams:   4,
+	downChunk:   4 << 20,
+	upChunk:     4 << 20,
+	maxDown:     640 << 20,
+	maxUp:       320 << 20,
+	pings:       5,
 }
 
-// speedTestHTTPClient is the client of the runner (injectable for tests).
-var speedTestHTTPClient = &http.Client{Timeout: 60 * time.Second}
+// speedTestHTTPClient is the client of the runner (injectable for tests). The
+// pool is sized for the parallel streams: the default two idle connections per
+// host would close and reopen TCP+TLS inside the measurement window.
+var speedTestHTTPClient = newSpeedTestClient(16)
+
+// newSpeedTestClient builds the client with a connection pool sized for the
+// parallel streams.
+func newSpeedTestClient(streams int) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxIdleConns = streams * 2
+	tr.MaxIdleConnsPerHost = streams * 2
+	return &http.Client{Timeout: 30 * time.Second, Transport: tr}
+}
 
 // SpeedTestRunnerFunc measures one run. runSpeedTestHTTP is production; tests
 // swap it so a handler test never leaves the machine.
@@ -334,21 +360,22 @@ func runSpeedTestHTTP(ctx context.Context, provider string, onPhase func(string)
 
 func runSpeedTestEndpoints(ctx context.Context, provider, down, up, ping string, onPhase func(string)) (SpeedTestResult, error) {
 	started := time.Now()
-	best, err := measureSpeedTestPing(ctx, ping)
+	client := speedTestHTTPClient
+	best, err := measureSpeedTestPing(ctx, client, ping)
 	if err != nil {
 		return SpeedTestResult{}, fmt.Errorf("ping: %w", err)
 	}
 	if onPhase != nil {
 		onPhase("download")
 	}
-	downMbps, err := measureSpeedTestDown(ctx, down)
+	downMbps, err := measureSpeedTestDown(ctx, client, down)
 	if err != nil {
 		return SpeedTestResult{}, fmt.Errorf("download: %w", err)
 	}
 	if onPhase != nil {
 		onPhase("upload")
 	}
-	upMbps, err := measureSpeedTestUp(ctx, up)
+	upMbps, err := measureSpeedTestUp(ctx, client, up)
 	if err != nil {
 		return SpeedTestResult{}, fmt.Errorf("upload: %w", err)
 	}
@@ -371,7 +398,7 @@ func roundSpeedTestMbps(v float64) float64 {
 	return float64(int64(v*10+0.5)) / 10
 }
 
-func measureSpeedTestPing(ctx context.Context, url string) (time.Duration, error) {
+func measureSpeedTestPing(ctx context.Context, client *http.Client, url string) (time.Duration, error) {
 	var best time.Duration
 	for i := 0; i < speedTestBounds.pings; i++ {
 		start := time.Now()
@@ -379,7 +406,7 @@ func measureSpeedTestPing(ctx context.Context, url string) (time.Duration, error
 		if err != nil {
 			return 0, err
 		}
-		resp, err := speedTestHTTPClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			return 0, err
 		}
@@ -395,67 +422,157 @@ func measureSpeedTestPing(ctx context.Context, url string) (time.Duration, error
 	return best, nil
 }
 
-func measureSpeedTestDown(ctx context.Context, url string) (float64, error) {
-	var total int64
-	start := time.Now()
-	for total < speedTestBounds.downMaxBytes {
-		u := url
-		if !strings.Contains(u, "bytes=") {
-			u = u + "?bytes=" + strconv.FormatInt(speedTestBounds.downChunk, 10)
-		}
+// speedTestSender moves the bytes of one request and reports them through the
+// shared counter as they flow. Counting completions instead (the old runner)
+// measured the link in 4 MiB steps: a slow start made one chunk span the whole
+// window and the upload read 20 Mbps on a line doing 500.
+type speedTestSender func(ctx context.Context, moved *atomic.Int64) error
+
+func measureSpeedTestDown(ctx context.Context, client *http.Client, url string) (float64, error) {
+	b := speedTestBounds
+	u := url
+	if !strings.Contains(u, "bytes=") {
+		u = u + "?bytes=" + strconv.FormatInt(b.downChunk, 10)
+	}
+	fetch := func(ctx context.Context, moved *atomic.Int64) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		if err != nil {
-			return 0, err
+			return err
 		}
-		resp, err := speedTestHTTPClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
-			return 0, err
+			return err
 		}
-		n, cerr := io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
-		if cerr != nil {
-			return 0, cerr
-		}
+		defer resp.Body.Close()
+		n, cerr := io.Copy(counterWriter{moved: moved}, resp.Body)
 		if resp.StatusCode != http.StatusOK {
-			return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		if cerr != nil {
+			return cerr
 		}
 		if n == 0 {
-			return 0, errors.New("the download endpoint returned 0 bytes")
+			return errors.New("the download endpoint returned 0 bytes")
 		}
-		total += n
-		if time.Since(start) >= speedTestBounds.downMinDur {
-			break
-		}
+		return nil
 	}
-	return speedTestMbps(total, time.Since(start)), nil
+	return measureSpeedTestParallel(ctx, b.downStreams, b.maxDown, b.ramp, b.downWindow, fetch)
 }
 
-func measureSpeedTestUp(ctx context.Context, url string) (float64, error) {
-	chunk := make([]byte, speedTestBounds.upChunk)
-	var total int64
-	start := time.Now()
-	for total < speedTestBounds.upMaxBytes {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(chunk))
+func measureSpeedTestUp(ctx context.Context, client *http.Client, url string) (float64, error) {
+	b := speedTestBounds
+	send := func(ctx context.Context, moved *atomic.Int64) error {
+		body := io.LimitReader(counterReader{moved: moved}, b.upChunk)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
 		if err != nil {
-			return 0, err
+			return err
 		}
-		req.ContentLength = int64(len(chunk))
+		req.ContentLength = b.upChunk
 		req.Header.Set("Content-Type", "application/octet-stream")
-		resp, err := speedTestHTTPClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
-		total += int64(len(chunk))
-		if time.Since(start) >= speedTestBounds.upMinDur {
-			break
-		}
+		return nil
 	}
-	return speedTestMbps(total, time.Since(start)), nil
+	return measureSpeedTestParallel(ctx, b.upStreams, b.maxUp, b.ramp, b.upWindow, send)
+}
+
+// counterWriter/counterReader feed the shared byte counter as data flows, so
+// the measurement samples bytes moved, not requests finished.
+type counterWriter struct{ moved *atomic.Int64 }
+
+func (c counterWriter) Write(p []byte) (int, error) {
+	c.moved.Add(int64(len(p)))
+	return len(p), nil
+}
+
+type counterReader struct{ moved *atomic.Int64 }
+
+func (c counterReader) Read(p []byte) (int, error) {
+	c.moved.Add(int64(len(p)))
+	return len(p), nil
+}
+
+// measureSpeedTestParallel runs `streams` workers until the window closes or
+// the byte budget is spent. The rate is the bytes that crossed the wire between
+// the end of the ramp and the end of the window: warm-up (TLS, TCP slow start)
+// is spent but never dilutes the number, and a single broken request neither
+// aborts the run nor zeroes the average, because the other streams keep feeding
+// the counter.
+func measureSpeedTestParallel(parent context.Context, streams int, maxBytes int64, ramp, window time.Duration, send speedTestSender) (float64, error) {
+	if streams <= 0 {
+		streams = 1
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+
+	var moved, failCount atomic.Int64
+	var capHit atomic.Bool
+	var wg sync.WaitGroup
+	for i := 0; i < streams; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				if capHit.Load() || ctx.Err() != nil {
+					return
+				}
+				if err := send(ctx, &moved); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					// A broken request is not a broken line, but a run where
+					// nothing ever worked is a failed test, not a slow one.
+					if failCount.Add(1) >= int64(streams*3) && moved.Load() == 0 {
+						return
+					}
+					continue
+				}
+				if moved.Load() >= maxBytes && capHit.CompareAndSwap(false, true) {
+					return
+				}
+			}
+		}()
+	}
+
+	start := time.Now()
+	measureFrom := start.Add(ramp)
+	windowEnd := measureFrom.Add(window)
+	for time.Now().Before(measureFrom) && !capHit.Load() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	baseline := moved.Load()
+	if capHit.Load() {
+		return 0, errors.New("the line outran the byte budget before the ramp ended")
+	}
+	stopped := windowEnd
+	for time.Now().Before(windowEnd) && !capHit.Load() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if capHit.Load() {
+		stopped = time.Now()
+	}
+	end := moved.Load()
+	cancel()
+	wg.Wait()
+
+	if moved.Load() == 0 {
+		return 0, fmt.Errorf("%d requests failed and none got through", failCount.Load())
+	}
+	elapsed := stopped.Sub(measureFrom)
+	if elapsed < window/2 && !capHit.Load() {
+		return 0, fmt.Errorf("the measurement lasted only %s", elapsed.Round(time.Millisecond))
+	}
+	if bytes := end - baseline; bytes > 0 {
+		return speedTestMbps(bytes, elapsed), nil
+	}
+	return 0, errors.New("the measurement moved no bytes")
 }
 
 func speedTestMbps(n int64, d time.Duration) float64 {
@@ -463,6 +580,18 @@ func speedTestMbps(n int64, d time.Duration) float64 {
 		return 0
 	}
 	return float64(n) * 8 / d.Seconds() / 1e6
+}
+
+// speedTestDataUsageMB is the worst case of one run: both byte budgets, one
+// in-flight chunk per stream (the budget is checked when a request ends, so it
+// can overshoot by that much) and an allowance for TCP/TLS headers. Measured on
+// rt1, a 903/875 run moved 654 MiB down and 340 MiB up, so the card says about
+// a gigabyte, not a guess.
+func speedTestDataUsageMB() int {
+	payload := speedTestBounds.maxDown + speedTestBounds.maxUp +
+		int64(speedTestBounds.downStreams)*speedTestBounds.downChunk +
+		int64(speedTestBounds.upStreams)*speedTestBounds.upChunk
+	return int(float64(payload/(1<<20)) * 1.03)
 }
 
 /* ── ejecución ──────────────────────────────────────────────────────────── */
@@ -508,7 +637,7 @@ func ProbeSpeedTest() SpeedTestProbe {
 	out := SpeedTestProbe{
 		Config:      cfg,
 		Applicable:  speedTestHasWan(),
-		DataUsageMB: int((speedTestBounds.downMaxBytes + speedTestBounds.upMaxBytes) / (1 << 20)),
+		DataUsageMB: speedTestDataUsageMB(),
 	}
 
 	speedTest.Lock()
