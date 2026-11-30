@@ -40,14 +40,6 @@ function portSpeed(p: EthPort) {
   return p.speed_mbps >= 1000 ? `${p.speed_mbps / 1000} Gb/s` : `${p.speed_mbps} Mb/s`;
 }
 
-/** Banda corta para la fila de identidad (#916): "WiFi" ya lo dice la etiqueta. */
-function shortBand(t: TFunction, band: string): string {
-  if (band === "2g") return t("overview.bandShort24");
-  if (band === "5g") return t("overview.bandShort5");
-  if (band === "6g") return t("overview.bandShort6");
-  return band;
-}
-
 export function HealthHero({ health, board, system, onNavigate, wireless, ports, iot, guest, ap = false, role = "router" }: {
   health: HealthScore;
   board?: Board;
@@ -85,41 +77,17 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const wifiClients = ifaces.reduce((n, i) => n + (i.clients?.length ?? 0), 0);
   const bands = [...new Set(radios.map((r) => t(r.band === "5g" ? "wifi.band5" : "wifi.band24")))];
   const emitting = radios.length > 0 && ifaces.length > 0;
-  // #916: la WiFi principal de la fila de identidad sale de las interfaces
-  // activas, no de las radios, y deja fuera invitados e IoT, que se anuncian
-  // aparte. Un AX9000 con radio0 y radio1 caídas sigue teniendo WiFi.
-  const secondaryIfaces = new Set([...(guest?.ifaces ?? []), ...(iot?.ifaces ?? [])]);
-  const secondarySsids = new Set([guest?.ssid, iot?.ssid].filter(Boolean));
-  const mainIfaces = radios
-    .flatMap((r) => r.interfaces
-      .filter((i) => !i.disabled && !secondaryIfaces.has(i.ifname) && !secondarySsids.has(i.ssid))
-      .map((i) => ({ ssid: i.ssid, band: r.band })));
-  const mainSsids = [...new Set(mainIfaces.map((i) => i.ssid))];
-  const mainBands = [...new Set(mainIfaces.map((i) => i.band))]
-    .sort((a, b) => BAND_ORDER.indexOf(a) - BAND_ORDER.indexOf(b));
-  // El probe de radios puede faltar (petición caída) o venir vacío (equipo
-  // sin WiFi): en ninguno de los dos casos se pinta el campo ni se dice
-  // "apagada". Apagada solo cuando hay radios y ninguna interfaz activa.
-  const hasWifiHardware = (wireless?.length ?? 0) > 0;
-  // Las bandas comparten la unidad ("2.4 + 5 GHz") para que la fila quepa
-  // en una línea en escritorio sin perder el dato.
-  const bandUnits = mainBands.map((b) => shortBand(t, b));
-  const bandText = bandUnits.length > 1
-    ? `${bandUnits.map((b) => b.replace(/\s*GHz$/, "")).join(" + ")} GHz`
-    : bandUnits.join("");
-  const mainWifi = mainSsids.length === 0
-    ? t("overview.wifiOff")
-    : `${mainSsids.join(" / ")}${bandText ? ` · ${bandText}` : ""}`;
   const uplink = !ports ? undefined : [...ports]
     .filter((p) => p.up)
     .sort((a, b) =>
       (Number(b.wan) - Number(a.wan)) ||
       (b.devices.length > 0 ? 1 : 0) - (a.devices.length > 0 ? 1 : 0) ||
       b.speed_mbps - a.speed_mbps)[0];
-  // #916: la columna de WiFi con su contador y su enlace sigue siendo del AP,
-  // que es quien emite. En el gateway el SSID y las bandas ya van en la fila
-  // de identidad de abajo, y una columna más le robaba ancho al gauge.
-  const hasWifi = wireless !== undefined && role === "ap";
+  // La columna de WiFi vale para el AP y para el gateway (#918): el router es
+  // quien emite, y el SSID, las bandas y los clientes se leen igual en las dos
+  // vistas. Sin radios no hay columna (switch, o probe de radios que falló):
+  // en ninguno de los dos casos se afirma que la WiFi esté apagada.
+  const hasWifi = (wireless?.length ?? 0) > 0;
   const hasUplink = ports !== undefined;
   const extras = (hasWifi ? 1 : 0) + (hasUplink ? 1 : 0);
   // La identidad ya no es columna (#916): la fila de arriba solo reparte la
@@ -133,17 +101,16 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
     { key: "netgrip", label: t("overview.netgrip"), value: version ?? "…" },
     { key: "uptime", label: t("system.uptime"), value: system ? fmtUptime(t, system.uptime) : "…" },
   ];
-  if (hasWifiHardware) {
-    facts.push({ key: "wifi", label: t("overview.mainWifi"), value: mainWifi });
-  }
-  if (hasWifiHardware && iot) {
+  // El SSID ya se lee en su columna: en la fila solo quedan las redes que no
+  // tienen columna propia (IoT e invitados).
+  if (hasWifi && iot) {
     facts.push({
       key: "iot",
       label: t("overview.iotWifi"),
       value: iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff"),
     });
   }
-  if (hasWifiHardware && guest) {
+  if (hasWifi && guest) {
     facts.push({
       key: "guest",
       label: t("overview.guestWifi"),
