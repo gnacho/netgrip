@@ -16,8 +16,12 @@ import (
 // to storage. Adding still goes through the regular upsert endpoint.
 
 const (
-	lanDiscoverDialTimeout = 1 * time.Second
-	lanDiscoverWorkers     = 32
+	// A private-network host answers a TCP SYN in well under a millisecond, and
+	// a closed port answers with RST. Only a filter that drops the SYN costs
+	// the timeout, and 400 ms is already generous for that case: the scan used
+	// to spend 7 s here on a /24 with 44 hosts and 9 catalog ports (#903).
+	lanDiscoverDialTimeout = 400 * time.Millisecond
+	lanDiscoverWorkers     = 128
 	lanDiscoverMaxDials    = 400
 )
 
