@@ -83,11 +83,15 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const ifaces = radios.flatMap((r) => r.interfaces).filter((i) => !i.disabled);
   const ssids = [...new Set(ifaces.map((i) => i.ssid))];
   const wifiClients = ifaces.reduce((n, i) => n + (i.clients?.length ?? 0), 0);
-  const bands = [...new Set(radios.map((r) => t(r.band === "5g" ? "wifi.band5" : "wifi.band24")))];
+  // Las bandas se listan siempre de menor a mayor, no en el orden en que el
+  // probe enumera las radios (en el AX9000 salen 5 GHz antes que 2,4 GHz).
+  const bands = [...new Set(radios.map((r) => r.band))]
+    .sort((a, b) => BAND_ORDER.indexOf(a) - BAND_ORDER.indexOf(b))
+    .map((b) => t(b === "5g" ? "wifi.band5" : "wifi.band24"));
   const emitting = radios.length > 0 && ifaces.length > 0;
-  // #916: la WiFi principal de la fila de identidad sale de las interfaces
+  // #916, #918: la WiFi de la fila de identidad sale de las interfaces
   // activas, no de las radios, y deja fuera invitados e IoT, que se anuncian
-  // aparte. Un AX9000 con radio0 y radio1 caídas sigue teniendo WiFi.
+  // aparte. Solo se usa cuando NO hay columna de WiFi (ver `hasWifi`).
   const secondaryIfaces = new Set([...(guest?.ifaces ?? []), ...(iot?.ifaces ?? [])]);
   const secondarySsids = new Set([guest?.ssid, iot?.ssid].filter(Boolean));
   const mainIfaces = radios
@@ -97,12 +101,6 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const mainSsids = [...new Set(mainIfaces.map((i) => i.ssid))];
   const mainBands = [...new Set(mainIfaces.map((i) => i.band))]
     .sort((a, b) => BAND_ORDER.indexOf(a) - BAND_ORDER.indexOf(b));
-  // El probe de radios puede faltar (petición caída) o venir vacío (equipo
-  // sin WiFi): en ninguno de los dos casos se pinta el campo ni se dice
-  // "apagada". Apagada solo cuando hay radios y ninguna interfaz activa.
-  const hasWifiHardware = (wireless?.length ?? 0) > 0;
-  // Las bandas comparten la unidad ("2.4 + 5 GHz") para que la fila quepa
-  // en una línea en escritorio sin perder el dato.
   const bandUnits = mainBands.map((b) => shortBand(t, b));
   const bandText = bandUnits.length > 1
     ? `${bandUnits.map((b) => b.replace(/\s*GHz$/, "")).join(" + ")} GHz`
@@ -116,10 +114,12 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
       (Number(b.wan) - Number(a.wan)) ||
       (b.devices.length > 0 ? 1 : 0) - (a.devices.length > 0 ? 1 : 0) ||
       b.speed_mbps - a.speed_mbps)[0];
-  // #916: la columna de WiFi con su contador y su enlace sigue siendo del AP,
-  // que es quien emite. En el gateway el SSID y las bandas ya van en la fila
-  // de identidad de abajo, y una columna más le robaba ancho al gauge.
-  const hasWifi = wireless !== undefined && role === "ap";
+  // La columna de WiFi vale para el AP y para el gateway (#918): el router es
+  // quien emite, y el SSID, las bandas y los clientes se leen igual en las dos
+  // vistas. Sin radios no hay columna (switch, o probe de radios que falló):
+  // en ninguno de los dos casos se afirma que la WiFi esté apagada.
+  const hasWifiHardware = (wireless?.length ?? 0) > 0;
+  const hasWifi = hasWifiHardware && role !== "switch";
   const hasUplink = ports !== undefined;
   const extras = (hasWifi ? 1 : 0) + (hasUplink ? 1 : 0);
   // La identidad ya no es columna (#916): la fila de arriba solo reparte la
@@ -133,7 +133,10 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
     { key: "netgrip", label: t("overview.netgrip"), value: version ?? "…" },
     { key: "uptime", label: t("system.uptime"), value: system ? fmtUptime(t, system.uptime) : "…" },
   ];
-  if (hasWifiHardware) {
+  // El SSID se lee en su columna cuando la hay. En un switch no hay columna
+  // (tampoco radios), así que el campo se queda como única fuente; lo que
+  // nunca puede pasar es que el SSID salga dos veces (#918).
+  if (hasWifiHardware && !hasWifi) {
     facts.push({ key: "wifi", label: t("overview.mainWifi"), value: mainWifi });
   }
   if (hasWifiHardware && iot) {
@@ -223,7 +226,9 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
               {uplink ? `${portLabel(uplink)} · ${portSpeed(uplink) || "?"}` : "—"}
             </p>
             <p className="text-caption text-muted truncate">
-              {ap ? t("overview.apNoNat") : t("overview.switchRole")}
+              {role === "router"
+                ? t("overview.routerUplink")
+                : ap ? t("overview.apNoNat") : t("overview.switchRole")}
             </p>
             {uplink && uplink.devices.length > 0 && (
               <p className="mt-2 truncate text-small">

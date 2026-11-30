@@ -1534,6 +1534,7 @@ export default {
     uplinkVia: "Conectado por {{port}} · {{speed}}",
     uplinkMode: "Modo",
     uplinkDevice: "Conectado a",
+    routerUplink: "Enlace a Internet",
     apNoNat: "Punto de acceso (sin NAT)",
     switchRole: "Switch gestionado (nivel 2)",
     wifiStatus: "Wi-Fi",
