@@ -190,20 +190,13 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   if (hasWifiHardware && !hasWifi) {
     facts.push({ key: "wifi", label: t("overview.mainWifi"), value: mainWifi });
   }
-  if (hasWifiHardware && iot) {
-    facts.push({
-      key: "iot",
-      label: t("overview.iotWifi"),
-      value: iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff"),
-    });
-  }
-  if (hasWifiHardware && guest) {
-    facts.push({
-      key: "guest",
-      label: t("overview.guestWifi"),
-      value: guest.active ? t("overview.guestOn") : t("overview.guestOff"),
-    });
-  }
+  // #927: IoT e invitados describen la WiFi, no el equipo, así que viven en
+  // el bloque de WiFi y no en la fila de identidad. Sin probe no se pinta
+  // nada: no se afirma que una red esté apagada si nadie lo ha comprobado.
+  const secondaryNets = [
+    iot && `${t("overview.iotWifi")}: ${iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff")}`,
+    guest && `${t("overview.guestWifi")}: ${guest.active ? t("overview.guestOn") : t("overview.guestOff")}`,
+  ].filter((v): v is string => Boolean(v)).join(" · ");
 
   return (
     <Card index={0} id="salud" className="md:col-span-12">
@@ -282,6 +275,10 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             <p className="text-caption text-muted truncate">
               {emitting ? t("overview.wifiBands", { bands: bands.join(" + ") }) : t("wifi.bandOffHint")}
             </p>
+            {/* #927: las redes que cuelgan de esta WiFi van con ella. */}
+            {secondaryNets && (
+              <p className="text-caption text-muted truncate">{secondaryNets}</p>
+            )}
             <p className="mt-2 flex flex-wrap items-center gap-x-2 text-small">
               <span>{t("wifi.devices", { count: wifiClients })}</span>
               <button type="button" onClick={() => onNavigate("wifi")}
