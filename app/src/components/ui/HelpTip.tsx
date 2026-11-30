@@ -10,10 +10,13 @@ type Position = { left: number; top: number; width: number };
  * fijo: las tarjetas usan transformaciones y contextos de apilado propios,
  * así que un popover absoluto quedaba detrás de la tarjeta siguiente.
  */
-export function HelpTip({ title, body, more }: {
+export function HelpTip({ title, body, more, hover = false }: {
   title: string;
   body: string;
   more?: { label: string; href: string };
+  /** Ábrelo también al pasar el ratón, y ciérralo al salir. El clic sigue
+   *  funcionando para táctil y teclado. */
+  hover?: boolean;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -79,6 +82,10 @@ export function HelpTip({ title, body, more }: {
         aria-controls={open ? id : undefined}
         aria-label={title}
         onClick={() => setOpen((current) => !current)}
+        onMouseEnter={hover ? () => setOpen(true) : undefined}
+        onFocus={hover ? () => setOpen(true) : undefined}
+        onMouseLeave={hover ? () => setOpen(false) : undefined}
+        onBlur={hover ? () => setOpen(false) : undefined}
         className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:text-accent ring-focus transition-colors duration-[var(--dur-fast)]"
       >
         <CircleHelp size={16} />
