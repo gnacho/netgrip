@@ -457,10 +457,15 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           {sectionRow(
             t("access.panelSection"),
             <>
-              {/* El puerto sí se edita (#933): el servidor comprueba que está
-                  libre, reinicia y un watchdog devuelve el puerto anterior si
-                  el panel no llega a escuchar en el nuevo. */}
+              {/* HTTPS manda: al activarlo el panel se va al 443 y al
+                  desactivarlo al 80, así que el puerto normal no se escribe.
+                  El campo queda para casos raros (80 ocupado por LuCI). */}
+              <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
+              <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
+              <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
+              {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
+              <HelpTip title={t("access.port")} body={t("access.panelPortHint")} />
               {numPort(panelPort, setPanelPort, t("access.panelPort"))}
               {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sessionTtl")}</span>
@@ -470,10 +475,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
                   onChange={(e) => setTtlMin(Number(e.target.value))} className="w-16" />
                 <span className="text-small text-muted">{t("access.minutes")}</span>
               </div>
-              {dot}
-              <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
-              <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
-              <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
               {panelHttps && (
                 <>
                   {dot}
