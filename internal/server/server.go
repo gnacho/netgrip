@@ -1962,7 +1962,7 @@ func (s *Server) handleWifiScheduleSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWifiChanGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, map[string]any{"radios": modules.ProbeWifiChan()})
+	writeJSON(w, modules.ProbeWifiChanReport())
 }
 
 type wifiChanSetRequest struct {

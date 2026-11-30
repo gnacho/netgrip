@@ -1216,7 +1216,7 @@ export const demoApi: typeof api = {
     return write({ schedules: state.wifischedule });
   },
   wifiKey: async () => { await wait(80, 200); return { key: "demo-passkey-1234" }; },
-  wifiChan: () => get({ radios: state.wifichan }),
+  wifiChan: () => get({ radios: state.wifichan, down_radios: [] }),
   setWifiChan: async (edit) => {
     const r = state.wifichan.find((x) => x.radio === edit.radio);
     if (r && r.suggestion) {

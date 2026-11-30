@@ -6,6 +6,7 @@ import (
 	"math"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -73,21 +74,38 @@ func init() {
 	}
 }
 
-// ProbeWifiChan surveys every up radio: airtime of the current channel from
-// `iw survey dump` and neighbor BSS from `iw dev <if> scan`. A radio whose
-// driver refuses the background scan still gets a recommendation, but it is
-// built only from the survey and flagged with scan_complete=false.
+// WifiChanReport is the survey result. Radios that exist but are down are
+// named separately: the panel has to tell "no radio is up" apart from "the
+// scan failed", and an empty radio list alone cannot say which one it is.
+type WifiChanReport struct {
+	Radios     []WifiChanRadio `json:"radios"`
+	DownRadios []string        `json:"down_radios"`
+}
+
+// ProbeWifiChan keeps the old list-only shape for callers that do not need
+// the down radios (the MCP tool).
 func ProbeWifiChan() []WifiChanRadio {
+	return ProbeWifiChanReport().Radios
+}
+
+// ProbeWifiChanReport surveys every up radio: airtime of the current channel
+// from `iw survey dump` and neighbor BSS from `iw dev <if> scan`. A radio
+// whose driver refuses the background scan still gets a recommendation, but
+// it is built only from the survey and flagged with scan_complete=false. A
+// radio that cannot be read at all is still listed with channel 0: dropping
+// it would turn "unknown" into "no radios".
+func ProbeWifiChanReport() WifiChanReport {
+	rep := WifiChanReport{Radios: []WifiChanRadio{}, DownRadios: []string{}}
 	if _, err := exec.LookPath("iw"); err != nil {
-		return nil
+		return rep
 	}
 	radios, err := ubus.GetWirelessStatus()
 	if err != nil {
-		return nil
+		return rep
 	}
-	var out []WifiChanRadio
 	for _, r := range radios {
 		if !r.Up {
+			rep.DownRadios = append(rep.DownRadios, r.Name)
 			continue
 		}
 		ifname := ""
@@ -98,12 +116,13 @@ func ProbeWifiChan() []WifiChanRadio {
 			}
 		}
 		if ifname == "" {
+			// Up but not broadcasting anywhere: list it so the page says so
+			// instead of showing an empty survey.
+			rep.Radios = append(rep.Radios, WifiChanRadio{Radio: r.Name, Band: r.Band, Htmode: r.Htmode, Neighbors: []WifiChanNeighbor{}})
 			continue
 		}
-		cur, err := strconv.Atoi(r.Channel)
-		if err != nil {
-			continue
-		}
+		freq, noise, util, surveyOK := parseSurveyInUse(iwRead(ifname, "survey", "dump"))
+		cur := radioChannel(r.Channel, freq, surveyOK)
 		rec := WifiChanRadio{
 			Radio:     r.Name,
 			Band:      r.Band,
@@ -113,7 +132,7 @@ func ProbeWifiChan() []WifiChanRadio {
 			Htmode:    r.Htmode,
 			Neighbors: []WifiChanNeighbor{},
 		}
-		if _, noise, util, ok := parseSurveyInUse(iwRead(ifname, "survey", "dump")); ok {
+		if surveyOK {
 			rec.Noise = noise
 			rec.Utilization = util
 		}
@@ -124,12 +143,30 @@ func ProbeWifiChan() []WifiChanRadio {
 				rec.Neighbors = append(rec.Neighbors, n)
 			}
 		}
-		sug, _ := recommendChannel(buildChanLoads(rec), cur, rec.Width, r.Band, r.Htmode, rec.ScanComplete)
-		rec.Suggestion = &sug
-		rec.Plan = buildChannelPlan(rec)
-		out = append(out, rec)
+		// Without a known channel there is no "current" to compare against,
+		// so the band is not scored: the panel says the radio cannot be read.
+		if cur > 0 {
+			sug, _ := recommendChannel(buildChanLoads(rec), cur, rec.Width, r.Band, r.Htmode, rec.ScanComplete)
+			rec.Suggestion = &sug
+			rec.Plan = buildChannelPlan(rec)
+		}
+		rep.Radios = append(rep.Radios, rec)
 	}
-	return out
+	sort.Strings(rep.DownRadios)
+	return rep
+}
+
+// radioChannel resolves the operating channel. The UCI value is the channel
+// the radio was told to use, and it is "auto" on a normal OpenWrt setup: the
+// live channel only exists in the survey dump, so that is the fallback.
+func radioChannel(configChannel string, surveyFreq int, surveyOK bool) int {
+	if ch, err := strconv.Atoi(configChannel); err == nil && ch > 0 {
+		return ch
+	}
+	if surveyOK {
+		return freqToChannel(surveyFreq)
+	}
+	return 0
 }
 
 // buildChannelPlan scores every channel of the radio's band and decides,
@@ -359,6 +396,8 @@ func freqToChannel(freq int) int {
 		return (freq - 2407) / 5
 	case freq >= 5180 && freq <= 5885:
 		return (freq - 5000) / 5
+	case freq >= 5955 && freq <= 7115:
+		return (freq - 5950) / 5
 	}
 	return 0
 }
