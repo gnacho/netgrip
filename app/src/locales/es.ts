@@ -1798,6 +1798,7 @@ export default {
     off: "No",
     portDiffers: "El panel está configurado en el {{configured}}, pero lleva en marcha en el {{running}} desde el último arranque. El cambio entra al reiniciarlo.",
     webNotInstalled: "LuCI no está instalada, así que estos puertos no llevan a ningún sitio.",
+    webPortHintTitle: "Puerto de LuCI",
     webPortHint: "Cambiar un puerto mueve LuCI: al guardar tendrás que confirmar que sigues llegando a ella.",
     plainHttpWarnTitle: "LuCI en HTTP plano",
     plainHttpWarn: "LuCI está en el puerto 80 y en HTTP sin cifrar: la contraseña de administración viaja en claro por la red local. Puedes moverla a otro puerto y forzar HTTPS desde esta tarjeta.",

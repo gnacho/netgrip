@@ -527,7 +527,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               {dot}
               <span className="text-small whitespace-nowrap">{t("access.forceHttps")}</span>
               <Toggle checked={webForce} onChange={setWebForce} label={t("access.forceHttps")} />
-              <span className="text-caption text-muted w-full sm:w-auto">{t("access.webPortHint")}</span>
+              <HelpTip title={t("access.webPortHintTitle")} body={t("access.webPortHint")} />
             </>,
             () => { void saveWeb(); }, web,
           )}

@@ -1798,6 +1798,7 @@ export default {
     off: "No",
     portDiffers: "The panel is configured for port {{configured}} but has been serving on {{running}} since the last start. The change takes effect when it restarts.",
     webNotInstalled: "LuCI is not installed, so these ports do not lead anywhere.",
+    webPortHintTitle: "LuCI port",
     webPortHint: "Changing a port moves LuCI: after saving you will have to confirm you can still reach it.",
     plainHttpWarnTitle: "LuCI on plain HTTP",
     plainHttpWarn: "LuCI is on port 80 over plain HTTP: the admin password travels in clear over the local network. You can move it to another port and force HTTPS from this card.",
