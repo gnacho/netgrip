@@ -307,6 +307,18 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: "panel_session", session_ttl_minutes: minutes }),
     }),
+  keepPanelPort: () =>
+    request<{ status: string; panel: import("./types").PanelAccess }>("/api/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "panel_keep" }),
+    }),
+  revertPanelPort: () =>
+    request<{ status: string; restarting: boolean }>("/api/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "panel_revert" }),
+    }),
   setPanelPort: (port: number) =>
     request<{ status: string; restarting: boolean; port: number }>("/api/access", {
       method: "POST",

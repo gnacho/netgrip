@@ -1045,6 +1045,18 @@ export const demoApi: typeof api = {
     state.access.panel.session_ttl = `${minutes}m`;
     return { status: "ok", panel: state.access.panel };
   },
+  keepPanelPort: async () => {
+    await wait(200, 400);
+    delete state.access.panel.pending_from;
+    delete state.access.panel.pending_until;
+    return { status: "kept", panel: state.access.panel };
+  },
+  revertPanelPort: async () => {
+    await wait(200, 400);
+    delete state.access.panel.pending_from;
+    delete state.access.panel.pending_until;
+    return { status: "reverted", restarting: true };
+  },
   setPanelPort: async (port) => {
     await wait(400, 800);
     state.access.panel.http_port = port;

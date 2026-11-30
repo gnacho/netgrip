@@ -45,6 +45,12 @@ type PanelAccess struct {
 	// meaningful next to a non-zero ServingPort.
 	ServingPort  int  `json:"serving_port"`
 	ServingHTTPS bool `json:"serving_https"`
+	// PendingFrom is the previous port while a port change waits to be
+	// confirmed from the new address. It reverts on its own if the browser
+	// never says it got there: a door that can close behind you needs one.
+	// Zero means nothing is pending.
+	PendingFrom  int    `json:"pending_from,omitempty"`
+	PendingUntil string `json:"pending_until,omitempty"`
 }
 
 // WebAccess covers uhttpd, which serves the router's web UI.
@@ -68,8 +74,13 @@ type SSHAccess struct {
 // ProbeAccess reads the current admin access state. The running listener is
 // not known here: the server that owns it stamps it on with ProbeAccessServing.
 func ProbeAccess() *AccessProbe {
+	panel := probePanelAccess()
+	if from, until, ok := PendingPanelPort(); ok {
+		panel.PendingFrom = from
+		panel.PendingUntil = until.UTC().Format(time.RFC3339)
+	}
 	return &AccessProbe{
-		Panel: probePanelAccess(),
+		Panel: panel,
 		Web:   probeWebAccess(),
 		SSH:   probeSSHAccess(),
 	}
@@ -151,7 +162,75 @@ func SetPanelPort(port int) error {
 	}); err != nil {
 		return err
 	}
+	// The marker is what the new process reads to ask "did you get here?",
+	// and what the watchdog waits on before reverting.
+	deadline := time.Now().Add(panelPortConfirmTimeout)
+	_ = os.WriteFile(panelPortMarker, []byte(fmt.Sprintf("%d %d", old, deadline.Unix())), 0o600)
 	armPanelPortRevert(old, port)
+	return nil
+}
+
+// panelPortMarker is a file rather than process state because the process
+// that applies the change is the one that restarts. Whoever comes up next
+// reads it and turns it into the confirmation prompt.
+const panelPortMarker = "/tmp/netgrip-port-pending"
+
+// panelPortConfirmTimeout leaves room to land on the new port, notice the
+// panel is there and say so.
+const panelPortConfirmTimeout = 120 * time.Second
+
+// PendingPanelPort reports an unconfirmed port change: the port it came from
+// and when it will revert by itself.
+func PendingPanelPort() (from int, until time.Time, ok bool) {
+	raw, err := os.ReadFile(panelPortMarker)
+	if err != nil {
+		return 0, time.Time{}, false
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) != 2 {
+		return 0, time.Time{}, false
+	}
+	from, err1 := strconv.Atoi(fields[0])
+	unix, err2 := strconv.ParseInt(fields[1], 10, 64)
+	if err1 != nil || err2 != nil || from <= 0 {
+		return 0, time.Time{}, false
+	}
+	until = time.Unix(unix, 0)
+	if time.Now().After(until) {
+		return 0, time.Time{}, false
+	}
+	return from, until, true
+}
+
+// KeepPanelPort confirms the change: the marker goes away, so the watchdog
+// finds nothing to revert.
+func KeepPanelPort() error {
+	if err := os.Remove(panelPortMarker); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// RevertPanelPort puts the panel back on the port an unconfirmed change came
+// from. The watchdog runs the same restore in shell: once the panel sits on a
+// port nobody reaches, nothing in this process can be asked for help.
+func RevertPanelPort() error {
+	from, _, ok := PendingPanelPort()
+	if !ok {
+		return fmt.Errorf("no pending port change")
+	}
+	_ = os.Remove(panelPortMarker)
+	if err := applyNetgripConfig([]executor.Op{
+		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(from)}},
+	}); err != nil {
+		return err
+	}
+	go func() {
+		time.Sleep(700 * time.Millisecond)
+		if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"netgrip", "restart"}}); err != nil {
+			log.Printf("panel port: revert restart failed: %v", err)
+		}
+	}()
 	return nil
 }
 
@@ -159,11 +238,23 @@ func SetPanelPort(port int) error {
 // listen on the new port and restores the previous one otherwise. Setsid keeps
 // it alive across the restart it is watching for.
 func armPanelPortRevert(oldPort, newPort int) {
+	// Two ways out: the new port never listens (broken, revert early), or it
+	// listens but nobody confirms from it before the deadline (locked out).
 	script := fmt.Sprintf(
 		`sleep 45
-if netstat -ltn 2>/dev/null | grep -q ":%d "; then exit 0; fi
-uci set %s="%d" && uci commit netgrip && /etc/init.d/netgrip restart`,
-		newPort, panelPortPath, oldPort,
+if ! netstat -ltn 2>/dev/null | grep -q ":%d "; then
+  uci set %s="%d" && uci commit netgrip && rm -f %s && /etc/init.d/netgrip restart
+  exit 0
+fi
+i=0
+while [ $i -lt 75 ]; do
+  [ -f %s ] || exit 0
+  sleep 1
+  i=$((i+1))
+done
+uci set %s="%d" && uci commit netgrip && rm -f %s && /etc/init.d/netgrip restart`,
+		newPort, panelPortPath, oldPort, panelPortMarker,
+		panelPortMarker, panelPortPath, oldPort, panelPortMarker,
 	)
 	cmd := exec.Command("sh", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

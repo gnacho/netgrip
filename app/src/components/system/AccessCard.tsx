@@ -60,6 +60,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [sshPort, setSshPort] = useState("22");
   const [ttlMin, setTtlMin] = useState(720);
   const [panelPort, setPanelPort] = useState(8090);
+  const [nowTick, setNowTick] = useState(Date.now());
   const [hasCert, setHasCert] = useState(false);
   const [hasRouterCert, setHasRouterCert] = useState(false);
   // What is being served right now, which need not be what is configured:
@@ -105,6 +106,14 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     }).catch(() => {});
   };
   useEffect(reload, []);
+
+  // A pending port change counts down on screen: the panel reverts by itself
+  // when it reaches zero, so the number is not decoration.
+  useEffect(() => {
+    if (!probe?.panel.pending_from) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [probe?.panel.pending_from]);
 
   // Editing can always be backed out, and Escape is what people try first.
   // It is ignored while the rollback window is up: that one owns the modal
@@ -337,6 +346,20 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // but stopped means those ports lead nowhere, so the row is not shown at all.
   const webActive = !!probe && probe.web.installed && probe.web.enabled;
 
+  // Confirmación del cambio de puerto, pedida desde la dirección nueva: si no
+  // llega, el watchdog devuelve el panel al puerto anterior.
+  const pendingFrom = probe?.panel.pending_from ?? 0;
+  const pendingUntil = probe?.panel.pending_until ? Date.parse(probe.panel.pending_until) : 0;
+  const pendingLeft = pendingUntil ? Math.max(0, Math.round((pendingUntil - nowTick) / 1000)) : 0;
+  const keepPendingPort = async () => {
+    await api.keepPanelPort().catch(() => {});
+    reload();
+  };
+  const revertPendingPort = async () => {
+    await api.revertPanelPort().catch(() => {});
+    if (await waitForRestart()) window.location.href = routerUrl(panelHttps, pendingFrom);
+  };
+
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
 
   return (
@@ -386,6 +409,26 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           </span>
         )}
       />
+      {pendingFrom > 0 && (
+        <div className="mb-3 flex flex-col gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-small font-medium">
+              {t("access.portPendingTitle", { port: probe?.panel.serving_port || probe?.panel.http_port })}
+            </p>
+            <p className="text-caption text-muted">
+              {t("access.portPendingBody", { from: pendingFrom, seconds: pendingLeft })}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => { void revertPendingPort(); }}>
+              {t("access.portRevertNow", { from: pendingFrom })}
+            </Button>
+            <Button size="sm" onClick={() => { void keepPendingPort(); }}>
+              {t("access.portKeep")}
+            </Button>
+          </div>
+        </div>
+      )}
       {!probe ? (
         <SkeletonRows rows={3} />
       ) : editing ? (

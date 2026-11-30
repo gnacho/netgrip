@@ -1840,6 +1840,20 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 				log.Printf("panel port: restart failed, the panel stays on the old port: %v", err)
 			}
 		}()
+	case "panel_keep":
+		// Confirmed from the new address: the watchdog finds no marker.
+		if err := modules.KeepPanelPort(); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "kept", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
+	case "panel_revert":
+		// Taken back from the new address: same restore the watchdog runs.
+		if err := modules.RevertPanelPort(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "reverted", "restarting": true})
 	case "panel_session":
 		if req.SessionTtlM <= 0 {
 			writeError(w, http.StatusBadRequest, "session_ttl_minutes must be > 0")
@@ -1851,7 +1865,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	default:
-		writeError(w, http.StatusBadRequest, "target must be web, ssh, panel or panel_session")
+		writeError(w, http.StatusBadRequest, "target must be web, ssh, panel, panel_keep, panel_revert or panel_session")
 	}
 }
 
