@@ -6,11 +6,10 @@ import type { SpeedTestResult } from "../../types";
 import { Button, Pill, SkeletonRows } from "../ui";
 
 /**
- * Test de velocidad M-Lab NDT7 (#637), el mismo motor que NetPulse.
- *
- * Se ejecuta en el router, así que mide la línea del operador y no el WiFi del
- * móvil que abre el panel. Cada fase dura unos 10 s: el botón avisa antes de
- * gastar 20 s de ancho de banda.
+ * Test de velocidad (#637, #919): el router mide la línea del operador, no el
+ * WiFi del móvil que abre el panel, con el runner HTTP que ya usa NetPulse
+ * (endpoints de Cloudflare). El botón avisa del gasto de datos antes de lanzar
+ * y el resultado lleva su hora, también cuando falla.
  */
 export function SpeedTestCard() {
   const { t } = useTranslation();
@@ -33,7 +32,14 @@ export function SpeedTestCard() {
     try {
       setState(await api.startSpeedtest());
     } catch (e) {
-      setState({ state: "error", down_mbps: 0, up_mbps: 0, error: e instanceof Error ? e.message : String(e) });
+      // 409 = ya hay uno midiendo o no hay WAN: la tarjeta del Resumen ya lo
+      // dice, aquí basta con volver a leer el estado en vez de inventar ceros.
+      load();
+      setState((prev) => ({
+        ...(prev ?? { state: "error", down_mbps: 0, up_mbps: 0 }),
+        state: "error",
+        error: e instanceof Error ? e.message : String(e),
+      }));
     }
   };
 

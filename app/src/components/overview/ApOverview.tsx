@@ -1,5 +1,6 @@
 import { ClientsCard, HealthHero, LiveTrafficCard } from "./cards";
 import { EthPortsCard } from "../ports/EthPortsCard";
+import { SpeedtestCard } from "./SpeedtestCard";
 import type { OverviewVariantProps } from "./props";
 
 /**
@@ -19,6 +20,9 @@ export function ApOverview(props: OverviewVariantProps) {
       {/* Lo que gestiona un AP: sus bocas y clientes asociados. */}
       <EthPortsCard ports={ethports} />
       <ClientsCard onNavigate={onNavigate} wireless={wireless} role="ap" className="md:col-span-7" />
+      {/* Sin WAN no hay línea que medir: la tarjeta lo dice y no ofrece botón
+          (#919). */}
+      <SpeedtestCard index={4} className="md:col-span-5" />
     </>
   );
 }

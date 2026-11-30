@@ -58,6 +58,19 @@ const state = {
   access: structuredClone(D.demoAccess),
   remote: { ...D.demoRemoteAccess },
   storage: structuredClone(D.demoStorage),
+  // Línea declarada y última medida del test de velocidad (#919). Los números
+  // son plausibles y llevan su hora: el escenario nunca enseña una cifra sin
+  // fecha.
+  speedtest: {
+    config: { enabled: true, interval_hours: 24, provider: "cloudflare", isp: "Movistar", down_mbps: 600, up_mbps: 600 },
+    result: {
+      state: "done", down_mbps: 587.4, up_mbps: 601.2, ping_ms: 11.8,
+      server: "speed.cloudflare.com", origin: "scheduled",
+      started_at: Math.floor(Date.now() / 1000) - 7200,
+      finished_at: Math.floor(Date.now() / 1000) - 7180,
+    } as T.SpeedTestResult,
+    runningSince: 0,
+  },
   fleet: structuredClone(D.demoFleet),
   discoveredFleet: structuredClone(D.demoDiscoveredFleet),
   lanServices: structuredClone(D.demoLanServices),
@@ -168,6 +181,37 @@ function nextClients() {
     }
   }
   return { ts, clients: state.clients, bands: DEMO_BANDS };
+}
+
+/** Foto del endpoint /api/speedtest en el escenario: un test lanzado a mano
+ *  tarda ~3 s en dar cifras nuevas, y mientras tanto se anuncia la fase. */
+function speedTestProbe(): T.SpeedTestProbe {
+  const st = state.speedtest;
+  const running = st.runningSince > 0 && Date.now() - st.runningSince < 3000;
+  if (st.runningSince > 0 && !running) {
+    st.runningSince = 0;
+    st.result = {
+      state: "done", down_mbps: 592.3, up_mbps: 598.1, ping_ms: 10.9,
+      server: "speed.cloudflare.com", origin: "manual",
+      started_at: Math.floor(Date.now() / 1000) - 12,
+      finished_at: Math.floor(Date.now() / 1000),
+    };
+  }
+  const cfg = st.config;
+  const next = Math.floor(Date.now() / 1000) + cfg.interval_hours * 3600;
+  // En AP no hay WAN que medir: el escenario sigue al modo del equipo, igual
+  // que el backend.
+  const applicable = state.mode.mode !== "ap";
+  return {
+    ...st.result,
+    state: running ? "running" : st.result.state,
+    phase: running ? "download" : undefined,
+    config: cfg,
+    running,
+    applicable,
+    next_run: cfg.enabled && applicable ? next : undefined,
+    data_usage_mb: 192,
+  };
 }
 
 export const demoApi: typeof api = {
@@ -608,8 +652,15 @@ export const demoApi: typeof api = {
     state.firewall.rules = state.firewall.rules.filter((r) => r.section !== section);
     return write(state.firewall);
   },
-  speedtest: () => get({ state: "idle", down_mbps: 0, up_mbps: 0 } as const),
-  startSpeedtest: async () => get({ state: "running", phase: "download", down_mbps: 0, up_mbps: 0 } as const),
+  speedtest: () => get(speedTestProbe()),
+  startSpeedtest: async () => {
+    state.speedtest.runningSince = Date.now();
+    return get(speedTestProbe());
+  },
+  speedtestConfig: async (patch: Partial<T.SpeedTestConfig>) => {
+    state.speedtest.config = { ...state.speedtest.config, ...patch };
+    return get(speedTestProbe());
+  },
   sysUpdateSchedule: () => get({ config: { enabled: false, intervalHours: 168, windowStart: 3, windowEnd: 5 },
     state: { lastCheck: 0, lastResult: "", lastApply: 0, lastVersion: "" } }),
   sysUpdateScheduleSave: async (patch) => {

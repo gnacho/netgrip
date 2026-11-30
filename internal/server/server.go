@@ -353,6 +353,7 @@ func New(rpcdURL, version string, secure bool, servingCert string) *Server {
 	s.mux.HandleFunc("POST /api/diagnostics", s.requireAuth(s.handleDiagnosticsRun))
 	s.mux.HandleFunc("GET /api/speedtest", s.requireAuth(s.handleSpeedTestStatus))
 	s.mux.HandleFunc("POST /api/speedtest", s.requireAuth(s.handleSpeedTestStart))
+	s.mux.HandleFunc("PUT /api/speedtest/config", s.requireAuth(s.handleSpeedTestConfig))
 	s.mux.HandleFunc("GET /api/storm", s.requireAuth(s.handleStormGet))
 	s.mux.HandleFunc("POST /api/storm", s.requireAuth(s.handleStormSet))
 	s.mux.HandleFunc("GET /api/mirror", s.requireAuth(s.handleMirrorGet))
@@ -3303,11 +3304,62 @@ func (s *Server) handleDPIAppsGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"apps": modules.NetifydApps()})
 }
 func (s *Server) handleSpeedTestStatus(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, modules.SpeedTestStatus())
+	writeJSON(w, modules.ProbeSpeedTest())
 }
 
+// handleSpeedTestStart launches the measurement in the background. 409 is the
+// honest answer both when one is already in flight (two would share the line
+// and both numbers would be wrong) and when the device has no WAN to measure.
 func (s *Server) handleSpeedTestStart(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, modules.StartSpeedTest())
+	if err := modules.StartSpeedTestNow(); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, modules.ProbeSpeedTest())
+}
+
+type speedTestConfigRequest struct {
+	Enabled       *bool    `json:"enabled"`
+	IntervalHours *int     `json:"interval_hours"`
+	Provider      *string  `json:"provider"`
+	ISP           *string  `json:"isp"`
+	DownMbps      *float64 `json:"down_mbps"`
+	UpMbps        *float64 `json:"up_mbps"`
+}
+
+// handleSpeedTestConfig saves the declared line and the schedule. A refused
+// value (unknown provider, impossible speed) is a 400 with the reason, never a
+// silent clamp that would make the card show something else than what it saved.
+func (s *Server) handleSpeedTestConfig(w http.ResponseWriter, r *http.Request) {
+	var req speedTestConfigRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	cfg := modules.ReadSpeedTestConfig()
+	if req.Enabled != nil {
+		cfg.Enabled = *req.Enabled
+	}
+	if req.IntervalHours != nil {
+		cfg.IntervalH = *req.IntervalHours
+	}
+	if req.Provider != nil {
+		cfg.Provider = *req.Provider
+	}
+	if req.ISP != nil {
+		cfg.ISP = *req.ISP
+	}
+	if req.DownMbps != nil {
+		cfg.DownMbps = *req.DownMbps
+	}
+	if req.UpMbps != nil {
+		cfg.UpMbps = *req.UpMbps
+	}
+	if _, err := modules.WriteSpeedTestConfig(cfg); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.ProbeSpeedTest())
 }
 
 func (s *Server) handleDPITimelineGet(w http.ResponseWriter, _ *http.Request) {

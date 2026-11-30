@@ -2,6 +2,7 @@ import {
   ClientsCard, DriftSection, HealthHero, InternetCard, LiveTrafficCard, ResourcesCard,
 } from "./cards";
 import { EthPortsCard } from "../ports/EthPortsCard";
+import { SpeedtestCard } from "./SpeedtestCard";
 import type { OverviewVariantProps } from "./props";
 
 /**
@@ -18,6 +19,9 @@ export function GatewayOverview(props: OverviewVariantProps) {
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate} role="router" />
       {/* El enlace y su tráfico en vivo, cada uno a todo el ancho (#598). */}
       <InternetCard wan={wan} mode={mode} />
+      {/* La línea declarada y su última medida (#919): proveedor, velocidad
+          contratada y botón para medir ahora desde el propio router. */}
+      <SpeedtestCard index={2} />
       <LiveTrafficCard />
       {/* CPU, memoria y almacenamiento comparten tarjeta (#601). */}
       <ResourcesCard system={system} />

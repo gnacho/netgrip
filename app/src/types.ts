@@ -1404,7 +1404,10 @@ export interface DPIProtocol {
   category: string;
 }
 
-/** Medición M-Lab NDT7 ejecutada en el propio router. */
+/** Medición de velocidad ejecutada en el propio router contra los endpoints
+ *  HTTP de Cloudflare (el mismo runner que NetPulse). Las cifras y su hora
+ *  siempre son de la última medición buena: un fallo trae `error` y no toca
+ *  los números (#919). */
 export interface SpeedTestResult {
   state: "idle" | "running" | "done" | "error";
   phase?: "download" | "upload";
@@ -1415,6 +1418,30 @@ export interface SpeedTestResult {
   error?: string;
   started_at?: number;
   finished_at?: number;
+  origin?: "manual" | "scheduled";
+}
+
+/** Línea declarada por el usuario: proveedor, velocidad contratada y cada
+ *  cuánto se comprueba sola (#919). */
+export interface SpeedTestConfig {
+  enabled: boolean;
+  interval_hours: number;
+  provider: string;
+  isp: string;
+  down_mbps: number;
+  up_mbps: number;
+}
+
+/** Vista del endpoint /api/speedtest: medición, línea declarada, programación
+ *  y si en este equipo hay algo que medir. */
+export interface SpeedTestProbe extends SpeedTestResult {
+  config: SpeedTestConfig;
+  running: boolean;
+  applicable: boolean;
+  next_run?: number;
+  data_usage_mb: number;
+  last_error?: string;
+  last_error_at?: number;
 }
 
 export interface DPIProbe {
