@@ -1788,10 +1788,13 @@ func (s *Server) handleAccessGet(w http.ResponseWriter, _ *http.Request) {
 
 type accessSetRequest struct {
 	// Exactly one of the following targets is applied per request.
-	Target      string            `json:"target"` // web | ssh | panel_session
+	Target      string            `json:"target"` // web | ssh | panel_session | panel
 	Web         modules.WebAccess `json:"web"`
 	SSH         modules.SSHAccess `json:"ssh"`
 	SessionTtlM int               `json:"session_ttl_minutes"`
+	// PanelPort moves the panel itself. The answer is sent before the
+	// restart, because the process serving it is the one going away.
+	PanelPort int `json:"panel_port,omitempty"`
 	// Confirm opens the keep/revert window: a new uhttpd or dropbear port
 	// moves the door the user came in through, so the change is reverted
 	// unless they say they can still reach it (#912).
@@ -1815,6 +1818,42 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		probe, rolledBack, err := modules.SetSSHAccess(req.SSH)
 		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
 			rolledBack, err, req.Confirm, snap, []string{"dropbear"})
+	case "panel":
+		if req.PanelPort <= 0 || req.PanelPort > 65535 {
+			writeError(w, http.StatusBadRequest, "panel_port must be between 1 and 65535")
+			return
+		}
+		if modules.ProbeAccessServing(s.listenPort, s.secure).Panel.HTTPPort == req.PanelPort {
+			writeJSON(w, map[string]any{"status": "unchanged", "restarting": false, "port": req.PanelPort})
+			return
+		}
+		if err := modules.SetPanelPort(req.PanelPort); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		// Answer first: the sleep is what lets it reach the browser before
+		// this process is replaced (#912 pattern, same as the HTTPS switch).
+		writeJSON(w, map[string]any{"status": "applied", "restarting": true, "port": req.PanelPort})
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"netgrip", "restart"}}); err != nil {
+				log.Printf("panel port: restart failed, the panel stays on the old port: %v", err)
+			}
+		}()
+	case "panel_keep":
+		// Confirmed from the new address: the watchdog finds no marker.
+		if err := modules.KeepPanelPort(); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "kept", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
+	case "panel_revert":
+		// Taken back from the new address: same restore the watchdog runs.
+		if err := modules.RevertPanelPort(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "reverted", "restarting": true})
 	case "panel_session":
 		if req.SessionTtlM <= 0 {
 			writeError(w, http.StatusBadRequest, "session_ttl_minutes must be > 0")
@@ -1826,7 +1865,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	default:
-		writeError(w, http.StatusBadRequest, "target must be web, ssh or panel_session")
+		writeError(w, http.StatusBadRequest, "target must be web, ssh, panel, panel_keep, panel_revert or panel_session")
 	}
 }
 
@@ -2898,6 +2937,9 @@ type httpsRequest struct {
 	// the SAN) or "router" (uhttpd's, the same one the router web UI serves). Empty
 	// keeps whatever was already configured.
 	Cert string `json:"cert"`
+	// Port moves the panel to the standard port for the new scheme in the
+	// same restart (80 for HTTP, 443 for HTTPS). Nobody wants TLS on 8090.
+	Port int `json:"port,omitempty"`
 }
 
 // handleHTTPSSet turns the panel's own TLS on or off. It takes effect on the
@@ -2914,16 +2956,27 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	// state has to agree as well as the configuration: between a change
 	// and the restart that applies it the two differ, and that gap is
 	// exactly when the restart is still owed.
-	if s.secure == enable && modules.HTTPSEnabled() == enable &&
+	currentPort := modules.ProbeAccess().Panel.HTTPPort
+	portOwed := req.Port > 0 && req.Port != currentPort
+	if s.secure == enable && modules.HTTPSEnabled() == enable && !portOwed &&
 		(!enable || req.Cert == "" || req.Cert == modules.CertSource()) {
 		writeJSON(w, map[string]any{"status": "unchanged", "https": enable, "restarting": false})
 		return
 	}
 
 	if !enable {
+		prevEnabled := modules.HTTPSEnabled()
+		prevCert, prevKey := modules.HTTPSCertPaths()
 		if err := modules.DisableHTTPS(); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
+		}
+		if portOwed {
+			if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
+				_ = modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey)
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		s.respondHTTPSChange(w, false)
 		return
@@ -2972,6 +3025,18 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if used != certFile {
 		log.Printf("https: %s could not be opened, the panel will serve %s", certFile, used)
+	}
+	// Scheme and port in one restart, and one revert record that puts both
+	// back: TLS on the old port would answer HTTP with "Client sent an HTTP
+	// request to an HTTPS server", which is the state to avoid.
+	if portOwed {
+		if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
+			if rerr := modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey); rerr != nil {
+				log.Printf("https: restoring the previous configuration failed: %v", rerr)
+			}
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	s.respondHTTPSChange(w, true)
 }

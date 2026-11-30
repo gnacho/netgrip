@@ -59,6 +59,8 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [sshEnabled, setSshEnabled] = useState(true);
   const [sshPort, setSshPort] = useState("22");
   const [ttlMin, setTtlMin] = useState(720);
+  const [panelPort, setPanelPort] = useState(8090);
+  const [nowTick, setNowTick] = useState(Date.now());
   const [hasCert, setHasCert] = useState(false);
   const [hasRouterCert, setHasRouterCert] = useState(false);
   // What is being served right now, which need not be what is configured:
@@ -90,6 +92,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       setSshEnabled(p.ssh.enabled);
       setSshPort(p.ssh.port || "22");
       setTtlMin(durationToMin(p.panel.session_ttl));
+      setPanelPort(p.panel.http_port);
     }).catch(() => {});
     api.httpsState().then((s) => {
       setHasCert(s.has_cert);
@@ -103,6 +106,14 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     }).catch(() => {});
   };
   useEffect(reload, []);
+
+  // A pending port change counts down on screen: the panel reverts by itself
+  // when it reaches zero, so the number is not decoration.
+  useEffect(() => {
+    if (!probe?.panel.pending_from) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [probe?.panel.pending_from]);
 
   // Editing can always be backed out, and Escape is what people try first.
   // It is ignored while the rollback window is up: that one owns the modal
@@ -126,6 +137,11 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const routerUrl = (https: boolean, port: number) =>
     `${https ? "https" : "http"}://${window.location.hostname}:${port}/`;
 
+  // La dirección "sin puerto": el puerto estándar del esquema no se escribe.
+  const defaultPort = (https: boolean) => (https ? 443 : 80);
+  const bareUrl = (https: boolean, port: number) =>
+    `${https ? "https" : "http"}://${window.location.hostname}${port === defaultPort(https) ? "" : `:${port}`}/`;
+
   // Anything that restarts the panel is asked about first rather than done
   // underneath the person who pressed Save. A certificate change counts: it
   // restarts too, and it often lands the browser on an interstitial for a
@@ -143,9 +159,41 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // button says will not happen.
   const applyPanel = () =>
     panel.run(async () => {
-      await api.setPanelSessionTtl(ttlMin);
       const schemeChanged = panelHttps !== appliedHttps;
       const certChanged = panelHttps && panelCert !== appliedCert;
+      const portChanged = panelPort !== probe?.panel.http_port;
+      await api.setPanelSessionTtl(ttlMin);
+      if (schemeChanged || certChanged) {
+        // Simplificado a propósito: HTTPS va al puerto estándar (443) y HTTP
+        // al suyo (80), en el mismo reinicio. Dejar TLS en 8090 obliga a
+        // escribir el puerto y HTTP en ese mismo puerto responde "Client sent
+        // an HTTP request to an HTTPS server".
+        const targetPort = defaultPort(panelHttps);
+        setPanelPort(targetPort);
+        const res = await api.setPanelHttps(panelHttps, panelCert, targetPort);
+        setAppliedHttps(panelHttps);
+        setAppliedCert(panelCert);
+        if (!res.restarting) return { status: "applied" as const };
+        push({ tone: "ok", text: t("access.panelHttpsRestarting") });
+        if (!(await waitForRestart())) {
+          push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(panelHttps, targetPort) }) });
+          return { status: "applied" as const };
+        }
+        window.location.href = bareUrl(panelHttps, targetPort);
+        return { status: "applied" as const };
+      }
+      if (portChanged) {
+        const res = await api.setPanelPort(panelPort);
+        if (res.restarting) {
+          push({ tone: "ok", text: t("access.panelPortRestarting", { port: panelPort }) });
+          if (!(await waitForRestart())) {
+            push({ tone: "danger", text: t("access.panelPortNoRestart") });
+            return { status: "applied" as const };
+          }
+          window.location.href = bareUrl(panelHttps, panelPort);
+        }
+        return { status: "applied" as const };
+      }
       if (!schemeChanged && !certChanged) return { status: "applied" as const };
 
       const res = await api.setPanelHttps(panelHttps, panelCert);
@@ -312,6 +360,23 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const portDiffers = !!probe && (probe.panel.serving_port ?? 0) > 0
     && probe.panel.serving_port !== probe.panel.http_port;
   const panelTls = probe && (probe.panel.serving_port ?? 0) > 0 ? !!probe.panel.serving_https : servingTls;
+  // The router web UI only belongs here while it is actually serving: installed
+  // but stopped means those ports lead nowhere, so the row is not shown at all.
+  const webActive = !!probe && probe.web.installed && probe.web.enabled;
+
+  // Confirmación del cambio de puerto, pedida desde la dirección nueva: si no
+  // llega, el watchdog devuelve el panel al puerto anterior.
+  const pendingFrom = probe?.panel.pending_from ?? 0;
+  const pendingUntil = probe?.panel.pending_until ? Date.parse(probe.panel.pending_until) : 0;
+  const pendingLeft = pendingUntil ? Math.max(0, Math.round((pendingUntil - nowTick) / 1000)) : 0;
+  const keepPendingPort = async () => {
+    await api.keepPanelPort().catch(() => {});
+    reload();
+  };
+  const revertPendingPort = async () => {
+    await api.revertPanelPort().catch(() => {});
+    if (await waitForRestart()) window.location.href = bareUrl(!!probe?.panel.pending_from_https, pendingFrom);
+  };
 
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
 
@@ -362,6 +427,29 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           </span>
         )}
       />
+      {pendingFrom > 0 && (
+        <div className="mb-3 flex flex-col gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-small font-medium">
+              {t("access.portPendingTitle", { port: probe?.panel.serving_port || probe?.panel.http_port })}
+            </p>
+            <p className="text-caption text-muted">
+              {t("access.portPendingBody", {
+                from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom),
+                seconds: pendingLeft,
+              })}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => { void revertPendingPort(); }}>
+              {t("access.portRevertNow", { from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom) })}
+            </Button>
+            <Button size="sm" onClick={() => { void keepPendingPort(); }}>
+              {t("access.portKeep")}
+            </Button>
+          </div>
+        </div>
+      )}
       {!probe ? (
         <SkeletonRows rows={3} />
       ) : editing ? (
@@ -369,11 +457,16 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           {sectionRow(
             t("access.panelSection"),
             <>
-              {/* El puerto del panel no se edita desde el panel: cambiarlo
-                  aquí mueve la puerta por la que has entrado. Se enseña el
-                  que está sirviendo ahora (#923). */}
+              {/* HTTPS manda: al activarlo el panel se va al 443 y al
+                  desactivarlo al 80, así que el puerto normal no se escribe.
+                  El campo queda para casos raros (80 ocupado por LuCI). */}
+              <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
+              <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
+              <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
+              {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
-              <span className="font-mono text-small">{runningPort ?? "…"}</span>
+              <HelpTip title={t("access.port")} body={t("access.panelPortHint")} />
+              {numPort(panelPort, setPanelPort, t("access.panelPort"))}
               {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sessionTtl")}</span>
               <div className="flex items-center gap-1.5">
@@ -382,10 +475,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
                   onChange={(e) => setTtlMin(Number(e.target.value))} className="w-16" />
                 <span className="text-small text-muted">{t("access.minutes")}</span>
               </div>
-              {dot}
-              <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
-              <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
-              <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
               {panelHttps && (
                 <>
                   {dot}
@@ -422,7 +511,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
 
           {/* Sin interfaz web en el router esos puertos no llevan a ningún
               panel (#638). */}
-          {probe.web.installed && sectionRow(
+          {webActive && sectionRow(
             <>
               {t("access.webSection")}
               {probe.web.http_port === 80 && (
@@ -439,7 +528,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               {dot}
               <span className="text-small whitespace-nowrap">{t("access.forceHttps")}</span>
               <Toggle checked={webForce} onChange={setWebForce} label={t("access.forceHttps")} />
-              <span className="text-caption text-muted w-full sm:w-auto">{t("access.webPortHint")}</span>
+              <HelpTip title={t("access.webPortHintTitle")} body={t("access.webPortHint")} />
             </>,
             () => { void saveWeb(); }, web,
           )}
@@ -476,7 +565,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             )}
           </>)}
 
-          {readBlock(t("access.webSection"), probe.web.installed ? <>
+          {webActive && readBlock(t("access.webSection"), <>
             <span className="text-small text-muted">{t("access.portHttp")}</span>
             <span className="font-mono text-body">{probe.web.http_port}</span>
             {dot}
@@ -487,7 +576,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             <Pill tone={probe.web.force_https ? "ok" : "muted"}>
               {probe.web.force_https ? t("access.on") : t("access.off")}
             </Pill>
-          </> : <span className="text-small text-muted">{t("access.webNotInstalled")}</span>)}
+          </>)}
 
           {readBlock(t("access.sshSection"), <>
             <Pill tone={probe.ssh.enabled ? "ok" : "muted"}>
