@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { Activity, ArrowLeftRight, Blocks, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
-import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WifiChanRadio, WirelessRadio } from "../types";
+import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
 import { AnnouncementBanner } from "./AnnouncementBanner";
@@ -118,9 +118,6 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const [guest, setGuest] = useState<GuestProbe>();
   const [ethports, setEthports] = useState<EthPort[]>();
   const [usteerAps, setUsteerAps] = useState<UsteerAP[]>();
-  // #846: el plan de canales se pide en la propia página y no en el arranque:
-  // un escaneo por radio no se lanza para pintar otra pantalla.
-  const [chanRadios, setChanRadios] = useState<WifiChanRadio[]>();
   // usteerError kept: the channels page tolerates a missing usteer, but the
   // failure is still tracked for the mesh row.
   const [, setUsteerError] = useState(false);
@@ -252,14 +249,6 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     ? NAV_GROUPS.flatMap((g) => g.items).filter((id) => gateOf(id) !== null && gateOf(id) !== "loading")
     : [];
   const activePage = NAV_GROUPS.some((g) => g.items.includes(page)) && visible(page) ? page : "overview";
-
-  // #846: el escaneo de canales tarda (un iw scan por radio) y solo sirve en
-  // esta página, así que se lanza al entrar y no en el arranque del panel.
-  useEffect(() => {
-    if (activePage !== "coverage" || chanRadios !== undefined) return;
-    api.wifiChan().then((r) => setChanRadios(r.radios ?? [])).catch(() => setChanRadios([]));
-  }, [activePage, chanRadios]);
-
 
   // #508: navegar = escribir el hash (la barra de direcciones siempre
   // refleja la vista y cada navegación entra en el historial). El estado se
@@ -470,7 +459,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "internet" && (
         <InternetPage mwan={mwan} onMwanChange={setMwan} />
       )}
-      {activePage === "coverage" && <ChannelsPage radios={chanRadios} aps={usteerAps} />}
+      {activePage === "coverage" && <ChannelsPage aps={usteerAps} onOpenWifi={() => navigateTo("wifi")} />}
       {activePage === "trafficrules" && <TrafficRulesPage />}
       {activePage === "wifi" && (
         <WifiPage iot={iot} onIotChange={setIot} guest={guest} onGuestChange={setGuest} />

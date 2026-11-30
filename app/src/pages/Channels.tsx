@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Radio } from "lucide-react";
+import { Radar, Radio, WifiOff } from "lucide-react";
+import { api, HttpError } from "../api";
 import type { ChannelScore, UsteerAP, WifiChanRadio } from "../types";
-import { Card, Pill, Skeleton } from "../components/ui";
-import { signalColor } from "../lib/format";
+import { Banner, Button, Card, EmptyState, Pill, Skeleton } from "../components/ui";
+import { fmtTime, signalColor } from "../lib/format";
 
 /**
  * Canales (#846): el motor de NetPulse portado. Se puntúa cada canal de la
@@ -12,7 +13,18 @@ import { signalColor } from "../lib/format";
  *
  * La fila de arriba es lo único que queda de la antigua página de Cobertura:
  * los nodos de la malla, compactos. Si no hay malla, no ocupa sitio.
+ *
+ * #903: el sondeo se lanza al entrar y se puede repetir con un botón. Antes
+ * se pedía una sola vez y cualquier fallo acababa en el mismo "no hay radios"
+ * que un router sin radios, sin forma de reintentar.
  */
+
+/** El router lanza un `iw scan` por radio y el sondeo no se puede acelerar
+ *  desde el navegador. 240 s es el peor caso del backend (cuatro sondeos de
+ *  25 s por radio): pasado eso, el driver está colgado y hay que decirlo. */
+const SCAN_TIMEOUT_MS = 240_000;
+
+type ScanError = { code: "http" | "network" | "timeout"; status?: number };
 
 /** Escala visual: el score puede ir de 0 a decenas de miles. Se pinta en
  *  raíz cuadrada para que un canal limpio no desaparezca al lado de uno
@@ -42,9 +54,18 @@ function bandLabelKey(band: string): string {
   return "wifi.band5";
 }
 
-export function ChannelsPage({ radios, aps }: { radios?: WifiChanRadio[]; aps?: UsteerAP[] }) {
+export function ChannelsPage({ aps, onOpenWifi }: { aps?: UsteerAP[]; onOpenWifi?: () => void }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string>(); // bssid, para la fila de malla
+  const [radios, setRadios] = useState<WifiChanRadio[]>();
+  const [downRadios, setDownRadios] = useState<string[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [error, setError] = useState<ScanError>();
+  const [lastScan, setLastScan] = useState<number>();
+  const [elapsed, setElapsed] = useState(0);
+  // Un escaneo a la vez: dos montajes seguidos (StrictMode en desarrollo) o
+  // un doble clic lanzarían dos `iw scan` por radio en paralelo.
+  const inflight = useRef(false);
 
   const nodes = useMemo(() => {
     const byHost = new Map<string, { hostname: string; local: boolean; aps: UsteerAP[] }>();
@@ -58,10 +79,78 @@ export function ChannelsPage({ radios, aps }: { radios?: WifiChanRadio[]; aps?: 
     return [...byHost.values()].sort((a, b) => (a.local === b.local ? 0 : a.local ? -1 : 1));
   }, [aps]);
 
+  const scan = useCallback(async () => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setScanning(true);
+    setError(undefined);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), SCAN_TIMEOUT_MS);
+    try {
+      const r = await api.wifiChan(ctrl.signal);
+      setRadios(r.radios ?? []);
+      setDownRadios(r.down_radios ?? []);
+      setLastScan(Date.now());
+    } catch (e) {
+      // Un fallo de red, un 502 o un escaneo que se pasa de tiempo no dicen
+      // nada de las radios: se pintan como fallo del sondeo, no como "no hay
+      // radios". Los datos anteriores (si los hay) se quedan a la vista.
+      if (e instanceof HttpError) setError({ code: "http", status: e.status });
+      else if (e instanceof Error && e.name === "AbortError") setError({ code: "timeout" });
+      else setError({ code: "network" });
+    } finally {
+      clearTimeout(timer);
+      inflight.current = false;
+      setScanning(false);
+      setElapsed(0);
+    }
+  }, []);
+
+  useEffect(() => {
+    void scan();
+  }, [scan]);
+
+  // Progreso: el escaneo tarda segundos y sin un contador parece colgado.
+  useEffect(() => {
+    if (!scanning) return;
+    const started = Date.now();
+    const id = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [scanning]);
+
   const active = (radios ?? []).filter((r) => r.plan);
+  const withoutPlan = (radios ?? []).filter((r) => !r.plan);
+  const scanButton = (
+    <Button variant="secondary" size="sm" icon={Radar} loading={scanning} onClick={() => void scan()}>
+      {scanning ? t("channels.scanning", { seconds: elapsed }) : t("channels.scanNow")}
+    </Button>
+  );
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-caption text-muted">
+          {lastScan
+            ? t("channels.lastScan", { time: fmtTime(Math.floor(lastScan / 1000)) })
+            : t("channels.scanHint")}
+        </p>
+        <div className="ml-auto">{scanButton}</div>
+      </div>
+
+      {error && (
+        <Banner tone="danger" action={
+          <Button variant="secondary" size="sm" onClick={() => void scan()}>{t("channels.scanRetry")}</Button>
+        }>
+          <span className="font-medium">{t("channels.scanFailed")}.</span>{" "}
+          {error.code === "timeout"
+            ? t("channels.scanTimeout")
+            : error.code === "http"
+              ? t("channels.scanHttp", { status: error.status ?? 0 })
+              : t("channels.scanUnreachable")}
+          {lastScan !== undefined && <> {t("channels.scanStale", { time: fmtTime(Math.floor(lastScan / 1000)) })}</>}
+        </Banner>
+      )}
+
       {nodes.length > 1 && (
         <Card index={0} title={t("channels.meshTitle")} icon={Radio} iconTone="teal">
           <div className="flex flex-wrap items-center gap-2">
@@ -94,15 +183,40 @@ export function ChannelsPage({ radios, aps }: { radios?: WifiChanRadio[]; aps?: 
       )}
 
       {radios === undefined ? (
-        <Card index={1} title={t("channels.title")} icon={Radio}>
-          <Skeleton className="h-48" />
-        </Card>
-      ) : active.length === 0 ? (
-        <Card index={1} title={t("channels.title")} icon={Radio}>
-          <p className="text-small text-muted">{t("channels.empty")}</p>
+        error ? null : (
+          <Card index={1} title={t("channels.title")} icon={Radio}>
+            <Skeleton className="h-48" />
+          </Card>
+        )
+      ) : active.length === 0 && withoutPlan.length === 0 ? (
+        <Card index={1} title={t("channels.title")} icon={Radio} action={scanButton}>
+          <EmptyState
+            small
+            illustration={<WifiOff size={40} />}
+            title={t("channels.noRadiosTitle")}
+            body={downRadios.length > 0
+              ? t("channels.noRadiosDown", { radios: downRadios.join(", ") })
+              : t("channels.noRadiosBody")}
+            action={onOpenWifi && downRadios.length > 0
+              ? <Button variant="secondary" size="sm" onClick={onOpenWifi}>{t("channels.openWifi")}</Button>
+              : undefined}
+          />
         </Card>
       ) : (
-        active.map((r, i) => <RadioPlanCard key={r.radio} radio={r} index={i + 1} />)
+        <>
+          {active.map((r, i) => <RadioPlanCard key={r.radio} radio={r} index={i + 1} />)}
+          {withoutPlan.map((r, i) => (
+            <Card
+              key={r.radio}
+              index={active.length + i + 1}
+              icon={Radio}
+              iconTone="muted"
+              title={`${r.radio}${r.band ? ` · ${t(bandLabelKey(r.band))}` : ""}`}
+            >
+              <p className="text-small text-muted">{t("channels.radioUnreadable")}</p>
+            </Card>
+          ))}
+        </>
       )}
     </div>
   );
