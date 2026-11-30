@@ -88,7 +88,7 @@ func TestParseScanNeighbors(t *testing.T) {
 }
 
 func TestFreqToChannel(t *testing.T) {
-	cases := map[int]int{2412: 1, 2437: 6, 2462: 11, 2484: 14, 5180: 36, 5200: 40, 5240: 48, 5745: 149}
+	cases := map[int]int{2412: 1, 2437: 6, 2462: 11, 2484: 14, 5180: 36, 5200: 40, 5240: 48, 5745: 149, 5975: 5, 6115: 33}
 	for freq, want := range cases {
 		if got := freqToChannel(freq); got != want {
 			t.Errorf("freqToChannel(%d) = %d, want %d", freq, got, want)
@@ -96,6 +96,31 @@ func TestFreqToChannel(t *testing.T) {
 	}
 	if got := freqToChannel(1000); got != 0 {
 		t.Errorf("unknown freq = %d, want 0", got)
+	}
+}
+
+// A radio left on channel "auto" is a normal OpenWrt setup and has no number
+// in ubus: the probe must resolve it from the live survey instead of dropping
+// the radio, which turned the page into "no radios active".
+func TestRadioChannelResolvesAutoFromSurvey(t *testing.T) {
+	cases := []struct {
+		name       string
+		config     string
+		surveyFreq int
+		surveyOK   bool
+		want       int
+	}{
+		{"fixed config wins", "36", 5180, true, 36},
+		{"auto at 2.4 GHz", "auto", 2412, true, 1},
+		{"auto at 5 GHz", "auto", 5500, true, 100},
+		{"auto at 6 GHz", "auto", 5975, true, 5},
+		{"auto without survey", "auto", 0, false, 0},
+		{"empty config without survey", "", 0, false, 0},
+	}
+	for _, c := range cases {
+		if got := radioChannel(c.config, c.surveyFreq, c.surveyOK); got != c.want {
+			t.Errorf("%s: radioChannel(%q, %d, %v) = %d, want %d", c.name, c.config, c.surveyFreq, c.surveyOK, got, c.want)
+		}
 	}
 }
 

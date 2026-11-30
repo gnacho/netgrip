@@ -589,6 +589,14 @@ export interface WifiChanSuggestion {
   confidence: "high" | "medium" | "low";
 }
 
+/** Resultado del sondeo de canales. `down_radios` nombra las radios que
+ *  existen pero están caídas: sin esa lista, "no hay radios" y "el escaneo
+ *  falló" se pintaban con el mismo mensaje (#903). */
+export interface WifiChanProbe {
+  radios: WifiChanRadio[];
+  down_radios: string[];
+}
+
 export interface WifiChanRadio {
   radio: string;
   band: string;
