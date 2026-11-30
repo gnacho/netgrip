@@ -24,7 +24,7 @@ export function StpStatusCard({ index = 4 }: { index?: number }) {
   const enabled = probe?.bridge_info.enabled ?? false;
 
   return (
-    <Card index={index} className="md:col-span-6 order-8 md:order-none"
+    <Card index={index} className="md:col-span-6"
       title={oneLine(t("overview.stpTitle"))} icon={ShieldCheck}
       iconTone={enabled ? "ok" : "muted"}
       action={probe && (

@@ -20,12 +20,12 @@ export function SwitchOverview(props: OverviewVariantProps) {
         ports={ethports} ap={false} role="switch" />
       <LiveTrafficCard />
       {/* El protagonista del switch: el chasis de bocas, a ancho completo. */}
-      <EthPortsCard ports={ethports} index={3} className="md:col-span-12 order-5 md:order-none" />
+      <EthPortsCard ports={ethports} index={3} className="md:col-span-12" />
       {/* Qué redes separadas pasan por el chasis y quién vigila los bucles. */}
       <VlansCard index={4} />
       <StpStatusCard index={4} />
       {/* Tráfico por boca en vivo (probe portstats ya existente). */}
-      <div className="md:col-span-12 order-9 md:order-none">
+      <div className="md:col-span-12">
         <PortStatsCard />
       </div>
     </>

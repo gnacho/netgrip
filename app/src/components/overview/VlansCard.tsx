@@ -24,7 +24,7 @@ export function VlansCard({ index = 4 }: { index?: number }) {
 
   if (probe && (!probe.applicable || vlans.length === 0)) return null;
   return (
-    <Card index={index} className="md:col-span-6 order-7 md:order-none"
+    <Card index={index} className="md:col-span-6"
       title={oneLine(t("overview.vlansActive"))} icon={Layers} iconTone="violet">
       {!probe ? <SkeletonRows rows={1} /> : (
         <div className="flex flex-wrap gap-2">
