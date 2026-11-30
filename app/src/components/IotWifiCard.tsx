@@ -32,19 +32,31 @@ export function IotWifiCard({ probe, mainSsid, onChange }: {
   const [ssid, setSsid] = useState("");
   const [key, setKey] = useState("");
   const [doneMsg, setDoneMsg] = useState<string>();
+  /** #898: el interruptor se mueve al pulsarlo, no cuando contesta el router.
+   * `undefined` = manda el probe real, que es lo que se pinta en reposo. */
+  const [pending, setPending] = useState<boolean>();
 
   const qr = useWifiQr(probe?.ssid ?? "", sessionKey, "sae-mixed", 80);
 
   const apply = async (enabled: boolean, cfg?: { ssid?: string; key?: string }) => {
-    const res = await run(() => api.setIotwifi({ enabled, band: "2g", ...cfg }));
-    if (res) {
-      onChange(res.state);
-      if (res.status === "applied") {
-        setDoneMsg(enabled ? t("iot.doneOn") : t("iot.doneOff"));
-        setSetup(false);
-        if (cfg?.key) setSessionKey(cfg.key);
-        setKey("");
+    // Activar o apagar el SSID reinicia radios y puede tardar hasta un minuto:
+    // esperar la respuesta dejaba la bolita quieta. Se adelanta el estado y se
+    // deja que el real lo sustituya al llegar la respuesta (o lo deshaga si
+    // la petición falla o el router revierte).
+    setPending(enabled);
+    try {
+      const res = await run(() => api.setIotwifi({ enabled, band: "2g", ...cfg }));
+      if (res) {
+        onChange(res.state);
+        if (res.status === "applied") {
+          setDoneMsg(enabled ? t("iot.doneOn") : t("iot.doneOff"));
+          setSetup(false);
+          if (cfg?.key) setSessionKey(cfg.key);
+          setKey("");
+        }
       }
+    } finally {
+      setPending(undefined);
     }
   };
 
@@ -71,7 +83,7 @@ export function IotWifiCard({ probe, mainSsid, onChange }: {
             description={t("iot.desc")}
             help={t("help.iot.body")}
             helpTitle={t("help.iot.title")}
-            checked={probe.active}
+            checked={pending ?? probe.active}
             busy={busy}
             onChange={flip}
           />
