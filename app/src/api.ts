@@ -289,17 +289,17 @@ const realApi = {
       body: JSON.stringify({ target, confirm: true }),
     }),
   access: () => request<import("./types").AccessProbe>("/api/access"),
-  setWebAccess: (web: import("./types").WebAccess) =>
+  setWebAccess: (web: import("./types").WebAccess, confirm = false) =>
     request<import("./types").ModuleResult<import("./types").AccessProbe>>("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: "web", web }),
+      body: JSON.stringify({ target: "web", web, confirm }),
     }),
-  setSshAccess: (ssh: import("./types").SSHAccess) =>
+  setSshAccess: (ssh: import("./types").SSHAccess, confirm = false) =>
     request<import("./types").ModuleResult<import("./types").AccessProbe>>("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: "ssh", ssh }),
+      body: JSON.stringify({ target: "ssh", ssh, confirm }),
     }),
   setPanelSessionTtl: (minutes: number) =>
     request<{ status: string; panel: import("./types").PanelAccess }>("/api/access", {

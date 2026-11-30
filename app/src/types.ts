@@ -414,10 +414,15 @@ export interface ModeApplyState {
 }
 
 export interface PanelAccess {
+  /** Puerto configurado, el mismo que lee /etc/init.d/netgrip (8090 por defecto). */
   http_port: number;
   https_enabled: boolean;
   force_https: boolean;
   session_ttl: string;
+  /** Puerto en el que escucha de verdad este proceso (0 = el servidor no lo ha dicho). */
+  serving_port?: number;
+  /** Esquema real del proceso; solo vale si serving_port > 0. */
+  serving_https?: boolean;
 }
 
 export interface WebAccess {

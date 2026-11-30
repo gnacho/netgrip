@@ -74,7 +74,7 @@ func TestClientsHandlerWithSeams(t *testing.T) {
 		QuotaStateFile:      filepath.Join(dir, "quota-state.json"),
 	})
 
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 	rec := authedRequest(t, s, "GET", "/api/clients", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/clients: %d, want 200: %s", rec.Code, rec.Body.String())

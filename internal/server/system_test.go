@@ -41,7 +41,7 @@ func TestSystemHandlerWithFakeBackend(t *testing.T) {
 		Load:   []float64{0.5, 0.25, 0.125},
 	}}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/system", "")
 	if rec.Code != http.StatusOK {
@@ -64,7 +64,7 @@ func TestSystemHandlerWithFakeBackend(t *testing.T) {
 func TestSystemHandlerBackendError(t *testing.T) {
 	fake := &fakeSystemBackend{err: errors.New("no ubus here")}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/system", "")
 	if rec.Code != http.StatusBadGateway {

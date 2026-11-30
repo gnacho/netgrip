@@ -26,7 +26,7 @@ func loginPost(t *testing.T, s *Server, body string) *httptest.ResponseRecorder 
 // check a router that is up (#812). The panel answers 502 so the login screen
 // can say which service is missing (#813).
 func TestLoginWithoutRPCDIsABadGateway(t *testing.T) {
-	s := New("http://127.0.0.1:1/ubus", "test", false, "")
+	s := New("http://127.0.0.1:1/ubus", "test", false, "", 0)
 	s.rpcd.Socket = filepath.Join(t.TempDir(), "absent.sock")
 
 	if rec := loginPost(t, s, `{"password":"whatever"}`); rec.Code != http.StatusBadGateway {
@@ -41,7 +41,7 @@ func TestLoginRefusedIsUnauthorized(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := New(srv.URL, "test", false, "")
+	s := New(srv.URL, "test", false, "", 0)
 	s.rpcd.Socket = filepath.Join(t.TempDir(), "absent.sock")
 
 	if rec := loginPost(t, s, `{"password":"wrong"}`); rec.Code != http.StatusUnauthorized {
@@ -57,7 +57,7 @@ func TestLoginAcceptedIssuesTheSessionCookie(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := New(srv.URL, "test", false, "")
+	s := New(srv.URL, "test", false, "", 0)
 	s.rpcd.Socket = filepath.Join(t.TempDir(), "absent.sock")
 
 	rec := loginPost(t, s, `{"password":"right"}`)

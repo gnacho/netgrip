@@ -24,7 +24,7 @@ func TestL2ClientsHandlerWithSeam(t *testing.T) {
 	})
 	modules.InvalidateKey("l2clients")
 
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 	rec := authedRequest(t, s, "GET", "/api/l2clients", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/l2clients: %d, want 200: %s", rec.Code, rec.Body.String())

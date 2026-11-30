@@ -38,7 +38,7 @@ func TestBoardHandlerWithFakeBackend(t *testing.T) {
 	board := json.RawMessage(`{"board_name":"TestRouter 3000","model_name":"TR3000","release":{"distribution":"OpenWrt","version":"24.10.0"}}`)
 	fake := &fakeBoardBackend{board: board}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/board", "")
 	if rec.Code != http.StatusOK {
@@ -60,7 +60,7 @@ func TestBoardHandlerWithFakeBackend(t *testing.T) {
 func TestBoardHandlerBackendError(t *testing.T) {
 	fake := &fakeBoardBackend{boardErr: errors.New("no ubus here")}
 	ubus.SetBackendForTest(t, fake)
-	s := New("http://127.0.0.1/ubus", "test", false, "")
+	s := New("http://127.0.0.1/ubus", "test", false, "", 0)
 
 	rec := authedRequest(t, s, "GET", "/api/board", "")
 	if rec.Code != http.StatusBadGateway {
