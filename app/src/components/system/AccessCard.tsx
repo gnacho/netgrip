@@ -59,6 +59,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [sshEnabled, setSshEnabled] = useState(true);
   const [sshPort, setSshPort] = useState("22");
   const [ttlMin, setTtlMin] = useState(720);
+  const [panelPort, setPanelPort] = useState(8090);
   const [hasCert, setHasCert] = useState(false);
   const [hasRouterCert, setHasRouterCert] = useState(false);
   // What is being served right now, which need not be what is configured:
@@ -90,6 +91,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       setSshEnabled(p.ssh.enabled);
       setSshPort(p.ssh.port || "22");
       setTtlMin(durationToMin(p.panel.session_ttl));
+      setPanelPort(p.panel.http_port);
     }).catch(() => {});
     api.httpsState().then((s) => {
       setHasCert(s.has_cert);
@@ -143,9 +145,28 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // button says will not happen.
   const applyPanel = () =>
     panel.run(async () => {
-      await api.setPanelSessionTtl(ttlMin);
       const schemeChanged = panelHttps !== appliedHttps;
       const certChanged = panelHttps && panelCert !== appliedCert;
+      const portChanged = panelPort !== probe?.panel.http_port;
+      // Dos reinicios en un solo guardado dejan la pestaña sin saber a qué
+      // dirección volver, así que cada cosa va en su guardado.
+      if (portChanged && (schemeChanged || certChanged)) {
+        push({ tone: "danger", text: t("access.panelOneChangeAtATime") });
+        return { status: "applied" as const };
+      }
+      await api.setPanelSessionTtl(ttlMin);
+      if (portChanged) {
+        const res = await api.setPanelPort(panelPort);
+        if (res.restarting) {
+          push({ tone: "ok", text: t("access.panelPortRestarting", { port: panelPort }) });
+          if (!(await waitForRestart())) {
+            push({ tone: "danger", text: t("access.panelPortNoRestart") });
+            return { status: "applied" as const };
+          }
+          window.location.href = routerUrl(panelHttps, panelPort);
+        }
+        return { status: "applied" as const };
+      }
       if (!schemeChanged && !certChanged) return { status: "applied" as const };
 
       const res = await api.setPanelHttps(panelHttps, panelCert);
@@ -372,11 +393,11 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           {sectionRow(
             t("access.panelSection"),
             <>
-              {/* El puerto del panel no se edita desde el panel: cambiarlo
-                  aquí mueve la puerta por la que has entrado. Se enseña el
-                  que está sirviendo ahora (#923). */}
+              {/* El puerto sí se edita (#933): el servidor comprueba que está
+                  libre, reinicia y un watchdog devuelve el puerto anterior si
+                  el panel no llega a escuchar en el nuevo. */}
               <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
-              <span className="font-mono text-small">{runningPort ?? "…"}</span>
+              {numPort(panelPort, setPanelPort, t("access.panelPort"))}
               {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sessionTtl")}</span>
               <div className="flex items-center gap-1.5">

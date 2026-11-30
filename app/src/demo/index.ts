@@ -1045,6 +1045,12 @@ export const demoApi: typeof api = {
     state.access.panel.session_ttl = `${minutes}m`;
     return { status: "ok", panel: state.access.panel };
   },
+  setPanelPort: async (port) => {
+    await wait(400, 800);
+    state.access.panel.http_port = port;
+    state.access.panel.serving_port = port;
+    return { status: "applied", restarting: true, port };
+  },
   remoteAccess: () => get(state.remote),
   setRemoteAccess: async (opts) => { Object.assign(state.remote, opts); return write(state.remote); },
   httpsState: () => get({

@@ -1788,10 +1788,13 @@ func (s *Server) handleAccessGet(w http.ResponseWriter, _ *http.Request) {
 
 type accessSetRequest struct {
 	// Exactly one of the following targets is applied per request.
-	Target      string            `json:"target"` // web | ssh | panel_session
+	Target      string            `json:"target"` // web | ssh | panel_session | panel
 	Web         modules.WebAccess `json:"web"`
 	SSH         modules.SSHAccess `json:"ssh"`
 	SessionTtlM int               `json:"session_ttl_minutes"`
+	// PanelPort moves the panel itself. The answer is sent before the
+	// restart, because the process serving it is the one going away.
+	PanelPort int `json:"panel_port,omitempty"`
 	// Confirm opens the keep/revert window: a new uhttpd or dropbear port
 	// moves the door the user came in through, so the change is reverted
 	// unless they say they can still reach it (#912).
@@ -1815,6 +1818,28 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		probe, rolledBack, err := modules.SetSSHAccess(req.SSH)
 		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
 			rolledBack, err, req.Confirm, snap, []string{"dropbear"})
+	case "panel":
+		if req.PanelPort <= 0 || req.PanelPort > 65535 {
+			writeError(w, http.StatusBadRequest, "panel_port must be between 1 and 65535")
+			return
+		}
+		if modules.ProbeAccessServing(s.listenPort, s.secure).Panel.HTTPPort == req.PanelPort {
+			writeJSON(w, map[string]any{"status": "unchanged", "restarting": false, "port": req.PanelPort})
+			return
+		}
+		if err := modules.SetPanelPort(req.PanelPort); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		// Answer first: the sleep is what lets it reach the browser before
+		// this process is replaced (#912 pattern, same as the HTTPS switch).
+		writeJSON(w, map[string]any{"status": "applied", "restarting": true, "port": req.PanelPort})
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"netgrip", "restart"}}); err != nil {
+				log.Printf("panel port: restart failed, the panel stays on the old port: %v", err)
+			}
+		}()
 	case "panel_session":
 		if req.SessionTtlM <= 0 {
 			writeError(w, http.StatusBadRequest, "session_ttl_minutes must be > 0")
@@ -1826,7 +1851,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	default:
-		writeError(w, http.StatusBadRequest, "target must be web, ssh or panel_session")
+		writeError(w, http.StatusBadRequest, "target must be web, ssh, panel or panel_session")
 	}
 }
 

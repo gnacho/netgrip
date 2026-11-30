@@ -3,6 +3,8 @@ package modules
 import (
 	"crypto/tls"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -10,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/certs"
@@ -114,6 +117,61 @@ func probePanelAccess() PanelAccess {
 		p.HTTPPort = v
 	}
 	return p
+}
+
+// SetPanelPort moves the panel to another port. The caller must restart the
+// service afterwards: the change only lands when the process is started again.
+//
+// Two things are checked before anything is written. The port has to be free
+// right now (binding it is the only honest test, and the listener is closed
+// immediately), because the process that would report a clash is the one
+// being moved. And once written, a detached watchdog waits for the new port
+// to come up and puts the old one back if it does not: the panel cannot revert
+// its own port change, since the process that would do it is the one that
+// failed to start.
+func SetPanelPort(port int) error {
+	if port <= 0 || port > 65535 {
+		return fmt.Errorf("port must be between 1 and 65535")
+	}
+	old := defaultPanelPort
+	if v, err := strconv.Atoi(uciGet(panelPortPath)); err == nil && v > 0 && v <= 65535 {
+		old = v
+	}
+	if port == old {
+		return nil
+	}
+	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		return fmt.Errorf("port %d is already in use: %w", port, err)
+	}
+	_ = l.Close()
+
+	if err := applyNetgripConfig([]executor.Op{
+		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(port)}},
+	}); err != nil {
+		return err
+	}
+	armPanelPortRevert(old, port)
+	return nil
+}
+
+// armPanelPortRevert starts a detached shell that gives the panel 45 seconds to
+// listen on the new port and restores the previous one otherwise. Setsid keeps
+// it alive across the restart it is watching for.
+func armPanelPortRevert(oldPort, newPort int) {
+	script := fmt.Sprintf(
+		`sleep 45
+if netstat -ltn 2>/dev/null | grep -q ":%d "; then exit 0; fi
+uci set %s="%d" && uci commit netgrip && /etc/init.d/netgrip restart`,
+		newPort, panelPortPath, oldPort,
+	)
+	cmd := exec.Command("sh", "-c", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		log.Printf("panel port: could not arm the revert watchdog: %v", err)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
 }
 
 // PanelSessionTTLMinutes returns the configured panel session timeout in
