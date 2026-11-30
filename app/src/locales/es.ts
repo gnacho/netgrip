@@ -424,6 +424,10 @@ export default {
     preview: "Con {{zone}} el reloj marcaría esa hora. Ahora el router está en {{utc}} UTC.",
     save: "Guardar",
     saved: "Zona horaria guardada.",
+    edit: "Editar zona horaria y servidor de hora",
+    ntpSynced: "Hora sincronizada",
+    ntpAuto: "Automático (el del router)",
+    ntpSuggestionHint: "El pool público de voluntarios de ntp.org para esta zona. Cámbialo si quieres, o déjalo vacío para usar el servidor del sistema.",
   },
   system: {
     title: "Ajustes",

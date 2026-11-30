@@ -425,6 +425,10 @@ export default {
     preview: "With {{zone}} the clock would read that time. Right now the router is at {{utc}} UTC.",
     save: "Save",
     saved: "Time zone saved.",
+    edit: "Edit time zone and time server",
+    ntpSynced: "Clock synchronised",
+    ntpAuto: "Automatic (the router's default)",
+    ntpSuggestionHint: "The public volunteer pool of ntp.org for this zone. Change it if you want, or leave it empty to use the system server.",
   },
   system: {
     title: "Settings",
