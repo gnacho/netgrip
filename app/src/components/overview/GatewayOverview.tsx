@@ -1,8 +1,7 @@
 import {
-  ClientsCard, DriftSection, HealthHero, InternetCard, LiveTrafficCard, ResourcesCard,
+  ClientsCard, DriftSection, HealthHero, LiveTrafficCard, ResourcesCard, UplinkCard,
 } from "./cards";
 import { EthPortsCard } from "../ports/EthPortsCard";
-import { SpeedtestCard } from "./SpeedtestCard";
 import type { OverviewVariantProps } from "./props";
 
 /**
@@ -22,11 +21,9 @@ export function GatewayOverview(props: OverviewVariantProps) {
           el AP. Las tres columnas son la forma acordada. */}
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
         wireless={wireless} ports={ethports} iot={iot} guest={guest} role="router" />
-      {/* El enlace y su tráfico en vivo, cada uno a todo el ancho (#598). */}
-      <InternetCard wan={wan} mode={mode} />
-      {/* La línea declarada y su última medida (#919): proveedor, velocidad
-          contratada y botón para medir ahora desde el propio router. */}
-      <SpeedtestCard index={2} />
+      {/* El enlace y su velocidad en una sola tarjeta (#927): IP, DNS y
+          tiempo conectado junto a la última medida y su botón. */}
+      <UplinkCard wan={wan} mode={mode} />
       <LiveTrafficCard />
       {/* CPU, memoria y almacenamiento comparten tarjeta (#601). */}
       <ResourcesCard system={system} />

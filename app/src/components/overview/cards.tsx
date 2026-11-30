@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
   Activity, ArrowDown, ArrowUp, Cable, CloudOff, Cpu, Globe, HardDrive,
-  Maximize2, MemoryStick, ShieldCheck, Smartphone, Wifi,
+  Maximize2, MemoryStick, ShieldCheck, Smartphone, Wifi, X,
 } from "lucide-react";
 import { api } from "../../api";
 import type {
@@ -23,6 +23,7 @@ import { CpuDetailModal } from "../CpuDetailModal";
 import { MemoryDetailModal } from "../MemoryDetailModal";
 import { FlashDetailModal } from "../FlashDetailModal";
 import { fmtBytes, fmtDate, fmtMB, fmtRate, fmtTime, fmtUptime } from "../../lib/format";
+import { SpeedtestBody, useSpeedtest } from "./SpeedtestCard";
 
 /** Título de tarjeta a una línea (design-rev2 §3): ellipsis + tooltip nativo. */
 export function oneLine(text: string) {
@@ -48,6 +49,29 @@ function shortBand(t: TFunction, band: string): string {
   return band;
 }
 
+/** Clave de sesión de los motivos descartados a mano (#927). Vive en
+ *  sessionStorage y no en el servidor: ocultar un aviso es una decisión de la
+ *  pestaña, no una preferencia del equipo, y se olvida al cerrarla. */
+const DISMISSED_KEY = "netgrip.health.dismissed";
+
+function readDismissed(): string[] {
+  try {
+    const raw = sessionStorage.getItem(DISMISSED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissed(keys: string[]) {
+  try {
+    if (keys.length === 0) sessionStorage.removeItem(DISMISSED_KEY);
+    else sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(keys));
+  } catch { /* sin sessionStorage: el descarte dura lo que la vista */ }
+}
+
+
 export function HealthHero({ health, board, system, onNavigate, wireless, ports, iot, guest, ap = false, role = "router" }: {
   health: HealthScore;
   board?: Board;
@@ -71,12 +95,40 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   useEffect(() => {
     api.version().then((r) => setVersion(r.version)).catch(() => {});
   }, []);
+  const [dismissed, setDismissed] = useState<string[]>(readDismissed);
+  const hideReason = (key: string) => {
+    setDismissed((prev) => {
+      const next = prev.includes(key) ? prev : [...prev, key];
+      writeDismissed(next);
+      return next;
+    });
+  };
+  const showReasons = () => {
+    writeDismissed([]);
+    setDismissed([]);
+  };
+  // Los motivos que siguen a la vista: la cuenta del resumen y los chips
+  // salen de aquí, no de la lista completa (#927).
+  const visibleReasons = health.reasons.filter((r) => !dismissed.includes(r.key));
+  // #927: un chip de motivo no puede quedarse sin destino. Cada variante del
+  // Resumen tiene unas tarjetas y otras no (un AP no pinta Recursos ni Drift,
+  // y en un AP la página Puertos está oculta), así que el destino se resuelve
+  // al pulsar: si el ancla no está en el DOM se cae a Diagnóstico, que siempre
+  // existe, en vez de no hacer nada. En un AP el detalle de las bocas vive en
+  // el propio Resumen, así que el motivo del puerto lento va a esa tarjeta.
   const go = (page: string, anchor?: string) => {
-    if (page === "overview" && anchor) {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      onNavigate(page, anchor);
+    const inPage = page === "overview" && anchor
+      ? document.getElementById(anchor)
+      : page === "ports" && role === "ap" ? document.getElementById("puertos") : undefined;
+    if (inPage) {
+      inPage.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
+    if (page === "overview" || (page === "ports" && role === "ap")) {
+      onNavigate("diagnostics");
+      return;
+    }
+    onNavigate(page, anchor);
   };
 
   const radios = (wireless ?? []).filter((r) => r.up);
@@ -139,20 +191,13 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   if (hasWifiHardware && !hasWifi) {
     facts.push({ key: "wifi", label: t("overview.mainWifi"), value: mainWifi });
   }
-  if (hasWifiHardware && iot) {
-    facts.push({
-      key: "iot",
-      label: t("overview.iotWifi"),
-      value: iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff"),
-    });
-  }
-  if (hasWifiHardware && guest) {
-    facts.push({
-      key: "guest",
-      label: t("overview.guestWifi"),
-      value: guest.active ? t("overview.guestOn") : t("overview.guestOff"),
-    });
-  }
+  // #927: IoT e invitados describen la WiFi, no el equipo, así que viven en
+  // el bloque de WiFi y no en la fila de identidad. Sin probe no se pinta
+  // nada: no se afirma que una red esté apagada si nadie lo ha comprobado.
+  const secondaryNets = [
+    iot && `${t("overview.iotWifi")}: ${iot.active ? t("overview.iotOn", { count: iot.clients }) : t("overview.iotOff")}`,
+    guest && `${t("overview.guestWifi")}: ${guest.active ? t("overview.guestOn") : t("overview.guestOff")}`,
+  ].filter((v): v is string => Boolean(v)).join(" · ");
 
   return (
     <Card index={0} id="salud" className="md:col-span-12">
@@ -164,23 +209,53 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             {/* Estado y resumen en la misma fila (#610). */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Pill tone={health.tone}>{t(health.labelKey)}</Pill>
-              <p className="text-body">
-                {health.reasons.length === 0 ? t("health.allGood") : t("health.issues", { count: health.reasons.length })}
-              </p>
+              {health.reasons.length === 0 ? (
+                <p className="text-body">{t("health.allGood")}</p>
+              ) : (
+                <p className="text-body">
+                  {visibleReasons.length === 0
+                    ? t("health.allDismissed")
+                    : t("health.issues", { count: visibleReasons.length })}
+                </p>
+              )}
             </div>
             {health.reasons.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {health.reasons.slice(0, 3).map((r, i) => (
-                  <button
-                    key={r.key}
-                    type="button"
-                    onClick={() => go(r.page, r.anchor)}
-                    style={{ "--i": i + 2 } as React.CSSProperties}
-                    className="animate-fade-up inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1 text-small hover:border-accent hover:text-accent transition-colors ring-focus"
-                  >
-                    {t(`health.reasons.${r.key}`, r.params)}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {visibleReasons.slice(0, 3).map((r, i) => {
+                  const label = t(`health.reasons.${r.key}`, r.params);
+                  return (
+                    <span
+                      key={r.key}
+                      style={{ "--i": i + 2 } as React.CSSProperties}
+                      className="animate-fade-up inline-flex max-w-full items-center overflow-hidden rounded-full border border-border bg-surface-2 transition-colors hover:border-accent"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => go(r.page, r.anchor)}
+                        className="min-w-0 px-3 py-1 text-left text-small hover:text-accent ring-focus"
+                      >
+                        {label}
+                      </button>
+                      {/* #927: el aviso se puede quitar. El aspa es un botón
+                          aparte (no anidado) para no romper el teclado. */}
+                      <button
+                        type="button"
+                        aria-label={t("health.dismiss", { reason: label })}
+                        title={t("health.dismiss", { reason: label })}
+                        onClick={() => hideReason(r.key)}
+                        className="shrink-0 py-1 pl-0.5 pr-2 text-faint hover:text-text ring-focus"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </span>
+                  );
+                })}
+                {dismissed.length > 0 && (
+                  <button type="button" onClick={showReasons}
+                    className="text-caption text-muted underline-offset-2 hover:text-accent hover:underline ring-focus rounded-sm">
+                    {t("health.showDismissed")}
                   </button>
-                ))}
+                )}
               </div>
             )}
           </div>
@@ -201,6 +276,10 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             <p className="text-caption text-muted truncate">
               {emitting ? t("overview.wifiBands", { bands: bands.join(" + ") }) : t("wifi.bandOffHint")}
             </p>
+            {/* #927: las redes que cuelgan de esta WiFi van con ella. */}
+            {secondaryNets && (
+              <p className="text-caption text-muted truncate">{secondaryNets}</p>
+            )}
             <p className="mt-2 flex flex-wrap items-center gap-x-2 text-small">
               <span>{t("wifi.devices", { count: wifiClients })}</span>
               <button type="button" onClick={() => onNavigate("wifi")}
@@ -256,7 +335,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   );
 }
 
-/* ══════════════ Fila 1 — Internet / Memoria / Espacio §3 ══════════════ */
+/* ══════════════ Fila 1 — El enlace (Internet + velocidad) §3 ══════════════ */
 
 /** Etiqueta pequeña sobre el dato, dentro de la fila del enlace (#610). */
 function WanItem({ label, value }: { label: string; value: string }) {
@@ -268,18 +347,30 @@ function WanItem({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function InternetCard({ wan, mode }: { wan?: WanStatus; mode?: ModeProbe }) {
+/**
+ * El enlace, en una sola tarjeta (#927). La conexión (IP, puerta de enlace,
+ * DNS, tiempo conectado) y la velocidad de la línea (última medida con su
+ * hora y su origen, la contratada y el botón de medir) son el mismo tema: el
+ * cable que sale a Internet. Sin configuración dentro: eso vive en
+ * Ajustes > Diagnóstico.
+ *
+ * Se conservan las dos anclas que ya existían: la tarjeta es `internet` y el
+ * bloque de la medida `velocidad`, para que nada que apunte a ellas se rompa.
+ */
+export function UplinkCard({ wan, mode, index = 1 }: { wan?: WanStatus; mode?: ModeProbe; index?: number }) {
   const { t } = useTranslation();
+  const speed = useSpeedtest();
   const ap = mode?.mode === "ap" || !wan?.present;
   return (
-    <Card index={1} id="internet" className="md:col-span-4"
+    <Card index={index} id="internet" className="md:col-span-12"
       title={oneLine(t("overview.internet"))} icon={Globe} help="internet"
       status={wan && (
         ap
           ? <Pill tone="muted">{t("overview.apMode")}</Pill>
           : <Pill tone={wan.up ? "ok" : "danger"}>{wan.up ? t("overview.connected") : t("overview.down")}</Pill>
-      )}>
-      {!wan ? <SkeletonRows rows={1} /> : ap ? (
+      )}
+      action={speed.probe?.running ? <Pill tone="warn" live>{t("speedtest.running")}</Pill> : undefined}>
+      {!wan ? <SkeletonRows rows={2} /> : ap ? (
         <p className="text-small text-muted">{t("wan.absent")}</p>
       ) : (
         <>
@@ -298,6 +389,11 @@ export function InternetCard({ wan, mode }: { wan?: WanStatus; mode?: ModeProbe 
               <WanItem label={t("wan.uptimeLabel")} value={fmtUptime(t, wan.uptime)} />
             )}
           </div>
+          {/* La línea declarada y su última medida, en la misma tarjeta y con
+              su propio ancla. */}
+          <section id="velocidad" className="mt-4 border-t border-border pt-3">
+            <SpeedtestBody state={speed} />
+          </section>
         </>
       )}
     </Card>
@@ -360,6 +456,14 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
                   <p className="text-caption text-muted mt-1">
                     {t("overview.cpuBusiest")} · {t("overview.cpuAverage", { pct: cpu!.usage_pct })}
                   </p>
+                  {/* #927: la carga media es el dato del motivo "va muy
+                      cargado". Sin ella, el chip llevaba a una tarjeta que no
+                      explicaba nada de lo que avisaba. */}
+                  {cpu!.load?.length > 0 && (
+                    <p className="text-caption text-muted mt-0.5">
+                      {t("overview.cpuLoad", { load: cpu!.load[0].toFixed(2) })}
+                    </p>
+                  )}
                 </div>
               </div>
               {losing.length > 0 && (
