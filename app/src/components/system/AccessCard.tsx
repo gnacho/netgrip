@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, Pencil, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Lock, Pencil, ShieldCheck } from "lucide-react";
 import { api, isDemo } from "../../api";
 import type { AccessProbe } from "../../types";
 import {
-  ActionBanner, Banner, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
+  ActionBanner, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
   SegmentedControl, SkeletonRows, Toggle, useToast,
 } from "../ui";
 import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
@@ -276,9 +276,9 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   );
 
   /** Sección de UNA fila (#500): título, controles en línea y Guardar. */
-  const sectionRow = (title: string, controls: ReactNode, save: () => void, cycle: ReturnType<typeof useActionCycle>, disabled?: boolean) => (
+  const sectionRow = (title: ReactNode, controls: ReactNode, save: () => void, cycle: ReturnType<typeof useActionCycle>, disabled?: boolean) => (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border/60 px-3 py-2.5">
-      <span className="text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">{title}</span>
+      <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">{title}</span>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 flex-1 min-w-0">{controls}</div>
       <div className="flex items-center gap-3 shrink-0">
         <Button size="sm" onClick={save} loading={cycle.busy} disabled={disabled}>{t("access.save")}</Button>
@@ -291,9 +291,14 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   );
 
   /** Bloque de lectura, con la misma rejilla que la fila editable. */
-  const readBlock = (title: string, value: ReactNode) => (
+  const readBlock = (title: ReactNode, value: ReactNode) => (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border/60 px-3 py-2.5">
-      <span className="text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">{title}</span>
+      <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">
+        {title}
+        {title === t("access.webSection") && probe?.web.http_port === 80 && (
+          <HelpTip title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
+        )}
+      </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-1 min-w-0">{value}</div>
     </div>
   );
@@ -336,15 +341,20 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         seconds={rc.seconds}
         onKeep={() => { rc.keep(); }}
         onRevert={() => { rc.revert(() => reload()); }}
-        note={confirmNote && (confirmNote.kind === "web" ? (
-          <span>
-            {t("access.confirmNewUrl")}{" "}
-            <a href={confirmNote.url} target="_blank" rel="noreferrer"
-              className="font-mono text-accent underline break-all">{confirmNote.url}</a>
+        note={confirmNote && (
+          <span className="flex flex-col gap-2">
+            {confirmNote.kind === "web" ? (
+              <span>
+                {t("access.confirmNewUrl")}{" "}
+                <a href={confirmNote.url} target="_blank" rel="noreferrer"
+                  className="font-mono text-accent underline break-all">{confirmNote.url}</a>
+              </span>
+            ) : (
+              <span>{t("access.confirmNewSshPort", { port: confirmNote.port })}</span>
+            )}
+            <span className="text-warn">{t("access.sensitiveNote")}</span>
           </span>
-        ) : (
-          <span>{t("access.confirmNewSshPort", { port: confirmNote.port })}</span>
-        ))}
+        )}
       />
       {!probe ? (
         <SkeletonRows rows={3} />
@@ -353,6 +363,12 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           {sectionRow(
             t("access.panelSection"),
             <>
+              {/* El puerto del panel no se edita desde el panel: cambiarlo
+                  aquí mueve la puerta por la que has entrado. Se enseña el
+                  que está sirviendo ahora (#923). */}
+              <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
+              <span className="font-mono text-small">{runningPort ?? "…"}</span>
+              {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sessionTtl")}</span>
               <div className="flex items-center gap-1.5">
                 <Input type="number" mono min={1} max={100000} value={ttlMin || ""}
@@ -401,7 +417,12 @@ export function AccessCard({ index = 2 }: { index?: number }) {
           {/* Sin interfaz web en el router esos puertos no llevan a ningún
               panel (#638). */}
           {probe.web.installed && sectionRow(
-            t("access.webSection"),
+            <>
+              {t("access.webSection")}
+              {probe.web.http_port === 80 && (
+                <HelpTip title={t("access.plainHttpWarnTitle")} body={t("access.plainHttpWarn")} />
+              )}
+            </>,
             <>
               <span className="text-small text-muted whitespace-nowrap">{t("access.webPorts")}</span>
               <div className="flex items-center gap-1.5">
@@ -415,10 +436,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               <span className="text-caption text-muted w-full sm:w-auto">{t("access.webPortHint")}</span>
             </>,
             () => { void saveWeb(); }, web,
-          )}
-
-          {probe.web.installed && probe.web.http_port === 80 && (
-            <Banner tone="warn">{t("access.plainHttpWarn")}</Banner>
           )}
 
           {sectionRow(
@@ -471,10 +488,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             </Pill>
           </> : <span className="text-small text-muted">{t("access.webNotInstalled")}</span>)}
 
-          {probe.web.installed && probe.web.http_port === 80 && (
-            <Banner tone="warn">{t("access.plainHttpWarn")}</Banner>
-          )}
-
           {readBlock(t("access.sshSection"), <>
             <Pill tone={probe.ssh.enabled ? "ok" : "muted"}>
               {probe.ssh.enabled ? t("access.enabled") : t("access.disabled")}
@@ -486,10 +499,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         </div>
       )}
 
-      <p className="mt-3 flex items-start gap-2 text-caption text-muted">
-        <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
-        <span>{t("access.sensitiveNote")}</span>
-      </p>
     </Card>
   );
 }
