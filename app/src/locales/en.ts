@@ -2186,6 +2186,7 @@ export default {
     ispPlaceholder: "Movistar, Vodafone...",
     engine: "Measurement engine",
     saved: "Saved",
+    contractedShort: "contracted",
     contracted: "Contracted speed",
     downContracted: "Contracted download (Mb/s)",
     upContracted: "Contracted upload (Mb/s)",

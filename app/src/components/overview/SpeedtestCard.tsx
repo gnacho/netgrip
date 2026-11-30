@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Gauge } from "lucide-react";
 import { api } from "../../api";
 import type { SpeedTestProbe } from "../../types";
-import { Banner, Button, Card, Pill, SkeletonRows } from "../ui";
+import { Button, Card, Pill, SkeletonRows } from "../ui";
 import { fmtDate } from "../../lib/format";
 
 /** Estado de la línea medida, compartido por la tarjeta suelta del AP y por
@@ -66,67 +66,52 @@ export function SpeedtestBody({ state }: { state: SpeedtestState }) {
   if (!probe.applicable) return <p className="text-small text-muted">{t("speedtest.noWan")}</p>;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <p className="mb-1 flex flex-wrap items-center gap-2 text-eyebrow text-faint">
-            {t("speedtest.last")}
-            {last && (
-              <Pill tone={probe.state === "error" ? "warn" : "ok"}>
-                {fmtDate(last.finished_at!)} {t(last.origin === "scheduled" ? "speedtest.bySchedule" : "speedtest.byHand")}
-              </Pill>
-            )}
-          </p>
-          {last ? (
-            <p className="flex flex-wrap items-center gap-x-5 gap-y-1">
-              <span className="inline-flex items-center gap-1.5">
-                <ArrowDown size={16} aria-hidden="true" className="text-ok" />
-                <span className="stat-md">{mbps(last.down_mbps)}</span>
-                <span className="text-small text-muted">Mb/s</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ArrowUp size={16} aria-hidden="true" className="text-accent" />
-                <span className="stat-md">{mbps(last.up_mbps)}</span>
-                <span className="text-small text-muted">Mb/s</span>
-              </span>
-              {last.ping_ms ? (
-                <span className="text-small text-muted">{t("speedtest.ping")} {last.ping_ms.toFixed(1)} ms</span>
-              ) : null}
-            </p>
-          ) : (
-            <p className="text-body text-muted">{t("speedtest.never")}</p>
+    // Una sola fila (#927): etiqueta, última medida y botón. Lo secundario
+    // (contratada, consumo) queda en texto corto o en el tooltip del botón,
+    // que es lo que pedía el usuario: "quita texto si hace falta".
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span className="text-small font-medium text-muted shrink-0">{t("speedtest.title")}</span>
+      {last ? (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span className="inline-flex items-center gap-1">
+            <ArrowDown size={15} aria-hidden="true" className="text-ok" />
+            <span className="stat-md">{mbps(last.down_mbps)}</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <ArrowUp size={15} aria-hidden="true" className="text-accent" />
+            <span className="stat-md">{mbps(last.up_mbps)}</span>
+          </span>
+          <span className="text-small text-muted">Mb/s</span>
+          {last.ping_ms ? (
+            <span className="text-caption text-faint">{last.ping_ms.toFixed(0)} ms</span>
+          ) : null}
+          <span className="text-caption text-muted">
+            {fmtDate(last.finished_at!)} {t(last.origin === "scheduled" ? "speedtest.bySchedule" : "speedtest.byHand")}
+          </span>
+          {(probe.config.down_mbps > 0 || probe.config.up_mbps > 0) && (
+            <span className="text-caption text-faint">
+              {probe.config.down_mbps}/{probe.config.up_mbps} {t("speedtest.contractedShort")}
+            </span>
           )}
-          {/* La contratada, como referencia del KPI (no es un formulario):
-              así se ve de un vistazo si la medida está a la altura. */}
-          <p className="mt-1 text-caption text-muted">
-            {t("speedtest.contracted")}:{" "}
-            {probe.config.down_mbps > 0 || probe.config.up_mbps > 0
-              ? `${probe.config.down_mbps}↓ / ${probe.config.up_mbps}↑ Mb/s`
-              : t("speedtest.undeclared")}
-          </p>
-          {probe.running && (
-            <p className="mt-1 text-small text-muted" role="status">
-              {probe.phase === "upload" ? t("speedtest.uploading") : t("speedtest.downloading")}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col items-end gap-1">
-          <Button size="sm" icon={Gauge} loading={starting || probe.running}
-            disabled={starting || probe.running} onClick={run}>
-            {probe.running ? t("speedtest.running") : t("speedtest.runNow")}
-          </Button>
-          <span className="text-caption text-faint">{t("speedtest.dataCost", { mb: probe.data_usage_mb })}</span>
-        </div>
-      </div>
-
-      {probe.state === "error" && probe.last_error && (
-        <Banner tone="danger">
-          {last
-            ? t("speedtest.failedKeepsLast", { time: fmtDate(probe.last_error_at ?? 0), error: probe.last_error })
-            : t("speedtest.failedNoNumber", { error: probe.last_error })}
-        </Banner>
+        </span>
+      ) : (
+        <span className="text-small text-muted">{t("speedtest.never")}</span>
       )}
-      {actionError && <Banner tone="danger">{actionError}</Banner>}
+      {(actionError || (probe.state === "error" && probe.error)) && (
+        <span className="text-caption text-danger min-w-0 break-words" role="alert">
+          {actionError ?? probe.error}
+        </span>
+      )}
+      {probe.running && (
+        <span className="text-caption text-muted" role="status">
+          {probe.phase === "upload" ? t("speedtest.uploading") : t("speedtest.downloading")}
+        </span>
+      )}
+      <Button size="sm" icon={Gauge} loading={starting || probe.running}
+        disabled={starting || probe.running} onClick={run}
+        title={t("speedtest.dataCost", { mb: probe.data_usage_mb })}>
+        {probe.running ? t("speedtest.running") : t("speedtest.runNow")}
+      </Button>
     </div>
   );
 }

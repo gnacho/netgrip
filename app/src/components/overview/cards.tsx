@@ -391,9 +391,8 @@ export function UplinkCard({ wan, mode, index = 1 }: { wan?: WanStatus; mode?: M
           </div>
           {/* La línea declarada y su última medida, en la misma tarjeta y con
               su propio ancla. */}
-          <section id="velocidad" className="mt-4 border-t border-border pt-4">
-            <h3 className="text-small font-medium text-muted">{t("speedtest.title")}</h3>
-            <div className="mt-2"><SpeedtestBody state={speed} /></div>
+          <section id="velocidad" className="mt-4 border-t border-border pt-3">
+            <SpeedtestBody state={speed} />
           </section>
         </>
       )}
