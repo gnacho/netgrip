@@ -334,8 +334,8 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       <RollbackConfirmModal
         pending={rc.pending}
         seconds={rc.seconds}
-        onKeep={() => { void rc.keep(); }}
-        onRevert={() => { void rc.revert().then(() => reload()); }}
+        onKeep={() => { rc.keep(); }}
+        onRevert={() => { rc.revert(() => reload()); }}
         note={confirmNote && (confirmNote.kind === "web" ? (
           <span>
             {t("access.confirmNewUrl")}{" "}

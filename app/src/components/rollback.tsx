@@ -39,16 +39,29 @@ export function useRollbackConfirm() {
     return () => clearInterval(timer);
   }, [pending]);
 
-  const keep = () => {
+  // Both return nothing to the caller, as they always did: the buttons that
+  // use them do not wait for the answer. A caller that needs to know when the
+  // window closed (the access card reloads the probe) passes a callback
+  // instead of awaiting the call, which would have turned every existing
+  // call site into an unhandled promise (#912).
+  const keep = (onDone?: () => void) => {
     const id = pending?.id;
     setPending(null);
-    return id ? api.confirmKeep(id).catch(() => {}) : Promise.resolve();
+    if (!id) {
+      onDone?.();
+      return;
+    }
+    void api.confirmKeep(id).catch(() => {}).finally(onDone);
   };
 
-  const revert = () => {
+  const revert = (onDone?: () => void) => {
     const id = pending?.id;
     setPending(null);
-    return id ? api.confirmRevert(id).catch(() => {}) : Promise.resolve();
+    if (!id) {
+      onDone?.();
+      return;
+    }
+    void api.confirmRevert(id).catch(() => {}).finally(onDone);
   };
 
   const arm = (confirm?: { id: string; expires: number }) => {
