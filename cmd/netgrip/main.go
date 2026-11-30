@@ -4,9 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
 	"github.com/gnacho/netgrip/internal/modules"
@@ -14,6 +16,28 @@ import (
 )
 
 var version = "dev"
+
+// serveHTTPRedirect sends every plain HTTP request on the standard port to
+// the panel's HTTPS address, dropping the port when it is the standard one.
+func serveHTTPRedirect(httpsPort int) {
+	srv := &http.Server{
+		Addr: ":80",
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			if httpsPort != 443 {
+				host = fmt.Sprintf("%s:%d", host, httpsPort)
+			}
+			http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
+		}),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	if err := srv.ListenAndServe(); err != nil {
+		log.Printf("https: no redirect on :80 (%v); open https://<router>/ directly", err)
+	}
+}
 
 func main() {
 	listen := flag.String("listen", "0.0.0.0", "listen address")
@@ -115,6 +139,16 @@ func main() {
 		}
 		reloader, servingCert = reloaded, certFile
 	}
+	// With TLS on, plain HTTP on the standard port is answered with a
+	// redirect, so typing the router's address lands on https with no port.
+	// It is a redirect and not a second front door on purpose: the login form
+	// posts the router's root password, and a page that asks for it in clear
+	// is the thing TLS is there to avoid. If something else (LuCI) owns :80,
+	// this only logs and the panel keeps answering on its own port.
+	if *useTLS && *port != 80 {
+		go serveHTTPRedirect(*port)
+	}
+
 	panel := server.New(resolvedRPCd, version, *useTLS, servingCert, *port)
 	scheme, srv := "http", &http.Server{Addr: addr, Handler: panel}
 	serve := srv.ListenAndServe
