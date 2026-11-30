@@ -7,6 +7,7 @@ import { ActionBanner, Button, Card, EmptyState, Pill, Skeleton, Toggle } from "
 import { Input } from "../components/ui/Field";
 import { MultiSeriesChart, type MultiSeries } from "../components/ui/charts";
 import { AppIcon } from "../components/dpi/appIcons";
+import { InstallProgress, useInstallJob } from "../components/wizard/common";
 import { fmtBytes } from "../lib/format";
 
 function oneLine(text: string) {
@@ -29,6 +30,12 @@ export function DpiPage() {
   const [banner, setBanner] = useState<{ phase: "applying" | "done" | "failed"; text?: string; detail?: string } | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: "name" | "local_bytes" | "other_bytes" | "bytes"; dir: "asc" | "desc" }>({ key: "bytes", dir: "desc" });
+  // #894: el paquete se instala desde aquí con el mismo endpoint que el
+  // asistente. `available` sale del catálogo: si el firmware no lo publica en
+  // sus feeds, no se ofrece el botón y se sigue diciendo por qué.
+  const [pkgAvailable, setPkgAvailable] = useState<boolean>();
+  const [installError, setInstallError] = useState<string>();
+  const { job: installJob, running: installing, begin: beginInstall } = useInstallJob();
 
   const loadLegacy = useCallback(async () => {
     try {
@@ -87,6 +94,39 @@ export function DpiPage() {
   };
 
   const installHint = !netifyd?.installed && !netifyd?.low_end;
+  const netifydInstalled = netifyd?.installed;
+
+  useEffect(() => {
+    if (netifydInstalled === undefined || netifydInstalled) return;
+    let cancelled = false;
+    api.optionalPackages()
+      .then((r) => {
+        const entry = r.packages.find((p) => p.id === "netifyd");
+        if (!cancelled) setPkgAvailable(entry?.available !== false);
+      })
+      .catch(() => {
+        // Sin catálogo se ofrece el botón: el backend contesta con el motivo
+        // real si los feeds no lo publican.
+        if (!cancelled) setPkgAvailable(undefined);
+      });
+    return () => { cancelled = true; };
+  }, [netifydInstalled]);
+
+  const installNetifyd = async () => {
+    setInstallError(undefined);
+    try {
+      const res = await beginInstall(() => api.wizardPackages(["netifyd"]));
+      if (res.phase === "error") {
+        setInstallError(res.error || t("dpi.installFailed"));
+        return;
+      }
+      setBanner({ phase: "done", text: t("dpi.installDone") });
+    } catch (e) {
+      setInstallError((e as Error).message);
+    } finally {
+      void load();
+    }
+  };
 
   const byCategory = useMemo(() => {
     if (!probe?.protocols) return [];
@@ -238,7 +278,24 @@ export function DpiPage() {
                   <Package size={18} className="text-muted" />
                   <p className="text-small font-medium">{t("dpi.notInstalled")}</p>
                 </div>
-                <p className="text-caption text-muted">{t("dpi.installHint")}</p>
+                <p className="text-caption text-muted">
+                  {pkgAvailable === false ? t("dpi.installUnavailable") : t("dpi.installHint")}
+                </p>
+                {pkgAvailable !== false && (
+                  <div className="flex items-center gap-3">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Package}
+                      loading={installing}
+                      onClick={installNetifyd}
+                    >
+                      {t("dpi.install")}
+                    </Button>
+                    {installing && <div className="flex-1"><InstallProgress job={installJob} /></div>}
+                  </div>
+                )}
+                {installError && <p className="text-small text-danger">{installError}</p>}
               </div>
             )}
 
