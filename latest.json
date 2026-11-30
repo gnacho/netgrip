@@ -1,11 +1,11 @@
 {
-  "tag_name": "v0.84.0",
-  "body": "The panel now runs on a stock OpenWrt. Login goes over the ubus socket instead of an rpcd HTTP endpoint, so LuCI and `uhttpd-mod-ubus` are no longer required: a fresh image, a VM or a wired-only board gets in with the root password and nothing else installed. Wired-only routers also stop failing on the Wi-Fi read, which used to answer 502 when there is no `network.wireless` object.\n\nDisks are a feature of their own now: the panel offers the USB storage packages, mounts the disk, shares folders over Samba, DLNA and WebDAV (with its own users and a read-only switch) and unmounts it, and installing WebDAV no longer takes port 80 away from the router's web UI.\n\nAlso in this release: a DMZ host on firewall4, time zone and NTP from the panel, per-connection probe sensitivity on MWAN, a channel planner that scores the whole band with the NetPulse engine, and an optional asynchronous mode change that answers 202 and polls instead of holding a request across the network restart.\n\n## Fixes worth naming\n\n- The AP mode change waits for a DHCP lease before rolling back, and the way back restores the LAN's static address: before this, one direction failed on a healthy transition and the other was a one-way trip.\n- A router without wireless hardware answers `/api/wifi` with an empty state instead of 502, which used to block the wizard.\n- WebDAV no longer leaves the packaged lighttpd on `0.0.0.0:80` with the LuCI document root, and the card comes back with the folder, the user and the service enabled.\n- Self-update retries the download and says what failed, and a cached failure is never served.\n- The embedded agent's info lines reach syslog as `daemon.info`, not `daemon.err`, and the per-association line is debug with its interface filled.\n- Negative CPU rates and neighbour loads are gone, the wizard's custom setup picks groups and moves on, and clients sort by real IP order.\n\n## Everything in this release\n\n- Login over the ubus socket, no LuCI needed (#814)\n- Storage: WebDAV over lighttpd (#833), Samba and DLNA in the setup groups (#825), WebDAV fixes (#836, #838, #840, #842, #844, #884)\n- DMZ host on firewall4 (#828)\n- Time zone and NTP (#822), subnet mask next to the router IP (#823), DNS-over-HTTPS provider select (#824)\n- Channel planner scored with the NetPulse engine (#846, #848, #850, #852, #855)\n- MWAN per-connection probe sensitivity (#827)\n- Mode change: healthcheck waits for the lease (#871), optional asynchronous apply behind `async_apply` (#880), convergence and way back (#819)\n- Wi-Fi without radios returns an empty state (#882), scan keys without a value no longer panic (#859)\n- Self-update retries (#875), apk named after its arch (#810), only packages the feeds have (#805)\n- Wizard custom setup (#803), clients by real IP (#820), one list per viewport (#816), interruptible polls\n- Cached failures (#862), negative CPU rate (#861), DDNS timer and array defaults (#869), eslint (#864), MCP endpoint in settings (#808)\n- Embedded agent: info to stdout (#885), nl80211 events at debug with the interface filled (gnacho/netpulse#2231)\n- Feed package: builds in the 25.12 SDK, hash check and upstream steps (#873, #877, #879)\n\nThanks to @4NE3Q for the two reports from an Archer AX55, which is where the login without LuCI, the mode change and the healthcheck work came from, and to @vmaestre10 for the NanoPi R3S report that exposed the Wi-Fi 502.\n",
+  "tag_name": "v0.85.0",
+  "body": "## What's Changed\n* fix(ci): stage the webdav init for packages and skip empty checksum uploads by @gnacho in https://github.com/gnacho/netgrip/pull/890\n* fix(access): report the real panel port and make the card read-first with a confirm window (#912) by @gnacho in https://github.com/gnacho/netgrip/pull/915\n* fix(panel): notice an update applied outside the open tab by @gnacho in https://github.com/gnacho/netgrip/pull/892\n* feat(overview): identity row under the health block with Wi-Fi, IoT and guest state by @gnacho in https://github.com/gnacho/netgrip/pull/895\n* feat(overview): show the line provider and a scheduled speed test (#919) by @gnacho in https://github.com/gnacho/netgrip/pull/921\n* feat(dpi): install netifyd from the application traffic empty state by @gnacho in https://github.com/gnacho/netgrip/pull/896\n* fix(upnp): keep the not-installed card in one row by @gnacho in https://github.com/gnacho/netgrip/pull/900\n* fix(iot): move the home devices WiFi switch on click, not on the router answer by @gnacho in https://github.com/gnacho/netgrip/pull/901\n* perf(lan): read the reservations from a single uci show by @gnacho in https://github.com/gnacho/netgrip/pull/902\n* chore(vpn): state the Tailscale third-party risk in the cloud warning by @gnacho in https://github.com/gnacho/netgrip/pull/905\n* perf(discover): dial the LAN with more workers and a LAN-scale timeout by @gnacho in https://github.com/gnacho/netgrip/pull/907\n* feat(channels): scan on demand and tell a failed scan from no radios by @gnacho in https://github.com/gnacho/netgrip/pull/910\n* chore(settings): drop the NetPulse agent status chip by @gnacho in https://github.com/gnacho/netgrip/pull/913\n* feat(clock): hide the time zone form behind an edit icon and propose the zone NTP pool by @gnacho in https://github.com/gnacho/netgrip/pull/914\n* fix(overview): let the DOM order place the cards on mobile by @gnacho in https://github.com/gnacho/netgrip/pull/922\n* fix(access): label LuCI ports honestly and move the warnings to hover and confirm by @gnacho in https://github.com/gnacho/netgrip/pull/924\n* fix(access): move cancel to the card header so it is easy to find by @gnacho in https://github.com/gnacho/netgrip/pull/925\n* Center the wizard and widen it on large screens by @gnacho in https://github.com/gnacho/netgrip/pull/930\n* Access card: honest router row, panel port in HTTPS on the standard port by @gnacho in https://github.com/gnacho/netgrip/pull/932\n* fix(overview): working health chips, IoT under Wi-Fi and one uplink card by @gnacho in https://github.com/gnacho/netgrip/pull/928\n\n\n**Full Changelog**: https://github.com/gnacho/netgrip/compare/v0.84.0...v0.85.0",
   "assets": [
     {
       "name": "netgrip-linux-amd64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-amd64",
-      "size": 4981492
+      "size": 4953084
     },
     {
       "name": "netgrip-linux-amd64.sha256",
@@ -20,7 +20,7 @@
     {
       "name": "netgrip-linux-arm64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-arm64",
-      "size": 4118584
+      "size": 4096160
     },
     {
       "name": "netgrip-linux-arm64.sha256",
@@ -35,7 +35,7 @@
     {
       "name": "netgrip-linux-armv5",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv5",
-      "size": 4164344
+      "size": 4143072
     },
     {
       "name": "netgrip-linux-armv5.sha256",
@@ -50,7 +50,7 @@
     {
       "name": "netgrip-linux-armv6",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv6",
-      "size": 4157768
+      "size": 4137880
     },
     {
       "name": "netgrip-linux-armv6.sha256",
@@ -65,7 +65,7 @@
     {
       "name": "netgrip-linux-armv7",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv7",
-      "size": 4151704
+      "size": 4130772
     },
     {
       "name": "netgrip-linux-armv7.sha256",
@@ -80,7 +80,7 @@
     {
       "name": "netgrip-linux-mips",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mips",
-      "size": 4058664
+      "size": 4037380
     },
     {
       "name": "netgrip-linux-mips.sha256",
@@ -95,7 +95,7 @@
     {
       "name": "netgrip-linux-mipsle",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mipsle",
-      "size": 4125724
+      "size": 4106276
     },
     {
       "name": "netgrip-linux-mipsle.sha256",
