@@ -155,7 +155,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   }
 
   return (
-    <Card index={0} id="salud" className="md:col-span-12 order-1 md:order-none">
+    <Card index={0} id="salud" className="md:col-span-12">
       <div className={`grid gap-4 ${columns}`}>
         <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
           <Gauge value={health.score} size="lg" mode="health" ariaLabel={`${t(`health.title.${role}`)}: ${health.score}`} />
@@ -272,7 +272,7 @@ export function InternetCard({ wan, mode }: { wan?: WanStatus; mode?: ModeProbe 
   const { t } = useTranslation();
   const ap = mode?.mode === "ap" || !wan?.present;
   return (
-    <Card index={1} id="internet" className="md:col-span-4 order-2 md:order-none"
+    <Card index={1} id="internet" className="md:col-span-4"
       title={oneLine(t("overview.internet"))} icon={Globe} help="internet"
       status={wan && (
         ap
@@ -547,7 +547,7 @@ export function LiveTrafficCard() {
   }, [entries, mode]);
 
   return (
-    <Card index={2} className="md:col-span-8 order-3 md:order-none"
+    <Card index={2} className="md:col-span-8"
       title={oneLine(t("overview.trafficLive"))} icon={Activity} iconTone="teal"
       action={mode === "live" && samples && samples.length > 1 ? <Pill tone="danger" live>{t("overview.live")}</Pill> : undefined}>
       {mode !== "live" ? (
@@ -716,7 +716,7 @@ export function ClientsCard({ onNavigate, wireless, role = "router", className =
   const online = clients?.length ?? 0;
   const counts = useMemo(() => countByBand(clients ?? [], wireless), [clients, wireless]);
   return (
-    <Card index={4} className={`${className} order-4 md:order-none`}
+    <Card index={4} className={`${className}`}
       title={oneLine(t("overview.devices"))} icon={Smartphone} iconTone="teal"
       action={clients && (
         <span className="hidden items-center gap-3 sm:flex">
@@ -772,7 +772,7 @@ export function DriftSection({ drift, onChange }: { drift?: DriftProbe; onChange
 
   if (!drift) {
     return (
-      <Card index={5} id="drift" className="md:col-span-12 order-11 md:order-none"
+      <Card index={5} id="drift" className="md:col-span-12"
         title={oneLine(t("overview.drift"))} icon={ShieldCheck} iconTone="muted" help="drift">
         <SkeletonRows rows={1} />
       </Card>
@@ -780,7 +780,7 @@ export function DriftSection({ drift, onChange }: { drift?: DriftProbe; onChange
   }
 
   return (
-    <Card index={5} id="drift" className="md:col-span-12 order-11 md:order-none" help="drift" headerOnly
+    <Card index={5} id="drift" className="md:col-span-12" help="drift" headerOnly
       title={oneLine(t("overview.drift"))} icon={ShieldCheck}
       iconTone={!drift.has_baseline ? "muted" : drift.changes === 0 ? "ok" : "warn"}
       action={
