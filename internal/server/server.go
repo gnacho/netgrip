@@ -81,10 +81,14 @@ type Server struct {
 	// the Secure flag. Passed in from startup rather than deduced from the
 	// request: behind a proxy r.TLS is nil and the cookie would go out
 	// without the flag exactly where it is needed most.
-	secure  bool
-	mux     *http.ServeMux
-	mu      sync.Mutex
-	revoked map[string]bool
+	secure bool
+	// listenPort is the port this process serves the panel on. The init
+	// script picks it from UCI at start, so it can differ from what UCI says
+	// now; /api/access reports it as the running value (#912).
+	listenPort int
+	mux        *http.ServeMux
+	mu         sync.Mutex
+	revoked    map[string]bool
 	// started feeds the MCP server_status uptime. Set once at construction.
 	started time.Time
 	// mcpTools is how many tools the MCP endpoint exposes, set once at
@@ -99,15 +103,17 @@ type Server struct {
 	confirm   *confirmEntry
 }
 
-// New builds the panel. secure says it will be served over TLS, and
-// servingCert is the pair that was opened for it.
-func New(rpcdURL, version string, secure bool, servingCert string) *Server {
+// New builds the panel. secure says it will be served over TLS, servingCert
+// is the pair that was opened for it, and listenPort is the port it answers
+// on (0 when there is no listener, as in tests).
+func New(rpcdURL, version string, secure bool, servingCert string, listenPort int) *Server {
 	s := &Server{
 		rpcd:        auth.Backend{URL: rpcdURL},
 		version:     version,
 		servingCert: servingCert,
 		logins:      newLoginThrottle(),
 		secure:      secure,
+		listenPort:  listenPort,
 		mux:         http.NewServeMux(),
 		revoked:     make(map[string]bool),
 		started:     time.Now(),
@@ -1767,7 +1773,7 @@ func (s *Server) handleModeSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAccessGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, modules.ProbeAccess())
+	writeJSON(w, modules.ProbeAccessServing(s.listenPort, s.secure))
 }
 
 type accessSetRequest struct {
@@ -1776,6 +1782,10 @@ type accessSetRequest struct {
 	Web         modules.WebAccess `json:"web"`
 	SSH         modules.SSHAccess `json:"ssh"`
 	SessionTtlM int               `json:"session_ttl_minutes"`
+	// Confirm opens the keep/revert window: a new uhttpd or dropbear port
+	// moves the door the user came in through, so the change is reverted
+	// unless they say they can still reach it (#912).
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
@@ -1786,11 +1796,15 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Target {
 	case "web":
+		snap := snapshotConfigs("uhttpd")
 		probe, rolledBack, err := modules.SetWebAccess(req.Web)
-		writeModuleResult(w, probe, rolledBack, err)
+		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
+			rolledBack, err, req.Confirm, snap, []string{"uhttpd"})
 	case "ssh":
+		snap := snapshotConfigs("dropbear")
 		probe, rolledBack, err := modules.SetSSHAccess(req.SSH)
-		writeModuleResult(w, probe, rolledBack, err)
+		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
+			rolledBack, err, req.Confirm, snap, []string{"dropbear"})
 	case "panel_session":
 		if req.SessionTtlM <= 0 {
 			writeError(w, http.StatusBadRequest, "session_ttl_minutes must be > 0")
@@ -1800,7 +1814,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccess().Panel})
+		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	default:
 		writeError(w, http.StatusBadRequest, "target must be web, ssh or panel_session")
 	}

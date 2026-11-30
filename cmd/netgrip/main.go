@@ -115,7 +115,7 @@ func main() {
 		}
 		reloader, servingCert = reloaded, certFile
 	}
-	panel := server.New(resolvedRPCd, version, *useTLS, servingCert)
+	panel := server.New(resolvedRPCd, version, *useTLS, servingCert, *port)
 	scheme, srv := "http", &http.Server{Addr: addr, Handler: panel}
 	serve := srv.ListenAndServe
 	if reloader != nil {
