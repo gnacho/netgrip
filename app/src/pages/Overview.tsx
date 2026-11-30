@@ -1,5 +1,5 @@
 import { useMode } from "../hooks/useMode";
-import type { Board, DriftProbe, EthPort, ModeProbe, SystemInfo, WanStatus, WirelessRadio } from "../types";
+import type { Board, DriftProbe, EthPort, GuestProbe, IoTProbe, ModeProbe, SystemInfo, WanStatus, WirelessRadio } from "../types";
 import type { HealthScore } from "../hooks/useHealthScore";
 import {
   ClientsCard, DriftSection, HealthHero, InternetCard, LiveTrafficCard, ResourcesCard,
@@ -15,7 +15,7 @@ import { SwitchOverview } from "../components/overview/SwitchOverview";
  * confirma el rol (hidrata desde caché, #484) se pinta el layout genérico
  * histórico, sin parpadeo entre composiciones.
  */
-export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, health, mode, wireless, ethports, onNavigate }: {
+export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, health, mode, wireless, ethports, iot, guest, onNavigate }: {
   board?: Board;
   system?: SystemInfo;
   wan?: WanStatus;
@@ -26,13 +26,17 @@ export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, h
   mode?: ModeProbe;
   wireless?: WirelessRadio[];
   ethports?: EthPort[];
+  /** #916: la fila de identidad del héroe también dice el estado de la WiFi
+   *  principal, de la red IoT y de la de invitados. */
+  iot?: IoTProbe;
+  guest?: GuestProbe;
   onNavigate: (page: string) => void;
 }) {
   const { mode: probe, modeReady } = useMode();
   const role = probe?.role ?? (probe?.mode === "ap" ? "ap" : "router");
 
   const props = {
-    board, system, wan, drift, onDriftChange, health, mode, wireless, ethports, onNavigate,
+    board, system, wan, drift, onDriftChange, health, mode, wireless, ethports, iot, guest, onNavigate,
   };
 
   // Layout genérico (el histórico) mientras el rol no es fiable todavía.
@@ -40,6 +44,7 @@ export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, h
     return (
       <div className="flex flex-col gap-[var(--card-gap)]">
         <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
+          wireless={wireless} iot={iot} guest={guest}
           role={isSwitch ? "switch" : "router"} />
         {/* El enlace y su tráfico en vivo, cada uno a todo el ancho (#598). */}
         {!isSwitch && <InternetCard wan={wan} mode={mode} />}

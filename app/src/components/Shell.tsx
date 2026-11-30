@@ -484,7 +484,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           board={board} system={system} wan={wan}
           drift={drift} onDriftChange={setDrift}
           isSwitch={role === "switch"} health={health} mode={mode}
-          wireless={wireless} ethports={ethports} onNavigate={navigate}
+          wireless={wireless} ethports={ethports} iot={iot} guest={guest} onNavigate={navigate}
         />
       )}
       {activePage === "clients" && (isSwitch ? <L2ClientsPage /> : <ClientsPage />)}
