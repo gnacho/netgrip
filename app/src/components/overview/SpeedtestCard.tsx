@@ -85,9 +85,7 @@ export function SpeedtestBody({ state }: { state: SpeedtestState }) {
           {last.ping_ms ? (
             <span className="text-caption text-faint">{last.ping_ms.toFixed(0)} ms</span>
           ) : null}
-          <span className="text-caption text-muted">
-            {fmtDate(last.finished_at!)} {t(last.origin === "scheduled" ? "speedtest.bySchedule" : "speedtest.byHand")}
-          </span>
+          <span className="text-caption text-muted">{fmtDate(last.finished_at!)}</span>
           {(probe.config.down_mbps > 0 || probe.config.up_mbps > 0) && (
             <span className="text-caption text-faint">
               {probe.config.down_mbps}/{probe.config.up_mbps} {t("speedtest.contractedShort")}
@@ -107,7 +105,7 @@ export function SpeedtestBody({ state }: { state: SpeedtestState }) {
           {probe.phase === "upload" ? t("speedtest.uploading") : t("speedtest.downloading")}
         </span>
       )}
-      <Button size="sm" icon={Gauge} loading={starting || probe.running}
+      <Button size="sm" icon={Gauge} loading={starting || probe.running} className="ml-auto"
         disabled={starting || probe.running} onClick={run}
         title={t("speedtest.dataCost", { mb: probe.data_usage_mb })}>
         {probe.running ? t("speedtest.running") : t("speedtest.runNow")}
