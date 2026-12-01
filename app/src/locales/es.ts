@@ -408,14 +408,6 @@ export default {
       title: "¿Para qué un USB en el router?",
       body: "Un USB en el router sirve para copias, compartir archivos en casa o guardar registros. No reemplaza a un NAS, pero apaña.",
     },
-    samba: {
-      title: "Compartir carpetas (Samba)",
-      body: "Es el protocolo que entienden Windows, Mac y la mayoría de TVs. Actívalo y busca \\\\casa o \\\\192.168.8.1 desde tu equipo.",
-    },
-    minidlna: {
-      title: "Compartir vídeos y música (DLNA)",
-      body: "El televisor o el reproductor de tu red encuentra los vídeos y la música del disco sin instalar nada. Actívalo y elige las carpetas.",
-    },
   },
   clock: {
     title: "Reloj y zona horaria",
@@ -3055,7 +3047,6 @@ export default {
     serviceOn: "Activo",
     serviceOff: "Apagado",
     noServices: "Este router no tiene servicios de archivos disponibles.",
-    servicesNoDisk: "No hay ningún disco montado. Puedes instalar y encender los servicios, pero no compartirán nada hasta que conectes y montes un disco.",
     serviceGeneric: "Comparte el disco del router con tu red.",
     svcOnOk: "Listo. {{name}} está activo.",
     svcOffOk: "Listo. {{name}} está apagado.",
@@ -3087,11 +3078,11 @@ export default {
     service: {
       samba: {
         label: "Compartir carpetas (Windows/Mac)",
-        desc: "Tus equipos verán el disco del router como una carpeta más.",
+        desc: "Carpetas para Windows, Mac y la mayoría de TVs.",
       },
       minidlna: {
         label: "Compartir vídeos y música (DLNA)",
-        desc: "Las TVs y reproductores de tu red verán las películas y la música del disco.",
+        desc: "Vídeos y música para las TVs y reproductores de tu red.",
       },
       webdav: {
         label: "Compartir por WebDAV",
