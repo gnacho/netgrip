@@ -2015,6 +2015,30 @@ export interface MCPSet {
   rate_per_min: number;
 }
 
+/** VLAN gestionada como red (interfaz + DHCP + firewall, #956). */
+export interface VLANNetwork {
+  vid: number;
+  name: string;
+  gateway: string;
+  netmask: string;
+  dhcp: boolean;
+  dhcp_start: number;
+  dhcp_limit: number;
+  internet: boolean;
+  ports: string[];
+  trunks: string[];
+  managed: boolean;
+  problem?: string;
+}
+
+/** Qué puede hacer este equipo con las redes VLAN (#956). */
+export interface VLANCapabilities {
+  kind: string;
+  routing: boolean;
+  writable: boolean;
+  reason?: string;
+}
+
 /** Perfil de steering de un nodo (preflight y ajustes de usteer, #935). */
 export interface UsteerProfileIface {
   section: string;
