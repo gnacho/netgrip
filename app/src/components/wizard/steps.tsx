@@ -22,6 +22,7 @@ import {
 } from "./common";
 
 export { SetupDependenciesStep } from "./SetupDependenciesStep";
+export { SharingStep } from "./SharingStep";
 
 /* ── 1. welcome ─────────────────────────────────────────────────────────── */
 

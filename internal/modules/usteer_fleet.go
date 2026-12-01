@@ -30,14 +30,19 @@ type UsteerIface struct {
 // UsteerProfile is what one node tells the fleet about its steering setup.
 // It is read-only: nothing here writes UCI.
 type UsteerProfile struct {
-	Installed      bool          `json:"installed"`
-	Running        bool          `json:"running"`
-	Network        []string      `json:"network"`
-	Aggressiveness int           `json:"aggressiveness"`
-	SSIDList       []string      `json:"ssid_list"`
-	MACList        []string      `json:"aggressiveness_mac_list"`
-	RemoteHosts    []string      `json:"remote_hosts"`
-	Ifaces         []UsteerIface `json:"ifaces"`
+	Installed             bool          `json:"installed"`
+	Running               bool          `json:"running"`
+	Network               []string      `json:"network"`
+	Aggressiveness        int           `json:"aggressiveness"`
+	BandSteeringThreshold int           `json:"band_steering_threshold"`
+	BandSteeringInterval  int           `json:"band_steering_interval"`
+	BandSteeringMinSNR    int           `json:"band_steering_min_snr"`
+	SignalDiffThreshold   int           `json:"signal_diff_threshold"`
+	RoamScanSNR           int           `json:"roam_scan_snr"`
+	SSIDList              []string      `json:"ssid_list"`
+	MACList               []string      `json:"aggressiveness_mac_list"`
+	RemoteHosts           []string      `json:"remote_hosts"`
+	Ifaces                []UsteerIface `json:"ifaces"`
 }
 
 // UsteerFleetNode is one node of the fleet as seen by the preflight.
@@ -118,11 +123,12 @@ func parseUsteerProfile(usteerShow, wirelessShow string, installed, running bool
 			continue
 		}
 		p.Network = append(p.Network, sec.Options["network"]...)
-		if v := sec.Option("aggressiveness"); v != "" {
-			if n, err := strconv.Atoi(v); err == nil {
-				p.Aggressiveness = n
-			}
-		}
+		p.Aggressiveness = uciInt(sec, "aggressiveness")
+		p.BandSteeringThreshold = uciInt(sec, "band_steering_threshold")
+		p.BandSteeringInterval = uciInt(sec, "band_steering_interval")
+		p.BandSteeringMinSNR = uciInt(sec, "band_steering_min_snr")
+		p.SignalDiffThreshold = uciInt(sec, "signal_diff_threshold")
+		p.RoamScanSNR = uciInt(sec, "roam_scan_snr")
 		p.SSIDList = append(p.SSIDList, sec.Options["ssid_list"]...)
 		p.MACList = append(p.MACList, sec.Options["aggressiveness_mac_list"]...)
 		break
@@ -173,6 +179,14 @@ func parseSteeringIfaces(wirelessShow string) []UsteerIface {
 		})
 	}
 	return out
+}
+
+// uciInt reads a numeric option, defaulting to 0 when unset or invalid.
+func uciInt(sec uciSection, name string) int {
+	if n, err := strconv.Atoi(sec.Option(name)); err == nil {
+		return n
+	}
+	return 0
 }
 
 // uciTruthy follows the shapes UCI accepts for a boolean.
