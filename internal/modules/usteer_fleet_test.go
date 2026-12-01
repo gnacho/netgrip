@@ -1,0 +1,270 @@
+package modules
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+const testUsteerShow = `usteer.@usteer[0]=usteer
+usteer.@usteer[0].network='lan'
+usteer.@usteer[0].syslog='1'
+usteer.@usteer[0].local_mode='0'
+usteer.@usteer[0].aggressiveness='2'
+usteer.@usteer[0].ssid_list='temiscira' 'invitados'
+usteer.@usteer[0].aggressiveness_mac_list='b0:e9:fe:f4:8c:96' 'e4:65:b8:ca:40:84'
+`
+
+const testWirelessShow = `wireless.radio0=wifi-device
+wireless.radio0.band='5g'
+wireless.radio0.random_bssid='0'
+wireless.radio1=wifi-device
+wireless.radio1.band='2g'
+wireless.radio1.random_bssid='1'
+wireless.default_radio0=wifi-iface
+wireless.default_radio0.device='radio0'
+wireless.default_radio0.mode='ap'
+wireless.default_radio0.ssid='temiscira'
+wireless.default_radio0.network='lan'
+wireless.default_radio0.encryption='sae-mixed'
+wireless.default_radio0.ieee80211k='1'
+wireless.default_radio0.ieee80211v='1'
+wireless.default_radio0.ieee80211r='1'
+wireless.default_radio0.mobility_domain='2025'
+wireless.default_radio1=wifi-iface
+wireless.default_radio1.device='radio1'
+wireless.default_radio1.mode='ap'
+wireless.default_radio1.ssid='temiscira'
+wireless.default_radio1.network='lan'
+wireless.default_radio1.ieee80211k='1'
+wireless.default_radio1.ieee80211v='0'
+wireless.default_radio1.ieee80211r='1'
+wireless.default_radio1.mobility_domain='2025'
+wireless.guest_radio0=wifi-iface
+wireless.guest_radio0.device='radio0'
+wireless.guest_radio0.mode='ap'
+wireless.guest_radio0.ssid='invitados'
+wireless.guest_radio0.network='lan'
+wireless.guest_radio0.disabled='1'
+wireless.sta_radio1=wifi-iface
+wireless.sta_radio1.device='radio1'
+wireless.sta_radio1.mode='sta'
+wireless.sta_radio1.ssid='uplink'
+`
+
+func TestParseUsteerProfile(t *testing.T) {
+	p := parseUsteerProfile(testUsteerShow, testWirelessShow, true, true, []string{"192.168.1.2"})
+
+	if !p.Installed || !p.Running {
+		t.Fatalf("installed/running mal: %+v", p)
+	}
+	if len(p.Network) != 1 || p.Network[0] != "lan" {
+		t.Fatalf("network mal: %v", p.Network)
+	}
+	if p.Aggressiveness != 2 {
+		t.Fatalf("aggressiveness mal: %d", p.Aggressiveness)
+	}
+	if len(p.SSIDList) != 2 || p.SSIDList[1] != "invitados" {
+		t.Fatalf("ssid_list mal: %v", p.SSIDList)
+	}
+	if len(p.MACList) != 2 {
+		t.Fatalf("mac list mal: %v", p.MACList)
+	}
+	if len(p.RemoteHosts) != 1 {
+		t.Fatalf("remote hosts mal: %v", p.RemoteHosts)
+	}
+
+	// Disabled and non-AP interfaces are dropped: they cannot steer anyone.
+	if len(p.Ifaces) != 2 {
+		t.Fatalf("esperaba 2 ifaces AP activas, hay %d: %+v", len(p.Ifaces), p.Ifaces)
+	}
+	if !p.Ifaces[0].K || !p.Ifaces[0].V || !p.Ifaces[0].R || p.Ifaces[0].MobilityDomain != "2025" {
+		t.Fatalf("iface radio0 mal: %+v", p.Ifaces[0])
+	}
+	if p.Ifaces[1].V {
+		t.Fatalf("radio1 deberia tener 802.11v apagado: %+v", p.Ifaces[1])
+	}
+	if !p.Ifaces[1].RandomBSSID {
+		t.Fatalf("radio1 tiene random_bssid=1 y no se marco: %+v", p.Ifaces[1])
+	}
+	if p.Ifaces[0].RandomBSSID {
+		t.Fatalf("radio0 no tiene random_bssid y se marco: %+v", p.Ifaces[0])
+	}
+}
+
+func profileFor(ssid, domain string, k, v, r bool) *UsteerProfile {
+	return &UsteerProfile{
+		Installed: true,
+		Running:   true,
+		Network:   []string{"lan"},
+		Ifaces: []UsteerIface{{
+			Section: "default_radio0", Device: "radio0", Network: "lan", SSID: ssid,
+			K: k, V: v, R: r, MobilityDomain: domain,
+		}},
+		RemoteHosts: []string{},
+	}
+}
+
+func issueCodes(issues []UsteerFleetIssue) []string {
+	out := []string{}
+	for _, is := range issues {
+		out = append(out, is.Code)
+	}
+	return out
+}
+
+func hasCode(issues []UsteerFleetIssue, code string) bool {
+	for _, is := range issues {
+		if is.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func TestEvaluateFlagsMobilityDomainMismatch(t *testing.T) {
+	local := profileFor("temiscira", "2025", true, true, true)
+	local.RemoteHosts = []string{"192.168.1.2"}
+	peer := profileFor("temiscira", "9999", true, true, true)
+	peer.RemoteHosts = []string{"192.168.1.1"}
+
+	nodes := []UsteerFleetNode{
+		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: local},
+		{ID: "n2", Name: "rt2", Address: "192.168.1.2:8090", Reachable: true, Profile: peer},
+	}
+	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
+	if !hasCode(issues, "mobility-domain-mismatch") {
+		t.Fatalf("falta mobility-domain-mismatch: %v", issueCodes(issues))
+	}
+	if hasCode(issues, "not-seen") {
+		t.Fatalf("los dos nodos se ven, no deberia haber not-seen: %v", issueCodes(issues))
+	}
+}
+
+func TestEvaluateFlagsSteeringFlags(t *testing.T) {
+	nodes := []UsteerFleetNode{
+		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true,
+			Profile: profileFor("temiscira", "2025", true, false, true)},
+	}
+	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
+	if !hasCode(issues, "steering-disabled") {
+		t.Fatalf("falta steering-disabled: %v", issueCodes(issues))
+	}
+}
+
+func TestEvaluateFlagsNodeNotSeen(t *testing.T) {
+	local := profileFor("temiscira", "2025", true, true, true)
+	local.RemoteHosts = []string{"192.168.1.2"}
+	peer := profileFor("temiscira", "2025", true, true, true)
+	peer.RemoteHosts = []string{"192.168.1.1"}
+
+	nodes := []UsteerFleetNode{
+		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: local},
+		{ID: "n2", Name: "rt2", Address: "192.168.1.2", Reachable: true, Profile: peer},
+		{ID: "n3", Name: "rt3", Address: "192.168.1.3", Reachable: true, Profile: profileFor("temiscira", "2025", true, true, true)},
+	}
+	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
+	if !hasCode(issues, "not-seen") {
+		t.Fatalf("falta not-seen: %v", issueCodes(issues))
+	}
+	found := false
+	for _, is := range issues {
+		if is.Code == "not-seen" && is.NodeID == "local" && strings.Contains(is.Detail, "192.168.1.3") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("esperaba que el nodo local no viera a 192.168.1.3: %+v", issues)
+	}
+}
+
+func TestEvaluateSkipsUnreachablePeers(t *testing.T) {
+	local := profileFor("temiscira", "2025", true, true, true)
+	local.RemoteHosts = []string{}
+	nodes := []UsteerFleetNode{
+		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: local},
+		{ID: "n2", Name: "rt2", Address: "192.168.1.2", Reachable: false, Error: "unreachable"},
+	}
+	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
+	if !hasCode(issues, "node-unreachable") {
+		t.Fatalf("falta node-unreachable: %v", issueCodes(issues))
+	}
+	if hasCode(issues, "not-seen") {
+		t.Fatalf("no deberia exigir ver a un nodo caido: %v", issueCodes(issues))
+	}
+}
+
+func TestEvaluateFlagsStoppedUsteer(t *testing.T) {
+	p := profileFor("temiscira", "2025", true, true, true)
+	p.Running = false
+	nodes := []UsteerFleetNode{
+		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: p},
+	}
+	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
+	if !hasCode(issues, "usteer-stopped") {
+		t.Fatalf("falta usteer-stopped: %v", issueCodes(issues))
+	}
+}
+
+func TestFetchUsteerPeerReadsTheProfileEndpoint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/login":
+			http.SetCookie(w, &http.Cookie{Name: "netgrip_session", Value: "tok", Path: "/"})
+			w.WriteHeader(http.StatusNoContent)
+		case "/api/usteer/profile":
+			c, err := r.Cookie("netgrip_session")
+			if err != nil || c.Value != "tok" {
+				http.Error(w, "no cookie", http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(UsteerProfile{
+				Installed: true, Running: true, Network: []string{"lan"},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	node := FleetNode{
+		ID: "n1", Name: "rt2",
+		Address:  strings.TrimPrefix(srv.URL, "http://"),
+		Password: "secreta",
+	}
+	got := fetchUsteerPeer(node)
+	if !got.Reachable || got.Profile == nil {
+		t.Fatalf("no leyo el perfil: %+v", got)
+	}
+	if !got.Profile.Running {
+		t.Fatalf("perfil inesperado: %+v", got.Profile)
+	}
+}
+
+func TestFetchUsteerPeerReportsOldPanels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/login":
+			http.SetCookie(w, &http.Cookie{Name: "netgrip_session", Value: "tok", Path: "/"})
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	node := FleetNode{
+		ID: "n1", Name: "rt2",
+		Address:  strings.TrimPrefix(srv.URL, "http://"),
+		Password: "secreta",
+	}
+	got := fetchUsteerPeer(node)
+	if got.Reachable {
+		t.Fatalf("un 404 no es alcanzable para el preflight: %+v", got)
+	}
+	if !strings.Contains(got.Error, "update this node first") {
+		t.Fatalf("mensaje poco claro: %q", got.Error)
+	}
+}
