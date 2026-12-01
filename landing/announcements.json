@@ -1,6 +1,18 @@
 {
  "announcements": [
   {
+   "id": "v0860-2026-12",
+   "urgency": "info",
+   "title": {
+    "es": "Novedades de la v0.86.0",
+    "en": "What's new in v0.86.0"
+   },
+   "body": {
+    "es": "El panel puede dar un token a cada móvil en vez de repartir la contraseña del router: se revoca solo ese móvil, se guarda hasheado y puede ser de solo lectura, en cuyo caso el router rechaza cualquier cambio. NetGrip Mobile imprime el enlace de emparejamiento y la app se queda con el token, no con la contraseña. Además, netgrip doctor dice qué soporta el router y qué falta. Las copias de configuración y de scripts se podan (se quedan las tres últimas) y el envío a NetPulse manda la copia nueva, no la vieja. La búsqueda de servicios rota la ventana cuando hay más equipos que sondeos y avisa de cuántos dejó fuera. Y los textos llaman al equipo por su rol: router, punto de acceso o switch.",
+    "en": "The panel can give every phone its own token instead of handing out the router password: revoking one phone does not touch the rest, tokens are stored hashed, and a read-only token is refused on every change. NetGrip Mobile prints the pairing link and keeps the token, never the password. Also, netgrip doctor reports what the router supports and what is missing. Config and script backups are pruned (the newest three stay) and the NetPulse push sends the new copy, not the old one. Service discovery rotates its window when there are more hosts than dials and says how many it left out. And the texts name the device by its role: router, access point or switch."
+   }
+  },
+  {
    "id": "v0850-2026-12",
    "urgency": "info",
    "title": {
