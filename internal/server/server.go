@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -124,6 +125,11 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("/", s.handleSPA)
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("GET /api/me", s.requireAuth(s.handleMe))
+	s.mux.HandleFunc("GET /api/whoami", s.requireAuth(s.handleWhoami))
+	s.mux.HandleFunc("GET /api/tokens", s.requireAuth(s.handleTokensList))
+	s.mux.HandleFunc("POST /api/tokens", s.requireAuth(s.handleTokenAdd))
+	s.mux.HandleFunc("DELETE /api/tokens/{name}", s.requireAuth(s.handleTokenDelete))
+	s.mux.HandleFunc("POST /api/pair", s.requireAuth(s.handlePair))
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/board", s.requireAuth(s.handleBoard))
 	s.mux.HandleFunc("GET /api/system", s.requireAuth(s.handleSystem))
@@ -675,18 +681,63 @@ func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// authenticate resolves who is calling. The panel's session cookie is the
+// owner of the router. A Bearer token is a per-device credential with its
+// own role (#947), independent of the password: revoking one phone does not
+// touch the rest.
+func (s *Server) authenticate(r *http.Request) (role auth.Role, subject, reissue string, ok bool) {
+	if c, legacyName, err := s.sessionCookie(r); err == nil &&
+		auth.ValidSessionToken(c.Value) && !s.isRevoked(c.Value) {
+		if legacyName {
+			return auth.RoleOwner, "owner", c.Value, true
+		}
+		return auth.RoleOwner, "owner", "", true
+	}
+	header := r.Header.Get("Authorization")
+	if strings.HasPrefix(header, "Bearer ") {
+		plain := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+		if t, found := auth.LookupToken(plain); found {
+			return t.Role, t.Name, "", true
+		}
+	}
+	return "", "", "", false
+}
+
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, legacyName, err := s.sessionCookie(r)
-		if err != nil || !auth.ValidSessionToken(c.Value) || s.isRevoked(c.Value) {
+		role, subject, reissue, ok := s.authenticate(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "login required")
 			return
 		}
-		if legacyName {
-			s.reissueUnderCurrentName(w, c.Value)
+		if reissue != "" {
+			s.reissueUnderCurrentName(w, reissue)
+		}
+		// A viewer token is read only for every route, present and future:
+		// the check lives here, not in each handler, so a new POST cannot
+		// forget it.
+		if role == auth.RoleViewer && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeError(w, http.StatusForbidden, "viewer token: read only")
+			return
+		}
+		if subject != "owner" {
+			// Handlers that care who is asking read it from the context;
+			// nothing in the panel needs it yet, but the audit trail of
+			// changes made with a token does.
+			r = r.WithContext(context.WithValue(r.Context(), tokenSubjectKey{}, subject))
 		}
 		next(w, r)
 	}
+}
+
+// tokenSubjectKey carries the token name of the caller through the request.
+type tokenSubjectKey struct{}
+
+// tokenSubject returns the name of the token that made the request, empty
+// when it was the panel session.
+func tokenSubject(r *http.Request) string {
+	name, _ := r.Context().Value(tokenSubjectKey{}).(string)
+	return name
 }
 
 func (s *Server) isRevoked(token string) bool {
