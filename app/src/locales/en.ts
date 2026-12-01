@@ -413,6 +413,10 @@ export default {
       title: "Folder sharing (Samba)",
       body: "It's the protocol Windows, Mac and most TVs understand. Turn it on and look for \\\\casa or \\\\192.168.8.1 from your computer.",
     },
+    minidlna: {
+      title: "Video and music sharing (DLNA)",
+      body: "The TV or player on your network finds the videos and music on the disk without installing anything. Turn it on and pick the folders.",
+    },
   },
   clock: {
     title: "Clock and time zone",

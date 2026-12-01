@@ -125,11 +125,6 @@ export function StoragePage() {
 
       {/* ════ Compartir en tu red (storage.md §3) ════ */}
       <Card index={1} title={t("storage.shareTitle")} icon={FolderSymlink}>
-        {probe && probe.devices.length === 0 && (
-          // #937: sin disco los servicios se pueden instalar y encender, pero
-          // no compartirán nada. Decirlo en vez de esconderlos.
-          <p className="mb-3 text-small text-muted">{t("storage.servicesNoDisk")}</p>
-        )}
         {error ? (
           errorBox
         ) : !probe ? (
@@ -310,6 +305,14 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
   const key = serviceKey(svc.name);
   const label = key ? t(`storage.service.${key}.label`) : svc.name;
   const desc = key ? t(`storage.service.${key}.desc`) : t("storage.serviceGeneric");
+  const noDisk = mounts.length === 0;
+  // #939: todo va en el chip. Descripción, ayuda del servicio y, si no hay
+  // disco, el aviso de que no compartirá nada. Nada de texto debajo.
+  const chipBody = [
+    desc,
+    key ? t(`help.${key}.body`) : "",
+    noDisk ? t("storage.servicesNoDisk") : "",
+  ].filter(Boolean).join("\n");
 
   const toggle = (on: boolean) => {
     setDoneText(t(on ? "storage.svcOnOk" : "storage.svcOffOk", { name: label }));
@@ -365,11 +368,8 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-body font-medium">{label}</p>
             <span className="font-mono text-caption text-faint">{svc.name}</span>
-            {key === "samba" && (
-              <HelpTip title={t("help.samba.title")} body={t("help.samba.body")} />
-            )}
+            <HelpTip title={label} body={chipBody} />
           </div>
-          <p className="text-small text-muted mt-0.5">{desc}</p>
           {canPickFolders && (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="text-caption text-faint">

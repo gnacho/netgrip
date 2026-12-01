@@ -412,6 +412,10 @@ export default {
       title: "Compartir carpetas (Samba)",
       body: "Es el protocolo que entienden Windows, Mac y la mayoría de TVs. Actívalo y busca \\\\casa o \\\\192.168.8.1 desde tu equipo.",
     },
+    minidlna: {
+      title: "Compartir vídeos y música (DLNA)",
+      body: "El televisor o el reproductor de tu red encuentra los vídeos y la música del disco sin instalar nada. Actívalo y elige las carpetas.",
+    },
   },
   clock: {
     title: "Reloj y zona horaria",
