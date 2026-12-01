@@ -40,6 +40,18 @@ func serveHTTPRedirect(httpsPort int) {
 }
 
 func main() {
+	// Maintenance subcommands run before any flag parsing: they are not the
+	// panel and must not start collectors or bind a port (#947, #949).
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "token":
+			os.Exit(tokenCommand(os.Args[2:]))
+		case "pair":
+			os.Exit(pairCommand(os.Args[2:]))
+		case "doctor":
+			os.Exit(doctorCommand(os.Args[2:]))
+		}
+	}
 	listen := flag.String("listen", "0.0.0.0", "listen address")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	restoreFdb := flag.Bool("restore-fdb", false, "re-apply the static FDB entries from fdb.conf and exit (called by netgrip-restore-rules at boot)")

@@ -1,0 +1,174 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gnacho/netgrip/internal/auth"
+)
+
+// newTokenServer builds a panel with the token registry and session secret in
+// a temp dir, so the suite never needs /etc or root.
+func newTokenServer(t *testing.T) *Server {
+	t.Helper()
+	dir := t.TempDir()
+	auth.SecretPathForTest(t, dir)
+	t.Cleanup(auth.SetTokensPathForTest(dir + "/netgrip.tokens"))
+	return New("", "test-version", false, "", 8090)
+}
+
+// doAs issues a request as the panel owner (cookie) or as a token holder.
+func doAs(t *testing.T, s *Server, method, target, body, bearer string) *httptest.ResponseRecorder {
+	t.Helper()
+	var req *http.Request
+	if body == "" {
+		req = httptest.NewRequest(method, target, nil)
+	} else {
+		req = httptest.NewRequest(method, target, strings.NewReader(body))
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	} else {
+		tok, err := auth.NewSessionToken(10 * time.Minute)
+		if err != nil {
+			t.Fatalf("issue session: %v", err)
+		}
+		req.AddCookie(s.sessionCookieFor(tok, 3600))
+	}
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func pairViewer(t *testing.T, s *Server) string {
+	t.Helper()
+	rec := doAs(t, s, http.MethodPost, "/api/pair", `{"name":"phone","role":"viewer"}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pair = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Link string `json:"link"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode pair: %v", err)
+	}
+	u, err := url.Parse(out.Link)
+	if err != nil || u.Scheme != "netgrip" || u.Host != "pair" {
+		t.Fatalf("link = %q (%v)", out.Link, err)
+	}
+	token := u.Query().Get("t")
+	if token == "" {
+		t.Fatalf("link carries no token: %q", out.Link)
+	}
+	return token
+}
+
+func TestWhoamiReportsOwnerForTheSessionCookie(t *testing.T) {
+	s := newTokenServer(t)
+	rec := doAs(t, s, http.MethodGet, "/api/whoami", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("whoami = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["role"] != "owner" || out["name"] != "owner" {
+		t.Fatalf("whoami = %v", out)
+	}
+}
+
+func TestPairMintsAViewerTokenThatAuthenticates(t *testing.T) {
+	s := newTokenServer(t)
+	token := pairViewer(t, s)
+
+	rec := doAs(t, s, http.MethodGet, "/api/whoami", "", token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("whoami with token = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["role"] != "viewer" || out["name"] != "phone" {
+		t.Fatalf("whoami with token = %v", out)
+	}
+}
+
+func TestViewerTokenIsReadOnlyEverywhere(t *testing.T) {
+	s := newTokenServer(t)
+	token := pairViewer(t, s)
+
+	if rec := doAs(t, s, http.MethodGet, "/api/version", "", token); rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/version as viewer = %d: %s", rec.Code, rec.Body.String())
+	}
+	// One route per verb and per area: the guard is in the middleware, so
+	// these are samples, not an exhaustive list.
+	writes := []struct{ method, target, body string }{
+		{http.MethodPost, "/api/sqm", `{"enabled":true,"download":100000,"upload":20000}`},
+		{http.MethodPost, "/api/reboot", ""},
+		{http.MethodPut, "/api/update/schedule", `{}`},
+		{http.MethodDelete, "/api/tokens/phone", ""},
+		{http.MethodPost, "/api/pair", `{"name":"other"}`},
+	}
+	for _, w := range writes {
+		rec := doAs(t, s, w.method, w.target, w.body, token)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s %s as viewer = %d, want 403", w.method, w.target, rec.Code)
+		}
+	}
+}
+
+func TestDeletingATokenKillsItImmediately(t *testing.T) {
+	s := newTokenServer(t)
+	token := pairViewer(t, s)
+
+	if rec := doAs(t, s, http.MethodDelete, "/api/tokens/phone", "", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doAs(t, s, http.MethodGet, "/api/whoami", "", token); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("whoami after delete = %d, want 401", rec.Code)
+	}
+}
+
+func TestTokenSurvivesAServerRestart(t *testing.T) {
+	dir := t.TempDir()
+	auth.SecretPathForTest(t, dir)
+	t.Cleanup(auth.SetTokensPathForTest(dir + "/netgrip.tokens"))
+	first := New("", "test-version", false, "", 8090)
+	token := pairViewer(t, first)
+
+	second := New("", "test-version", false, "", 8090)
+	if rec := doAs(t, second, http.MethodGet, "/api/version", "", token); rec.Code != http.StatusOK {
+		t.Fatalf("token after restart = %d, want 200", rec.Code)
+	}
+}
+
+func TestBadBearerIsUnauthorized(t *testing.T) {
+	s := newTokenServer(t)
+	for _, bearer := range []string{"ngt_nope", "not-a-token"} {
+		if rec := doAs(t, s, http.MethodGet, "/api/version", "", bearer); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("bearer %q = %d, want 401", bearer, rec.Code)
+		}
+	}
+}
+
+func TestTokenEndpointsListWhatWasIssued(t *testing.T) {
+	s := newTokenServer(t)
+	pairViewer(t, s)
+	rec := doAs(t, s, http.MethodGet, "/api/tokens", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Tokens []auth.Token `json:"tokens"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if len(out.Tokens) != 1 || out.Tokens[0].Name != "phone" || out.Tokens[0].Role != auth.RoleViewer {
+		t.Fatalf("tokens = %+v", out.Tokens)
+	}
+	if out.Tokens[0].Hash != "" {
+		t.Fatal("the list leaked a hash")
+	}
+}
