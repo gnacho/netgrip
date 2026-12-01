@@ -310,6 +310,10 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
   const key = serviceKey(svc.name);
   const label = key ? t(`storage.service.${key}.label`) : svc.name;
   const desc = key ? t(`storage.service.${key}.desc`) : t("storage.serviceGeneric");
+  // #939: una frase en el chip, sin texto debajo. Lo de que no hay disco ya
+  // lo dice la tarjeta de discos. El título es el protocolo, no la etiqueta
+  // de la fila, que ya está al lado.
+  const chipTitle = key === "samba" ? "Samba" : key === "minidlna" ? "DLNA" : label;
 
   const toggle = (on: boolean) => {
     setDoneText(t(on ? "storage.svcOnOk" : "storage.svcOffOk", { name: label }));
@@ -365,11 +369,8 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-body font-medium">{label}</p>
             <span className="font-mono text-caption text-faint">{svc.name}</span>
-            {key === "samba" && (
-              <HelpTip title={t("help.samba.title")} body={t("help.samba.body")} />
-            )}
+            <HelpTip title={chipTitle} body={desc} />
           </div>
-          <p className="text-small text-muted mt-0.5">{desc}</p>
           {canPickFolders && (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="text-caption text-faint">
