@@ -50,6 +50,11 @@ const state = {
   drift: structuredClone(D.demoDriftClean),
   snapshots: [...D.demoSnapshots],
   vlans: structuredClone(D.demoVlans),
+  vlanNetworks: [
+    { vid: 1, name: "Casa", gateway: "192.168.8.1", netmask: "255.255.255.0", dhcp: true, dhcp_start: 100, dhcp_limit: 150, internet: true, ports: ["lan1", "lan2"], trunks: ["lan3"], managed: true },
+    { vid: 20, name: "Invitados", gateway: "192.168.20.1", netmask: "255.255.255.0", dhcp: true, dhcp_start: 100, dhcp_limit: 100, internet: false, ports: ["lan4"], trunks: [], managed: true },
+    { vid: 30, name: "", gateway: "", netmask: "", dhcp: false, dhcp_start: 0, dhcp_limit: 0, internet: false, ports: [], trunks: ["lan4"], managed: false, problem: "only tagged on the switch, no network" },
+  ],
   lag: structuredClone(D.demoLag),
   portRoles: structuredClone(D.demoPortRoles),
   firewall: structuredClone(D.demoFirewall),
@@ -774,6 +779,20 @@ export const demoApi: typeof api = {
   vlans: () => get(state.vlans),
   setVlan: async () => write(state.vlans),
   deleteVlan: async () => write(state.vlans),
+  vlanNetworks: async () => structuredClone(state.vlanNetworks),
+  saveVlanNetwork: async (n: any) => {
+    await wait(700, 1100);
+    const i = state.vlanNetworks.findIndex((x) => x.vid === n.vid);
+    const saved = { ...n, managed: true, problem: undefined };
+    if (i >= 0) state.vlanNetworks[i] = saved;
+    else state.vlanNetworks.push(saved);
+    return structuredClone(state.vlanNetworks);
+  },
+  deleteVlanNetwork: async (vid: number) => {
+    await wait(700, 1100);
+    state.vlanNetworks = state.vlanNetworks.filter((x) => x.vid !== vid);
+    return structuredClone(state.vlanNetworks);
+  },
   lag: () => get(state.lag),
   setLag: async (cfg) => {
     await wait(800, 1500);

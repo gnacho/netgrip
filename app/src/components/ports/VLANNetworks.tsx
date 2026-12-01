@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Network, Pencil, Plus, Trash2 } from "lucide-react";
+import { api } from "../../api";
+import type { VLANNetwork, VLANProbe } from "../../types";
+import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
+import { VLANTable } from "./VLANTable";
+
+type Mode = "simple" | "advanced";
+
+const EMPTY: VLANNetwork = {
+  vid: 0, name: "", gateway: "192.168.20.1", netmask: "255.255.255.0",
+  dhcp: true, dhcp_start: 100, dhcp_limit: 100, internet: true,
+  ports: [], trunks: [], managed: true,
+};
+
+type PortRole = "none" | "access" | "trunk";
+
+/**
+ * #956: Puertos > VLANs con dos modos. "Redes" crea la VLAN completa
+ * (interfaz, DHCP y zona de firewall) y "Avanzado" mantiene la matriz.
+ */
+export function VLANSection() {
+  const { t } = useTranslation();
+  const [mode, setMode] = useState<Mode>("simple");
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-1 rounded-lg border border-border bg-surface p-1 self-start">
+        {(["simple", "advanced"] as Mode[]).map((m) => (
+          <Button
+            key={m}
+            size="sm"
+            variant={mode === m ? "secondary" : "ghost"}
+            onClick={() => setMode(m)}
+          >
+            {t(m === "simple" ? "ports.vlanMode.simple" : "ports.vlanMode.advanced")}
+          </Button>
+        ))}
+      </div>
+      {mode === "simple" ? <VLANNetworks /> : <VLANTable />}
+    </div>
+  );
+}
+
+export function VLANNetworks() {
+  const { t } = useTranslation();
+  const [networks, setNetworks] = useState<VLANNetwork[]>();
+  const [vlans, setVlans] = useState<VLANProbe>();
+  const [error, setError] = useState<string>();
+  const [editing, setEditing] = useState<VLANNetwork>();
+  const [saving, setSaving] = useState(false);
+  const [toDelete, setToDelete] = useState<VLANNetwork>();
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(undefined);
+    try {
+      const [n, v] = await Promise.all([api.vlanNetworks(), api.vlans()]);
+      setNetworks(n);
+      setVlans(v);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async (n: VLANNetwork) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const fresh = await api.saveVlanNetwork(n);
+      setNetworks(fresh);
+      setEditing(undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    setError(undefined);
+    try {
+      const fresh = await api.deleteVlanNetwork(toDelete.vid);
+      setNetworks(fresh);
+      setToDelete(undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (vlans && !vlans.applicable) return null;
+
+  return (
+    <Card index={0} icon={Network} title={t("ports.vlanMode.networksTitle")}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-small text-muted max-w-[70ch]">{t("ports.vlanMode.networksHelp")}</p>
+        <Button size="sm" icon={Plus} onClick={() => setEditing({ ...EMPTY, ports: [], trunks: [] })}>
+          {t("ports.vlanMode.create")}
+        </Button>
+      </div>
+
+      {error && <div className="mt-3"><Banner tone="danger">{error}</Banner></div>}
+
+      <div className="mt-4">
+        {!networks ? (
+          <SkeletonRows rows={2} />
+        ) : networks.length === 0 ? (
+          <EmptyState
+            small
+            illustration={<Network size={24} />}
+            title={t("ports.vlanMode.empty")}
+            body={t("ports.vlanMode.emptyBody")}
+          />
+        ) : (
+          <div className="flex flex-col gap-2">
+            {networks.map((n) => (
+              <div key={n.vid} className="rounded-lg border border-border bg-surface p-3">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-body font-medium">{n.name || `VLAN ${n.vid}`}</p>
+                      <span className="font-mono text-caption text-faint">VLAN {n.vid}</span>
+                      {!n.managed && <Pill tone="muted">{t("ports.vlanMode.switchOnly")}</Pill>}
+                      {n.managed && <Pill tone={n.dhcp ? "ok" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
+                    </div>
+                    {n.managed ? (
+                      <p className="mt-0.5 text-caption text-muted font-mono">
+                        {n.gateway || "?"}/{n.netmask} · {n.ports.length + n.trunks.length} {t("ports.vlanMode.ports")}
+                        {!n.internet && ` · ${t("ports.vlanMode.noInternet")}`}
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-caption text-muted">{n.problem}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...n })}>
+                      {n.managed ? t("common.edit") : t("ports.vlanMode.giveNetwork")}
+                    </Button>
+                    {n.managed && (
+                      <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
+                        {t("common.delete")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {editing && (
+        <NetworkEditor
+          initial={editing}
+          ports={vlans?.ports ?? []}
+          saving={saving}
+          onCancel={() => setEditing(undefined)}
+          onSave={save}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(undefined)}
+        onConfirm={remove}
+        busy={deleting}
+        title={t("ports.vlanMode.deleteTitle", { name: toDelete?.name || toDelete?.vid })}
+        consequence={t("ports.vlanMode.deleteBody")}
+        confirmLabel={t("common.delete")}
+      />
+    </Card>
+  );
+}
+
+function NetworkEditor({ initial, ports, saving, onCancel, onSave }: {
+  initial: VLANNetwork;
+  ports: string[];
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (n: VLANNetwork) => void;
+}) {
+  const { t } = useTranslation();
+  const [form, setForm] = useState<VLANNetwork>(initial);
+  const set = <K extends keyof VLANNetwork>(key: K, value: VLANNetwork[K]) =>
+    setForm((cur) => ({ ...cur, [key]: value }));
+
+  const role = (port: string): PortRole =>
+    form.ports.includes(port) ? "access" : form.trunks.includes(port) ? "trunk" : "none";
+  const setRole = (port: string, value: PortRole) => {
+    setForm((cur) => ({
+      ...cur,
+      ports: value === "access" ? [...cur.ports.filter((p) => p !== port), port] : cur.ports.filter((p) => p !== port),
+      trunks: value === "trunk" ? [...cur.trunks.filter((p) => p !== port), port] : cur.trunks.filter((p) => p !== port),
+    }));
+  };
+
+  const editingExisting = initial.vid > 0;
+
+  return (
+    <Modal
+      open
+      onClose={onCancel}
+      title={editingExisting ? t("ports.vlanMode.editTitle") : t("ports.vlanMode.createTitle")}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button loading={saving} onClick={() => onSave(form)}>{t("common.save")}</Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t("ports.vlanMode.name")}>
+          <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
+        </Field>
+        <Field label={t("ports.vlanMode.vid")}>
+          <Input
+            mono
+            inputMode="numeric"
+            value={String(form.vid || "")}
+            disabled={editingExisting}
+            onChange={(e) => set("vid", Number(e.target.value))}
+          />
+        </Field>
+        <Field label={t("ports.vlanMode.gateway")}>
+          <Input mono value={form.gateway} onChange={(e) => set("gateway", e.target.value)} />
+        </Field>
+        <Field label={t("ports.vlanMode.netmask")}>
+          <select
+            className="w-full rounded-[10px] bg-fill px-3 py-2 text-small ring-focus"
+            value={form.netmask}
+            onChange={(e) => set("netmask", e.target.value)}
+          >
+            <option value="255.255.255.0">255.255.255.0</option>
+            <option value="255.255.0.0">255.255.0.0</option>
+          </select>
+        </Field>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-body font-medium">{t("ports.vlanMode.dhcp")}</p>
+          <p className="text-caption text-muted">{t("ports.vlanMode.dhcpHint")}</p>
+        </div>
+        <Toggle checked={form.dhcp} onChange={(v) => set("dhcp", v)} label={t("ports.vlanMode.dhcp")} />
+      </div>
+      {form.dhcp && (
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <Field label={t("ports.vlanMode.dhcpStart")}>
+            <Input mono inputMode="numeric" value={String(form.dhcp_start)} onChange={(e) => set("dhcp_start", Number(e.target.value))} />
+          </Field>
+          <Field label={t("ports.vlanMode.dhcpLimit")}>
+            <Input mono inputMode="numeric" value={String(form.dhcp_limit)} onChange={(e) => set("dhcp_limit", Number(e.target.value))} />
+          </Field>
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-body font-medium">{t("ports.vlanMode.internet")}</p>
+          <p className="text-caption text-muted">{t("ports.vlanMode.internetHint")}</p>
+        </div>
+        <Toggle checked={form.internet} onChange={(v) => set("internet", v)} label={t("ports.vlanMode.internet")} />
+      </div>
+
+      <div className="mt-3">
+        <p className="text-body font-medium">{t("ports.vlanMode.portsTitle")}</p>
+        <p className="text-caption text-muted">{t("ports.vlanMode.portsHint")}</p>
+        <div className="mt-2 flex flex-col gap-1.5">
+          {ports.map((p) => (
+            <label key={p} className="flex items-center gap-2">
+              <span className="w-16 font-mono text-small">{p}</span>
+              <select
+                className="rounded-[10px] bg-fill px-2 py-1 text-small ring-focus"
+                value={role(p)}
+                onChange={(e) => setRole(p, e.target.value as PortRole)}
+              >
+                <option value="none">{t("ports.vlanMode.portNone")}</option>
+                <option value="access">{t("ports.vlanMode.portAccess")}</option>
+                <option value="trunk">{t("ports.vlanMode.portTrunk")}</option>
+              </select>
+            </label>
+          ))}
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -2014,3 +2014,19 @@ export interface MCPSet {
   token: string;
   rate_per_min: number;
 }
+
+/** VLAN gestionada como red (interfaz + DHCP + firewall, #956). */
+export interface VLANNetwork {
+  vid: number;
+  name: string;
+  gateway: string;
+  netmask: string;
+  dhcp: boolean;
+  dhcp_start: number;
+  dhcp_limit: number;
+  internet: boolean;
+  ports: string[];
+  trunks: string[];
+  managed: boolean;
+  problem?: string;
+}

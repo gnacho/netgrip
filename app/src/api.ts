@@ -734,6 +734,21 @@ const realApi = {
     request<import("./types").DriftProbe>("/api/drift"),
   vlans: () =>
     request<import("./types").VLANProbe>("/api/vlans"),
+  vlanNetworks: () =>
+    request<import("./types").VLANNetwork[]>("/api/vlans/networks"),
+  saveVlanNetwork: (n: import("./types").VLANNetwork) =>
+    request<import("./types").VLANNetwork[]>("/api/vlans/network", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(n),
+    }),
+  deleteVlanNetwork: (vid: number) =>
+    request<import("./types").VLANNetwork[]>("/api/vlans/network", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vid }),
+    }),
+
   setVlan: (edit: import("./types").VLANEdit) =>
     request<import("./types").ModuleResult<import("./types").VLANProbe>>("/api/vlans", {
       method: "POST",

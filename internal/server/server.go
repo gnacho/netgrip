@@ -283,6 +283,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/vlans", s.requireAuth(s.handleVLANsGet))
 	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.handleVLANsSet))
 	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.handleVLANsDelete))
+	s.mux.HandleFunc("GET /api/vlans/networks", s.requireAuth(s.handleVLANNetworksGet))
+	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.handleVLANNetworkSet))
+	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
 	s.mux.HandleFunc("GET /api/stp", s.requireAuth(s.handleSTPGet))
 	s.mux.HandleFunc("POST /api/stp/bridge", s.requireAuth(s.handleSTPBridgeSet))
 	s.mux.HandleFunc("POST /api/stp/port", s.requireAuth(s.handleSTPPortSet))
@@ -2851,6 +2854,30 @@ func (s *Server) handleVLANsDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.DeleteVLAN(req.VID)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleVLANNetworksGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeVLANNetworks())
+}
+
+func (s *Server) handleVLANNetworkSet(w http.ResponseWriter, r *http.Request) {
+	var n modules.VLANNetwork
+	if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SaveVLANNetwork(n)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleVLANNetworkDelete(w http.ResponseWriter, r *http.Request) {
+	var req vlanDeleteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.DeleteVLANNetwork(req.VID)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
