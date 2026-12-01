@@ -81,20 +81,28 @@ func lanDiscoverKindsForPort(p int) []LanServiceCatalogEntry {
 // skipping combinations already present in the stored services and trimming
 // the host list when the total would exceed maxDials. It returns the targets
 // and how many hosts were dropped by trimming.
-func planLanDiscovery(hosts []LanHost, existing []LanService, maxDials int) ([]lanDiscoverTarget, int) {
+func planLanDiscovery(hosts []LanHost, existing []LanService, maxDials, start int) ([]lanDiscoverTarget, int) {
 	ports := lanDiscoverUniquePorts()
 	if len(hosts) == 0 || len(ports) == 0 || maxDials <= 0 {
 		return nil, 0
 	}
 
 	skipped := 0
-	maxHosts := maxDials / len(ports)
-	if maxHosts < 1 {
-		maxHosts = 1
-	}
+	maxHosts := lanDiscoveryHostBudget(maxDials, len(ports))
 	if len(hosts) > maxHosts {
 		skipped = len(hosts) - maxHosts
-		hosts = hosts[:maxHosts]
+		// Rotate instead of always taking the head of the list (#908): with
+		// a stable host order the same hosts were dropped on every run, so a
+		// service on a skipped host could never be suggested.
+		start %= len(hosts)
+		if start < 0 {
+			start = 0
+		}
+		window := make([]LanHost, 0, maxHosts)
+		for i := 0; i < maxHosts; i++ {
+			window = append(window, hosts[(start+i)%len(hosts)])
+		}
+		hosts = window
 	}
 
 	// Index existing host:port combos (case-insensitive host), resolving URL
@@ -132,6 +140,43 @@ func planLanDiscovery(hosts []LanHost, existing []LanService, maxDials int) ([]l
 	return targets, skipped
 }
 
+// lanDiscoveryHostBudget is how many hosts fit in the dial cap, given how
+// many ports each host is tried on. Never zero: one host is always scanned.
+func lanDiscoveryHostBudget(maxDials, portCount int) int {
+	if portCount <= 0 {
+		return 1
+	}
+	budget := maxDials / portCount
+	if budget < 1 {
+		budget = 1
+	}
+	return budget
+}
+
+var (
+	lanDiscoveryCursorMu sync.Mutex
+	lanDiscoveryCursor   int
+)
+
+// lanDiscoveryStart takes the current cursor and lanDiscoveryAdvance moves it
+// past the window that was just scanned. The cursor lives in memory: after a
+// restart the first scan starts at the top of the list again, which is what
+// the user expects from a fresh panel.
+func lanDiscoveryStart() int {
+	lanDiscoveryCursorMu.Lock()
+	defer lanDiscoveryCursorMu.Unlock()
+	return lanDiscoveryCursor
+}
+
+func lanDiscoveryAdvance(step, total int) {
+	if total <= 0 || step <= 0 {
+		return
+	}
+	lanDiscoveryCursorMu.Lock()
+	defer lanDiscoveryCursorMu.Unlock()
+	lanDiscoveryCursor = (lanDiscoveryCursor + step) % total
+}
+
 // DiscoverLanServices scans the catalog's well-known ports against known LAN
 // hosts and returns suggestions only. It never writes to storage.
 func DiscoverLanServices() (*LanDiscoveryResult, error) {
@@ -139,7 +184,11 @@ func DiscoverLanServices() (*LanDiscoveryResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	targets, skipped := planLanDiscovery(lanServiceHosts(), cfg.Services, lanDiscoverMaxDials)
+	hosts := lanServiceHosts()
+	start := lanDiscoveryStart()
+	targets, skipped := planLanDiscovery(hosts, cfg.Services, lanDiscoverMaxDials, start)
+	// Move the window so the next search covers the hosts this one left out.
+	lanDiscoveryAdvance(lanDiscoveryHostBudget(lanDiscoverMaxDials, len(lanDiscoverUniquePorts())), len(hosts))
 
 	return &LanDiscoveryResult{
 		Suggestions:  probeDiscoveryTargets(targets),

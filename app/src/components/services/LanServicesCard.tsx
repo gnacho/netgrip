@@ -118,7 +118,18 @@ export function LanServicesCard() {
       const res = await api.discoverLanServices();
       const found = res.suggestions ?? [];
       setSuggestions(found);
-      if (found.length === 0) {
+      const skipped = res.skipped_hosts ?? 0;
+      if (skipped > 0) {
+        // El tope de sondeos deja equipos fuera: decirlo y recordar que la
+        // siguiente busqueda empieza por donde esta termino (#908).
+        toast.push({
+          tone: "info",
+          text: t("lanservices.scanPartial", {
+            scanned: res.scanned_hosts,
+            total: res.scanned_hosts + skipped,
+          }),
+        });
+      } else if (found.length === 0) {
         toast.push({ tone: "info", text: t("lanservices.noResults") });
       }
     } catch (e) {
