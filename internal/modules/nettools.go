@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,7 +20,14 @@ var uciConfigs = []string{
 	"system", "dropbear", "uhttpd", "sqm", "ddns", "mwan3",
 }
 
-const snapshotDir = "/etc/netgrip/snapshots"
+// maxSnapshots bounds the copies kept on the overlay. The wizard and the
+// NetPulse config_backup event both create snapshots, so without a cap a
+// long-lived router accumulates them forever. The oldest beyond this many
+// are removed; any export has to happen before they age out.
+const maxSnapshots = 3
+
+// var so tests can point it at a temporary directory.
+var snapshotDir = "/etc/netgrip/snapshots"
 
 type ConfigSnapshot struct {
 	ID        string `json:"id"`
@@ -76,6 +84,34 @@ func ListSnapshots() []ConfigSnapshot {
 	return snaps
 }
 
+// PruneSnapshots keeps the newest maxSnapshots config snapshots and removes
+// the rest. It runs at startup too, so copies left by older builds are
+// collected without waiting for the next snapshot. Only valid snapshot ids
+// are touched: anything else in the directory is left alone.
+func PruneSnapshots() {
+	pruneSnapshots(maxSnapshots)
+}
+
+func pruneSnapshots(keep int) {
+	if keep < 0 {
+		return
+	}
+	snaps := ListSnapshots()
+	if len(snaps) <= keep {
+		return
+	}
+	for _, snap := range snaps[keep:] {
+		if !isValidSnapshotID(snap.ID) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(snapshotDir, snap.ID)); err != nil {
+			log.Printf("netgrip: prune snapshot %s: %v", snap.ID, err)
+			continue
+		}
+		log.Printf("netgrip: pruned snapshot %s (keeping the newest %d)", snap.ID, keep)
+	}
+}
+
 func CreateSnapshot() (*ConfigSnapshot, error) {
 	InvalidateKey("drift")
 	id := time.Now().Format("20060102-150405")
@@ -98,6 +134,7 @@ func CreateSnapshot() (*ConfigSnapshot, error) {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("no configs exported")
 	}
+	pruneSnapshots(maxSnapshots)
 	return &ConfigSnapshot{ID: id, Timestamp: time.Now().Unix(), Configs: count}, nil
 }
 
