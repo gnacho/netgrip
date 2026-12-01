@@ -1,11 +1,11 @@
 {
-  "tag_name": "v0.85.0",
-  "body": "## What's Changed\n* fix(ci): stage the webdav init for packages and skip empty checksum uploads by @gnacho in https://github.com/gnacho/netgrip/pull/890\n* fix(access): report the real panel port and make the card read-first with a confirm window (#912) by @gnacho in https://github.com/gnacho/netgrip/pull/915\n* fix(panel): notice an update applied outside the open tab by @gnacho in https://github.com/gnacho/netgrip/pull/892\n* feat(overview): identity row under the health block with Wi-Fi, IoT and guest state by @gnacho in https://github.com/gnacho/netgrip/pull/895\n* feat(overview): show the line provider and a scheduled speed test (#919) by @gnacho in https://github.com/gnacho/netgrip/pull/921\n* feat(dpi): install netifyd from the application traffic empty state by @gnacho in https://github.com/gnacho/netgrip/pull/896\n* fix(upnp): keep the not-installed card in one row by @gnacho in https://github.com/gnacho/netgrip/pull/900\n* fix(iot): move the home devices WiFi switch on click, not on the router answer by @gnacho in https://github.com/gnacho/netgrip/pull/901\n* perf(lan): read the reservations from a single uci show by @gnacho in https://github.com/gnacho/netgrip/pull/902\n* chore(vpn): state the Tailscale third-party risk in the cloud warning by @gnacho in https://github.com/gnacho/netgrip/pull/905\n* perf(discover): dial the LAN with more workers and a LAN-scale timeout by @gnacho in https://github.com/gnacho/netgrip/pull/907\n* feat(channels): scan on demand and tell a failed scan from no radios by @gnacho in https://github.com/gnacho/netgrip/pull/910\n* chore(settings): drop the NetPulse agent status chip by @gnacho in https://github.com/gnacho/netgrip/pull/913\n* feat(clock): hide the time zone form behind an edit icon and propose the zone NTP pool by @gnacho in https://github.com/gnacho/netgrip/pull/914\n* fix(overview): let the DOM order place the cards on mobile by @gnacho in https://github.com/gnacho/netgrip/pull/922\n* fix(access): label LuCI ports honestly and move the warnings to hover and confirm by @gnacho in https://github.com/gnacho/netgrip/pull/924\n* fix(access): move cancel to the card header so it is easy to find by @gnacho in https://github.com/gnacho/netgrip/pull/925\n* Center the wizard and widen it on large screens by @gnacho in https://github.com/gnacho/netgrip/pull/930\n* Access card: honest router row, panel port in HTTPS on the standard port by @gnacho in https://github.com/gnacho/netgrip/pull/932\n* fix(overview): working health chips, IoT under Wi-Fi and one uplink card by @gnacho in https://github.com/gnacho/netgrip/pull/928\n\n\n**Full Changelog**: https://github.com/gnacho/netgrip/compare/v0.84.0...v0.85.0",
+  "tag_name": "v0.86.0",
+  "body": "The panel can now hand a phone its own token instead of the router password. A token has a name, a role and a life of its own: it is stored hashed, `netgrip token list` shows it, `netgrip token del phone` kills it without touching anyone else, and a `viewer` token is refused on every non-GET, in the middleware, so a route added later cannot forget it. Changing the password no longer forces every paired device through the login again. The panel's own session is still the password and behaves as before.\n\nNetGrip Mobile pairs with `netgrip pair`, which prints a `netgrip://pair?u=&t=&n=` link: the app probes the address, asks the router who it is, and keeps the token encrypted. A viewer session shows a banner and the app stops sending writes on its own, because the router already says no. The design and its trade-offs are in ADR-007.\n\n`netgrip doctor` answers the question we kept answering by hand: what this router supports, what is missing, and what the self-test measured. `--report` prints one line with the fields the hardware matrix needs, `unknown` where the router cannot prove something, and the exit code only fails on a required check.\n\nCopies had no lid. Config snapshots piled up on the overlay every time the wizard or a NetPulse backup ran, and every self-update that changed a script left another `.bak-` behind. The newest three of each now stay and the rest are collected, including the leftovers a device already had. Fixing that exposed the push: it was sending the oldest snapshot, not the newest, because `ListSnapshots` answers newest first and the code took the last element. One copy hid it. Several did not.\n\n## Fixes worth naming\n\n- Service discovery scanned the first slice of a stable host list, so the same hosts were dropped on every run and a service there could never be suggested. The window now rotates and the card says how many devices were left out.\n- The panel calls the machine it runs on by its detected role: router, access point or switch. The login, the overview, the storage page and the update card stop saying \"router\" on a switch.\n- The apply-rollback invariants are documented in ADR-006 and pinned: a stale timer cannot revert a newer change, and the revert closure runs at most once.\n- The README documents tokens, pairing and doctor, and no longer claims the MCP endpoint is the only one taking a bearer token.\n\n## Everything in this release\n\n- Per-device tokens with an owner/viewer role, `Authorization: Bearer` next to the session cookie, `/api/whoami`, `/api/tokens`, `/api/pair`, `netgrip token` and `netgrip pair` (#947)\n- `netgrip doctor` with `--json` and `--report` for the hardware matrix (#949)\n- Config snapshot and managed-script retention, pruned on create and at startup (#943)\n- NetPulse config push sends the newest snapshot (#945)\n- Discovery rotates its window and reports what it skipped (#908)\n- Device noun follows the detected role (#941)\n- Apply-rollback invariants tested and documented (#948)\n",
   "assets": [
     {
       "name": "netgrip-linux-amd64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-amd64",
-      "size": 4953084
+      "size": 4984764
     },
     {
       "name": "netgrip-linux-amd64.sha256",
@@ -20,7 +20,7 @@
     {
       "name": "netgrip-linux-arm64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-arm64",
-      "size": 4096160
+      "size": 4120892
     },
     {
       "name": "netgrip-linux-arm64.sha256",
@@ -35,7 +35,7 @@
     {
       "name": "netgrip-linux-armv5",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv5",
-      "size": 4143072
+      "size": 4169084
     },
     {
       "name": "netgrip-linux-armv5.sha256",
@@ -50,7 +50,7 @@
     {
       "name": "netgrip-linux-armv6",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv6",
-      "size": 4137880
+      "size": 4163312
     },
     {
       "name": "netgrip-linux-armv6.sha256",
@@ -65,7 +65,7 @@
     {
       "name": "netgrip-linux-armv7",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv7",
-      "size": 4130772
+      "size": 4156388
     },
     {
       "name": "netgrip-linux-armv7.sha256",
@@ -80,7 +80,7 @@
     {
       "name": "netgrip-linux-mips",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mips",
-      "size": 4037380
+      "size": 4061844
     },
     {
       "name": "netgrip-linux-mips.sha256",
@@ -95,7 +95,7 @@
     {
       "name": "netgrip-linux-mipsle",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mipsle",
-      "size": 4106276
+      "size": 4130532
     },
     {
       "name": "netgrip-linux-mipsle.sha256",
