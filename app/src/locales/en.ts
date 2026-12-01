@@ -3215,6 +3215,7 @@ export default {
     discover: "Discover services",
     discovering: "Scanning...",
     suggestionsTitle: "Suggestions ({{count}})",
+    scanPartial: "Scanned {{scanned}} of {{total}} devices. Search again to cover the rest.",
     noResults: "No known services found on the network.",
     addSuggestion: "Add",
     dismiss: "Dismiss",

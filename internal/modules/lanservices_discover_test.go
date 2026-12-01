@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,7 @@ func TestPlanLanDiscovery(t *testing.T) {
 	ports := lanDiscoverUniquePorts()
 
 	t.Run("generates hosts x ports targets", func(t *testing.T) {
-		targets, skipped := planLanDiscovery(hosts, nil, 400)
+		targets, skipped := planLanDiscovery(hosts, nil, 400, 0)
 		if skipped != 0 {
 			t.Fatalf("unexpected skip: %d", skipped)
 		}
@@ -68,7 +69,7 @@ func TestPlanLanDiscovery(t *testing.T) {
 		existing := []LanService{
 			{ID: "jellyfin", Name: "Jellyfin", Kind: "jellyfin", Host: "NAS", Port: 8096, Scheme: "http"},
 		}
-		targets, _ := planLanDiscovery(hosts, existing, 400)
+		targets, _ := planLanDiscovery(hosts, existing, 400, 0)
 		if len(targets) != len(hosts)*len(ports)-1 {
 			t.Fatalf("expected one dedup, got %d targets", len(targets))
 		}
@@ -83,7 +84,7 @@ func TestPlanLanDiscovery(t *testing.T) {
 		existing := []LanService{
 			{ID: "proxy", Name: "Proxy", Kind: "custom", URL: "http://tv:8096"},
 		}
-		targets, _ := planLanDiscovery(hosts, existing, 400)
+		targets, _ := planLanDiscovery(hosts, existing, 400, 0)
 		for _, tg := range targets {
 			if strings.EqualFold(tg.Host.Name, "tv") && tg.Port == 8096 {
 				t.Fatal("existing tv:8096 (via url) should have been deduped")
@@ -96,7 +97,7 @@ func TestPlanLanDiscovery(t *testing.T) {
 		for i := range manyHosts {
 			manyHosts[i] = LanHost{Name: "h" + string(rune('a'+i)), IP: "192.168.8.1"}
 		}
-		targets, skipped := planLanDiscovery(manyHosts, nil, 4*len(ports))
+		targets, skipped := planLanDiscovery(manyHosts, nil, 4*len(ports), 0)
 		if skipped != 10-4 {
 			t.Fatalf("expected 6 skipped, got %d", skipped)
 		}
@@ -107,9 +108,63 @@ func TestPlanLanDiscovery(t *testing.T) {
 
 	t.Run("skips hosts without ip", func(t *testing.T) {
 		noIP := []LanHost{{Name: "ghost", IP: ""}}
-		targets, _ := planLanDiscovery(noIP, nil, 400)
+		targets, _ := planLanDiscovery(noIP, nil, 400, 0)
 		if len(targets) != 0 {
 			t.Fatalf("expected no targets for empty-ip host, got %d", len(targets))
 		}
 	})
+}
+
+// With more hosts than the dial budget allows, consecutive runs must not scan
+// the same window: otherwise the hosts dropped by the cap never get a chance
+// (#908).
+func TestPlanLanDiscoveryRotatesTheWindow(t *testing.T) {
+	ports := lanDiscoverUniquePorts()
+	maxDials := 4 * len(ports) // four hosts per run
+	hosts := make([]LanHost, 10)
+	for i := range hosts {
+		hosts[i] = LanHost{Name: fmt.Sprintf("host%d", i), IP: fmt.Sprintf("192.168.1.%d", 10+i)}
+	}
+
+	first, skipped := planLanDiscovery(hosts, nil, maxDials, 0)
+	second, skippedSecond := planLanDiscovery(hosts, nil, maxDials, 4)
+
+	if skipped != 6 || skippedSecond != 6 {
+		t.Fatalf("skipped = %d and %d, want 6 in both runs", skipped, skippedSecond)
+	}
+	if len(first) == 0 || len(second) == 0 {
+		t.Fatal("both runs should plan targets")
+	}
+	if first[0].Host.Name == second[0].Host.Name {
+		t.Fatalf("both runs start at %q: the window did not rotate", first[0].Host.Name)
+	}
+	seen := map[string]bool{}
+	for _, tgt := range first {
+		seen[tgt.Host.Name] = true
+	}
+	for _, tgt := range second {
+		if seen[tgt.Host.Name] {
+			t.Fatalf("host %q was scanned twice instead of covering the skipped ones", tgt.Host.Name)
+		}
+	}
+}
+
+func TestLanDiscoveryCursorAdvancesAndWraps(t *testing.T) {
+	oldCursor := lanDiscoveryCursor
+	lanDiscoveryCursor = 0
+	t.Cleanup(func() { lanDiscoveryCursor = oldCursor })
+
+	lanDiscoveryAdvance(4, 10)
+	if got := lanDiscoveryStart(); got != 4 {
+		t.Fatalf("cursor = %d, want 4", got)
+	}
+	lanDiscoveryAdvance(8, 10)
+	if got := lanDiscoveryStart(); got != 2 {
+		t.Fatalf("cursor = %d after wrapping, want 2", got)
+	}
+	// A zero or unknown total must not corrupt the cursor.
+	lanDiscoveryAdvance(3, 0)
+	if got := lanDiscoveryStart(); got != 2 {
+		t.Fatalf("cursor = %d after an empty host list, want 2", got)
+	}
 }
