@@ -249,6 +249,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/netdev", s.requireAuth(s.handleNetDev))
 	s.mux.HandleFunc("GET /api/ethports", s.requireAuth(s.handleEthPorts))
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
+	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
 	s.mux.HandleFunc("GET /api/clients/blocked", s.requireAuth(s.handleClientsBlocked))
@@ -353,6 +354,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigSet))
 	s.mux.HandleFunc("GET /api/fleet/discovered", s.requireAuth(s.handleFleetDiscovered))
 	s.mux.HandleFunc("POST /api/fleet/adopt", s.requireAuth(s.handleFleetAdopt))
+	s.mux.HandleFunc("GET /api/fleet/usteer/preflight", s.requireAuth(s.handleFleetUsteerPreflight))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -2304,6 +2306,22 @@ func (s *Server) handleUsteer(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"aps": aps})
+}
+
+func (s *Server) handleUsteerProfile(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeUsteerProfile())
+}
+
+// handleFleetUsteerPreflight compares the steering setup of every fleet node
+// before anything is written. Read only: it logs into the peers and reads
+// their profiles.
+func (s *Server) handleFleetUsteerPreflight(w http.ResponseWriter, _ *http.Request) {
+	report, err := modules.UsteerFleetPreflight()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, report)
 }
 
 func (s *Server) handleClients(w http.ResponseWriter, r *http.Request) {
