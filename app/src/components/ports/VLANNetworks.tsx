@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Network, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import type { VLANNetwork, VLANProbe } from "../../types";
+import type { VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
 import { VLANTable } from "./VLANTable";
 
@@ -46,6 +46,7 @@ export function VLANNetworks() {
   const { t } = useTranslation();
   const [networks, setNetworks] = useState<VLANNetwork[]>();
   const [vlans, setVlans] = useState<VLANProbe>();
+  const [caps, setCaps] = useState<VLANCapabilities>();
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<VLANNetwork>();
   const [saving, setSaving] = useState(false);
@@ -55,9 +56,10 @@ export function VLANNetworks() {
   const load = useCallback(async () => {
     setError(undefined);
     try {
-      const [n, v] = await Promise.all([api.vlanNetworks(), api.vlans()]);
+      const [n, v, c] = await Promise.all([api.vlanNetworks(), api.vlans(), api.vlanCapabilities()]);
       setNetworks(n);
       setVlans(v);
+      setCaps(c);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -126,21 +128,24 @@ export function VLANNetworks() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-body font-medium">{n.name || `VLAN ${n.vid}`}</p>
                       <span className="font-mono text-caption text-faint">VLAN {n.vid}</span>
-                      {!n.managed && <Pill tone="muted">{t("ports.vlanMode.switchOnly")}</Pill>}
-                      {n.managed && <Pill tone={n.dhcp ? "ok" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
+                      {caps?.routing && !n.managed && <Pill tone="muted">{t("ports.vlanMode.switchOnly")}</Pill>}
+                      {caps?.routing && n.managed && <Pill tone={n.dhcp ? "ok" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
+                      {!caps?.routing && <Pill tone="muted">{n.ports.length + n.trunks.length} {t("ports.vlanMode.ports")}</Pill>}
                     </div>
-                    {n.managed ? (
+                    {n.managed && caps?.routing ? (
                       <p className="mt-0.5 text-caption text-muted font-mono">
                         {n.gateway || "?"}/{n.netmask} · {n.ports.length + n.trunks.length} {t("ports.vlanMode.ports")}
                         {!n.internet && ` · ${t("ports.vlanMode.noInternet")}`}
                       </p>
                     ) : (
-                      <p className="mt-0.5 text-caption text-muted">{n.problem}</p>
+                      <p className="mt-0.5 text-caption text-muted">
+                        {caps?.routing ? n.problem : `${n.ports.join(", ")}${n.trunks.length ? ` · ${n.trunks.join(", ")}` : ""}`}
+                      </p>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...n })}>
-                      {n.managed ? t("common.edit") : t("ports.vlanMode.giveNetwork")}
+                      {n.managed || !caps?.routing ? t("common.edit") : t("ports.vlanMode.giveNetwork")}
                     </Button>
                     {n.managed && (
                       <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
@@ -158,6 +163,7 @@ export function VLANNetworks() {
       {editing && (
         <NetworkEditor
           initial={editing}
+          routing={!!caps?.routing}
           ports={vlans?.ports ?? []}
           saving={saving}
           onCancel={() => setEditing(undefined)}
@@ -178,8 +184,9 @@ export function VLANNetworks() {
   );
 }
 
-function NetworkEditor({ initial, ports, saving, onCancel, onSave }: {
+function NetworkEditor({ initial, routing, ports, saving, onCancel, onSave }: {
   initial: VLANNetwork;
+  routing: boolean;
   ports: string[];
   saving: boolean;
   onCancel: () => void;
@@ -210,7 +217,14 @@ function NetworkEditor({ initial, ports, saving, onCancel, onSave }: {
       footer={
         <>
           <Button variant="ghost" onClick={onCancel}>{t("common.cancel")}</Button>
-          <Button loading={saving} onClick={() => onSave(form)}>{t("common.save")}</Button>
+          <Button
+            loading={saving}
+            onClick={() => onSave(routing ? form : {
+              ...form, gateway: "", netmask: "", dhcp: false, dhcp_start: 0, dhcp_limit: 0, internet: false,
+            })}
+          >
+            {t("common.save")}
+          </Button>
         </>
       }
     >
@@ -227,46 +241,54 @@ function NetworkEditor({ initial, ports, saving, onCancel, onSave }: {
             onChange={(e) => set("vid", Number(e.target.value))}
           />
         </Field>
-        <Field label={t("ports.vlanMode.gateway")}>
-          <Input mono value={form.gateway} onChange={(e) => set("gateway", e.target.value)} />
-        </Field>
-        <Field label={t("ports.vlanMode.netmask")}>
-          <select
-            className="w-full rounded-[10px] bg-fill px-3 py-2 text-small ring-focus"
-            value={form.netmask}
-            onChange={(e) => set("netmask", e.target.value)}
-          >
-            <option value="255.255.255.0">255.255.255.0</option>
-            <option value="255.255.0.0">255.255.0.0</option>
-          </select>
-        </Field>
+        {routing && (
+          <>
+            <Field label={t("ports.vlanMode.gateway")}>
+              <Input mono value={form.gateway} onChange={(e) => set("gateway", e.target.value)} />
+            </Field>
+            <Field label={t("ports.vlanMode.netmask")}>
+              <select
+                className="w-full rounded-[10px] bg-fill px-3 py-2 text-small ring-focus"
+                value={form.netmask}
+                onChange={(e) => set("netmask", e.target.value)}
+              >
+                <option value="255.255.255.0">255.255.255.0</option>
+                <option value="255.255.0.0">255.255.0.0</option>
+              </select>
+            </Field>
+          </>
+        )}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-body font-medium">{t("ports.vlanMode.dhcp")}</p>
-          <p className="text-caption text-muted">{t("ports.vlanMode.dhcpHint")}</p>
-        </div>
-        <Toggle checked={form.dhcp} onChange={(v) => set("dhcp", v)} label={t("ports.vlanMode.dhcp")} />
-      </div>
-      {form.dhcp && (
-        <div className="mt-2 grid grid-cols-2 gap-3">
-          <Field label={t("ports.vlanMode.dhcpStart")}>
-            <Input mono inputMode="numeric" value={String(form.dhcp_start)} onChange={(e) => set("dhcp_start", Number(e.target.value))} />
-          </Field>
-          <Field label={t("ports.vlanMode.dhcpLimit")}>
-            <Input mono inputMode="numeric" value={String(form.dhcp_limit)} onChange={(e) => set("dhcp_limit", Number(e.target.value))} />
-          </Field>
-        </div>
+      {routing && (
+        <>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-body font-medium">{t("ports.vlanMode.dhcp")}</p>
+              <p className="text-caption text-muted">{t("ports.vlanMode.dhcpHint")}</p>
+            </div>
+            <Toggle checked={form.dhcp} onChange={(v) => set("dhcp", v)} label={t("ports.vlanMode.dhcp")} />
+          </div>
+          {form.dhcp && (
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <Field label={t("ports.vlanMode.dhcpStart")}>
+                <Input mono inputMode="numeric" value={String(form.dhcp_start)} onChange={(e) => set("dhcp_start", Number(e.target.value))} />
+              </Field>
+              <Field label={t("ports.vlanMode.dhcpLimit")}>
+                <Input mono inputMode="numeric" value={String(form.dhcp_limit)} onChange={(e) => set("dhcp_limit", Number(e.target.value))} />
+              </Field>
+            </div>
+          )}
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-body font-medium">{t("ports.vlanMode.internet")}</p>
+              <p className="text-caption text-muted">{t("ports.vlanMode.internetHint")}</p>
+            </div>
+            <Toggle checked={form.internet} onChange={(v) => set("internet", v)} label={t("ports.vlanMode.internet")} />
+          </div>
+        </>
       )}
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-body font-medium">{t("ports.vlanMode.internet")}</p>
-          <p className="text-caption text-muted">{t("ports.vlanMode.internetHint")}</p>
-        </div>
-        <Toggle checked={form.internet} onChange={(v) => set("internet", v)} label={t("ports.vlanMode.internet")} />
-      </div>
 
       <div className="mt-3">
         <p className="text-body font-medium">{t("ports.vlanMode.portsTitle")}</p>

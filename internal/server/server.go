@@ -284,6 +284,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.handleVLANsSet))
 	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.handleVLANsDelete))
 	s.mux.HandleFunc("GET /api/vlans/networks", s.requireAuth(s.handleVLANNetworksGet))
+	s.mux.HandleFunc("GET /api/vlans/capabilities", s.requireAuth(s.handleVLANCapabilitiesGet))
 	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.handleVLANNetworkSet))
 	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
 	s.mux.HandleFunc("GET /api/stp", s.requireAuth(s.handleSTPGet))
@@ -2859,6 +2860,10 @@ func (s *Server) handleVLANsDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleVLANNetworksGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeVLANNetworks())
+}
+
+func (s *Server) handleVLANCapabilitiesGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.VLANCapabilitiesForThisNode())
 }
 
 func (s *Server) handleVLANNetworkSet(w http.ResponseWriter, r *http.Request) {

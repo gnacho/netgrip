@@ -736,6 +736,8 @@ const realApi = {
     request<import("./types").VLANProbe>("/api/vlans"),
   vlanNetworks: () =>
     request<import("./types").VLANNetwork[]>("/api/vlans/networks"),
+  vlanCapabilities: () =>
+    request<import("./types").VLANCapabilities>("/api/vlans/capabilities"),
   saveVlanNetwork: (n: import("./types").VLANNetwork) =>
     request<import("./types").VLANNetwork[]>("/api/vlans/network", {
       method: "POST",

@@ -163,3 +163,19 @@ netgrip.vlan_20.name='Cámaras'
 		t.Fatalf("seccion de nombre mal: %s", vlanNameSection(20))
 	}
 }
+
+func TestValidateSwitchVLANNeedsNoAddress(t *testing.T) {
+	n := VLANNetwork{VID: 40, Name: "Lab", Ports: []string{"lan3"}}
+	if err := validateSwitchVLAN(n); err != nil {
+		t.Fatalf("un switch no necesita IP: %v", err)
+	}
+	n.Ports = nil
+	if err := validateSwitchVLAN(n); err == nil {
+		t.Fatal("sin puertos deberia fallar")
+	}
+	n.Ports = []string{"lan3"}
+	n.Name = " "
+	if err := validateSwitchVLAN(n); err == nil {
+		t.Fatal("sin nombre deberia fallar")
+	}
+}

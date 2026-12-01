@@ -195,7 +195,59 @@ func vlanNameSection(vid int) string {
 	return fmt.Sprintf("netgrip.vlan_%d", vid)
 }
 
+// VLANCapabilities says what this node can do with VLAN networks. A router
+// can build the whole network (interface, DHCP, firewall). A switch only
+// tags ports, so the layer 3 fields are hidden and never written.
+type VLANCapabilities struct {
+	Kind     string `json:"kind"` // router | ap | switch
+	Routing  bool   `json:"routing"`
+	Writable bool   `json:"writable"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// VLANCapabilitiesForThisNode derives the capabilities from the mode probe.
+func VLANCapabilitiesForThisNode() VLANCapabilities {
+	caps := VLANCapabilities{Kind: "switch"}
+	if mode := ProbeMode(); mode != nil {
+		if mode.Role != "" {
+			caps.Kind = mode.Role
+		} else if mode.Mode != "" {
+			caps.Kind = mode.Mode
+		}
+	}
+	caps.Routing = caps.Kind == "router"
+	if p := ProbeVLANs(); p == nil || !p.Applicable {
+		caps.Writable = false
+		caps.Reason = "the switch does not expose bridge VLANs"
+	} else {
+		caps.Writable = true
+	}
+	return caps
+}
+
 // validateVLANNetwork checks everything that can be checked before writing.
+// validateSwitchVLAN only checks what applies to a switch: id, name and
+// ports. It has no address, DHCP or firewall.
+func validateSwitchVLAN(n VLANNetwork) error {
+	if n.VID < 2 || n.VID > 4094 {
+		return fmt.Errorf("VLAN ID must be between 2 and 4094")
+	}
+	if strings.TrimSpace(n.Name) == "" || len(n.Name) > 32 || strings.ContainsAny(n.Name, "'\"\n\r") {
+		return fmt.Errorf("invalid name")
+	}
+	if len(n.Ports) == 0 && len(n.Trunks) == 0 {
+		return fmt.Errorf("pick at least one port")
+	}
+	seen := map[string]bool{}
+	for _, p := range append(append([]string{}, n.Ports...), n.Trunks...) {
+		if seen[p] {
+			return fmt.Errorf("port %s is listed twice", p)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
 func validateVLANNetwork(n VLANNetwork) error {
 	if n.VID < 2 || n.VID > 4094 {
 		return fmt.Errorf("VLAN ID must be between 2 and 4094")
@@ -271,6 +323,14 @@ func vlanNetworkConflicts(n VLANNetwork) error {
 		}
 	}
 	return nil
+}
+
+// validateNetworkFor picks the checks that apply to this device.
+func validateNetworkFor(caps VLANCapabilities, n VLANNetwork) error {
+	if caps.Routing {
+		return validateVLANNetwork(n)
+	}
+	return validateSwitchVLAN(n)
 }
 
 // subnetOverlaps reports whether a candidate network overlaps an existing
@@ -363,7 +423,11 @@ func vlanNetworkOps(n VLANNetwork, iface string) []executor.Op {
 // SaveVLANNetwork creates or updates one VLAN network. Snapshots of network,
 // dhcp and firewall are taken first; any failure restores all three.
 func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
-	if err := validateVLANNetwork(n); err != nil {
+	caps := VLANCapabilitiesForThisNode()
+	if !caps.Writable {
+		return ProbeVLANNetworks(), false, fmt.Errorf("%s", caps.Reason)
+	}
+	if err := validateNetworkFor(caps, n); err != nil {
 		return ProbeVLANNetworks(), false, err
 	}
 	bridge := LANBridge()
@@ -379,8 +443,10 @@ func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
 			}
 		}
 	}
-	if err := vlanNetworkConflicts(n); err != nil {
-		return ProbeVLANNetworks(), false, err
+	if caps.Routing {
+		if err := vlanNetworkConflicts(n); err != nil {
+			return ProbeVLANNetworks(), false, err
+		}
 	}
 
 	// Switch membership first, through the existing, tested path.
@@ -393,6 +459,11 @@ func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
 	}
 	if _, _, err := SetVLAN(VLANEdit{VID: n.VID, Ports: members}); err != nil {
 		return ProbeVLANNetworks(), false, err
+	}
+
+	// A switch does not route: the switch membership is the whole network.
+	if !caps.Routing {
+		return ProbeVLANNetworks(), false, nil
 	}
 
 	snapNetwork, err := executor.Snapshot("network")

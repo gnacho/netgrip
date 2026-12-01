@@ -2030,3 +2030,11 @@ export interface VLANNetwork {
   managed: boolean;
   problem?: string;
 }
+
+/** Qué puede hacer este equipo con las redes VLAN (#956). */
+export interface VLANCapabilities {
+  kind: string;
+  routing: boolean;
+  writable: boolean;
+  reason?: string;
+}
