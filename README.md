@@ -322,10 +322,33 @@ uses: `GET /api/<area>` for reads (`board`, `system`, `wan`, `wifi`, `lan`,
 on) and the matching `POST` or `PUT` to change something, most of them
 answering with a
 `{ "state": ..., "rolled_back": ..., "status": "applied|rolled_back|failed" }`
-shape. Every write requires a session cookie, and the MCP endpoint is the only
-one that takes a bearer token.
+shape. Every write requires a session cookie or a token, and a viewer token is
+refused on every non-GET. The MCP endpoint keeps its own separate bearer token.
 
 </details>
+
+## Phones and read-only access
+
+The router can issue a token per phone instead of handing out its password.
+Tokens are named, hashed at rest, revoked one at a time, and carry a role:
+
+```sh
+netgrip token add phone --role viewer   # prints the token once
+netgrip token list
+netgrip token del phone
+netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
+```
+
+`netgrip pair` prints a `netgrip://pair?u=&t=&n=` link that the NetGrip Mobile
+app scans or pastes; pairing with it stores the token encrypted, so the phone
+never holds the router password. `viewer` is read only: the panel refuses
+every non-GET from that token. `owner` behaves like the password session.
+Changing the password does not revoke tokens; deleting one is immediate. See
+[ADR-007](docs/ADR/007-device-tokens.md).
+
+`netgrip doctor` answers what this router supports and what is missing, and
+`netgrip doctor --report` prints one paste-ready line for
+[docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 
 ## What's next
 

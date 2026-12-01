@@ -332,10 +332,35 @@ Detrás de cada tarjeta hay una API JSON, la misma que usa el frontend:
 `clients`, `dpi`, `nftqos`, `storage`, `fleet`, `banip`, `ddns`, `mcp`...) y el
 `POST` o `PUT` correspondiente para cambiar algo, la mayoría con forma
 `{ "state": ..., "rolled_back": ..., "status": "applied|rolled_back|failed" }`.
-Toda escritura exige cookie de sesión, y el endpoint MCP es el único que usa
-token Bearer.
+Toda escritura exige cookie de sesión o un token, y un token viewer se rechaza
+en todo lo que no sea GET. El endpoint MCP conserva su propio token Bearer.
 
 </details>
+
+## Móviles y acceso de solo lectura
+
+El router puede emitir un token por móvil en vez de repartir su contraseña. Los
+tokens tienen nombre, se guardan hasheados, se revocan de uno en uno y llevan
+un rol:
+
+```sh
+netgrip token add phone --role viewer   # imprime el token una vez
+netgrip token list
+netgrip token del phone
+netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
+```
+
+`netgrip pair` imprime un enlace `netgrip://pair?u=&t=&n=` que la app NetGrip
+Mobile escanea o pega. Al emparejar, la app guarda el token cifrado y el móvil
+nunca tiene la contraseña del router. `viewer` es solo lectura: el panel
+rechaza cualquier petición que no sea GET hecha con ese token. `owner` se
+comporta como la sesión con contraseña. Cambiar la contraseña no revoca los
+tokens; borrar uno es inmediato. Detalle en
+[ADR-007](docs/ADR/007-device-tokens.md).
+
+`netgrip doctor` dice qué soporta este router y qué falta, y
+`netgrip doctor --report` imprime una línea lista para pegar en
+[docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 
 ## Qué viene
 
