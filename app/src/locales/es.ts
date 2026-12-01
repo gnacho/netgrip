@@ -2726,6 +2726,13 @@ export default {
       title: "Vamos a dejar tu {{machine}} listo",
       body: "Cuatro minutos. Te haremos unas preguntas sencillas y al final todo quedará funcionando. Si algo falla, lo dejamos como estaba.",
     },
+    sharing: {
+      title: "Comparte el disco en tu red",
+      body: "Samba y DLNA quedan encendidos con las carpetas que elijas. Puedes cambiarlo después en Almacenamiento.",
+      folders: "Carpetas a compartir",
+      noDisk: "No hay ningún disco montado todavía. Los servicios quedarán encendidos y compartirán en cuanto montes uno.",
+      save: "Guardar y continuar",
+    },
     setup: {
       title: "Prepara tu {{machine}}",
       body: "NetGrip puede instalar paquetes de OpenWrt para activar todas las funciones. Elige ahora o hazlo más tarde desde cada sección.",

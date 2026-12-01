@@ -2726,6 +2726,13 @@ export default {
       title: "Let's get your {{machine}} ready",
       body: "Four minutes. We'll ask a few simple questions and by the end everything will just work. If anything fails, we put it back.",
     },
+    sharing: {
+      title: "Share the disk on your network",
+      body: "Samba and DLNA stay on with the folders you pick. You can change this later in Storage.",
+      folders: "Folders to share",
+      noDisk: "No disk is mounted yet. The services stay on and will share as soon as you mount one.",
+      save: "Save and continue",
+    },
     setup: {
       title: "Prepare your {{machine}}",
       body: "NetGrip can install OpenWrt packages to unlock every feature. Choose now or do it later from each section.",
