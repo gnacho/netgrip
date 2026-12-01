@@ -86,8 +86,8 @@ func TestVLANNetworkOpsBuildsInterfaceDHCPAndZone(t *testing.T) {
 	if keys["network.vlan20.proto"] != "static" {
 		t.Fatalf("proto = %q", keys["network.vlan20.proto"])
 	}
-	if keys["network.vlan20.device"] != "br-lan.20" {
-		t.Fatalf("device = %q", keys["network.vlan20.device"])
+	if want := LANBridge() + ".20"; keys["network.vlan20.device"] != want {
+		t.Fatalf("device = %q, want %q", keys["network.vlan20.device"], want)
 	}
 }
 
