@@ -6,7 +6,7 @@ import { degradedPorts, fmtMbps } from "../lib/degradedPorts";
 import { Banner } from "../components/ui/Banner";
 import { EthPortsCard } from "../components/ports/EthPortsCard";
 import { PoECard } from "../components/ports/PoECard";
-import { VLANTable } from "../components/ports/VLANTable";
+import { VLANSection } from "../components/ports/VLANNetworks";
 import { LagCard } from "../components/ports/LagCard";
 import { StpBridgeCard, StpPortsCard } from "../components/ports/StpCards";
 import { SfpCard } from "../components/ports/SfpCard";
@@ -128,7 +128,7 @@ export function Ports({ ethports }: { ethports?: EthPort[] }) {
         </div>
       )}
 
-      {active === "vlans" && <VLANTable />}
+      {active === "vlans" && <VLANSection />}
 
       {active === "lag" && <LagCard index={0} />}
 

@@ -2029,3 +2029,107 @@ export interface PairLink {
   url: string;
   link: string;
 }
+
+/** VLAN gestionada como red (interfaz + DHCP + firewall, #956). */
+export interface VLANNetwork {
+  vid: number;
+  name: string;
+  gateway: string;
+  netmask: string;
+  dhcp: boolean;
+  dhcp_start: number;
+  dhcp_limit: number;
+  internet: boolean;
+  ports: string[];
+  trunks: string[];
+  managed: boolean;
+  problem?: string;
+}
+
+/** Qué puede hacer este equipo con las redes VLAN (#956). */
+export interface VLANCapabilities {
+  kind: string;
+  routing: boolean;
+  writable: boolean;
+  reason?: string;
+}
+
+/** Perfil de steering de un nodo (preflight y ajustes de usteer, #935). */
+export interface UsteerProfileIface {
+  section: string;
+  device: string;
+  network: string;
+  ssid: string;
+  encryption: string;
+  k: boolean;
+  v: boolean;
+  r: boolean;
+  mobility_domain: string;
+  random_bssid: boolean;
+}
+
+export interface UsteerProfile {
+  installed: boolean;
+  running: boolean;
+  network: string[];
+  aggressiveness: number;
+  band_steering_threshold: number;
+  band_steering_interval: number;
+  band_steering_min_snr: number;
+  signal_diff_threshold: number;
+  roam_scan_snr: number;
+  ssid_list: string[];
+  aggressiveness_mac_list: string[];
+  remote_hosts: string[];
+  ifaces: UsteerProfileIface[];
+}
+
+export interface UsteerFleetNode {
+  id: string;
+  name: string;
+  address: string;
+  local: boolean;
+  reachable: boolean;
+  error?: string;
+  profile?: UsteerProfile;
+}
+
+export interface UsteerFleetIssue {
+  code: string;
+  severity: "error" | "warn";
+  node_id?: string;
+  detail: string;
+}
+
+export interface UsteerFleetReport {
+  ok: boolean;
+  nodes: UsteerFleetNode[];
+  issues: UsteerFleetIssue[];
+}
+
+export interface UsteerSettings {
+  aggressiveness?: number;
+  band_steering_threshold?: number;
+  band_steering_interval?: number;
+  band_steering_min_snr?: number;
+  signal_diff_threshold?: number;
+  roam_scan_snr?: number;
+  ssid_list?: string[];
+  aggressiveness_mac_list?: string[];
+}
+
+export interface UsteerApplyResult {
+  id: string;
+  name: string;
+  address: string;
+  local: boolean;
+  ok: boolean;
+  restarted: boolean;
+  error?: string;
+  profile?: UsteerProfile;
+}
+
+export interface UsteerApplyReport {
+  ok: boolean;
+  results: UsteerApplyResult[];
+}
