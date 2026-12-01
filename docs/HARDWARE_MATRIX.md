@@ -13,6 +13,27 @@ not work".
 | Flint2 / rt2 / rt4 | not recorded | not recorded | not recorded | untested | untested | untested | untested | standalone agent only | untested | run the NetPulse agent, not full NetGrip |
 | Raspberry Pi 4 | bcm27xx/bcm2711 / Cortex-A72 | aarch64_cortex-a72 | 25.12.6 (apk) | untested | untested | untested | untested | untested | untested | Reported in [#570](https://github.com/gnacho/netgrip/pull/570): generic arm64 APK rejected; password RPC absent without rpcd-mod-rpcsys. The package depends on it since, and since #814 the login asks rpcd over the ubus socket, so neither a web server nor that module is needed to sign in. Corrected APK metadata verified locally; installation of the corrected package is untested. |
 
+## Producing a field report
+
+On the router, as root:
+
+```sh
+netgrip doctor --report
+```
+
+It prints one line, fixed order, with what the router can prove about itself
+and `unknown` where it cannot:
+
+```
+model=<model> target=<target> arch=<arch> openwrt=<release> ram=<MB> netgrip=<version> selftest=<passed>/<checks> missing=<optional packages>
+```
+
+`netgrip doctor` alone prints the checks with their reasons, `--json` gives
+the full report, and the exit code is non-zero only when a required check
+fails, never because an optional package is missing. Paste the line into an
+issue and the maintainer turns it into a row here: no cell is filled from a
+datasheet or from guesses.
+
 ## Feature meanings
 
 - **Self-update** - the daemon replaces its own binary from a release asset and

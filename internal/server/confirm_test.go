@@ -1,6 +1,7 @@
 package server
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -122,4 +123,73 @@ func TestArmConfirmIsSingleFlight(t *testing.T) {
 		t.Fatal("expected second confirm to revert")
 	}
 	_ = firstID
+}
+
+// A timer that belongs to an earlier window must not revert a newer one: the
+// id is what tells them apart, and it is checked before the closure runs.
+func TestAStaleTimerDoesNotRevertANewerWindow(t *testing.T) {
+	s := New("", "test", false, "", 0)
+	firstReverted := make(chan struct{}, 1)
+	secondReverted := make(chan struct{}, 1)
+
+	if _, _, ok := s.confirmStatus(); ok {
+		t.Fatal("a fresh server already has a pending confirm")
+	}
+	s.armConfirm(func() error { firstReverted <- struct{}{}; return nil }, 20*time.Millisecond)
+	s.armConfirm(func() error { secondReverted <- struct{}{}; return nil }, 2*time.Second)
+
+	select {
+	case <-firstReverted:
+		t.Fatal("the timer of the replaced window reverted the newer one")
+	case <-time.After(120 * time.Millisecond):
+	}
+	if _, _, ok := s.confirmStatus(); !ok {
+		t.Fatal("the newer window was dropped by the stale timer")
+	}
+
+	select {
+	case <-secondReverted:
+		t.Fatal("the newer window reverted before its own timeout")
+	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+// Reverting and letting the timer expire are two paths to the same closure.
+// It must run once: a second run would restore a snapshot twice, which is
+// noise at best and a wrong restore at worst.
+func TestTheRevertClosureRunsAtMostOnce(t *testing.T) {
+	s := New("", "test", false, "", 0)
+	var runs int32
+	id, _ := s.armConfirm(func() error {
+		atomic.AddInt32(&runs, 1)
+		return nil
+	}, 40*time.Millisecond)
+
+	if !s.revertConfirm(id) {
+		t.Fatal("revertConfirm refused the pending id")
+	}
+	time.Sleep(120 * time.Millisecond)
+
+	if got := atomic.LoadInt32(&runs); got != 1 {
+		t.Fatalf("revert closure ran %d times, want 1", got)
+	}
+}
+
+// Keeping the change cancels the timer: nothing may revert afterwards.
+func TestKeepStopsTheTimer(t *testing.T) {
+	s := New("", "test", false, "", 0)
+	var runs int32
+	id, _ := s.armConfirm(func() error {
+		atomic.AddInt32(&runs, 1)
+		return nil
+	}, 30*time.Millisecond)
+
+	if !s.keepConfirm(id) {
+		t.Fatal("keepConfirm refused the pending id")
+	}
+	time.Sleep(100 * time.Millisecond)
+
+	if got := atomic.LoadInt32(&runs); got != 0 {
+		t.Fatalf("revert closure ran %d times after keep, want 0", got)
+	}
 }

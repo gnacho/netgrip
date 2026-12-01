@@ -1,0 +1,114 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/gnacho/netgrip/internal/auth"
+)
+
+// Per-device tokens (#947). The panel's session cookie is tied to the router
+// password; these are independent, named, hashed at rest and revocable one at
+// a time. A viewer token can only read.
+
+func (s *Server) handleWhoami(w http.ResponseWriter, r *http.Request) {
+	role, subject, _, ok := s.authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "login required")
+		return
+	}
+	writeJSON(w, map[string]any{"role": role, "name": subject})
+}
+
+func (s *Server) handleTokensList(w http.ResponseWriter, _ *http.Request) {
+	list, err := auth.ListTokens()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"tokens": list})
+}
+
+type tokenRequest struct {
+	Name string    `json:"name"`
+	Role auth.Role `json:"role"`
+}
+
+func (s *Server) handleTokenAdd(w http.ResponseWriter, r *http.Request) {
+	var req tokenRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Role == "" {
+		req.Role = auth.RoleViewer
+	}
+	plain, err := auth.AddToken(req.Name, req.Role)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The plaintext is in this response and nowhere else: it is never
+	// written to disk, so the caller has to keep it now.
+	writeJSON(w, map[string]any{"name": req.Name, "role": req.Role, "token": plain})
+}
+
+func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "missing name")
+		return
+	}
+	if err := auth.DeleteToken(name); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handlePair mints a token and returns the link the phone scans or pastes.
+// The link carries the token, so it is a secret: it is returned once and
+// never logged.
+func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	var req tokenRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Role == "" {
+		req.Role = auth.RoleViewer
+	}
+	plain, err := auth.AddToken(req.Name, req.Role)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	scheme := "http"
+	if s.secure {
+		scheme = "https"
+	}
+	host := r.Host
+	if host == "" {
+		host = "192.168.1.1"
+	}
+	base := scheme + "://" + host
+	writeJSON(w, map[string]any{
+		"name": req.Name,
+		"role": req.Role,
+		"url":  base,
+		"link": auth.PairLink(base, plain, s.routerName()),
+	})
+}
+
+// routerName is what the phone shows for this router: the same hostname the
+// panel uses, falling back to the model when a router was never renamed.
+func (s *Server) routerName() string {
+	if data, err := os.ReadFile("/proc/sys/kernel/hostname"); err == nil {
+		if name := strings.TrimSpace(string(data)); name != "" {
+			return name
+		}
+	}
+	return "NetGrip"
+}
