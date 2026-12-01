@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { ModeProbe } from "../types";
+import { MODE_CACHE_KEY } from "../lib/roleCache";
+import { setDeviceRole } from "../i18n";
 
 /**
  * Rol del equipo con hidratación instantánea (#484): el primer paint usa el
@@ -10,13 +12,11 @@ import type { ModeProbe } from "../types";
  * En demo api.mode() delega en demoApi (escenario García), así que la ruta
  * es la misma y el menú completo del demo no cambia.
  */
-const CACHE_KEY = "netgrip.mode.v1";
-
 /** Validación defensiva del shape mínimo cacheado: mode/has_wifi/port_count
  *  siempre presentes; role solo se acepta si es un rol conocido. */
 function readCache(): ModeProbe | undefined {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(MODE_CACHE_KEY);
     if (!raw) return undefined;
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object") return undefined;
@@ -47,7 +47,7 @@ export function useMode(): { mode: ModeProbe | undefined; modeReady: boolean } {
         if (!alive) return;
         setMode(m);
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(m));
+          localStorage.setItem(MODE_CACHE_KEY, JSON.stringify(m));
         } catch {
           // Sin localStorage (modo privado) el gating sigue funcionando
           // con el probe; solo se pierde la hidratación instantánea.
@@ -61,6 +61,12 @@ export function useMode(): { mode: ModeProbe | undefined; modeReady: boolean } {
       alive = false;
     };
   }, []);
+
+  // #941: el nombre del equipo en los textos ({{machine}}) sigue al rol.
+  useEffect(() => {
+    if (!mode) return;
+    setDeviceRole(mode.role ?? (mode.mode === "ap" ? "ap" : "router"));
+  }, [mode]);
 
   return { mode, modeReady: mode !== undefined };
 }
