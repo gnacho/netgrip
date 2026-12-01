@@ -966,6 +966,16 @@ const realApi = {
     request<{ apps: import("./types").NetifydApp[] }>("/api/dpi/apps"),
   dpiTimeline: () =>
     request<import("./types").NetifydTimeline>("/api/dpi/timeline"),
+  usteerProfile: () =>
+    request<import("./types").UsteerProfile>("/api/usteer/profile"),
+  fleetUsteerPreflight: () =>
+    request<import("./types").UsteerFleetReport>("/api/fleet/usteer/preflight"),
+  fleetUsteerApply: (nodes: string[], settings: import("./types").UsteerSettings) =>
+    request<import("./types").UsteerApplyReport>("/api/fleet/usteer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodes, settings }),
+    }),
   fleet: () =>
     request<{ nodes: import("./types").FleetNodeStatus[] }>("/api/fleet"),
   addFleetNode: (node: { id: string; name: string; address: string; password: string }) =>

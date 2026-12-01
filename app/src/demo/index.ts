@@ -1290,6 +1290,32 @@ export const demoApi: typeof api = {
 
   // almacenamiento
   storage: () => get(state.storage),
+  usteerProfile: async () => demoUsteerProfile(),
+  fleetUsteerPreflight: async () => {
+    const profile = demoUsteerProfile();
+    return {
+      ok: true,
+      nodes: [
+        { id: "local", name: "Casa", address: "192.168.8.1", local: true, reachable: true, profile },
+        { id: "n2", name: "AP salón", address: "192.168.8.2", local: false, reachable: true, profile },
+        { id: "n3", name: "AP estudio", address: "192.168.8.3", local: false, reachable: true, profile },
+      ],
+      issues: [],
+    };
+  },
+  fleetUsteerApply: async (nodes: string[]) => {
+    await wait(1200, 1800);
+    const names: Record<string, string> = { local: "Casa", n2: "AP salón", n3: "AP estudio" };
+    const addrs: Record<string, string> = { local: "192.168.8.1", n2: "192.168.8.2", n3: "192.168.8.3" };
+    const profile = demoUsteerProfile();
+    return {
+      ok: true,
+      results: nodes.map((id) => ({
+        id, name: names[id] ?? id, address: addrs[id] ?? "", local: id === "local",
+        ok: true, restarted: true, profile,
+      })),
+    };
+  },
   setStorageService: async (name, action) => {
     await wait(800, 1500);
     const s = state.storage.services.find((x) => x.name === name);
@@ -1380,3 +1406,25 @@ export const demoApi: typeof api = {
   },
   discoverLanServices: () => get(D.demoLanDiscovery),
 };
+
+function demoUsteerProfile() {
+  return {
+    installed: true,
+    running: true,
+    network: ["lan"],
+    aggressiveness: 2,
+    band_steering_threshold: 5,
+    band_steering_interval: 30000,
+    band_steering_min_snr: -55,
+    signal_diff_threshold: 8,
+    roam_scan_snr: -65,
+    ssid_list: [],
+    aggressiveness_mac_list: ["b0:e9:fe:f4:8c:96,0"],
+    remote_hosts: ["192.168.8.2", "192.168.8.3"],
+    ifaces: [{
+      section: "default_radio0", device: "radio0", network: "lan", ssid: "temiscira",
+      encryption: "sae-mixed", k: true, v: true, r: true, mobility_domain: "2025",
+      random_bssid: false,
+    }],
+  };
+}

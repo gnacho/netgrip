@@ -256,6 +256,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/ethports", s.requireAuth(s.handleEthPorts))
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
 	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
+	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.handleUsteerSetConfig))
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
 	s.mux.HandleFunc("GET /api/clients/blocked", s.requireAuth(s.handleClientsBlocked))
@@ -365,6 +366,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/fleet/discovered", s.requireAuth(s.handleFleetDiscovered))
 	s.mux.HandleFunc("POST /api/fleet/adopt", s.requireAuth(s.handleFleetAdopt))
 	s.mux.HandleFunc("GET /api/fleet/usteer/preflight", s.requireAuth(s.handleFleetUsteerPreflight))
+	s.mux.HandleFunc("POST /api/fleet/usteer", s.requireAuth(s.handleFleetUsteerApply))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -2370,6 +2372,37 @@ func (s *Server) handleUsteerProfile(w http.ResponseWriter, _ *http.Request) {
 // handleFleetUsteerPreflight compares the steering setup of every fleet node
 // before anything is written. Read only: it logs into the peers and reads
 // their profiles.
+func (s *Server) handleUsteerSetConfig(w http.ResponseWriter, r *http.Request) {
+	var settings modules.UsteerSettings
+	if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	profile, restarted, err := modules.SetUsteerConfig(settings)
+	if err != nil {
+		writeJSON(w, map[string]any{"applied": false, "restarted": restarted, "profile": profile, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"applied": true, "restarted": restarted, "profile": profile})
+}
+
+func (s *Server) handleFleetUsteerApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Nodes    []string               `json:"nodes"`
+		Settings modules.UsteerSettings `json:"settings"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	report, err := modules.ApplyFleetUsteer(req.Nodes, req.Settings)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, report)
+}
+
 func (s *Server) handleFleetUsteerPreflight(w http.ResponseWriter, _ *http.Request) {
 	report, err := modules.UsteerFleetPreflight()
 	if err != nil {
