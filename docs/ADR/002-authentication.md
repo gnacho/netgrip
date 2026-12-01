@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted
+accepted, amended by [ADR-007](007-device-tokens.md) for per-device
+tokens and the viewer role
 
 ## Context
 
