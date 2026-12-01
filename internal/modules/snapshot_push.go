@@ -102,7 +102,9 @@ func PushLatestSnapshot() PushResult {
 	if len(snaps) == 0 {
 		return PushResult{Error: "no snapshots available"}
 	}
-	latest := snaps[len(snaps)-1]
+	// ListSnapshots returns newest first (#945): taking the last one pushed
+	// the oldest copy, which only went unnoticed while there was just one.
+	latest := snaps[0]
 
 	data, err := ExportSnapshot(latest.ID)
 	if err != nil {
