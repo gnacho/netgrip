@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { Board, MDNSProbe, UpdateCheck } from "../types";
 import { useMode } from "../hooks/useMode";
 import { SecurityCard } from "../components/system/SecurityCard";
+import { PhonesCard } from "../components/system/PhonesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
@@ -57,6 +58,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         <AccessCard index={0} />
         {isRouter && <RemoteAccessCard index={1} />}
         <SecurityCard index={2} onLogout={onLogout} />
+        <PhonesCard index={3} />
       </section>
 
       {/* Este equipo: modo, avisos, copia de config y preferencias.

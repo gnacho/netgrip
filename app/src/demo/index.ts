@@ -27,6 +27,8 @@ const demoArm = <V,>(res: T.ModuleResult<V>, confirm?: boolean): T.ModuleResult<
 // ── Estado mutable del escenario ──────────────────────────────────────────
 const state = {
   clients: structuredClone(D.demoClients),
+  // Tokens del demo: uno de ejemplo, viewer, para que la tarjeta no abra vacia.
+  tokens: [{ name: "phone", role: "viewer", created: 1790000000 }] as { name: string; role: string; created: number }[],
   wireless: D.demoWireless,
   wifi: D.demoWifi,
   wifischedule: structuredClone(D.demoWifiSchedules),
@@ -904,6 +906,19 @@ export const demoApi: typeof api = {
   roleProfiles: () => get({ roles: D.demoRoleProfiles }),
   applyRoleProfile: async () => { await wait(800, 1500); return { status: "ok" }; },
   usteer: () => get({ aps: D.demoUsteer }),
+  tokens: () => get({ tokens: state.tokens }),
+  pairDevice: async (name, role) => {
+    await wait(400, 900);
+    const token = { name, role, created: Math.floor(Date.now() / 1000) };
+    state.tokens = [...state.tokens.filter((t) => t.name !== name), token];
+    const link = `netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_demo_${name}&n=casa`;
+    return { ...token, url: "http://192.168.1.1:8090", link };
+  },
+  deleteToken: async (name) => {
+    await wait(300, 700);
+    state.tokens = state.tokens.filter((t) => t.name !== name);
+    return undefined;
+  },
   offload: () => get(state.offload),
   setOffload: async (enabled) => { state.offload.software = enabled; return write(state.offload); },
   igmp: () => get(state.igmp),

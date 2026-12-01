@@ -2014,3 +2014,18 @@ export interface MCPSet {
   token: string;
   rate_per_min: number;
 }
+
+/** GET /api/tokens: un token por movil, con su rol. */
+export interface TokenInfo {
+  name: string;
+  role: string;
+  created: number;
+}
+
+/** POST /api/pair: enlace de emparejamiento, con el token dentro. */
+export interface PairLink {
+  name: string;
+  role: string;
+  url: string;
+  link: string;
+}

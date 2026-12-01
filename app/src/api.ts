@@ -1128,6 +1128,16 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
+  tokens: () =>
+    request<{ tokens: import("./types").TokenInfo[] }>("/api/tokens"),
+  pairDevice: (name: string, role: string) =>
+    request<import("./types").PairLink>("/api/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, role }),
+    }),
+  deleteToken: (name: string) =>
+    request<void>(`/api/tokens/${encodeURIComponent(name)}`, { method: "DELETE" }),
   mcp: () =>
     request<import("./types").MCPSettings>("/api/mcp"),
   setMcp: (cfg: import("./types").MCPSet) =>
