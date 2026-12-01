@@ -19,6 +19,20 @@ func TestStorageServicePackages(t *testing.T) {
 	}
 }
 
+// #937: los servicios de compartición no dependen de que haya un disco. El
+// probe devolvía la lista vacía sin discos y la página decía que el router no
+// tenía servicios de archivos, cuando Samba y DLNA se pueden instalar igual.
+func TestProbeStorageAlwaysListsSharingServices(t *testing.T) {
+	probe := ProbeStorage()
+	names := map[string]bool{}
+	for _, svc := range probe.Services {
+		names[svc.Name] = true
+	}
+	if !names["samba4"] || !names["minidlna"] {
+		t.Fatalf("faltan servicios con devices=%d: %+v", len(probe.Devices), probe.Services)
+	}
+}
+
 // #770: el probe usaba `df -B1`, que busybox no acepta, asi que todo disco
 // montado volvia con tamano y uso a cero. Los bytes salen ahora de statfs.
 func TestUsageFromStatMatchesDF(t *testing.T) {

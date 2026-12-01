@@ -357,6 +357,16 @@ func sambaShareOps(paths []string, dropExisting bool) []executor.Op {
 func ProbeStorage() StorageProbe {
 	devices := detectUSBStorage()
 	supported := usbHostPresent()
+
+	// #937: los servicios no dependen de que haya un disco. En esta página se
+	// instalan, se encienden y se inspeccionan, y el feed los trae aunque no
+	// haya nada enchufado. Devolver la lista vacía hacía que la página dijera
+	// "no hay servicios de archivos" cuando lo que faltaba era un disco.
+	services := []StorageService{
+		probeStorageService("samba4"),
+		probeStorageService("minidlna"),
+	}
+
 	if len(devices) == 0 {
 		return StorageProbe{
 			Applicable:       supported, // con puerto USB la página se muestra e invita a conectar
@@ -364,14 +374,9 @@ func ProbeStorage() StorageProbe {
 			USBPresent:       usbDevicePresent(),
 			USBStorageLoaded: usbStorageLoaded(),
 			Devices:          []StorageDevice{},
-			Services:         []StorageService{},
+			Services:         services,
 			WebDAV:           ProbeWebDAV(),
 		}
-	}
-
-	services := []StorageService{
-		probeStorageService("samba4"),
-		probeStorageService("minidlna"),
 	}
 
 	return StorageProbe{

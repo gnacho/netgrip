@@ -3051,6 +3051,7 @@ export default {
     serviceOn: "On",
     serviceOff: "Off",
     noServices: "This router has no file services available.",
+    servicesNoDisk: "No disk is mounted. You can install and enable the services, but they will share nothing until you connect and mount one.",
     serviceGeneric: "Shares the router's drive with your network.",
     svcOnOk: "Done. {{name}} is on.",
     svcOffOk: "Done. {{name}} is off.",
