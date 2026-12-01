@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Network, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import type { VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
+import type { TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
 import { VLANTable } from "./VLANTable";
 
@@ -47,6 +47,7 @@ export function VLANNetworks() {
   const [networks, setNetworks] = useState<VLANNetwork[]>();
   const [vlans, setVlans] = useState<VLANProbe>();
   const [caps, setCaps] = useState<VLANCapabilities>();
+  const [suggestion, setSuggestion] = useState<TrunkSuggestion>();
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<VLANNetwork>();
   const [saving, setSaving] = useState(false);
@@ -56,10 +57,14 @@ export function VLANNetworks() {
   const load = useCallback(async () => {
     setError(undefined);
     try {
-      const [n, v, c] = await Promise.all([api.vlanNetworks(), api.vlans(), api.vlanCapabilities()]);
+      const [n, v, c, ts] = await Promise.all([
+        api.vlanNetworks(), api.vlans(), api.vlanCapabilities(),
+        api.vlanTrunkSuggestion().catch(() => undefined),
+      ]);
       setNetworks(n);
       setVlans(v);
       setCaps(c);
+      setSuggestion(ts);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -102,7 +107,15 @@ export function VLANNetworks() {
     <Card index={0} icon={Network} title={t("ports.vlanMode.networksTitle")}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-small text-muted max-w-[70ch]">{t("ports.vlanMode.networksHelp")}</p>
-        <Button size="sm" icon={Plus} onClick={() => setEditing({ ...EMPTY, ports: [], trunks: [] })}>
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={() => setEditing({
+            ...EMPTY,
+            ports: [],
+            trunks: suggestion?.port ? [suggestion.port] : [],
+          })}
+        >
           {t("ports.vlanMode.create")}
         </Button>
       </div>
@@ -163,6 +176,7 @@ export function VLANNetworks() {
       {editing && (
         <NetworkEditor
           initial={editing}
+          suggestion={editing.vid === 0 ? suggestion : undefined}
           routing={!!caps?.routing}
           ports={vlans?.ports ?? []}
           saving={saving}
@@ -184,9 +198,10 @@ export function VLANNetworks() {
   );
 }
 
-function NetworkEditor({ initial, routing, ports, saving, onCancel, onSave }: {
+function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, onSave }: {
   initial: VLANNetwork;
   routing: boolean;
+  suggestion?: TrunkSuggestion;
   ports: string[];
   saving: boolean;
   onCancel: () => void;
@@ -293,6 +308,11 @@ function NetworkEditor({ initial, routing, ports, saving, onCancel, onSave }: {
       <div className="mt-3">
         <p className="text-body font-medium">{t("ports.vlanMode.portsTitle")}</p>
         <p className="text-caption text-muted">{t("ports.vlanMode.portsHint")}</p>
+        {suggestion?.port && (
+          <p className="mt-1 text-caption text-accent">
+            {t("ports.vlanMode.trunkSuggested", { port: suggestion.port, count: suggestion.neighbors })}
+          </p>
+        )}
         <div className="mt-2 flex flex-col gap-1.5">
           {ports.map((p) => (
             <label key={p} className="flex items-center gap-2">
