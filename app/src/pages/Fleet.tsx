@@ -8,6 +8,7 @@ import {
   IconTile, KeyValue, Modal, Pill, Skeleton, Toggle, useToast,
 } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
+import { UsteerCard } from "../components/fleet/UsteerCard";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -233,6 +234,8 @@ export function FleetPage() {
           />
         ) : null}
       </Card>
+
+      <UsteerCard index={1} />
 
       {/* ════ Routers descubiertos ════ */}
       {!loadingNodes && !nodesError && discoveredError && (
