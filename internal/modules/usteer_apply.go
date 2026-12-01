@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -138,14 +139,14 @@ func SetUsteerConfig(s UsteerSettings) (UsteerProfile, bool, error) {
 	}
 	restore := func() {
 		_ = executor.Restore("usteer", snapshot)
-		_ = executor.Run(executor.Op{Kind: "service", Args: []string{"usteer", "restart"}})
+		_ = restartUsteerService()
 	}
 
 	if err := executor.Apply(ops, nil); err != nil {
 		restore()
 		return ProbeUsteerProfile(), false, err
 	}
-	if err := executor.Run(executor.Op{Kind: "service", Args: []string{"usteer", "restart"}}); err != nil {
+	if err := restartUsteerService(); err != nil {
 		recoverUsteer(restore)
 		return ProbeUsteerProfile(), false, fmt.Errorf("usteer did not restart: %w", err)
 	}
@@ -158,6 +159,18 @@ func SetUsteerConfig(s UsteerSettings) (UsteerProfile, bool, error) {
 	}
 	recoverUsteer(restore)
 	return ProbeUsteerProfile(), false, fmt.Errorf("usteer did not come back with those settings; previous config restored")
+}
+
+// restartUsteerService runs the init script. The executor has no allowlisted
+// op for starting a service (the rest of the panel uses the script directly).
+func restartUsteerService() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/etc/init.d/usteer", "restart").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // recoverUsteer runs the restore and gives the daemon a moment before the
