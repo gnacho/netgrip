@@ -125,6 +125,11 @@ export function StoragePage() {
 
       {/* ════ Compartir en tu red (storage.md §3) ════ */}
       <Card index={1} title={t("storage.shareTitle")} icon={FolderSymlink}>
+        {probe && probe.devices.length === 0 && (
+          // #937: sin disco los servicios se pueden instalar y encender, pero
+          // no compartirán nada. Decirlo en vez de esconderlos.
+          <p className="mb-3 text-small text-muted">{t("storage.servicesNoDisk")}</p>
+        )}
         {error ? (
           errorBox
         ) : !probe ? (

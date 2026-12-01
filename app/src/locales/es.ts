@@ -3051,6 +3051,7 @@ export default {
     serviceOn: "Activo",
     serviceOff: "Apagado",
     noServices: "Este router no tiene servicios de archivos disponibles.",
+    servicesNoDisk: "No hay ningún disco montado. Puedes instalar y encender los servicios, pero no compartirán nada hasta que conectes y montes un disco.",
     serviceGeneric: "Comparte el disco del router con tu red.",
     svcOnOk: "Listo. {{name}} está activo.",
     svcOffOk: "Listo. {{name}} está apagado.",
