@@ -3215,6 +3215,7 @@ export default {
     discover: "Buscar servicios",
     discovering: "Buscando...",
     suggestionsTitle: "Sugerencias ({{count}})",
+    scanPartial: "Escaneados {{scanned}} de {{total}} equipos. Vuelve a buscar para cubrir el resto.",
     noResults: "No se encontraron servicios conocidos en la red.",
     addSuggestion: "Añadir",
     dismiss: "Descartar",
