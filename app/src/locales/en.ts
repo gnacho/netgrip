@@ -409,10 +409,6 @@ export default {
       title: "Why a USB drive on the router?",
       body: "A USB drive on the router works for backups, home file sharing or logs. Not a NAS replacement, but handy.",
     },
-    samba: {
-      title: "Folder sharing (Samba)",
-      body: "It's the protocol Windows, Mac and most TVs understand. Turn it on and look for \\\\casa or \\\\192.168.8.1 from your computer.",
-    },
   },
   clock: {
     title: "Clock and time zone",
@@ -3083,11 +3079,11 @@ export default {
     service: {
       samba: {
         label: "Folder sharing (Windows/Mac)",
-        desc: "Your devices will see the router's drive as just another folder.",
+        desc: "Folders for Windows, Mac and most TVs.",
       },
       minidlna: {
         label: "Share videos and music (DLNA)",
-        desc: "TVs and players on your network will see the movies and music on the drive.",
+        desc: "Videos and music for the TVs and players on your network.",
       },
       webdav: {
         label: "Share over WebDAV",

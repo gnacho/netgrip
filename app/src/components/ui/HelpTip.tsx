@@ -10,7 +10,7 @@ type Position = { left: number; top: number; width: number };
  * fijo: las tarjetas usan transformaciones y contextos de apilado propios,
  * así que un popover absoluto quedaba detrás de la tarjeta siguiente.
  */
-export function HelpTip({ title, body, more, hover = false }: {
+export function HelpTip({ title, body, more, hover = true }: {
   title: string;
   body: string;
   more?: { label: string; href: string };
@@ -104,7 +104,7 @@ export function HelpTip({ title, body, more, hover = false }: {
           className="z-[100] rounded-md border border-border bg-surface p-3 text-left shadow-elevated animate-banner-in"
         >
           <span className="block text-small font-semibold mb-1">{title}</span>
-          <span className="block text-small text-muted">{body}</span>
+          <span className="block text-small text-muted whitespace-pre-line">{body}</span>
           {more && (
             <a href={more.href} className="mt-2 inline-block text-small text-accent hover:text-accent-hover">
               {more.label} →
