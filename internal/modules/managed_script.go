@@ -7,8 +7,15 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"time"
 )
+
+// managedBackupKeep bounds the .bak-<version> copies kept next to one
+// managed script. The binary rewrites the script whenever its content
+// changes, so without a cap a long-lived router keeps one per version.
+const managedBackupKeep = 3
 
 // managedScript is a file the binary owns and converges on every start and
 // before a self-update restart. The package ships the same file, so the two
@@ -28,6 +35,10 @@ type managedScript struct {
 // variant) is replaced with a versioned backup, and a customized script is
 // left alone.
 func ensureManagedScript(s managedScript, reason, currentVersion string) {
+	// Collect leftovers first: a device can arrive with more backups than
+	// the cap already written by older builds.
+	pruneManagedBackups(s.path, managedBackupKeep)
+
 	existing, err := os.ReadFile(s.path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -81,4 +92,40 @@ func writeManagedScript(s managedScript) error {
 		return err
 	}
 	return os.Rename(tmpName, s.path)
+}
+
+// pruneManagedBackups removes all but the newest keep .bak-* siblings of
+// path. mtime decides, not the version in the name: preview builds and
+// package revisions both use that suffix and do not sort reliably.
+func pruneManagedBackups(path string, keep int) {
+	if keep < 0 {
+		return
+	}
+	matches, err := filepath.Glob(path + ".bak-*")
+	if err != nil || len(matches) <= keep {
+		return
+	}
+	type backup struct {
+		path string
+		mod  time.Time
+	}
+	backups := make([]backup, 0, len(matches))
+	for _, match := range matches {
+		info, err := os.Stat(match)
+		if err != nil {
+			continue
+		}
+		backups = append(backups, backup{path: match, mod: info.ModTime()})
+	}
+	if len(backups) <= keep {
+		return
+	}
+	sort.Slice(backups, func(i, j int) bool { return backups[i].mod.After(backups[j].mod) })
+	for _, b := range backups[keep:] {
+		if err := os.Remove(b.path); err != nil {
+			log.Printf("netgrip: prune backup %s: %v", b.path, err)
+			continue
+		}
+		log.Printf("netgrip: pruned backup %s (keeping the newest %d)", b.path, keep)
+	}
 }

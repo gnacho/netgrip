@@ -76,6 +76,11 @@ func main() {
 	// one of them could not reach a router that only self-updates (#577).
 	modules.SyncHelperScriptsAtBoot(version)
 
+	// Collect config snapshots left by older builds. The cap only kicks in
+	// when snapshots are created, so without this a device that already has
+	// ten of them keeps every one until the next create.
+	modules.PruneSnapshots()
+
 	// The flag always has a value (its default), so only treat it as an
 	// explicit override when it differs from the default endpoint.
 	explicit := ""
