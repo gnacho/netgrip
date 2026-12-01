@@ -2037,6 +2037,7 @@ export interface VLANCapabilities {
   routing: boolean;
   writable: boolean;
   reason?: string;
+}
 
 /** Perfil de steering de un nodo (preflight y ajustes de usteer, #935). */
 export interface UsteerProfileIface {
