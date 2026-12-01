@@ -52,6 +52,11 @@ const state = {
   drift: structuredClone(D.demoDriftClean),
   snapshots: [...D.demoSnapshots],
   vlans: structuredClone(D.demoVlans),
+  vlanNetworks: [
+    { vid: 1, name: "Casa", gateway: "192.168.8.1", netmask: "255.255.255.0", dhcp: true, dhcp_start: 100, dhcp_limit: 150, internet: true, ports: ["lan1", "lan2"], trunks: ["lan3"], managed: true },
+    { vid: 20, name: "Invitados", gateway: "192.168.20.1", netmask: "255.255.255.0", dhcp: true, dhcp_start: 100, dhcp_limit: 100, internet: false, ports: ["lan4"], trunks: [], managed: true },
+    { vid: 30, name: "", gateway: "", netmask: "", dhcp: false, dhcp_start: 0, dhcp_limit: 0, internet: false, ports: [], trunks: ["lan4"], managed: false, problem: "only tagged on the switch, no network" },
+  ],
   lag: structuredClone(D.demoLag),
   portRoles: structuredClone(D.demoPortRoles),
   firewall: structuredClone(D.demoFirewall),
@@ -776,6 +781,21 @@ export const demoApi: typeof api = {
   vlans: () => get(state.vlans),
   setVlan: async () => write(state.vlans),
   deleteVlan: async () => write(state.vlans),
+  vlanNetworks: async () => structuredClone(state.vlanNetworks),
+  vlanCapabilities: async () => ({ kind: "router", routing: true, writable: true }),
+  saveVlanNetwork: async (n: any) => {
+    await wait(700, 1100);
+    const i = state.vlanNetworks.findIndex((x) => x.vid === n.vid);
+    const saved = { ...n, managed: true, problem: undefined };
+    if (i >= 0) state.vlanNetworks[i] = saved;
+    else state.vlanNetworks.push(saved);
+    return structuredClone(state.vlanNetworks);
+  },
+  deleteVlanNetwork: async (vid: number) => {
+    await wait(700, 1100);
+    state.vlanNetworks = state.vlanNetworks.filter((x) => x.vid !== vid);
+    return structuredClone(state.vlanNetworks);
+  },
   lag: () => get(state.lag),
   setLag: async (cfg) => {
     await wait(800, 1500);
@@ -1285,6 +1305,32 @@ export const demoApi: typeof api = {
 
   // almacenamiento
   storage: () => get(state.storage),
+  usteerProfile: async () => demoUsteerProfile(),
+  fleetUsteerPreflight: async () => {
+    const profile = demoUsteerProfile();
+    return {
+      ok: true,
+      nodes: [
+        { id: "local", name: "Casa", address: "192.168.8.1", local: true, reachable: true, profile },
+        { id: "n2", name: "AP salón", address: "192.168.8.2", local: false, reachable: true, profile },
+        { id: "n3", name: "AP estudio", address: "192.168.8.3", local: false, reachable: true, profile },
+      ],
+      issues: [],
+    };
+  },
+  fleetUsteerApply: async (nodes: string[]) => {
+    await wait(1200, 1800);
+    const names: Record<string, string> = { local: "Casa", n2: "AP salón", n3: "AP estudio" };
+    const addrs: Record<string, string> = { local: "192.168.8.1", n2: "192.168.8.2", n3: "192.168.8.3" };
+    const profile = demoUsteerProfile();
+    return {
+      ok: true,
+      results: nodes.map((id) => ({
+        id, name: names[id] ?? id, address: addrs[id] ?? "", local: id === "local",
+        ok: true, restarted: true, profile,
+      })),
+    };
+  },
   setStorageService: async (name, action) => {
     await wait(800, 1500);
     const s = state.storage.services.find((x) => x.name === name);
@@ -1375,3 +1421,25 @@ export const demoApi: typeof api = {
   },
   discoverLanServices: () => get(D.demoLanDiscovery),
 };
+
+function demoUsteerProfile() {
+  return {
+    installed: true,
+    running: true,
+    network: ["lan"],
+    aggressiveness: 2,
+    band_steering_threshold: 5,
+    band_steering_interval: 30000,
+    band_steering_min_snr: -55,
+    signal_diff_threshold: 8,
+    roam_scan_snr: -65,
+    ssid_list: [],
+    aggressiveness_mac_list: ["b0:e9:fe:f4:8c:96,0"],
+    remote_hosts: ["192.168.8.2", "192.168.8.3"],
+    ifaces: [{
+      section: "default_radio0", device: "radio0", network: "lan", ssid: "temiscira",
+      encryption: "sae-mixed", k: true, v: true, r: true, mobility_domain: "2025",
+      random_bssid: false,
+    }],
+  };
+}
