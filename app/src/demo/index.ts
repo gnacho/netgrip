@@ -781,6 +781,7 @@ export const demoApi: typeof api = {
   deleteVlan: async () => write(state.vlans),
   vlanNetworks: async () => structuredClone(state.vlanNetworks),
   vlanCapabilities: async () => ({ kind: "router", routing: true, writable: true }),
+  vlanTrunkSuggestion: async () => ({ port: "lan3", neighbors: 14, reason: "most learned neighbours" }),
   saveVlanNetwork: async (n: any) => {
     await wait(700, 1100);
     const i = state.vlanNetworks.findIndex((x) => x.vid === n.vid);

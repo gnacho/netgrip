@@ -2118,3 +2118,10 @@ export interface UsteerApplyReport {
   ok: boolean;
   results: UsteerApplyResult[];
 }
+
+/** Puerto que concentra los vecinos, para preseleccionar el enlace (#956). */
+export interface TrunkSuggestion {
+  port: string;
+  neighbors: number;
+  reason?: string;
+}
