@@ -1632,6 +1632,7 @@ export default {
       internetHint: "Without this, the network can only talk to the router.",
       portsTitle: "Ports",
       portsHint: "Access joins without a tag. Link is the trunk towards another router or switch.",
+      trunkSuggested: "Suggested link: {{port}} ({{count}} neighbours). You can change it.",
       portNone: "—",
       portAccess: "Access",
       portTrunk: "Link (tagged)",

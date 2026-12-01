@@ -1632,6 +1632,7 @@ export default {
       internetHint: "Sin esto, la red solo puede hablar con el router.",
       portsTitle: "Puertos",
       portsHint: "Acceso entra sin etiqueta. Enlace es el trunk hacia otro router o switch.",
+      trunkSuggested: "Enlace sugerido: {{port}} ({{count}} vecinos). Puedes cambiarlo.",
       portNone: "—",
       portAccess: "Acceso",
       portTrunk: "Enlace (tagged)",
