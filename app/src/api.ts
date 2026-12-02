@@ -742,6 +742,14 @@ const realApi = {
     request<import("./types").VLANNetwork[]>("/api/vlans/networks"),
   vlanCapabilities: () =>
     request<import("./types").VLANCapabilities>("/api/vlans/capabilities"),
+  vlansSnmp: () =>
+    request<import("./types").SNMPVLANProbe>("/api/vlans/snmp"),
+  setVlansSnmp: (cfg: { host: string; community: string }) =>
+    request<import("./types").SNMPVLANProbe>("/api/vlans/snmp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
   vlanTrunkSuggestion: () =>
     request<import("./types").TrunkSuggestion>("/api/vlans/trunk-suggestion"),
   saveVlanNetwork: (n: import("./types").VLANNetwork) =>
