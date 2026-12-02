@@ -1687,6 +1687,18 @@ export default {
     radioUnreadable: "This radio is up but its band or channel could not be read, so there is no channel to score.",
   },
   ports: {
+    snmp: {
+      title: "Third-party switch (SNMP)",
+      help: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Read only: NetGrip does not write another vendor's VLAN table.",
+      host: "Switch address",
+      community: "SNMP community",
+      communityStored: "Stored: leave it empty to keep it",
+      save: "Read the switch",
+      readOnly: "Read only",
+      untitled: "Unnamed",
+      untagged: "untagged",
+      tagged: "tagged",
+    },
     title: "Ethernet ports",
     tabsAria: "Ports and VLANs sections",
     vlanMode: {

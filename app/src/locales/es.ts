@@ -1686,6 +1686,18 @@ export default {
     radioUnreadable: "Esta radio está encendida pero no se ha podido leer su banda o su canal, así que no hay canal que puntuar.",
   },
   ports: {
+    snmp: {
+      title: "Switch de terceros (SNMP)",
+      help: "Lee las VLAN de un switch gestionado por el MIB estándar Q-BRIDGE. Solo lectura: NetGrip no escribe la tabla de VLAN de otro fabricante.",
+      host: "Dirección del switch",
+      community: "Comunidad SNMP",
+      communityStored: "Guardada: déjalo vacío para conservarla",
+      save: "Leer el switch",
+      readOnly: "Solo lectura",
+      untitled: "Sin nombre",
+      untagged: "sin etiqueta",
+      tagged: "etiquetados",
+    },
     title: "Puertos ethernet",
     tabsAria: "Secciones de Puertos y VLANs",
     vlanMode: {

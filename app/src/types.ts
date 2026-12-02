@@ -2196,3 +2196,21 @@ export interface EmailSettings {
   password?: string;
   has_password?: boolean;
 }
+
+/** Switch de terceros leido por SNMP (#956). Solo lectura. */
+export interface SNMPVLAN {
+  vid: number;
+  name: string;
+  untagged?: string[];
+  tagged?: string[];
+}
+
+export interface SNMPVLANProbe {
+  configured: boolean;
+  reachable: boolean;
+  writable: boolean;
+  community_set: boolean;
+  reason?: string;
+  host?: string;
+  vlans?: SNMPVLAN[];
+}

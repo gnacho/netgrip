@@ -778,6 +778,31 @@ export const demoApi: typeof api = {
       : [...state.dns.hosts, { ip, hostname }];
     return write(state.dns);
   },
+  vlansSnmp: () =>
+    get({
+      configured: false,
+      reachable: false,
+      writable: false,
+      community_set: false,
+      reason: "no managed switch configured",
+    }),
+  setVlansSnmp: async (cfg) => {
+    await wait(500, 900);
+    return {
+      configured: Boolean(cfg.host),
+      reachable: Boolean(cfg.host),
+      writable: false,
+      community_set: Boolean(cfg.community),
+      host: cfg.host,
+      reason: cfg.host ? "read only: writing another vendor's VLAN table over SNMP is a separate change" : "no managed switch configured",
+      vlans: cfg.host
+        ? [
+            { vid: 10, name: "Oficina", untagged: ["lan1", "lan2"], tagged: ["lan9"] },
+            { vid: 20, name: "Invitados", tagged: ["lan9"] },
+          ]
+        : [],
+    };
+  },
   vlans: () => get(state.vlans),
   setVlan: async () => write(state.vlans),
   deleteVlan: async () => write(state.vlans),
