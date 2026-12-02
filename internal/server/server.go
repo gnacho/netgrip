@@ -368,6 +368,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/update", s.requireAuth(s.handleFleetUpdate))
 	s.mux.HandleFunc("POST /api/fleet/reboot", s.requireAuth(s.handleFleetReboot))
 	s.mux.HandleFunc("POST /api/fleet/sqm", s.requireAuth(s.handleFleetSQM))
+	s.mux.HandleFunc("POST /api/fleet/wifi", s.requireAuth(s.handleFleetWifi))
 	s.mux.HandleFunc("GET /api/fleet/monitor", s.requireAuth(s.handleFleetMonitor))
 	s.mux.HandleFunc("GET /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigGet))
 	s.mux.HandleFunc("POST /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigSet))
@@ -3844,6 +3845,26 @@ func (s *Server) handleFleetSQM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := modules.ApplyFleetSQM(req.IDs, req.All, req.Config)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"results": rows})
+}
+
+// handleFleetWifi standardises one SSID across the fleet: only the interfaces
+// already broadcasting it are touched (#969).
+func (s *Server) handleFleetWifi(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs    []string                `json:"ids"`
+		All    bool                    `json:"all"`
+		Config modules.FleetWifiConfig `json:"config"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	rows, err := modules.ApplyFleetWifi(req.IDs, req.All, req.Config)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

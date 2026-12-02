@@ -1388,6 +1388,19 @@ export const demoApi: typeof api = {
       })),
     };
   },
+  fleetWifi: async (ids, all, cfg) => {
+    await wait(700, 1400);
+    const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));
+    return {
+      results: targets.map((n, i) => ({
+        id: n.id,
+        name: n.name,
+        state: i === 0 ? "skipped" : "applied",
+        error: i === 0 ? `no AP broadcasts "${cfg.from_ssid}" on this node` : undefined,
+        detail: i === 0 ? undefined : "2 interfaces",
+      })),
+    };
+  },
   fleetMonitor: () =>
     get({
       checked_at: Math.floor(Date.now() / 1000),
