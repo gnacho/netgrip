@@ -96,6 +96,10 @@ func main() {
 	// /root on every update; nothing else bounds them (#977). A deploy always
 	// restarts the panel, so this is the one place that sees every one of them.
 	modules.PruneSelfUpdateBackups()
+	// One config copy per version, A/B: a deploy can copy a binary, replace
+	// it and restart without touching the configuration, and the snapshot is
+	// the only thing that cannot be fetched again (#998).
+	modules.EnsureConfigSnapshotForVersion(version)
 
 	// One snapshot a day, so a router that is never reconfigured still has a
 	// fresh copy to compare and restore. PruneSnapshots keeps the last three.
