@@ -676,6 +676,8 @@ export interface UsteerAP {
 
 export interface Client {
   name: string;
+  /** Cliente conocido por el gateway, no asociado a este AP (#987). */
+  remote?: boolean;
   ip?: string;
   mac: string;
   type: "wifi24" | "wifi5" | "wifi6" | "cable";
