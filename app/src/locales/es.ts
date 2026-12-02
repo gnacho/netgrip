@@ -163,6 +163,10 @@ export default {
     allGood: "Todo funciona como debe.",
     issues_one: "Hay {{count}} cosa que conviene mirar",
     issues_other: "Hay {{count}} cosas que conviene mirar",
+    issuesShort_one: "{{count}} aviso",
+    issuesShort_other: "{{count}} avisos",
+    reasonsTitle: "Avisos de salud",
+    reasonsHint: "Pulsa un aviso para ir a su tarjeta. La X lo oculta en esta pestaña.",
     reasons: {
       noInternet: "Sin conexión a Internet",
       memory: "La memoria está al {{pct}} %",
