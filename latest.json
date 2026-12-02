@@ -1,11 +1,11 @@
 {
-  "tag_name": "v0.87.0",
-  "body": "## Networks, not tags\n\nVLANs no longer mean editing a matrix of `U`, `T` and `U*` cells unless you want to.\n\n**Ports > VLANs** now opens in a **Networks** mode: name a VLAN, give it an address and DHCP range, pick which ports join it and which one is the link, and the panel writes the whole thing: the switch VLAN, a static interface on `br-lan.<vid>`, its DHCP server and a firewall zone with forwarding to the WAN when internet is allowed. It snapshots `network`, `dhcp` and `firewall` first and rolls back if any step fails or the interface does not come up. Overlaps with the LAN, the guest network or another VLAN are rejected before anything is written.\n\nThe port that carries the rest of the network is pre-selected as the tagged link, counted from the bridge's learned neighbours. You can change it.\n\nA device that does not route (an access point or an OpenWrt switch) gets the same editor without the layer 3 fields. A VLAN that only exists in the switch is listed as such and offers to give it a network.\n\nThe old matrix is still there under **Advanced**, untouched.\n\n## The wizard finishes what it starts\n\nChoosing the storage group installed Samba and DLNA and left them stopped, sharing nothing. There is now a step after the packages that turns both on and lets you pick the folders from the mounted disks, using the same endpoints as the Storage page. Skipping it changes nothing.\n\n## Fleet\n\n- **usteer from one place**: check every node (reachability, peers, 802.11k/v/r, mobility domains, random BSSIDs) and apply the steering settings to the selected nodes with a snapshot and rollback per node. Nodes that do not share the bridged LAN are flagged instead of silently ignored.\n- Batch reboot, shared SQM, an offline node monitor, an audit log and email alerts.\n- A WiFi template can be applied across the fleet.\n\n## Smaller things\n\n- Paired phones: tokens per device with viewer or owner role, revocable one by one. The add dialog now says that pairing needs the NetGrip Mobile app and links to its releases (Google Play coming).\n- AdGuard card: the state pill moves to the header, DNS over HTTPS sits next to the protection toggle, credentials sit next to \"Open AdGuard\", and the regenerate button is icon only.\n\n## Under the hood\n\n- `netgrip doctor` and the per-device token work from 0.86.0 keep working.\n- Tests for the VLAN network validation, snapshot and rollback paths, the trunk suggestion, the usteer settings and the fleet calls.\n- CI builds the panel and the OpenWrt packages for every architecture as before.\n",
+  "tag_name": "v0.88.0",
+  "body": "Two changes decide whether a bad afternoon is recoverable.\n\n**The panel asks before it strands you.** Changing the mode from router to access point moves the WAN in or out of `br-lan`, and turning remote access on rewrites the firewall rules that may be the only way in. Both now arm the same 120 second window as the LAN address and the WiFi: the change applies, and unless somebody confirms they can still reach the panel it goes back to where it was. The AX55 report that started this is the case it is built for: a healthcheck inside the router can see a network that never comes back, not one that came back on an address you cannot reach. MAC ACL was the other hole and had no snapshot at all: a failed rule application left a saved ACL that read as enforced while nothing was.\n\nThe window itself moved out of the card that starts it. A ribbon at the top of the panel counts down on every section and survives a reload, with Keep and Back, and when the address changes it offers to open the new one. It reads both sources: the configuration window and the panel port's own watchdog.\n\n**The configuration is what gets copied.** A binary can be downloaded again; the configuration cannot. Every version now leaves a UCI snapshot when the panel boots into it, and the retention pair is the current one and the previous one. The gzipped binary copies the deploy leaves in `/root` are bounded to the last useful one, which on a 57 MB overlay was the difference between 87 % and 33 % full.\n\n## Fixes worth naming\n\n- The update ribbon no longer stays after an update applied from the scheduler or another tab: the check is refreshed on visibility, on dialog close and every 15 minutes, and the running version wins over a stale answer.\n- Access points now show the clients they actually have, named from the gateway's reservations, and a client gets one name everywhere.\n- The overview stacks health notices behind a counted alert instead of pushing the page down.\n- The traffic charts had their Y labels inside a stretched SVG; they are out.\n- Daily configuration snapshots, and drift points at the copies page.\n- Release notes are available inside the panel, with demos, so the what's-new does not depend on a separate page.\n\n## Everything in this release\n\n- Mode and remote access through the confirm window, MAC ACL restored on failure (#973)\n- One global rollback ribbon with an address dialog (#976)\n- Update ribbon refreshed instead of trusting the first check (#979)\n- Health notices stacked behind a counted alert (#981)\n- Daily config snapshot and drift pointing at the copies (#983)\n- Settings cards translated, copies card trimmed (#984)\n- Chart Y labels out of the SVG (#986)\n- Access point clients from the gateway, one name per client via DHCP reservation (#988, #990, #992, #994)\n- In-app release notes with demos (#997)\n- One binary backup (A/B), a config snapshot per version, snapshots kept A/B (#995, #999)\n",
   "assets": [
     {
       "name": "netgrip-linux-amd64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-amd64",
-      "size": 5049568
+      "size": 5059124
     },
     {
       "name": "netgrip-linux-amd64.sha256",
@@ -20,7 +20,7 @@
     {
       "name": "netgrip-linux-arm64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-arm64",
-      "size": 4175052
+      "size": 4181892
     },
     {
       "name": "netgrip-linux-arm64.sha256",
@@ -35,7 +35,7 @@
     {
       "name": "netgrip-linux-armv5",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv5",
-      "size": 4221792
+      "size": 4229072
     },
     {
       "name": "netgrip-linux-armv5.sha256",
@@ -50,7 +50,7 @@
     {
       "name": "netgrip-linux-armv6",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv6",
-      "size": 4215856
+      "size": 4223964
     },
     {
       "name": "netgrip-linux-armv6.sha256",
@@ -65,7 +65,7 @@
     {
       "name": "netgrip-linux-armv7",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv7",
-      "size": 4209516
+      "size": 4216588
     },
     {
       "name": "netgrip-linux-armv7.sha256",
@@ -80,7 +80,7 @@
     {
       "name": "netgrip-linux-mips",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mips",
-      "size": 4111904
+      "size": 4120268
     },
     {
       "name": "netgrip-linux-mips.sha256",
@@ -95,7 +95,7 @@
     {
       "name": "netgrip-linux-mipsle",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mipsle",
-      "size": 4181440
+      "size": 4188640
     },
     {
       "name": "netgrip-linux-mipsle.sha256",
