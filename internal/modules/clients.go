@@ -43,10 +43,6 @@ type Client struct {
 	// "reservation" = the name pinned in /etc/config/dhcp, which is all a
 	// device with a fixed address of its own ever gets.
 	NameSource string `json:"name_source,omitempty"`
-	// Remote marks a client known only through the gateway (leases and
-	// reservations) on an access point: it is not associated to this node's
-	// radios and its wifi details are unknown here (#987).
-	Remote bool `json:"remote,omitempty"`
 	// Data quota (#308): current-period usage vs the configured cap, empty
 	// when the client has no quota.
 	QuotaUsed      int64  `json:"quota_used,omitempty"`
@@ -166,44 +162,6 @@ func ListClients(requesterIP string) []Client {
 				c.Blockable = firewallOn
 				clients = append(clients, c)
 			}
-		}
-	}
-
-	// On an access point, list the rest of the network too: the gateway's
-	// leases and reservations carry every wired device and every client of
-	// the other nodes. They are marked remote so the UI can say so and no
-	// local wifi action is offered for them.
-	if isAP {
-		seen := map[string]bool{}
-		for _, c := range clients {
-			seen[strings.ToLower(c.MAC)] = true
-		}
-		for _, l := range leases {
-			mac := strings.ToLower(l.MAC)
-			if seen[mac] {
-				continue
-			}
-			c := Client{MAC: mac, Type: "cable", Remote: true}
-			fillIdentity(&c, mac, requesterIP, leaseSource, byMac, arp, reservations)
-			_, c.Reserved = reservations[mac]
-			c.Reservable = c.IP != ""
-			clients = append(clients, c)
-			seen[mac] = true
-		}
-		for mac, res := range reservations {
-			if seen[mac] {
-				continue
-			}
-			name := res.Name
-			if name == "" {
-				name = mac
-			}
-			clients = append(clients, Client{
-				MAC: mac, Name: name, IP: res.IP, Type: "cable",
-				Remote: true, Reserved: true, Reservable: res.IP != "",
-				IPSource: "reservation", NameSource: "reservation",
-			})
-			seen[mac] = true
 		}
 	}
 
