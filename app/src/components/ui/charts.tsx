@@ -108,14 +108,26 @@ export function AreaChart({ rx, tx, height = 200, xLabels, formatY = fmtRate, ar
             )}
           </g>
         )}
-        {/* etiquetas Y */}
-        {model && [0.5, 1].map((f) => (
-          <text key={f} x={PAD_X + 2} y={PAD_TOP + (1 - f) * (H - PAD_TOP - PAD_BOTTOM) - 3}
-            fontSize="10" fill="var(--color-faint)" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {formatY(model.max * f)}
-          </text>
-        ))}
       </svg>
+
+      {/* Etiquetas Y en HTML: dentro del SVG con preserveAspectRatio="none"
+          se estiraban con el ancho de la tarjeta y parecían deformadas. */}
+      {model && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          {[0.5, 1].map((f) => {
+            const y = PAD_TOP + (1 - f) * (H - PAD_TOP - PAD_BOTTOM);
+            return (
+              <span
+                key={f}
+                className="absolute left-1.5 -translate-y-1/2 text-caption text-faint"
+                style={{ top: `${(y / H) * height}px`, fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatY(model.max * f)}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* tooltip */}
       {model && hover !== undefined && (
@@ -244,13 +256,25 @@ export function MultiSeriesChart({ series, xLabels, height = 220, formatY = fmtB
             ))}
           </g>
         )}
-        {model && [0.5, 1].map((f) => (
-          <text key={f} x={PAD_X + 2} y={PAD_TOP + (1 - f) * (H - PAD_TOP - PAD_BOTTOM) - 4}
-            fontSize="10" fill="var(--color-faint)" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {formatY(model.max * f)}
-          </text>
-        ))}
       </svg>
+
+      {/* Mismo motivo que en AreaChart: fuera del SVG para no deformarse. */}
+      {model && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          {[0.5, 1].map((f) => {
+            const y = PAD_TOP + (1 - f) * (H - PAD_TOP - PAD_BOTTOM);
+            return (
+              <span
+                key={f}
+                className="absolute left-1.5 -translate-y-1/2 text-caption text-faint"
+                style={{ top: `${(y / H) * height}px`, fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatY(model.max * f)}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {model && hover !== undefined && (
         <div
