@@ -6,7 +6,7 @@ import type { AdGuardCredentials, DNSConfig } from "../../types";
 import { Button, Card, ConfirmDialog, Field, HelpTip, Input, Pill, SkeletonRows, Toggle, useToast } from "../ui";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 import { CopyButton, TechName } from "./shared";
-import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
+import { useRollbackConfirm } from "../rollback";
 
 /** Select con el mismo estilo "filled" del Input de foundations (§4). */
 const SELECT_CLS = `h-[var(--input-h)] rounded-[10px] border border-transparent bg-fill px-2 text-small
@@ -463,7 +463,6 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
         confirmLabel={t("adguard.disableConfirm")}
         busy={busy}
       />
-          <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={rc.keep} onRevert={() => { rc.revert(); void load(); }} />
 </Card>
   );
 }

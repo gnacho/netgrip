@@ -5,7 +5,7 @@ import { api } from "../../api";
 import type { ModeProbe, UsteerAP } from "../../types";
 import { ActionBanner, Card, ConfirmDialog, Pill, SegmentedControl, SkeletonRows, useToast } from "../ui";
 import { useActionCycle } from "../wifi/action";
-import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
+import { useRollbackConfirm } from "../rollback";
 
 type Mode = "router" | "ap";
 
@@ -18,10 +18,6 @@ export function ModeCard({ index = 0 }: { index?: number }) {
   const [usteerError, setUsteerError] = useState(false);
   const { phase, detail, busy, run, clear } = useActionCycle();
   const rollback = useRollbackConfirm();
-
-  const reload = () => {
-    api.mode().then(setMode).catch(() => {});
-  };
 
   useEffect(() => {
     api.mode().then(setMode).catch(() => {});
@@ -111,13 +107,6 @@ export function ModeCard({ index = 0 }: { index?: number }) {
         confirmLabel={t("mode.confirmBtn")}
       />
     </Card>
-    <RollbackConfirmModal
-      pending={rollback.pending}
-      seconds={rollback.seconds}
-      onKeep={() => rollback.keep()}
-      onRevert={() => rollback.revert(reload)}
-      note={t("mode.confirmNote")}
-    />
     </>
   );
 }
