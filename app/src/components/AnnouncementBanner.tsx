@@ -4,6 +4,7 @@ import { ExternalLink, Megaphone } from "lucide-react";
 import { api } from "../api";
 import type { Announcement } from "../types";
 import { Banner, Button } from "./ui";
+import { openWhatsNew } from "./whatsnew/store";
 
 const DISMISS_KEY = "netgrip:announcement.dismissed";
 // 15 min, not 6 h: a release announcement used to take half a day to show
@@ -69,13 +70,20 @@ export function AnnouncementBanner() {
       icon={Megaphone}
       className="mb-4"
       onDismiss={dismiss}
-      action={a.url ? (
-        <a href={a.url} target="_blank" rel="noopener noreferrer">
-          <Button variant="secondary" size="sm">
-            <ExternalLink size={14} aria-hidden="true" /> {urlLabel}
+      action={
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={openWhatsNew}>
+            What&apos;s new
           </Button>
-        </a>
-      ) : undefined}
+          {a.url && (
+            <a href={a.url} target="_blank" rel="noopener noreferrer">
+              <Button variant="secondary" size="sm">
+                <ExternalLink size={14} aria-hidden="true" /> {urlLabel}
+              </Button>
+            </a>
+          )}
+        </div>
+      }
     >
       <span className="font-medium">{title}</span>
       {body && <span className="text-muted"> - {body}</span>}
