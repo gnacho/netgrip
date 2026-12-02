@@ -293,6 +293,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/vlans/trunk-suggestion", s.requireAuth(s.handleVLANTrunkSuggestion))
 	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.handleVLANNetworkSet))
 	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
+	s.mux.HandleFunc("GET /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPGet))
+	s.mux.HandleFunc("POST /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPSet))
 	s.mux.HandleFunc("GET /api/stp", s.requireAuth(s.handleSTPGet))
 	s.mux.HandleFunc("POST /api/stp/bridge", s.requireAuth(s.handleSTPBridgeSet))
 	s.mux.HandleFunc("POST /api/stp/port", s.requireAuth(s.handleSTPPortSet))
@@ -3025,6 +3027,24 @@ func (s *Server) handleVLANNetworksGet(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleVLANCapabilitiesGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.VLANCapabilitiesForThisNode())
+}
+
+// handleVLANSNMPGet reads a third-party switch over SNMP, read only (#956).
+func (s *Server) handleVLANSNMPGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeSNMPVLANs())
+}
+
+func (s *Server) handleVLANSNMPSet(w http.ResponseWriter, r *http.Request) {
+	var req modules.SNMPSwitchConfig
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.SaveSNMPSwitchConfig(req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.ProbeSNMPVLANs())
 }
 
 func (s *Server) handleVLANTrunkSuggestion(w http.ResponseWriter, _ *http.Request) {
