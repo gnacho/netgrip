@@ -20,11 +20,12 @@ var uciConfigs = []string{
 	"system", "dropbear", "uhttpd", "sqm", "ddns", "mwan3",
 }
 
-// maxSnapshots bounds the copies kept on the overlay. The wizard and the
-// NetPulse config_backup event both create snapshots, so without a cap a
-// long-lived router accumulates them forever. The oldest beyond this many
-// are removed; any export has to happen before they age out.
-const maxSnapshots = 3
+// maxSnapshots bounds the copies kept on the overlay, A/B: the current
+// configuration and the one before it. The wizard, the NetPulse
+// config_backup event and every self-update create snapshots, so without a
+// cap a long-lived router accumulates them forever. Two is what a rollback
+// needs; the binary backups are kept apart and are bounded to one.
+const maxSnapshots = 2
 
 // var so tests can point it at a temporary directory.
 var snapshotDir = "/etc/netgrip/snapshots"
