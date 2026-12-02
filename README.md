@@ -191,11 +191,13 @@ and `snmp_status`.
 | Safety | Config snapshots, automatic rollback, anti-lockout confirm timer |
 | Backup | Download and restore the config |
 | Diagnostics | Self-test, ping, traceroute, DNS and TCP checks, cable test |
-| Fleet | Check, adopt and batch-update the other NetGrip routers on the network |
+| Fleet | Check, adopt and batch-update the other NetGrip routers on the network, reboot them all, share one SQM config and alert when one goes offline |
 | Local services | Shortcuts to the self-hosted services running on your LAN |
 | Administration | Access, session, security, password, scheduled reboot |
 | Software | Package list via apk/opkg |
 | Logs | System log |
+| Audit | Who changed what, with the token that did it |
+| Alerts | Telegram, ntfy and email (SMTP, write-only password) |
 | MQTT / Home Assistant | Discovery + 23 entities (sensors, switches, buttons) |
 | NetPulse agent | Built-in fleet telemetry, optional |
 | MCP | Bearer-token endpoint with read-only tools for agents |

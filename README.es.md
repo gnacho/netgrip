@@ -197,12 +197,14 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | Seguridad | Snapshots de config, rollback automático, temporizador de confirmación anti-bloqueo |
 | Copia de seguridad | Descargar y restaurar la config |
 | Diagnóstico | Autodiagnóstico, ping, traceroute, DNS y TCP, test de cable |
-| Flota | Comprobar, adoptar y actualizar en lote los demás routers NetGrip de la red |
+| Flota | Comprobar, adoptar y actualizar en lote los demás routers NetGrip de la red, reiniciarlos todos, compartir una configuración de SQM y avisar cuando uno se cae |
 | Servicios locales | Atajos a los servicios self-hosted que corren en tu LAN |
 | Administración | Acceso, sesión, seguridad, contraseña, reinicio programado |
 | Software | Lista de paquetes vía apk/opkg |
 | Logs | Log del sistema |
+| Auditoría | Quién cambió qué, con el token que lo hizo |
 | MQTT / Home Assistant | Discovery + 23 entidades (sensores, interruptores, botones) |
+| Avisos | Telegram, ntfy y email (SMTP, contraseña de escritura única) |
 | Agente de NetPulse | Telemetría de flota integrada, opcional |
 | MCP | Endpoint con token Bearer y tools de solo lectura para agentes |
 | Idioma | ES / EN |

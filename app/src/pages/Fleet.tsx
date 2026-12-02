@@ -9,6 +9,7 @@ import {
 } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
+import { FleetActions } from "../components/fleet/FleetActions";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -176,6 +177,7 @@ export function FleetPage() {
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
+      <FleetActions />
       {/* ════ Cabecera: Tu red NetGrip (fleet.md §1) ════ */}
       <Card
         index={0}
