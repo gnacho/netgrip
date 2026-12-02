@@ -3366,6 +3366,7 @@ export default {
   },
   backup: {
     title: "Backup de configuracion",
+    auto: "El router guarda una copia automática cada día y conserva las tres últimas.",
     description: "Envia snapshots UCI a un servidor NetPulse central para backup fuera del dispositivo.",
     serverURL: "URL del servidor NetPulse",
     routerID: "ID del equipo",
