@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
-const macAclPath = "/etc/netgrip/mac-acl.json"
+// var so tests can point it at a temporary file.
+var macAclPath = "/etc/netgrip/mac-acl.json"
 
 type MACACLPort struct {
 	Port string   `json:"port"`
@@ -50,6 +52,10 @@ func ProbeMACACL() MACACLProbe {
 	}
 }
 
+// applyMACACLRulesFn is the rule applier, replaceable in tests (nft is not
+// available on a dev machine).
+var applyMACACLRulesFn = applyMACACLRules
+
 func SetMACACL(req MACACLSetRequest) error {
 	if req.Port == "" {
 		return fmt.Errorf("port required")
@@ -58,6 +64,7 @@ func SetMACACL(req MACACLSetRequest) error {
 		return fmt.Errorf("mode must be off, allow or deny")
 	}
 
+	previous := loadMACACLs()
 	acls := loadMACACLs()
 	acls = removeMACACL(acls, req.Port)
 	if req.Mode != "off" && len(req.MACs) > 0 {
@@ -67,8 +74,14 @@ func SetMACACL(req MACACLSetRequest) error {
 	if err := saveMACACLs(acls); err != nil {
 		return err
 	}
-
-	return applyMACACLRules(acls)
+	if err := applyMACACLRulesFn(acls); err != nil {
+		// The file and the rules go back together: a saved ACL whose rules
+		// never applied would read as enforced while nothing is.
+		_ = saveMACACLs(previous)
+		_ = applyMACACLRulesFn(previous)
+		return fmt.Errorf("apply rules: %w (reverted)", err)
+	}
+	return nil
 }
 
 func loadMACACLs() []MACACLPort {
@@ -84,7 +97,7 @@ func loadMACACLs() []MACACLPort {
 }
 
 func saveMACACLs(acls []MACACLPort) error {
-	if err := os.MkdirAll("/etc/netgrip", 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(macAclPath), 0755); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(acls, "", "  ")

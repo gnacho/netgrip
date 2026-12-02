@@ -5,6 +5,7 @@ import { api } from "../../api";
 import type { ModeProbe, UsteerAP } from "../../types";
 import { ActionBanner, Card, ConfirmDialog, Pill, SegmentedControl, SkeletonRows, useToast } from "../ui";
 import { useActionCycle } from "../wifi/action";
+import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
 
 type Mode = "router" | "ap";
 
@@ -16,6 +17,11 @@ export function ModeCard({ index = 0 }: { index?: number }) {
   const [usteerAps, setUsteerAps] = useState<UsteerAP[]>();
   const [usteerError, setUsteerError] = useState(false);
   const { phase, detail, busy, run, clear } = useActionCycle();
+  const rollback = useRollbackConfirm();
+
+  const reload = () => {
+    api.mode().then(setMode).catch(() => {});
+  };
 
   useEffect(() => {
     api.mode().then(setMode).catch(() => {});
@@ -30,6 +36,10 @@ export function ModeCard({ index = 0 }: { index?: number }) {
     void run(() => api.setMode(target)).then((res) => {
       if (res?.status === "applied") {
         setMode(res.state);
+        // The server keeps the change 120 s: without a keep the network goes
+        // back to where it was, which is right when the new role left the
+        // panel unreachable (#819).
+        rollback.arm(res.confirm);
         push({ tone: "ok", text: t(target === "ap" ? "mode.changedToastAp" : "mode.changedToastRouter") });
       }
     });
@@ -43,6 +53,7 @@ export function ModeCard({ index = 0 }: { index?: number }) {
   const neighborCount = neighborHosts.size;
 
   return (
+    <>
     <Card index={index} title={t("mode.title")} icon={Router}>
       {!mode ? (
         <SkeletonRows rows={3} />
@@ -100,5 +111,13 @@ export function ModeCard({ index = 0 }: { index?: number }) {
         confirmLabel={t("mode.confirmBtn")}
       />
     </Card>
+    <RollbackConfirmModal
+      pending={rollback.pending}
+      seconds={rollback.seconds}
+      onKeep={() => rollback.keep()}
+      onRevert={() => rollback.revert(reload)}
+      note={t("mode.confirmNote")}
+    />
+    </>
   );
 }
