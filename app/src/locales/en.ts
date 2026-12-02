@@ -697,6 +697,7 @@ export default {
     gatewayOnly: "Only available when this {{machine}} provides Internet",
   },
   clients: {
+    remotePill: "Other node",
     edit: "Edit",
     title: "Clients",
     search: "Search by name, IP or MAC",
