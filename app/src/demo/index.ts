@@ -1369,6 +1369,62 @@ export const demoApi: typeof api = {
 
   // flota
   fleet: () => get({ nodes: state.fleet }),
+  fleetReboot: async (ids, all) => {
+    await wait(600, 1200);
+    const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));
+    return {
+      results: targets.map((n) => ({ id: n.id, name: n.name, state: n.reachable ? "applied" : "unconfirmed" })),
+    };
+  },
+  fleetSqm: async (ids, all) => {
+    await wait(700, 1400);
+    const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));
+    return {
+      results: targets.map((n, i) => ({
+        id: n.id,
+        name: n.name,
+        state: i === 0 ? "rolled_back" : "applied",
+        error: i === 0 ? "sqm reload failed" : undefined,
+      })),
+    };
+  },
+  fleetMonitor: () =>
+    get({
+      checked_at: Math.floor(Date.now() / 1000),
+      nodes: state.fleet.map((n) => ({
+        id: n.id,
+        name: n.name,
+        address: n.address,
+        online: n.reachable,
+        since: Math.floor(Date.now() / 1000) - 3600,
+      })),
+    }),
+  audit: () =>
+    get({
+      entries: [
+        { time: Math.floor(Date.now() / 1000) - 120, subject: "owner", method: "POST", path: "/api/sqm", status: 200, ip: "192.168.1.20" },
+        { time: Math.floor(Date.now() / 1000) - 900, subject: "phone", method: "POST", path: "/api/wifi", status: 403, ip: "192.168.1.31" },
+      ],
+    }),
+  email: () =>
+    get({
+      enabled: false,
+      host: "smtp.example.com",
+      port: 587,
+      security: "starttls",
+      user: "",
+      from: "router@example.com",
+      to: "yo@example.com",
+      has_password: false,
+    }),
+  setEmail: async (cfg) => {
+    await wait(400, 800);
+    return { ...cfg, password: undefined, has_password: Boolean(cfg.password) };
+  },
+  testEmail: async () => {
+    await wait(600, 1200);
+    return { ok: true };
+  },
   addFleetNode: async (node) => {
     await wait(800, 1500);
     state.fleet.push({ id: node.id, name: node.name, address: node.address, reachable: true, current_version: "0.1.2", latest_version: "0.1.2", update_available: false });

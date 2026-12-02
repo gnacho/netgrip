@@ -1016,6 +1016,32 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     }),
+  fleetReboot: (ids: string[], all = false) =>
+    request<{ results: import("./types").FleetActionRow[] }>("/api/fleet/reboot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, all }),
+    }),
+  fleetSqm: (ids: string[], all: boolean, config: { enabled: boolean; download: string; upload: string; profile?: string }) =>
+    request<{ results: import("./types").FleetActionRow[] }>("/api/fleet/sqm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, all, config }),
+    }),
+  fleetMonitor: () =>
+    request<import("./types").FleetMonitorState>("/api/fleet/monitor"),
+  audit: (limit = 50) =>
+    request<{ entries: import("./types").AuditEntry[] }>(`/api/audit?limit=${limit}`),
+  email: () =>
+    request<import("./types").EmailSettings>("/api/email"),
+  setEmail: (cfg: import("./types").EmailSettings) =>
+    request<import("./types").EmailSettings>("/api/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
+  testEmail: () =>
+    request<{ ok: boolean }>("/api/email/test", { method: "POST" }),
   fleetDiscoveryConfig: () =>
     request<{ enabled: boolean }>("/api/fleet/discovery-config"),
   setFleetDiscoveryConfig: (enabled: boolean) =>

@@ -119,6 +119,7 @@ func main() {
 	modules.StartParentalScheduler()
 	modules.StartQuotaScheduler()
 	modules.StartFleetDiscovery(version, *port)
+	modules.StartFleetMonitor()
 	modules.StartPoEWatchdog()
 	modules.StartWifiScheduleScheduler()
 	modules.StartBanipWarmup()
