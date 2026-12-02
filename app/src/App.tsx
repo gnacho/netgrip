@@ -3,6 +3,7 @@ import { api, isDemo, setUnauthorizedHandler } from "./api";
 import { Login } from "./pages/Login";
 import { Shell } from "./components/Shell";
 import { GlobalConfirmRibbon } from "./components/rollback";
+import { WhatsNewHost } from "./components/whatsnew/WhatsNewDialog";
 import { Wizard } from "./pages/Wizard";
 
 export default function App() {
@@ -76,6 +77,7 @@ export default function App() {
   return (
     <>
       <GlobalConfirmRibbon />
+      <WhatsNewHost />
       <Shell
         onLogout={async () => {
           await api.logout().catch(() => {});

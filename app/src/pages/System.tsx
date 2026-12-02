@@ -13,6 +13,7 @@ import { NetPulseCard } from "../components/system/NetPulseCard";
 import { ConfigBackupCard } from "../components/ConfigBackupCard";
 import { UpdateCard } from "../components/system/UpdateCard";
 import { SelfUpdateCard } from "../components/system/SelfUpdateCard";
+import { WhatsNewCard } from "../components/system/WhatsNewCard";
 import { WizardRelaunchCard } from "../components/system/WizardRelaunchCard";
 import { OptionsCard } from "../components/system/OptionsCard";
 import { TimeCard } from "../components/system/TimeCard";
@@ -88,7 +89,8 @@ export function System({ board, update, onUpdateChange, onLogout }: {
           reinicio al final de todo (orden pedido por el usuario). */}
       <section className="flex flex-col gap-[var(--card-gap)]">
         <GroupLabel>{t("system.groupUpdates")}</GroupLabel>
-        <SelfUpdateCard index={0} />
+        <WhatsNewCard index={0} />
+        <SelfUpdateCard index={1} />
         <UpdateCard
           board={board}
           update={update}
