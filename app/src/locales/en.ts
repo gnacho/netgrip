@@ -165,6 +165,10 @@ export default {
     allGood: "Everything's working as it should.",
     issues_one: "There's {{count}} thing worth a look",
     issues_other: "There are {{count}} things worth a look",
+    issuesShort_one: "{{count}} notice",
+    issuesShort_other: "{{count}} notices",
+    reasonsTitle: "Health notices",
+    reasonsHint: "Press a notice to go to its card. The X hides it for this tab.",
     reasons: {
       noInternet: "No Internet connection",
       memory: "Memory is at {{pct}} %",

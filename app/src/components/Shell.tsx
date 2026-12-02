@@ -332,8 +332,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const navigate = useCallback((p: string) => {
+  const navigate = useCallback((p: string, anchor?: string) => {
     navigateTo(p as Page);
+    if (anchor) setPendingAnchor(anchor);
     setMenuOpen(false);
   }, [navigateTo]);
 
@@ -361,6 +362,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
               <button
                 key={id}
                 type="button"
+                data-page={id}
                 title={t(`nav.desc.${id}`)}
                 onClick={() => { navigateTo(id); onPick?.(); }}
                 aria-current={active ? "page" : undefined}
@@ -581,6 +583,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
             <button
               key={id}
               type="button"
+              data-page={id}
               onClick={() => navigateTo(id)}
               aria-current={active ? "page" : undefined}
               className={`flex-1 relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors

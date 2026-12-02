@@ -52,7 +52,7 @@ export function ConfigBackupCard({ index = 0 }: { index?: number }) {
   };
 
   return (
-    <Card index={index} title={t("backup.title")} icon={CloudUpload} help="backup"
+    <Card index={index} id="copias" title={t("backup.title")} icon={CloudUpload} help="backup"
       action={
         !editing && (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
