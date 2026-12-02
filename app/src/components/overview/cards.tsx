@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
-  Activity, ArrowDown, ArrowUp, Cable, CloudOff, Cpu, Globe, HardDrive,
+  Activity, AlertTriangle, ArrowDown, ArrowUp, Cable, CloudOff, Cpu, Globe, HardDrive,
   Maximize2, MemoryStick, ShieldCheck, Smartphone, Wifi, X,
 } from "lucide-react";
 import { api } from "../../api";
@@ -96,6 +96,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
     api.version().then((r) => setVersion(r.version)).catch(() => {});
   }, []);
   const [dismissed, setDismissed] = useState<string[]>(readDismissed);
+  const [reasonsOpen, setReasonsOpen] = useState(false);
   const hideReason = (key: string) => {
     setDismissed((prev) => {
       const next = prev.includes(key) ? prev : [...prev, key];
@@ -125,6 +126,13 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
       return;
     }
     if (page === "overview" || (page === "ports" && role === "ap")) {
+      onNavigate("diagnostics");
+      return;
+    }
+    // #980: una pagina que este rol no tiene en el menu no se navega: el
+    // clic no haria nada. Diagnostico siempre existe y desde ahi se ve el
+    // mismo dato.
+    if (!document.querySelector(`[data-page="${page}"]`)) {
       onNavigate("diagnostics");
       return;
     }
@@ -219,37 +227,21 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
                 </p>
               )}
             </div>
-            {health.reasons.length > 0 && (
+            {visibleReasons.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {visibleReasons.slice(0, 3).map((r, i) => {
-                  const label = t(`health.reasons.${r.key}`, r.params);
-                  return (
-                    <span
-                      key={r.key}
-                      style={{ "--i": i + 2 } as React.CSSProperties}
-                      className="animate-fade-up inline-flex max-w-full items-center overflow-hidden rounded-full border border-border bg-surface-2 transition-colors hover:border-accent"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => go(r.page, r.anchor)}
-                        className="min-w-0 px-3 py-1 text-left text-small hover:text-accent ring-focus"
-                      >
-                        {label}
-                      </button>
-                      {/* #927: el aviso se puede quitar. El aspa es un botón
-                          aparte (no anidado) para no romper el teclado. */}
-                      <button
-                        type="button"
-                        aria-label={t("health.dismiss", { reason: label })}
-                        title={t("health.dismiss", { reason: label })}
-                        onClick={() => hideReason(r.key)}
-                        className="shrink-0 py-1 pl-0.5 pr-2 text-faint hover:text-text ring-focus"
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    </span>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => setReasonsOpen(true)}
+                  aria-haspopup="dialog"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 py-1 text-small text-secondary transition-colors hover:border-accent hover:text-accent ring-focus"
+                >
+                  <AlertTriangle
+                    size={14}
+                    aria-hidden="true"
+                    className={health.tone === "danger" ? "text-danger" : "text-warn"}
+                  />
+                  {t("health.issuesShort", { count: visibleReasons.length })}
+                </button>
                 {dismissed.length > 0 && (
                   <button type="button" onClick={showReasons}
                     className="text-caption text-muted underline-offset-2 hover:text-accent hover:underline ring-focus rounded-sm">
@@ -258,6 +250,43 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
                 )}
               </div>
             )}
+            {visibleReasons.length === 0 && dismissed.length > 0 && (
+              <div className="mt-2">
+                <button type="button" onClick={showReasons}
+                  className="text-caption text-muted underline-offset-2 hover:text-accent hover:underline ring-focus rounded-sm">
+                  {t("health.showDismissed")}
+                </button>
+              </div>
+            )}
+
+            <Modal open={reasonsOpen} onClose={() => setReasonsOpen(false)} title={t("health.reasonsTitle")}>
+              <ul className="flex flex-col divide-y divide-border/60">
+                {visibleReasons.map((r) => {
+                  const label = t(`health.reasons.${r.key}`, r.params);
+                  return (
+                    <li key={r.key} className="flex items-start gap-1 py-2 first:pt-0 last:pb-0">
+                      <button
+                        type="button"
+                        onClick={() => { go(r.page, r.anchor); setReasonsOpen(false); }}
+                        className="min-w-0 flex-1 rounded-sm text-left text-small text-text hover:text-accent ring-focus"
+                      >
+                        {label}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("health.dismiss", { reason: label })}
+                        title={t("health.dismiss", { reason: label })}
+                        onClick={() => hideReason(r.key)}
+                        className="shrink-0 rounded-sm p-1 text-faint hover:text-text ring-focus"
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-3 text-caption text-muted">{t("health.reasonsHint")}</p>
+            </Modal>
           </div>
         </div>
 
