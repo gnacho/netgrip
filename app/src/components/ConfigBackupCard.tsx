@@ -52,7 +52,7 @@ export function ConfigBackupCard({ index = 0 }: { index?: number }) {
   };
 
   return (
-    <Card index={index} title={t("backup.title")} icon={CloudUpload}
+    <Card index={index} title={t("backup.title")} icon={CloudUpload} help="backup"
       action={
         !editing && (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
@@ -61,8 +61,7 @@ export function ConfigBackupCard({ index = 0 }: { index?: number }) {
         )
       }
     >
-      {/* #500: plegada por defecto; los campos solo al pulsar Editar. */}
-      <p className="text-small text-muted">{t("backup.description")}</p>
+      {/* #500: plegada por defecto; la explicacion vive en el chip. */}
 
       {editing && (
         <>
