@@ -8,7 +8,7 @@ import {
   ActionBanner, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
   SegmentedControl, SkeletonRows, Toggle, useToast,
 } from "../ui";
-import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
+import { useRollbackConfirm } from "../rollback";
 import { useActionCycle } from "../wifi/action";
 
 /** Which certificate the panel serves. "custom" is a pair somebody
@@ -17,8 +17,6 @@ import { useActionCycle } from "../wifi/action";
 type CertSource = "panel" | "router" | "custom";
 
 /** What the keep/revert window should tell the user, if anything. */
-type ConfirmNote = { kind: "web"; url: string } | { kind: "ssh"; port: string };
-
 // durationToMin turns a Go time.Duration ("12h0m0s") into minutes.
 function durationToMin(d: string): number {
   if (!d) return 720;
@@ -60,7 +58,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [sshPort, setSshPort] = useState("22");
   const [ttlMin, setTtlMin] = useState(720);
   const [panelPort, setPanelPort] = useState(8090);
-  const [nowTick, setNowTick] = useState(Date.now());
   const [hasCert, setHasCert] = useState(false);
   const [hasRouterCert, setHasRouterCert] = useState(false);
   // What is being served right now, which need not be what is configured:
@@ -74,7 +71,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   const [panelHttps, setPanelHttps] = useState(false);
   const [panelCert, setPanelCert] = useState<CertSource>("panel");
   const [confirmScheme, setConfirmScheme] = useState(false);
-  const [confirmNote, setConfirmNote] = useState<ConfirmNote | null>(null);
 
   const panel = useActionCycle();
   const web = useActionCycle();
@@ -106,14 +102,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     }).catch(() => {});
   };
   useEffect(reload, []);
-
-  // A pending port change counts down on screen: the panel reverts by itself
-  // when it reaches zero, so the number is not decoration.
-  useEffect(() => {
-    if (!probe?.panel.pending_from) return;
-    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [probe?.panel.pending_from]);
 
   // Editing can always be backed out, and Escape is what people try first.
   // It is ignored while the rollback window is up: that one owns the modal
@@ -232,8 +220,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     ));
     if (res?.status !== "applied") return;
     if (res.confirm) {
-      setConfirmNote({ kind: "web", url: routerUrl(webForce, webForce ? webHttps : webHttp) });
-      rc.arm(res.confirm);
+      rc.arm(res.confirm, { address: routerUrl(webForce, webForce ? webHttps : webHttp) });
     }
     setEditing(false);
     reload();
@@ -247,7 +234,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     const res = await ssh.run(() => api.setSshAccess({ enabled: sshEnabled, port: sshPort }, risky));
     if (res?.status !== "applied") return;
     if (res.confirm) {
-      setConfirmNote({ kind: "ssh", port: sshPort });
       rc.arm(res.confirm);
     }
     setEditing(false);
@@ -364,19 +350,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // but stopped means those ports lead nowhere, so the row is not shown at all.
   const webActive = !!probe && probe.web.installed && probe.web.enabled;
 
-  // Confirmación del cambio de puerto, pedida desde la dirección nueva: si no
-  // llega, el watchdog devuelve el panel al puerto anterior.
-  const pendingFrom = probe?.panel.pending_from ?? 0;
-  const pendingUntil = probe?.panel.pending_until ? Date.parse(probe.panel.pending_until) : 0;
-  const pendingLeft = pendingUntil ? Math.max(0, Math.round((pendingUntil - nowTick) / 1000)) : 0;
-  const keepPendingPort = async () => {
-    await api.keepPanelPort().catch(() => {});
-    reload();
-  };
-  const revertPendingPort = async () => {
-    await api.revertPanelPort().catch(() => {});
-    if (await waitForRestart()) window.location.href = bareUrl(!!probe?.panel.pending_from_https, pendingFrom);
-  };
 
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
 
@@ -407,49 +380,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         consequence={t("access.panelHttpsConfirm", { url: schemeTarget(panelHttps) })}
         confirmLabel={t("access.save")}
       />
-      <RollbackConfirmModal
-        pending={rc.pending}
-        seconds={rc.seconds}
-        onKeep={() => { rc.keep(); }}
-        onRevert={() => { rc.revert(() => reload()); }}
-        note={confirmNote && (
-          <span className="flex flex-col gap-2">
-            {confirmNote.kind === "web" ? (
-              <span>
-                {t("access.confirmNewUrl")}{" "}
-                <a href={confirmNote.url} target="_blank" rel="noreferrer"
-                  className="font-mono text-accent underline break-all">{confirmNote.url}</a>
-              </span>
-            ) : (
-              <span>{t("access.confirmNewSshPort", { port: confirmNote.port })}</span>
-            )}
-            <span className="text-warn">{t("access.sensitiveNote")}</span>
-          </span>
-        )}
-      />
-      {pendingFrom > 0 && (
-        <div className="mb-3 flex flex-col gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <p className="text-small font-medium">
-              {t("access.portPendingTitle", { port: probe?.panel.serving_port || probe?.panel.http_port })}
-            </p>
-            <p className="text-caption text-muted">
-              {t("access.portPendingBody", {
-                from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom),
-                seconds: pendingLeft,
-              })}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => { void revertPendingPort(); }}>
-              {t("access.portRevertNow", { from: bareUrl(!!probe?.panel.pending_from_https, pendingFrom) })}
-            </Button>
-            <Button size="sm" onClick={() => { void keepPendingPort(); }}>
-              {t("access.portKeep")}
-            </Button>
-          </div>
-        </div>
-      )}
       {!probe ? (
         <SkeletonRows rows={3} />
       ) : editing ? (
