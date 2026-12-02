@@ -2141,12 +2141,22 @@ export interface TrunkSuggestion {
   reason?: string;
 }
 
-/** Una fila de una accion de flota (reboot, SQM). */
+/** Una fila de una accion de flota (reboot, SQM, WiFi). */
 export interface FleetActionRow {
   id: string;
   name: string;
   state: "applied" | "rolled_back" | "unconfirmed" | "failed" | "skipped" | string;
   error?: string;
+  detail?: string;
+}
+
+/** Plantilla WiFi de flota: estandariza el SSID que ya emiten los nodos. */
+export interface FleetWifiConfig {
+  from_ssid: string;
+  ssid?: string;
+  encryption?: string;
+  key?: string;
+  hidden?: boolean;
 }
 
 /** GET /api/fleet/monitor. */

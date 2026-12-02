@@ -23,6 +23,9 @@ type FleetActionRow struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
+	// Detail is what the node reported doing (e.g. "2 interfaces"), when the
+	// action has something more specific to say than its state.
+	Detail string `json:"detail,omitempty"`
 }
 
 const (
