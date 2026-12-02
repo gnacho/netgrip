@@ -19,8 +19,8 @@ func writeBackup(t *testing.T, dir, name string, mod time.Time) string {
 	return path
 }
 
-// A deploy leaves one of these behind; eight of them filled an overlay. The
-// two newest stay, which is more than the documented rollback needs.
+// A deploy leaves one of these behind; eight of them filled an overlay. Only
+// the newest stays: a binary is replaceable, and A/B is all a rollback needs.
 func TestPruneSelfUpdateBackupsKeepsTheNewest(t *testing.T) {
 	dir := t.TempDir()
 	base := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
@@ -39,17 +39,17 @@ func TestPruneSelfUpdateBackupsKeepsTheNewest(t *testing.T) {
 	other := writeBackup(t, dir, "netgrip-pre-notes.txt", base)
 
 	oldDir, oldKeep := selfUpdateBackupDir, selfUpdateBackupKeep
-	selfUpdateBackupDir, selfUpdateBackupKeep = dir, 2
+	selfUpdateBackupDir, selfUpdateBackupKeep = dir, 1
 	t.Cleanup(func() { selfUpdateBackupDir, selfUpdateBackupKeep = oldDir, oldKeep })
 
 	PruneSelfUpdateBackups()
 
-	for _, gone := range paths[:3] {
+	for _, gone := range paths[:4] {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatalf("%s should have been pruned", filepath.Base(gone))
 		}
 	}
-	for _, kept := range paths[3:] {
+	for _, kept := range paths[4:] {
 		if _, err := os.Stat(kept); err != nil {
 			t.Fatalf("%s should have been kept: %v", filepath.Base(kept), err)
 		}

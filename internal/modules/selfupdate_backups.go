@@ -16,13 +16,16 @@ import (
 // A deploy always restarts the panel, so pruning at startup bounds them
 // without needing the deploy side to remember. Editing the files is safe: the
 // panel never reads them, and the newest one is the rollback the deploy
-// documented.
+// documented. Only the last useful one stays: a binary can be fetched again,
+// a configuration cannot.
 
 // selfUpdateBackupDir and selfUpdateBackupKeep are variables so tests can
 // point them at a temp dir.
 var (
-	selfUpdateBackupDir  = "/root"
-	selfUpdateBackupKeep = 2
+	selfUpdateBackupDir = "/root"
+	// One: the binary is replaceable and A/B is all a rollback needs. The
+	// configuration is what deserves copies, and it has its own snapshots.
+	selfUpdateBackupKeep = 1
 )
 
 // PruneSelfUpdateBackups keeps the newest selfUpdateBackupKeep pre-update
