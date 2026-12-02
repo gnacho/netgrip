@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"regexp"
@@ -262,6 +263,29 @@ func gatewayAddr() string {
 	return strings.TrimSpace(string(out))
 }
 
+// gatewaySSHHome is where the panel keeps the ssh client state. procd starts
+// the service with HOME=/, so dropbear read /.ssh/known_hosts: a gateway that
+// was reflashed left a stale host key there and every read failed with a host
+// key mismatch, even with -y. A private HOME with an empty known_hosts makes
+// -y do what it says.
+const gatewaySSHHome = "/tmp/netgrip-ssh"
+
+func runGatewaySSH(ctx context.Context, key, gw, command string) ([]byte, error) {
+	home := gatewaySSHHome
+	_ = os.MkdirAll(home+"/.ssh", 0o700)
+	kh := home + "/.ssh/known_hosts"
+	if _, err := os.Stat(kh); err != nil {
+		_ = os.WriteFile(kh, nil, 0o600)
+	}
+	cmd := exec.CommandContext(ctx, "ssh", "-y", "-i", key, "root@"+gw, command)
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return out, fmt.Errorf("gateway ssh: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return out, nil
+}
+
 // gatewaySSH runs a command on the gateway with the dedicated netgrip_ro key.
 // dropbear's ssh client needs -y to accept the host key and does not support
 // -o BatchMode/ConnectTimeout. This is used both for read-only lease lookups
@@ -291,9 +315,9 @@ var gatewaySSHRead = func(command string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ssh", "-y", "-i", key, "root@"+gw, command).Output()
+	out, err := runGatewaySSH(ctx, key, gw, command)
 	if err != nil {
-		return "", fmt.Errorf("gateway ssh: %w", err)
+		return "", err
 	}
 	return string(out), nil
 }
@@ -319,6 +343,8 @@ func leasesForClients() ([]ubus.Lease, string, error) {
 	}
 	out, err := gatewaySSH("cat /tmp/dhcp.leases")
 	if err != nil {
+		// Sin este aviso, un AP sin nombres parece un problema de dnsmasq.
+		log.Printf("netgrip: gateway leases unavailable: %v", err)
 		return []ubus.Lease{}, "", fmt.Errorf("gateway leases: %w", err)
 	}
 	return ubus.ParseLeases(out), "gateway", nil
@@ -632,9 +658,8 @@ func gatewaySSHExec(command string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ssh", "-y", "-i", key, "root@"+gw, command).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("gateway ssh %q: %w (%s)", command, err, strings.TrimSpace(string(out)))
+	if _, err := runGatewaySSH(ctx, key, gw, command); err != nil {
+		return fmt.Errorf("gateway ssh %q: %w", command, err)
 	}
 	return nil
 }
