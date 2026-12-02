@@ -165,6 +165,23 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   }, [loadError, failCount, load]);
 
   // Slow checks (owut hits the ASU server): load in the background.
+  // The self-update check is not a one-shot: an update can be applied from
+  // the scheduler, another tab or the card on the System page, and the
+  // ribbon that offers it must go away without a manual refresh (#977).
+  const refreshSelfUpdate = useCallback(() => {
+    api.selfUpdateCheck().then(setSelfUpdate).catch(() => { /* se conserva */ });
+  }, []);
+
+  useEffect(() => {
+    const onVisible = () => { if (!document.hidden) refreshSelfUpdate(); };
+    document.addEventListener("visibilitychange", onVisible);
+    const id = window.setInterval(refreshSelfUpdate, 15 * 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(id);
+    };
+  }, [refreshSelfUpdate]);
+
   useEffect(() => {
     api.updateCheck().then(setUpdate).catch(() => {});
     api.wireguard().then(setWg).catch(() => {});
@@ -441,7 +458,11 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     </header>
   );
 
-  const updateBanner = selfUpdate?.available ? (
+  // A stale check can say "available" while the running version is already
+  // the latest: the ribbon follows the version that is actually serving.
+  const selfUpdatePending = !!selfUpdate?.available && !!selfUpdate.latest
+    && selfUpdate.current.replace(/^v/, "") !== selfUpdate.latest.replace(/^v/, "");
+  const updateBanner = selfUpdatePending ? (
     <Banner tone="info" icon={Download} className="mb-4"
       action={<Button variant="secondary" size="sm" onClick={() => setSelfUpdateDialogOpen(true)}>{t("selfupdate.update")}</Button>}>
       {t("selfupdate.bannerText", { version: selfUpdate.latest })}
@@ -510,7 +531,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       )}
       <SelfUpdateDialog
         open={selfUpdateDialogOpen}
-        onClose={() => setSelfUpdateDialogOpen(false)}
+        onClose={() => { setSelfUpdateDialogOpen(false); refreshSelfUpdate(); }}
         initialCheck={selfUpdate}
       />
     </>
