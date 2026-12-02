@@ -66,6 +66,14 @@ export function WelcomeStep({ onStart, onSkipAll }: { onStart: () => void; onSki
 
 type ModeChoice = "router" | "ap" | "switch";
 
+/** Conserva la ventana de rollback pendiente tras un apply asincrono. */
+async function keepPendingWindow() {
+  const status = await api.confirmStatus().catch(() => undefined);
+  if (status?.pending && status.id) {
+    await api.confirmKeep(status.id).catch(() => {});
+  }
+}
+
 /** Espera el final de un cambio de modo lanzado en asíncrono. El router se
  *  reinicia la red, así que la primera consulta puede fallar: se reintenta
  *  hasta que responda o se agote la ventana (#819). */
@@ -152,8 +160,12 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
       const st = await awaitModeApply();
       setCheckingMode(false);
       if (st?.status === "applied") {
-        // El router ya contestó al poll, así que está en pie: se lee el modo
-        // directamente en vez de esperar otra ventana de reconexión.
+        // El router ya contestó al poll, así que está en pie: el cambio no
+        // se revierte solo. El servidor armó la ventana de 120 s al aplicar,
+        // y aquí se confirma, igual que haría el botón Conservar (#819).
+        await keepPendingWindow();
+        // Se lee el modo directamente en vez de esperar otra ventana de
+        // reconexión.
         const real = await api.mode().catch(() => undefined);
         onApplied(real ?? mode, choice);
         onNext();
@@ -164,6 +176,9 @@ export function ModeStep({ mode, onApplied, onNext, onBack }: {
     }
     const res = await run(() => api.setMode(choice));
     if (res?.status === "applied") {
+      // La ventana de confirmación se conserva: el asistente acaba de
+      // comprobar que el router está en pie en el modo nuevo.
+      if (res.confirm?.id) void api.confirmKeep(res.confirm.id).catch(() => {});
       onApplied(res.state, choice);
       onNext();
       return;

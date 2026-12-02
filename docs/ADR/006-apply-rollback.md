@@ -8,7 +8,8 @@ accepted
 
 Some settings, when written and reloaded, can cut the client off before it has
 a chance to see the result: the LAN address, the wireless config, a guest
-network. The panel applies them immediately and then waits for the client to
+network, the mode of the device (which moves the WAN in or out of br-lan) or
+the firewall rules that carry remote access. The panel applies them immediately and then waits for the client to
 confirm it is still connected. If the confirmation does not arrive, the router
 puts the previous configuration back.
 
@@ -33,6 +34,12 @@ store "the last snapshot":
   mutex as the timer, so the closure runs at most once.
 - The timeout is 120 s, strictly longer than the UI countdown, so a last-second
   "Keep" reaches the server before the timer fires.
+- Mode changes use it too, in both the synchronous and the asynchronous path
+  (#819): the healthcheck inside SetMode catches a network that does not come
+  back, but not "it came back on an address you cannot reach". A mode change
+  that leaves nobody able to confirm reverts by itself.
+- Remote access uses it for the same reason: turning it on rewrites firewall
+  rules that may close the path the operator is using.
 - The revert closure restores a snapshot taken before the change
   (`captureRiskySnapshots`), never a recomputation of what the configuration
   "should" be.

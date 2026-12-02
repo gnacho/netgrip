@@ -1924,6 +1924,13 @@ func (s *Server) handleMode(w http.ResponseWriter, _ *http.Request) {
 	}{probe, true})
 }
 
+// setModeFn and setRemoteAccessFn are the module calls, replaceable in
+// tests: the real ones shell out to uci/netifd.
+var (
+	setModeFn         = modules.SetMode
+	setRemoteAccessFn = modules.SetRemoteAccess
+)
+
 type modeSetRequest struct {
 	Target  string `json:"target"`
 	Confirm bool   `json:"confirm"`
@@ -1947,8 +1954,14 @@ func (s *Server) handleModeSet(w http.ResponseWriter, r *http.Request) {
 	// wait (#819). Announce the wait so a proxy or the browser does not cut
 	// the request early, and answer with the real reason if it fails.
 	w.Header().Set("X-NetGrip-Slow-Apply", "mode")
-	probe, rolledBack, err := modules.SetMode(req.Target)
-	writeModuleResult(w, probe, rolledBack, err)
+	// A mode change moves the WAN in or out of br-lan; in AP the LAN waits
+	// for a DHCP lease. The synchronous healthcheck inside SetMode catches a
+	// network that does not come back, but not "I am answering on an address
+	// you cannot reach any more", which is what the confirm window is for
+	// (#819).
+	snapshots := snapshotConfigs("network", "dhcp", "firewall")
+	probe, rolledBack, err := setModeFn(req.Target)
+	s.finishRiskyApply(w, probe, rolledBack, err, true, snapshots, []string{"network"})
 }
 
 func (s *Server) handleAccessGet(w http.ResponseWriter, _ *http.Request) {
@@ -2054,8 +2067,13 @@ func (s *Server) handleRemoteSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SetRemoteAccess(req.PingWAN, req.RemoteHTTPS, req.RemoteSSH)
-	writeModuleResult(w, probe, rolledBack, err)
+	// Turning remote access on can change the firewall in a way that closes
+	// the very path the operator is using. SetRemoteAccess already checks the
+	// rules it just wrote; the window adds the question it cannot answer: can
+	// you still get in?
+	snapshots := snapshotConfigs("firewall")
+	probe, rolledBack, err := setRemoteAccessFn(req.PingWAN, req.RemoteHTTPS, req.RemoteSSH)
+	s.finishRiskyApply(w, probe, rolledBack, err, true, snapshots, []string{"firewall"})
 }
 
 func (s *Server) handleOffloadGet(w http.ResponseWriter, _ *http.Request) {
