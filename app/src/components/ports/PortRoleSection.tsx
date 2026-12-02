@@ -5,7 +5,6 @@ import { api } from "../../api";
 import type { PortRoleEntry, PortRolesProbe } from "../../types";
 import { ActionBanner, Button, ConfirmDialog, Field, HelpTip, Input, Modal, Pill } from "../ui";
 import { useActionCycle } from "../wifi/action";
-import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
 
 /**
  * Rol y MAC de la boca seleccionada (#662), dentro de la banda de detalle del
@@ -27,7 +26,6 @@ export function PortRoleSection({ entry, applicable, canAssignWan, onProbe }: {
   const [roleTarget, setRoleTarget] = useState<"lan" | "wan">();
   const [macValue, setMacValue] = useState<string>();
   const { phase, detail, busy, run, clear } = useActionCycle();
-  const rc = useRollbackConfirm();
 
   if (!applicable || !entry) return null;
 
@@ -139,8 +137,6 @@ export function PortRoleSection({ entry, applicable, canAssignWan, onProbe }: {
           <p className="text-small text-muted">{t("portRoles.macBridgeNote")}</p>
         </div>
       </Modal>
-
-      <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={rc.keep} onRevert={rc.revert} />
     </div>
   );
 }

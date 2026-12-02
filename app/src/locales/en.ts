@@ -121,6 +121,10 @@ export default {
     dismiss: "Dismiss announcement",
   },
   common: {
+    movedTitle: "The panel has moved",
+    movedBodyPort: "You are on the panel's new address. Without a confirmation in {{seconds}} s it goes back to the previous port on its own.",
+    movedBody: "If the panel is not here, open the new address. Without a confirmation in {{seconds}} s it goes back on its own.",
+    openNew: "Open the new address",
     cancel: "Cancel",
     close: "Close",
     retry: "Retry",

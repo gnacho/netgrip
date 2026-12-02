@@ -5,7 +5,7 @@ import { api } from "../api";
 import type { WirelessRadio } from "../types";
 import { ActionBanner, Banner, Button, Field, Input, Modal, Pill } from "./ui";
 import { useActionCycle } from "./wifi/action";
-import { RollbackConfirmModal, useRollbackConfirm } from "./rollback";
+import { useRollbackConfirm } from "./rollback";
 
 // Canal y ancho admisibles por banda (permissivos; el firmware valida).
 const CH_2G = ["auto", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"];
@@ -34,7 +34,6 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
   const [txpower, setTxpower] = useState(radio.txpower > 0 ? String(radio.txpower) : "");
   const { phase, detail, busy, run } = useActionCycle();
   const rc = useRollbackConfirm();
-  const [savedState, setSavedState] = useState<WirelessRadio | null>(null);
 
   const bandLabel = is5g ? t("wifi.band5") : t("wifi.band24");
 
@@ -49,26 +48,11 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
       if (res?.status !== "applied") return;
       if (res.confirm) {
         rc.arm(res.confirm);
-        setSavedState(res.state);
         return;
       }
       onSaved(res.state);
       setTimeout(onClose, 900);
     });
-  };
-
-  const keep = () => {
-    rc.keep();
-    const saved = savedState;
-    setSavedState(null);
-    if (saved) onSaved(saved);
-    onClose();
-  };
-
-  const revert = () => {
-    rc.revert();
-    setSavedState(null);
-    onClose();
   };
 
   return (
@@ -115,7 +99,6 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
         )}
       </div>
     </Modal>
-    <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={keep} onRevert={revert} />
     </>
   );
 }

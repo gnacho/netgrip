@@ -8,7 +8,7 @@ import {
   Pill, SegmentedControl, SkeletonRows, type PillTone,
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
-import { RollbackConfirmModal, useRollbackConfirm } from "../rollback";
+import { useRollbackConfirm } from "../rollback";
 
 const TARGET_LABELS: Record<string, string> = {
   ACCEPT: "trafficRules.allow",
@@ -234,16 +234,6 @@ export function TrafficRulesCard() {
     });
   };
 
-  const keep = () => {
-    rc.keep();
-    api.firewall().then(setProbe).catch(() => {});
-  };
-
-  const revert = () => {
-    rc.revert();
-    api.firewall().then(setProbe).catch(() => {});
-  };
-
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card
@@ -372,8 +362,6 @@ export function TrafficRulesCard() {
         confirmLabel={t("trafficRules.deleteConfirm")}
         busy={busy}
       />
-
-      <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={keep} onRevert={revert} />
     </div>
   );
 }
