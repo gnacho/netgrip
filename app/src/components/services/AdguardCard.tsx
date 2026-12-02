@@ -220,7 +220,21 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
   };
 
   return (
-    <Card index={index} icon={Shield} iconTone="success" title={t("adguard.title")}>
+    <Card
+      index={index}
+      icon={Shield}
+      iconTone="success"
+      title={t("adguard.title")}
+      action={cfg.adguard_installed ? (
+        protection ? (
+          <Pill tone="ok" live>{t("adguard.protectionOn")}</Pill>
+        ) : cfg.adguard_running ? (
+          <Pill tone="warn">{t("adguard.runningNoFilter")}</Pill>
+        ) : (
+          <Pill tone="muted">{t("adguard.stopped")}</Pill>
+        )
+      ) : undefined}
+    >
       <TechName>AdGuard Home</TechName>
 
       {!cfg.adguard_installed ? (
@@ -235,14 +249,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
         </div>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {protection ? (
-              <Pill tone="ok" live>{t("adguard.protectionOn")}</Pill>
-            ) : cfg.adguard_running ? (
-              <Pill tone="warn">{t("adguard.runningNoFilter")}</Pill>
-            ) : (
-              <Pill tone="muted">{t("adguard.stopped")}</Pill>
-            )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {cfg.adguard_running && (
               <a
                 href={dashboardUrl}
@@ -254,10 +261,53 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
                 <ExternalLink size={12} aria-hidden="true" />
               </a>
             )}
+            {credState === "managed" && (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credHint")} />
+                <code className="rounded-sm bg-fill px-1.5 py-0.5 font-mono text-small">{cred?.username ?? "admin"}</code>
+                <code className="rounded-sm bg-fill px-1.5 py-0.5 font-mono text-small">
+                  {showPass ? cred?.password ?? "…" : "••••••••••••"}
+                </code>
+                <button
+                  type="button"
+                  aria-label={showPass ? t("adguard.credHide") : t("adguard.credShow")}
+                  title={showPass ? t("adguard.credHide") : t("adguard.credShow")}
+                  onClick={() => setShowPass((v) => !v)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:text-text hover:bg-surface-2 ring-focus transition-colors duration-[var(--dur-fast)]"
+                >
+                  {showPass ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                </button>
+                {cred?.password && <CopyButton text={cred.password} label={t("adguard.credCopy")} />}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("adguard.credRegenerate")}
+                  title={t("adguard.credRegenerate")}
+                  disabled={busy || credBusy}
+                  loading={credBusy}
+                  onClick={() => setConfirmRegen(true)}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                </Button>
+              </span>
+            )}
+            {credState === "external" && (
+              <span className="inline-flex items-center gap-1.5 text-small text-secondary">
+                {t("adguard.credTitle")}
+                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credExternal")} />
+              </span>
+            )}
+            {credState === "none" && (
+              <span className="inline-flex items-center gap-1.5">
+                <Button variant="secondary" size="sm" loading={credBusy} disabled={busy} onClick={doRegenerate}>
+                  {t("adguard.credCreate")}
+                </Button>
+                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credNoneHint")} />
+              </span>
+            )}
           </div>
 
-          {/* Las tres acciones en una sola fila: proteger, contraseña y parar
-              (#630). */}
+          {/* Protección, DoH y parar en una sola fila (#630, #971). */}
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
             <span className="flex items-center gap-2">
               <Toggle
@@ -277,42 +327,35 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
               />
             </span>
 
-            {credState === "managed" && (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credHint")} />
-                <code className="rounded-sm bg-fill px-1.5 py-0.5 font-mono text-small">{cred?.username ?? "admin"}</code>
-                <code className="rounded-sm bg-fill px-1.5 py-0.5 font-mono text-small">
-                  {showPass ? cred?.password ?? "…" : "••••••••••••"}
-                </code>
-                <button
-                  type="button"
-                  aria-label={showPass ? t("adguard.credHide") : t("adguard.credShow")}
-                  title={showPass ? t("adguard.credHide") : t("adguard.credShow")}
-                  onClick={() => setShowPass((v) => !v)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:text-text hover:bg-surface-2 ring-focus transition-colors duration-[var(--dur-fast)]"
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="flex items-center gap-1.5 text-small font-medium text-secondary">
+                {t("adguard.dohTitle")}
+                <HelpTip title={t("adguard.dohTitle")} body={t("adguard.dohHint")} />
+              </span>
+              {!cfg.doh_enabled ? (
+                <select
+                  value={effectiveProvider}
+                  onChange={(e) => setProvider(e.target.value)}
+                  aria-label={t("adguard.dohProviderLabel")}
+                  className={SELECT_CLS}
                 >
-                  {showPass ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
-                </button>
-                {cred?.password && <CopyButton text={cred.password} label={t("adguard.credCopy")} />}
-                <Button variant="ghost" size="sm" disabled={busy || credBusy} loading={credBusy} onClick={() => setConfirmRegen(true)}>
-                  <RefreshCw size={14} aria-hidden="true" /> {t("adguard.credRegenerate")}
-                </Button>
-              </span>
-            )}
-            {credState === "external" && (
-              <span className="inline-flex items-center gap-1.5 text-small text-secondary">
-                {t("adguard.credTitle")}
-                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credExternal")} />
-              </span>
-            )}
-            {credState === "none" && (
-              <span className="inline-flex items-center gap-1.5">
-                <Button variant="secondary" size="sm" loading={credBusy} disabled={busy} onClick={doRegenerate}>
-                  {t("adguard.credCreate")}
-                </Button>
-                <HelpTip title={t("adguard.credTitle")} body={t("adguard.credNoneHint")} />
-              </span>
-            )}
+                  {(cfg.doh_providers ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>{t(`adguard.dohProviders.${p.id}`)}</option>
+                  ))}
+                  <option value="custom">{t("adguard.dohCustomOption")}</option>
+                </select>
+              ) : (
+                <span className="text-small text-muted">{t("adguard.dohActive", { count: dohUpstreamCount })}</span>
+              )}
+              {/* #715: la misma palanca que el resto de opciones. */}
+              <Toggle
+                checked={cfg.doh_enabled}
+                busy={dohBusy}
+                disabled={busy || (!cfg.doh_enabled && !canActivate)}
+                onChange={(v) => (v ? doActivateDoH() : doDeactivateDoH())}
+                label={t("adguard.dohTitle")}
+              />
+            </div>
 
             {cfg.adguard_running && !protection && (
               <Button variant="ghost" size="sm" className="text-danger hover:text-danger" disabled={busy} onClick={stopService}>
@@ -366,38 +409,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
             </div>
           )}
 
-          <div className="mt-4 border-t border-border pt-3">
-            {/* #824: el proveedor vive en la misma fila que el interruptor.
-                Solo baja a su propia línea cuando no cabe. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-small font-medium text-secondary">
-                {t("adguard.dohTitle")}
-                <HelpTip title={t("adguard.dohTitle")} body={t("adguard.dohHint")} />
-              </span>
-              {!cfg.doh_enabled ? (
-                <select
-                  value={effectiveProvider}
-                  onChange={(e) => setProvider(e.target.value)}
-                  aria-label={t("adguard.dohProviderLabel")}
-                  className={SELECT_CLS}
-                >
-                  {(cfg.doh_providers ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>{t(`adguard.dohProviders.${p.id}`)}</option>
-                  ))}
-                  <option value="custom">{t("adguard.dohCustomOption")}</option>
-                </select>
-              ) : (
-                <span className="text-small text-muted">{t("adguard.dohActive", { count: dohUpstreamCount })}</span>
-              )}
-              {/* #715: la misma palanca que el resto de opciones. */}
-              <Toggle
-                checked={cfg.doh_enabled}
-                busy={dohBusy}
-                disabled={busy || (!cfg.doh_enabled && !canActivate)}
-                onChange={(v) => (v ? doActivateDoH() : doDeactivateDoH())}
-                label={t("adguard.dohTitle")}
-              />
-            </div>
+          <div className="mt-2">
 
             {!cfg.doh_enabled && effectiveProvider === "custom" && (
               <div className="mt-2">
