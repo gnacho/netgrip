@@ -197,7 +197,7 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | Seguridad | Snapshots de config, rollback automático, temporizador de confirmación anti-bloqueo |
 | Copia de seguridad | Descargar y restaurar la config |
 | Diagnóstico | Autodiagnóstico, ping, traceroute, DNS y TCP, test de cable |
-| Flota | Comprobar, adoptar y actualizar en lote los demás routers NetGrip de la red |
+| Flota | Comprobar, adoptar y actualizar en lote los demás routers NetGrip de la red, reiniciarlos todos, compartir una configuración de SQM y avisar cuando uno se cae |
 | Servicios locales | Atajos a los servicios self-hosted que corren en tu LAN |
 | Administración | Acceso, sesión, seguridad, contraseña, reinicio programado |
 | Software | Lista de paquetes vía apk/opkg |
