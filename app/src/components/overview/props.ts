@@ -16,5 +16,5 @@ export interface OverviewVariantProps {
    *  fila de identidad del Resumen. */
   iot?: IoTProbe;
   guest?: GuestProbe;
-  onNavigate: (page: string) => void;
+  onNavigate: (page: string, anchor?: string) => void;
 }

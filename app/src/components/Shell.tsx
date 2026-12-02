@@ -332,8 +332,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const navigate = useCallback((p: string) => {
+  const navigate = useCallback((p: string, anchor?: string) => {
     navigateTo(p as Page);
+    if (anchor) setPendingAnchor(anchor);
     setMenuOpen(false);
   }, [navigateTo]);
 
