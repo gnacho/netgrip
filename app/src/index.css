@@ -313,3 +313,19 @@ input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/* In-app release notes demos (#996). Purely decorative: the same thing is in
+   the card text, and both stop with prefers-reduced-motion. */
+@keyframes whatsnew-port {
+  0%, 28% { background-color: var(--color-surface-2); border-color: var(--color-border); }
+  42%, 68% { background-color: var(--color-accent-soft); border-color: var(--color-accent); }
+  82%, 100% { background-color: var(--color-surface-2); border-color: var(--color-border); }
+}
+@keyframes whatsnew-fade {
+  0%, 10% { opacity: 0; transform: translateY(4px); }
+  25%, 75% { opacity: 1; transform: none; }
+  90%, 100% { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="whatsnew-port"], [style*="whatsnew-fade"] { animation: none !important; }
+}
