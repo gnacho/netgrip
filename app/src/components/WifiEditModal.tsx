@@ -7,7 +7,7 @@ import {
   ActionBanner, Banner, Button, Field, Input, Modal, Pill, SegmentedControl, SettingRow,
 } from "./ui";
 import { useActionCycle } from "./wifi/action";
-import { RollbackConfirmModal, useRollbackConfirm } from "./rollback";
+import { useRollbackConfirm } from "./rollback";
 
 type Sec = "psk2" | "sae" | "sae-mixed" | "none";
 
@@ -81,7 +81,6 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
   const [unify, setUnify] = useState(group.length > 1);
   const { phase, detail, busy, run } = useActionCycle();
   const rc = useRollbackConfirm();
-  const [savedState, setSavedState] = useState<{ state: WifiUI; key?: string } | null>(null);
 
   // Objetivo del cambio: al unificar, todas las radios principales si la red
   // estaba suelta; si ya estaba unificada, su propio grupo (sin arrastrar otras
@@ -145,26 +144,12 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
       if (res?.status !== "applied") return;
       if (res.confirm) {
         rc.arm(res.confirm);
-        setSavedState({ state: res.state, key: key || undefined });
+        onSaved(res.state, key || undefined);
         return;
       }
       onSaved(res.state, key || undefined);
       setTimeout(onClose, 900);
     });
-  };
-
-  const keep = () => {
-    rc.keep();
-    const saved = savedState;
-    setSavedState(null);
-    if (saved) onSaved(saved.state, saved.key);
-    onClose();
-  };
-
-  const revert = () => {
-    rc.revert();
-    setSavedState(null);
-    onClose();
   };
 
   return (
@@ -290,7 +275,6 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
         )}
       </div>
     </Modal>
-    <RollbackConfirmModal pending={rc.pending} seconds={rc.seconds} onKeep={keep} onRevert={revert} />
     </>
   );
 }

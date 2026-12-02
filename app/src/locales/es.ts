@@ -120,6 +120,10 @@ export default {
     dismiss: "Descartar aviso",
   },
   common: {
+    movedTitle: "El panel se ha movido de dirección",
+    movedBodyPort: "Estás en la dirección nueva del panel. Sin confirmar en {{seconds}} s, vuelve solo al puerto anterior.",
+    movedBody: "Si no ves el panel aquí, abre la dirección nueva. Sin confirmar en {{seconds}} s, vuelve solo a donde estaba.",
+    openNew: "Abrir la dirección nueva",
     cancel: "Cancelar",
     close: "Cerrar",
     retry: "Reintentar",

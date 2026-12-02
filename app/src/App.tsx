@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, isDemo, setUnauthorizedHandler } from "./api";
 import { Login } from "./pages/Login";
 import { Shell } from "./components/Shell";
+import { GlobalConfirmRibbon } from "./components/rollback";
 import { Wizard } from "./pages/Wizard";
 
 export default function App() {
@@ -49,25 +50,38 @@ export default function App() {
     return <main className="min-h-screen" />;
   }
   if (!authed) {
-    return <Login onSuccess={async () => {
-      setAuthed(true);
-      try {
-        const ws = await api.wizardState();
-        setWizardDone(ws.completed);
-      } catch {
-        setWizardDone(true);
-      }
-    }} />;
+    return (
+      <>
+        <GlobalConfirmRibbon />
+        <Login onSuccess={async () => {
+          setAuthed(true);
+          try {
+            const ws = await api.wizardState();
+            setWizardDone(ws.completed);
+          } catch {
+            setWizardDone(true);
+          }
+        }} />
+      </>
+    );
   }
   if (!wizardDone) {
-    return <Wizard onDone={() => setWizardDone(true)} />;
+    return (
+      <>
+        <GlobalConfirmRibbon />
+        <Wizard onDone={() => setWizardDone(true)} />
+      </>
+    );
   }
   return (
-    <Shell
-      onLogout={async () => {
-        await api.logout().catch(() => {});
-        setAuthed(false);
-      }}
-    />
+    <>
+      <GlobalConfirmRibbon />
+      <Shell
+        onLogout={async () => {
+          await api.logout().catch(() => {});
+          setAuthed(false);
+        }}
+      />
+    </>
   );
 }
