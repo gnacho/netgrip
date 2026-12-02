@@ -2140,3 +2140,49 @@ export interface TrunkSuggestion {
   neighbors: number;
   reason?: string;
 }
+
+/** Una fila de una accion de flota (reboot, SQM). */
+export interface FleetActionRow {
+  id: string;
+  name: string;
+  state: "applied" | "rolled_back" | "unconfirmed" | "failed" | "skipped" | string;
+  error?: string;
+}
+
+/** GET /api/fleet/monitor. */
+export interface FleetMonitorNode {
+  id: string;
+  name: string;
+  address: string;
+  online: boolean;
+  since: number;
+  error?: string;
+}
+
+export interface FleetMonitorState {
+  checked_at: number;
+  nodes: FleetMonitorNode[];
+}
+
+/** GET /api/audit. */
+export interface AuditEntry {
+  time: number;
+  subject: string;
+  method: string;
+  path: string;
+  status: number;
+  ip?: string;
+}
+
+/** GET/POST /api/email: la contrasena nunca vuelve. */
+export interface EmailSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  security: "starttls" | "tls" | "none" | string;
+  user: string;
+  from: string;
+  to: string;
+  password?: string;
+  has_password?: boolean;
+}

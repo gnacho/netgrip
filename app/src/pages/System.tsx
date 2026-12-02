@@ -3,6 +3,7 @@ import type { Board, MDNSProbe, UpdateCheck } from "../types";
 import { useMode } from "../hooks/useMode";
 import { SecurityCard } from "../components/system/SecurityCard";
 import { PhonesCard } from "../components/system/PhonesCard";
+import { AuditCard, EmailCard } from "../components/system/AuditEmailCards";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
@@ -59,6 +60,8 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         {isRouter && <RemoteAccessCard index={1} />}
         <SecurityCard index={2} onLogout={onLogout} />
         <PhonesCard index={3} />
+        <EmailCard index={4} />
+        <AuditCard index={5} />
       </section>
 
       {/* Este equipo: modo, avisos, copia de config y preferencias.
