@@ -126,6 +126,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("GET /api/me", s.requireAuth(s.handleMe))
 	s.mux.HandleFunc("GET /api/whoami", s.requireAuth(s.handleWhoami))
+	s.mux.HandleFunc("GET /api/audit", s.requireAuth(s.handleAudit))
+	s.mux.HandleFunc("GET /api/email", s.requireAuth(s.handleEmailGet))
+	s.mux.HandleFunc("POST /api/email", s.requireAuth(s.handleEmailSet))
+	s.mux.HandleFunc("POST /api/email/test", s.requireAuth(s.handleEmailTest))
 	s.mux.HandleFunc("GET /api/tokens", s.requireAuth(s.handleTokensList))
 	s.mux.HandleFunc("POST /api/tokens", s.requireAuth(s.handleTokenAdd))
 	s.mux.HandleFunc("DELETE /api/tokens/{name}", s.requireAuth(s.handleTokenDelete))
@@ -362,6 +366,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/check", s.requireAuth(s.handleFleetCheck))
 	s.mux.HandleFunc("POST /api/fleet/check-all", s.requireAuth(s.handleFleetCheckAll))
 	s.mux.HandleFunc("POST /api/fleet/update", s.requireAuth(s.handleFleetUpdate))
+	s.mux.HandleFunc("POST /api/fleet/reboot", s.requireAuth(s.handleFleetReboot))
+	s.mux.HandleFunc("POST /api/fleet/sqm", s.requireAuth(s.handleFleetSQM))
+	s.mux.HandleFunc("GET /api/fleet/monitor", s.requireAuth(s.handleFleetMonitor))
 	s.mux.HandleFunc("GET /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigGet))
 	s.mux.HandleFunc("POST /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigSet))
 	s.mux.HandleFunc("GET /api/fleet/discovered", s.requireAuth(s.handleFleetDiscovered))
@@ -713,28 +720,129 @@ func (s *Server) authenticate(r *http.Request) (role auth.Role, subject, reissue
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		role, subject, reissue, ok := s.authenticate(r)
+		rec := &statusRecorder{ResponseWriter: w}
+		// Every mutating request leaves a trace, including the ones refused:
+		// an attempted write with a viewer token is exactly what the audit is
+		// for (#964).
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "login required")
+			writeError(rec, http.StatusUnauthorized, "login required")
+			s.auditWrite(r, "anonymous", rec.status)
 			return
 		}
 		if reissue != "" {
-			s.reissueUnderCurrentName(w, reissue)
+			s.reissueUnderCurrentName(rec, reissue)
 		}
 		// A viewer token is read only for every route, present and future:
 		// the check lives here, not in each handler, so a new POST cannot
 		// forget it.
 		if role == auth.RoleViewer && r.Method != http.MethodGet && r.Method != http.MethodHead {
-			writeError(w, http.StatusForbidden, "viewer token: read only")
+			writeError(rec, http.StatusForbidden, "viewer token: read only")
+			s.auditWrite(r, subject, rec.status)
 			return
 		}
 		if subject != "owner" {
-			// Handlers that care who is asking read it from the context;
-			// nothing in the panel needs it yet, but the audit trail of
-			// changes made with a token does.
 			r = r.WithContext(context.WithValue(r.Context(), tokenSubjectKey{}, subject))
 		}
-		next(w, r)
+		next(rec, r)
+		s.auditWrite(r, subject, rec.status)
 	}
+}
+
+// statusRecorder keeps the status code so the audit can record what the
+// client actually got, not what the handler intended.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusRecorder) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusRecorder) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusRecorder) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// auditWrite records one mutating request. Reads are not recorded: they would
+// bury the writes, and the question is "who changed what".
+func (s *Server) auditWrite(r *http.Request, subject string, status int) {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return
+	}
+	if status == 0 {
+		status = http.StatusOK
+	}
+	modules.RecordAudit(modules.AuditEntry{
+		Time:    time.Now().Unix(),
+		Subject: subject,
+		Method:  r.Method,
+		Path:    r.URL.Path,
+		Status:  status,
+		IP:      clientAddr(r),
+	})
+}
+
+func (s *Server) handleEmailGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeEmailConfig())
+}
+
+func (s *Server) handleEmailSet(w http.ResponseWriter, r *http.Request) {
+	var cfg modules.EmailConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.ValidateEmailConfig(cfg); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := modules.SaveEmailConfig(cfg); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, modules.ProbeEmailConfig())
+}
+
+// handleEmailTest sends one message with the stored config: the password is
+// write-only, so testing what is saved is the only honest test.
+func (s *Server) handleEmailTest(w http.ResponseWriter, _ *http.Request) {
+	cfg := modules.LoadEmailConfig()
+	if err := modules.ValidateEmailConfig(cfg); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := modules.SendEmail(cfg, "NetGrip: prueba de avisos", "Si lees esto, los avisos por email funcionan."); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
+	role, _, _, ok := s.authenticate(r)
+	if !ok || role != auth.RoleOwner {
+		writeError(w, http.StatusForbidden, "owner only")
+		return
+	}
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+	writeJSON(w, map[string]any{"entries": modules.ListAudit(limit)})
 }
 
 // tokenSubjectKey carries the token name of the caller through the request.
@@ -3702,6 +3810,49 @@ func (s *Server) handleFleetUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"status": "updating"})
+}
+
+// handleFleetReboot reboots the requested nodes (or all) one at a time and
+// answers with a row per node: no single green tick over a batch.
+func (s *Server) handleFleetReboot(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+		All bool     `json:"all"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	rows, err := modules.RebootFleetNodes(req.IDs, req.All)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"results": rows})
+}
+
+// handleFleetSQM applies one SQM configuration across the requested nodes.
+// First slice of the fleet settings templates (#965).
+func (s *Server) handleFleetSQM(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs    []string          `json:"ids"`
+		All    bool              `json:"all"`
+		Config modules.SQMConfig `json:"config"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	rows, err := modules.ApplyFleetSQM(req.IDs, req.All, req.Config)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"results": rows})
+}
+
+func (s *Server) handleFleetMonitor(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.FleetMonitorSnapshot())
 }
 
 func (s *Server) handleFleetDiscovered(w http.ResponseWriter, _ *http.Request) {

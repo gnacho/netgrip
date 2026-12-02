@@ -156,7 +156,19 @@ func notifyAll(title, telegramText, ntfyText string, urgent bool) {
 			log.Printf("[notify] ntfy: %v", err)
 		}
 	}
+	em := LoadEmailConfig()
+	if em.Enabled && em.Host != "" && em.To != "" {
+		// subject: the short title plus the first line, so a mailbox list is
+		// readable without opening the message.
+		if err := emailSend(em, "NetGrip: "+title, ntfyText); err != nil {
+			log.Printf("[notify] email: %v", err)
+		}
+	}
 }
+
+// emailSend is SendEmail, replaceable in tests so the notification fan-out can
+// be asserted without an SMTP server.
+var emailSend = SendEmail
 
 // anyChannelEnabled reports whether at least one notification channel is
 // configured, so the monitor can skip work when nothing would be notified.
