@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, Power, Zap } from "lucide-react";
+import { Activity, Power, Wifi, Zap } from "lucide-react";
 import { api } from "../../api";
 import type { FleetActionRow, FleetMonitorState } from "../../types";
 import { Button, Card, ConfirmDialog, Field, Input, Modal, Pill, Toggle, useToast } from "../ui";
@@ -28,6 +28,12 @@ export function FleetActions() {
   const [rows, setRows] = useState<FleetActionRow[]>();
   const [confirmReboot, setConfirmReboot] = useState(false);
   const [sqmOpen, setSqmOpen] = useState(false);
+  const [wifiOpen, setWifiOpen] = useState(false);
+  const [fromSsid, setFromSsid] = useState("");
+  const [ssid, setSsid] = useState("");
+  const [encryption, setEncryption] = useState("sae-mixed");
+  const [wifiKey, setWifiKey] = useState("");
+  const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [download, setDownload] = useState("");
@@ -73,6 +79,27 @@ export function FleetActions() {
     }
   };
 
+  const applyWifi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api.fleetWifi([], true, {
+        from_ssid: fromSsid,
+        ssid: ssid || undefined,
+        encryption,
+        key: wifiKey || undefined,
+        hidden,
+      });
+      setRows(res.results ?? []);
+      setWifiOpen(false);
+      push({ tone: "ok", text: t("fleet.wifiSent") });
+    } catch (err) {
+      push({ tone: "danger", text: t("common.loadError"), detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const online = monitor?.nodes.filter((n) => n.online).length ?? 0;
   const total = monitor?.nodes.length ?? 0;
 
@@ -90,6 +117,9 @@ export function FleetActions() {
             </Button>
             <Button variant="secondary" size="sm" icon={Activity} onClick={() => setSqmOpen(true)} disabled={busy}>
               {t("fleet.sqmAll")}
+            </Button>
+            <Button variant="secondary" size="sm" icon={Wifi} onClick={() => setWifiOpen(true)} disabled={busy}>
+              {t("fleet.wifiAll")}
             </Button>
           </div>
         }
@@ -110,6 +140,7 @@ export function FleetActions() {
               <li key={row.id} className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
                   <span className="text-sm font-medium">{row.name || row.id}</span>
+                  {row.detail ? <p className="text-xs text-muted">{row.detail}</p> : null}
                   {row.error ? <p className="text-xs text-muted break-words">{row.error}</p> : null}
                 </div>
                 <Pill tone={stateTone(row.state)}>{t(`fleet.state_${row.state}`)}</Pill>
@@ -156,6 +187,54 @@ export function FleetActions() {
               {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={busy}>{t("fleet.sqmApply")}</Button>
+          </div>
+        </form>
+      </Modal>
+      <Modal open={wifiOpen} onClose={() => { if (!busy) setWifiOpen(false); }}>
+        <form onSubmit={applyWifi} className="flex flex-col gap-3">
+          <div className="flex items-start gap-3">
+            <Wifi size={20} />
+            <div>
+              <h2 className="text-base font-semibold">{t("fleet.wifiTitle")}</h2>
+              <p className="text-sm text-muted">{t("fleet.wifiHint")}</p>
+            </div>
+          </div>
+          <Field label={t("fleet.wifiFrom")}>
+            <Input value={fromSsid} onChange={(e) => setFromSsid(e.target.value)} placeholder="Casa" />
+          </Field>
+          <Field label={t("fleet.wifiSsid")}>
+            <Input value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder={fromSsid || "Casa"} />
+          </Field>
+          <Field label={t("fleet.wifiSecurity")}>
+            <select
+              className="h-10 rounded-md border border-border bg-surface px-2 text-sm"
+              value={encryption}
+              onChange={(e) => setEncryption(e.target.value)}
+            >
+              <option value="sae-mixed">WPA2/WPA3 (sae-mixed)</option>
+              <option value="sae">WPA3 (sae)</option>
+              <option value="psk2">WPA2 (psk2)</option>
+              <option value="none">{t("fleet.wifiOpen")}</option>
+            </select>
+          </Field>
+          <Field label={t("fleet.wifiKey")}>
+            <Input
+              type="password"
+              value={wifiKey}
+              onChange={(e) => setWifiKey(e.target.value)}
+              placeholder={t("fleet.wifiKeyStored")}
+              autoComplete="new-password"
+            />
+          </Field>
+          <div className="flex items-center justify-between">
+            <span className="text-sm">{t("fleet.wifiHidden")}</span>
+            <Toggle checked={hidden} onChange={setHidden} label={t("fleet.wifiHidden")} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" type="button" onClick={() => setWifiOpen(false)} disabled={busy}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={busy || !fromSsid.trim()}>{t("fleet.wifiApply")}</Button>
           </div>
         </form>
       </Modal>

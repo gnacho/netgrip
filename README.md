@@ -191,7 +191,7 @@ and `snmp_status`.
 | Safety | Config snapshots, automatic rollback, anti-lockout confirm timer |
 | Backup | Download and restore the config |
 | Diagnostics | Self-test, ping, traceroute, DNS and TCP checks, cable test |
-| Fleet | Check, adopt and batch-update the other NetGrip routers on the network, reboot them all, share one SQM config and alert when one goes offline |
+| Fleet | Check, adopt and batch-update the other NetGrip routers on the network, reboot them all, share one SQM or WiFi template and alert when one goes offline |
 | Local services | Shortcuts to the self-hosted services running on your LAN |
 | Administration | Access, session, security, password, scheduled reboot |
 | Software | Package list via apk/opkg |

@@ -1028,6 +1028,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids, all, config }),
     }),
+  fleetWifi: (ids: string[], all: boolean, config: import("./types").FleetWifiConfig) =>
+    request<{ results: import("./types").FleetActionRow[] }>("/api/fleet/wifi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, all, config }),
+    }),
   fleetMonitor: () =>
     request<import("./types").FleetMonitorState>("/api/fleet/monitor"),
   audit: (limit = 50) =>
