@@ -1,6 +1,18 @@
 {
  "announcements": [
   {
+   "id": "v0870-2026-12",
+   "urgency": "info",
+   "title": {
+    "es": "Novedades de la v0.87.0",
+    "en": "What's new in v0.87.0"
+   },
+   "body": {
+    "es": "La página de VLANs estrena un modo Redes: creas una red y el panel pone la VLAN en el switch, su interfaz con dirección, su DHCP y su zona de firewall, con vuelta atrás si algo falla. El puerto de enlace se sugiere solo. El asistente de primer arranque ya deja Samba y DLNA encendidos y compartiendo las carpetas que elijas. La flota aplica los ajustes de usteer a todos los nodos desde un sitio, con copia por nodo y rollback, y gana reinicio por lotes, SQM compartido, monitor de nodos caídos, registro de cambios y avisos por correo. El diálogo de emparejar un móvil dice qué app hace falta. Y AdGuard coloca su estado en la cabecera, con DNS sobre HTTPS junto a la protección.",
+    "en": "VLANs get a Networks mode: you create a network and the panel sets the switch VLAN, its interface and address, its DHCP and its firewall zone, rolling back if anything fails. The link port is suggested for you. The first-run wizard now leaves Samba and DLNA on and sharing the folders you pick. The fleet applies usteer settings to every node from one place, with a per-node snapshot and rollback, and gains batch reboot, shared SQM, an offline monitor, an audit log and email alerts. The phone pairing dialog says which app you need. And AdGuard moves its state to the card header, with DNS over HTTPS next to protection."
+   }
+  },
+  {
    "id": "v0860-2026-12",
    "urgency": "info",
    "title": {
