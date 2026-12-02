@@ -480,6 +480,16 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 
 	setUpdateStatus("installing", 100, "")
 
+	// The binary is replaceable; the configuration is not. Take a UCI
+	// snapshot before touching anything, so a bad build can be rolled back
+	// with the config it ran with (#977). Best effort: a router without a
+	// writable snapshot dir still gets the update.
+	if snap, snapErr := CreateSnapshot(); snapErr != nil {
+		log.Printf("netgrip: self-update: config snapshot: %v (continuing)", snapErr)
+	} else {
+		log.Printf("netgrip: self-update: config snapshot %s taken (%d configs)", snap.ID, snap.Configs)
+	}
+
 	currentBin, err := os.Executable()
 	if err != nil {
 		currentBin = "/usr/sbin/netgrip"
