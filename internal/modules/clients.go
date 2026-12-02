@@ -170,7 +170,10 @@ func ListClients(requesterIP string) []Client {
 	quotaUsage := QuotaUsageForClients()
 	for i, c := range clients {
 		if m, ok := meta[strings.ToLower(c.MAC)]; ok {
-			if m.Name != "" {
+			// The reservation is the single source for the name. The old
+			// per-node custom name only fills devices that have none, so a
+			// renamed client is the same in every node.
+			if m.Name != "" && clients[i].NameSource != "reservation" {
 				clients[i].Name = m.Name
 			}
 			clients[i].DeviceType = m.DeviceType
@@ -366,12 +369,11 @@ func fillIdentity(c *Client, mac, requesterIP, leaseSource string, byMac map[str
 		c.LeaseExpiry = l.Expires.Unix()
 		c.LeaseSource = leaseSource
 	}
-	// The name the admin pinned in /etc/config/dhcp. A device with a fixed
-	// address set on the device itself never asks for a lease, so its name
-	// lives only in the reservation - without this it showed as a bare MAC
-	// even though the router knew what it was.
+	// The name the admin pinned in /etc/config/dhcp. It wins over the lease
+	// hostname: it is the single name for the device across the whole
+	// network, and it is what the user edits when renaming a client.
 	res, hasRes := reservations[mac]
-	if (c.Name == "" || c.Name == "*") && hasRes && res.Name != "" {
+	if hasRes && res.Name != "" {
 		c.Name = res.Name
 		c.NameSource = "reservation"
 	}
