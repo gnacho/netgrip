@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // Mode changes restart the network, and in AP that restart takes the
@@ -98,9 +96,17 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "a mode change is already running")
 		return
 	}
+	// Captured before the change and used by the window if nobody confirms:
+	// the same snapshots the synchronous path takes.
+	snapshots := snapshotConfigs("network", "dhcp", "firewall")
 	go func() {
-		_, rolledBack, err := modules.SetMode(req.Target)
+		_, rolledBack, err := setModeFn(req.Target)
 		modeApply.finish(rolledBack, err)
+		if err == nil {
+			s.armConfirm(func() error {
+				return revertSnapshots(snapshots, []string{"network"})
+			}, confirmTimeout)
+		}
 	}()
 	w.Header().Set("X-NetGrip-Slow-Apply", "mode")
 	writeJSONStatus(w, http.StatusAccepted, modeApply.snapshot())
