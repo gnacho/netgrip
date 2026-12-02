@@ -117,17 +117,17 @@ func TestFillIdentityReservationIPWhenSilent(t *testing.T) {
 	}
 }
 
-func TestFillIdentityLeaseWinsOverReservation(t *testing.T) {
-	// The lease is what the device answers to right now; the reservation is
-	// only what the admin asked for.
+func TestFillIdentityReservationNameWinsButLeaseIP(t *testing.T) {
+	// The reservation carries the single name the admin set for the device;
+	// the lease carries the address it has right now.
 	leases := map[string]ubus.Lease{
 		"02:00:00:00:00:03": {MAC: "02:00:00:00:00:03", IP: "192.0.2.30", Hostname: "laptop"},
 	}
-	res := map[string]dhcpReservation{"02:00:00:00:00:03": {Name: "old-name", IP: "192.0.2.99"}}
+	res := map[string]dhcpReservation{"02:00:00:00:00:03": {Name: "salon", IP: "192.0.2.99"}}
 	var c Client
 	fillIdentity(&c, "02:00:00:00:00:03", "", "local", leases, nil, res)
-	if c.Name != "laptop" || c.NameSource != "" {
-		t.Errorf("lease hostname must win, got %q (source %q)", c.Name, c.NameSource)
+	if c.Name != "salon" || c.NameSource != "reservation" {
+		t.Errorf("reservation name must win, got %q (source %q)", c.Name, c.NameSource)
 	}
 	if c.IP != "192.0.2.30" {
 		t.Errorf("lease ip must win, got %q", c.IP)

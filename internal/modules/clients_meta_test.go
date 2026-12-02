@@ -28,7 +28,7 @@ func TestSetClientMetaNoDeadlock(t *testing.T) {
 	var payload clientMetaPayload
 	var err error
 	go func() {
-		payload, err = SetClientMeta("AA:BB:CC:DD:EE:FF", "fox", "phone")
+		payload, err = SetClientMeta("AA:BB:CC:DD:EE:FF", "", "phone")
 		close(done)
 	}()
 	select {
@@ -39,7 +39,7 @@ func TestSetClientMetaNoDeadlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetClientMeta: %v", err)
 	}
-	if m, ok := payload.Meta["aa:bb:cc:dd:ee:ff"]; !ok || m.Name != "fox" || m.DeviceType != "phone" {
+	if m, ok := payload.Meta["aa:bb:cc:dd:ee:ff"]; !ok || m.DeviceType != "phone" {
 		t.Fatalf("payload tras set: %+v", payload.Meta)
 	}
 
@@ -52,7 +52,7 @@ func TestSetClientMetaNoDeadlock(t *testing.T) {
 	}
 
 	got := GetClientMeta()
-	if m, ok := got.Meta["aa:bb:cc:dd:ee:ff"]; !ok || m.Name != "fox" {
+	if m, ok := got.Meta["aa:bb:cc:dd:ee:ff"]; !ok || m.DeviceType != "phone" {
 		t.Fatalf("GetClientMeta tras set: %+v", got.Meta)
 	}
 }
@@ -68,7 +68,7 @@ func TestSetClientMetaInvalidMac(t *testing.T) {
 // entrada en lugar de dejarla persistida como struct vacío (#165).
 func TestSetClientMetaEmptyDeletes(t *testing.T) {
 	path := setClientMetaPath(t)
-	if _, err := SetClientMeta("AA:BB:CC:DD:EE:FF", "fox", "phone"); err != nil {
+	if _, err := SetClientMeta("AA:BB:CC:DD:EE:FF", "", "phone"); err != nil {
 		t.Fatalf("set inicial: %v", err)
 	}
 	if _, err := SetClientMeta("AA:BB:CC:DD:EE:FF", "", ""); err != nil {
@@ -87,7 +87,7 @@ func TestSetClientMetaEmptyDeletes(t *testing.T) {
 // los cambios hasta el reinicio.
 func TestClientMetaRefreshOnDiskEdit(t *testing.T) {
 	path := setClientMetaPath(t)
-	if _, err := SetClientMeta("AA:BB:CC:DD:EE:FF", "fox", "phone"); err != nil {
+	if _, err := SetClientMeta("AA:BB:CC:DD:EE:FF", "", "phone"); err != nil {
 		t.Fatalf("set inicial: %v", err)
 	}
 	// Escritura externa que simula un edit manual.
@@ -110,7 +110,7 @@ func TestClientMetaConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, _ = SetClientMeta("11:22:33:44:55:0"+string(rune('0'+i)), "n", "pc")
+			_, _ = SetClientMeta("11:22:33:44:55:0"+string(rune('0'+i)), "", "pc")
 			_ = GetClientMeta()
 		}(i)
 	}
