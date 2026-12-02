@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -74,13 +75,22 @@ func SetClientMeta(mac, name, deviceType string) (clientMetaPayload, error) {
 	if mac == "" {
 		return clientMetaPayload{}, os.ErrInvalid
 	}
+	name = strings.TrimSpace(name)
+	if name != "" {
+		// El nombre vive en la reserva DHCP del gateway: una sola copia,
+		// visible desde todos los nodos. El JSON local solo guarda el tipo
+		// de equipo.
+		if err := setClientName(mac, name); err != nil {
+			return clientMetaPayload{}, err
+		}
+	}
 	clientMetaMu.Lock()
 	defer clientMetaMu.Unlock()
 	data := readClientMetaLocked()
-	if name == "" && deviceType == "" {
+	if deviceType == "" {
 		delete(data, mac)
 	} else {
-		data[mac] = ClientMeta{Name: name, DeviceType: deviceType}
+		data[mac] = ClientMeta{DeviceType: deviceType}
 	}
 	if err := writeClientMeta(data); err != nil {
 		return clientMetaPayload{}, err
@@ -95,4 +105,44 @@ func normalizeMac(mac string) string {
 		return ""
 	}
 	return mac
+}
+
+// setClientName writes the single name for a client. On the gateway it edits
+// (or creates) the DHCP reservation; on an AP it does the same on the gateway
+// over the read-only ssh key.
+func setClientName(mac, name string) error {
+	if len(name) > 32 || strings.ContainsAny(name, "'\"\n\r") {
+		return fmt.Errorf("invalid name")
+	}
+	ip := clientIPFor(mac)
+	if ip == "" {
+		return fmt.Errorf("no address for %s yet; connect it once", mac)
+	}
+	if lanApplicable() {
+		_, _, err := SetReservation(mac, ip, name, true)
+		return err
+	}
+	return gatewaySSHExec(gatewayRenameScript(mac, ip, name))
+}
+
+// clientIPFor returns the address the client has right now (lease, arp or
+// reservation), which is what a new reservation needs.
+func clientIPFor(mac string) string {
+	for _, c := range ListClients("") {
+		if strings.EqualFold(c.MAC, mac) && c.IP != "" {
+			return c.IP
+		}
+	}
+	return ""
+}
+
+// gatewayRenameScript updates the name of the host section for mac, creating
+// netgrip_host_<mac> when the gateway has no reservation for it yet.
+func gatewayRenameScript(mac, ip, name string) string {
+	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
+	return fmt.Sprintf(`sec=$(uci show dhcp | grep -i "mac=.*%s" | head -1 | sed "s/^dhcp\.\([^.]*\)\..*/\1/")
+[ -z "$sec" ] && { uci set dhcp.%s=host; uci set dhcp.%s.mac=%s; uci set dhcp.%s.ip=%s; sec=%s; }
+uci set dhcp.$sec.name='%s'
+uci commit dhcp
+/etc/init.d/dnsmasq reload`, mac, section, section, mac, section, ip, section, name)
 }
