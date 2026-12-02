@@ -181,6 +181,14 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
               <div className="min-w-0">
                 <h2 className="text-base font-semibold">{t("phones.add")}</h2>
                 <p className="text-sm text-muted">{t("phones.addHint")}</p>
+                <a
+                  href="https://github.com/gnacho/netgrip-mobile/releases/latest"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-block text-sm text-accent hover:text-accent-hover"
+                >
+                  {t("phones.addDownload")}
+                </a>
               </div>
             </div>
             <Field label={t("phones.name")}>

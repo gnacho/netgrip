@@ -1877,6 +1877,8 @@ export default {
     count_one: "{{count}} móvil",
     count_other: "{{count}} móviles",
     add: "Añadir un móvil",
+    addHint: "Para emparejar necesitas la app NetGrip Mobile. Descárgala desde GitHub; próximamente también en Google Play.",
+    addDownload: "Descargar la app desde GitHub",
     empty: "Ningún móvil emparejado. La contraseña del panel sigue funcionando como siempre.",
     name: "Nombre",
     namePlaceholder: "phone, tablet, elmio",

@@ -1877,6 +1877,8 @@ export default {
     count_one: "{{count}} phone",
     count_other: "{{count}} phones",
     add: "Add a phone",
+    addHint: "Pairing needs the NetGrip Mobile app. Get it from GitHub; coming soon to Google Play.",
+    addDownload: "Download the app from GitHub",
     empty: "No paired phones. The panel password keeps working as before.",
     name: "Name",
     namePlaceholder: "phone, tablet, mine",
