@@ -1815,6 +1815,7 @@ export default {
     util: "{{count}}% util",
   },
   mode: {
+    confirmNote: "If you do not confirm within two minutes, the router goes back to the previous mode and the network restarts again.",
     title: "Device mode",
     ap: "Repeater",
     router: "Main router",

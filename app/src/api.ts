@@ -283,7 +283,11 @@ const realApi = {
     }),
   modeApplyState: () => request<import("./types").ModeApplyState>("/api/mode/apply"),
   setMode: (target: "router" | "ap") =>
-    request<import("./types").ModuleResult<import("./types").ModeProbe>>("/api/mode", {
+    request<
+      import("./types").ModuleResult<import("./types").ModeProbe> & {
+        confirm?: { id: string; expires: number };
+      }
+    >("/api/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target, confirm: true }),

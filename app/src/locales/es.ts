@@ -1815,6 +1815,7 @@ export default {
     util: "{{count}}% util",
   },
   mode: {
+    confirmNote: "Si no confirmas en dos minutos, el router vuelve al modo anterior y la red se reinicia otra vez.",
     title: "Modo del dispositivo",
     ap: "Repetidor",
     router: "Router principal",
