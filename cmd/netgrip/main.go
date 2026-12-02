@@ -92,6 +92,10 @@ func main() {
 	// when snapshots are created, so without this a device that already has
 	// ten of them keeps every one until the next create.
 	modules.PruneSnapshots()
+	// The deploy procedure leaves a gzipped copy of the previous binary in
+	// /root on every update; nothing else bounds them (#977). A deploy always
+	// restarts the panel, so this is the one place that sees every one of them.
+	modules.PruneSelfUpdateBackups()
 
 	// One snapshot a day, so a router that is never reconfigured still has a
 	// fresh copy to compare and restore. PruneSnapshots keeps the last three.
