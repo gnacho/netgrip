@@ -96,7 +96,9 @@ export function computeHealthScore({ system, wan, drift, mode, wireless, physpor
   // Drift de configuración
   if (drift && drift.changes > 0) {
     score -= 10;
-    reasons.push({ key: "drift", page: "overview", anchor: "drift" });
+    // La ultima copia vive en Sistema > Copias (con su diff y su restaurar);
+    // el resumen solo la pinta en la vista de gateway (#982).
+    reasons.push({ key: "drift", page: "system", anchor: "copias" });
   }
 
   // Mantenimiento pendiente: updates del sistema NO cuentan (política: NetGrip

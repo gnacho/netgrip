@@ -93,6 +93,10 @@ func main() {
 	// ten of them keeps every one until the next create.
 	modules.PruneSnapshots()
 
+	// One snapshot a day, so a router that is never reconfigured still has a
+	// fresh copy to compare and restore. PruneSnapshots keeps the last three.
+	modules.StartSnapshotScheduler()
+
 	// The flag always has a value (its default), so only treat it as an
 	// explicit override when it differs from the default endpoint.
 	explicit := ""
