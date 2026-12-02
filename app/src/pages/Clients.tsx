@@ -345,7 +345,6 @@ export function ClientsPage() {
               {c.name || <span className="font-mono text-small">{c.mac}</span>}
             </button>
             {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
-            {c.remote && <Pill tone="muted">{t("clients.remotePill")}</Pill>}
             <BlockedPill c={c} />
             <ParentalPill c={c} />
             <QuotaPill c={c} />

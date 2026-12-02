@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// En un AP sin dnsmasq, los clientes que no están en sus radios (cableados y
-// WiFi de otros nodos) llegan por los leases del gateway y se marcan remotos.
-func TestListClientsOnAPAddsGatewayClientsAsRemote(t *testing.T) {
+// Un AP no lista los clientes del gateway: solo los suyos. El lease del
+// gateway sirve para ponerles nombre, no para añadir equipos a la lista.
+func TestListClientsOnAPDoesNotAddGatewayOnlyClients(t *testing.T) {
 	dir := t.TempDir()
 	SetClientsSeamsForTest(t, ClientsSeams{
 		LeaseFile: filepath.Join(dir, "missing.leases"),
@@ -24,22 +24,7 @@ func TestListClientsOnAPAddsGatewayClientsAsRemote(t *testing.T) {
 	})
 
 	clients := ListClients("")
-	var got *Client
-	for i := range clients {
-		if strings.EqualFold(clients[i].MAC, "d8:d6:68:32:7c:46") {
-			got = &clients[i]
-		}
-	}
-	if got == nil {
-		t.Fatalf("el cliente del gateway no aparece: %+v", clients)
-	}
-	if !got.Remote {
-		t.Fatalf("deberia estar marcado como remoto: %+v", got)
-	}
-	if got.Name != "cargador-coche" || got.IP != "192.168.1.50" {
-		t.Fatalf("identidad mal: %+v", got)
-	}
-	if !got.Reservable {
-		t.Fatalf("con IP deberia poder reservarse: %+v", got)
+	if len(clients) != 0 {
+		t.Fatalf("un AP sin radios no debe listar clientes del gateway: %+v", clients)
 	}
 }
