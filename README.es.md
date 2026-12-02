@@ -204,6 +204,7 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | Logs | Log del sistema |
 | Auditoría | Quién cambió qué, con el token que lo hizo |
 | MQTT / Home Assistant | Discovery + 23 entidades (sensores, interruptores, botones) |
+| Avisos | Telegram, ntfy y email (SMTP, contraseña de escritura única) |
 | Agente de NetPulse | Telemetría de flota integrada, opcional |
 | MCP | Endpoint con token Bearer y tools de solo lectura para agentes |
 | Idioma | ES / EN |
