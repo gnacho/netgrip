@@ -202,6 +202,7 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | Administración | Acceso, sesión, seguridad, contraseña, reinicio programado |
 | Software | Lista de paquetes vía apk/opkg |
 | Logs | Log del sistema |
+| Auditoría | Quién cambió qué, con el token que lo hizo |
 | MQTT / Home Assistant | Discovery + 23 entidades (sensores, interruptores, botones) |
 | Agente de NetPulse | Telemetría de flota integrada, opcional |
 | MCP | Endpoint con token Bearer y tools de solo lectura para agentes |
