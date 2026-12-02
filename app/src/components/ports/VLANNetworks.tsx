@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Network, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import type { TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
+import type { SNMPVLANProbe, TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
 import { VLANTable } from "./VLANTable";
 
@@ -38,6 +38,7 @@ export function VLANSection() {
         ))}
       </div>
       {mode === "simple" ? <VLANNetworks /> : <VLANTable />}
+      <SNMPSwitchCard />
     </div>
   );
 }
@@ -331,5 +332,98 @@ function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, 
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Switch de terceros por SNMP (#956). Solo lectura a proposito: escribir la
+ * tabla de VLAN de otro fabricante es un cambio aparte, con su propio riesgo
+ * (un PVID mal puesto corta un puerto).
+ */
+function SNMPSwitchCard() {
+  const { t } = useTranslation();
+  const [probe, setProbe] = useState<SNMPVLANProbe>();
+  const [host, setHost] = useState("");
+  const [community, setCommunity] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(() => {
+    api.vlansSnmp().then((p) => {
+      setProbe(p);
+      setHost(p.host ?? "");
+    }).catch(() => setProbe(undefined));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const p = await api.setVlansSnmp({ host, community });
+      setProbe(p);
+      setCommunity("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.loadError"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card index={9} icon={Network} title={t("ports.snmp.title")} help={t("ports.snmp.help")}>
+      <form onSubmit={save} className="flex flex-col gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("ports.snmp.host")}>
+            <Input value={host} onChange={(e) => setHost(e.target.value)} placeholder="192.168.1.217" />
+          </Field>
+          <Field label={t("ports.snmp.community")}>
+            <Input
+              type="password"
+              value={community}
+              onChange={(e) => setCommunity(e.target.value)}
+              placeholder={probe?.community_set ? t("ports.snmp.communityStored") : "public"}
+              autoComplete="new-password"
+            />
+          </Field>
+        </div>
+        {error ? <p className="text-sm text-danger break-words">{error}</p> : null}
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy}>{t("ports.snmp.save")}</Button>
+        </div>
+      </form>
+
+      {probe?.reason ? (
+        <p className="mt-3 text-small text-muted">{probe.reason}</p>
+      ) : null}
+
+      {probe?.vlans && probe.vlans.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <Pill tone="muted">{t("ports.snmp.readOnly")}</Pill>
+            <span className="text-small text-muted">{probe.host}</span>
+          </div>
+          <ul className="flex flex-col divide-y divide-border">
+            {probe.vlans.map((v) => (
+              <li key={v.vid} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
+                <span className="font-mono text-small font-medium">{v.vid}</span>
+                <span className="text-small">{v.name || t("ports.snmp.untitled")}</span>
+                {v.untagged?.length ? (
+                  <span className="text-caption text-muted">
+                    {t("ports.snmp.untagged")}: <span className="font-mono">{v.untagged.join(", ")}</span>
+                  </span>
+                ) : null}
+                {v.tagged?.length ? (
+                  <span className="text-caption text-muted">
+                    {t("ports.snmp.tagged")}: <span className="font-mono">{v.tagged.join(", ")}</span>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
   );
 }
