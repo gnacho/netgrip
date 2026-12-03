@@ -128,7 +128,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
 /** Ping (`POST /api/diagnostics` test=ping): latencia + pérdida. */
 export function PingCard({ onResult }: { onResult: (r: PingResult) => void }) {
   const { t } = useTranslation();
-  const [host, setHost] = useState("8.8.8.8");
+  const [host, setHost] = useState("9.9.9.9");
   const [count, setCount] = useState("4");
   const [result, setResult] = useState<PingResult>();
   const [busy, setBusy] = useState(false);
@@ -152,7 +152,7 @@ export function PingCard({ onResult }: { onResult: (r: PingResult) => void }) {
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex-1 min-w-40 block">
           <span className="mb-1 block text-caption font-medium text-muted">{t("diagnostics.host")}</span>
-          <Input mono value={host} onChange={(e) => setHost(e.target.value)} placeholder="8.8.8.8" />
+          <Input mono value={host} onChange={(e) => setHost(e.target.value)} placeholder="9.9.9.9" />
         </label>
         <label className="w-24 block">
           <span className="mb-1 block text-caption font-medium text-muted">{t("diagnostics.count")}</span>
@@ -203,7 +203,7 @@ export function PingCard({ onResult }: { onResult: (r: PingResult) => void }) {
 /** Traceroute (`POST /api/diagnostics` test=traceroute): tabla de saltos. */
 export function TracerouteCard({ onResult }: { onResult: (r: TracerouteResult) => void }) {
   const { t } = useTranslation();
-  const [host, setHost] = useState("8.8.8.8");
+  const [host, setHost] = useState("9.9.9.9");
   const [result, setResult] = useState<TracerouteResult>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -226,7 +226,7 @@ export function TracerouteCard({ onResult }: { onResult: (r: TracerouteResult) =
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex-1 min-w-40 block">
           <span className="mb-1 block text-caption font-medium text-muted">{t("diagnostics.host")}</span>
-          <Input mono value={host} onChange={(e) => setHost(e.target.value)} placeholder="8.8.8.8" />
+          <Input mono value={host} onChange={(e) => setHost(e.target.value)} placeholder="9.9.9.9" />
         </label>
         <Button onClick={run} loading={busy}>{t("diagnostics.run")}</Button>
       </div>
