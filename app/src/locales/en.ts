@@ -181,6 +181,10 @@ export default {
     },
   },
   help: {
+    parental: {
+      title: "Parental schedule",
+      body: "No internet during the selected window ({{machine}} local time). Pause blocks immediately, overriding the schedule.",
+    },
     banip: {
       title: "What does banIP do?",
       body: "It blocks traffic to and from addresses with a bad reputation, using public lists that update themselves. Each list decides whether it filters on the way in or out, and you can add addresses by hand in the allow and block lists.",
@@ -774,7 +778,9 @@ export default {
     parentalEnd: "Until",
     parentalPause: "Pause now",
     parentalResume: "Resume",
-    parentalHint: "No internet during the selected window ({{machine}} local time). Pause blocks immediately, overriding the schedule.",
+    parentalPauseNow: "Pause internet now",
+    parentalResumeNow: "Resume internet",
+    parentalSave: "Save schedule",
     day0: "Su",
     day1: "Mo",
     day2: "Tu",
