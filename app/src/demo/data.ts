@@ -654,6 +654,16 @@ export const demoNetifyd: T.NetifydProbe = {
   ],
 };
 
+export const demoDpiDomains: T.NetifydDomain[] = [
+  { name: "rr1---sn-4g5e6nzz.googlevideo.com", bytes: 540 * MIB, local_bytes: 20 * MIB, other_bytes: 520 * MIB, flows: 72 },
+  { name: "ipv4-c01-mad001-isp.1.oca.nflxvideo.net", bytes: 380 * MIB, local_bytes: 12 * MIB, other_bytes: 368 * MIB, flows: 48 },
+  { name: "github.com", bytes: 64 * MIB, local_bytes: 8 * MIB, other_bytes: 56 * MIB, flows: 34 },
+  { name: "web.whatsapp.com", bytes: 38 * MIB, local_bytes: 10 * MIB, other_bytes: 28 * MIB, flows: 96 },
+  { name: "zoom.us", bytes: 92 * MIB, local_bytes: 30 * MIB, other_bytes: 62 * MIB, flows: 12 },
+  { name: "netgrip.cloudless.club", bytes: 6 * MIB, local_bytes: 512 * 1024, other_bytes: 5 * MIB, flows: 21 },
+  { name: "api.github.com", bytes: 3 * MIB, local_bytes: 256 * 1024, other_bytes: 2 * MIB, flows: 9 },
+];
+
 function makeDemoTimeline(): T.NetifydTimeline {
   const apps = ["YouTube", "Netflix", "HTTPS", "WhatsApp", "Zoom", "DNS", "MQTT", "QUIC", "BitTorrent", "ICMPv6"];
   const buckets: T.NetifydTimelineBucket[] = [];

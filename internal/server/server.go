@@ -336,6 +336,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/dpi", s.requireAuth(s.handleDPIGet))
 	s.mux.HandleFunc("GET /api/dpi/apps", s.requireAuth(s.handleDPIAppsGet))
 	s.mux.HandleFunc("GET /api/dpi/timeline", s.requireAuth(s.handleDPITimelineGet))
+	s.mux.HandleFunc("GET /api/dpi/domains", s.requireAuth(s.handleDPIDomainsGet))
 	s.mux.HandleFunc("GET /api/netifyd", s.requireAuth(s.handleNetifydGet))
 	s.mux.HandleFunc("POST /api/netifyd", s.requireAuth(s.handleNetifydSet))
 	s.mux.HandleFunc("GET /api/history", s.requireAuth(s.handleHistoryGet))
@@ -3677,6 +3678,10 @@ func (s *Server) handleDPIGet(w http.ResponseWriter, _ *http.Request) {
 }
 func (s *Server) handleDPIAppsGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"apps": modules.NetifydApps()})
+}
+
+func (s *Server) handleDPIDomainsGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]any{"domains": modules.NetifydDomains()})
 }
 func (s *Server) handleSpeedTestStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeSpeedTest())

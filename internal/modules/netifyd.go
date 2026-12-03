@@ -76,6 +76,11 @@ func NetifydApps() []NetifydApp {
 	return netifydTable.Apps()
 }
 
+// NetifydDomains returns the per-site table for /api/dpi/domains.
+func NetifydDomains() []NetifydDomain {
+	return netifydTable.Domains()
+}
+
 // NetifydTimeline returns the aggregated timeline for /api/dpi/timeline.
 func NetifydTimeline() NetifydTimelineResponse {
 	return netifydTable.Timeline()
