@@ -180,6 +180,10 @@ export default {
     },
   },
   help: {
+    parental: {
+      title: "Horario parental",
+      body: "Sin internet en la franja elegida (hora local del {{machine}}). La pausa bloquea al momento, por encima del horario.",
+    },
     banip: {
       title: "¿Qué hace banIP?",
       body: "Corta el tráfico desde y hacia direcciones de mala reputación, con listas públicas que se actualizan solas. Cada lista decide si filtra a la entrada o a la salida, y puedes añadir direcciones a mano en la lista blanca y en la negra.",
@@ -773,7 +777,9 @@ export default {
     parentalEnd: "Hasta",
     parentalPause: "Pausar ahora",
     parentalResume: "Reanudar",
-    parentalHint: "Sin internet en la franja elegida (hora local del {{machine}}). La pausa bloquea al momento, por encima del horario.",
+    parentalPauseNow: "Pausar internet ahora",
+    parentalResumeNow: "Reanudar internet",
+    parentalSave: "Guardar horario",
     day0: "Do",
     day1: "Lu",
     day2: "Ma",
