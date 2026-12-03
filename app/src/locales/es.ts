@@ -180,6 +180,10 @@ export default {
     },
   },
   help: {
+    dpiSites: {
+      title: "Qué sitios se visitan",
+      body: "El dominio, no la página: el HTTPS cifra la ruta, así que el router solo ve el nombre del servidor (SNI) y las consultas DNS. Las apps conocidas salen con su icono y el resto con el favicon del propio sitio. Lo que viaje cifrado de extremo a extremo, o por QUIC sin nombre visible, no aparece.",
+    },
     parental: {
       title: "Horario parental",
       body: "Sin internet en la franja elegida (hora local del {{machine}}). La pausa bloquea al momento, por encima del horario.",
@@ -3159,6 +3163,10 @@ export default {
     intro: "Clasificacion del trafico activo por protocolo. Solo refleja flujos activos en la tabla de conexiones.",
     total: "Total",
     apps: "aplicaciones",
+    sitesTitle: "Sitios web",
+    sitesEmpty: "Todavía no hay dominios identificados",
+    colSite: "Sitio",
+    flowsCol: "Flujos",
     flows: "flujos",
     byCategory: "Por categoria",
     byProtocol: "Por protocolo",

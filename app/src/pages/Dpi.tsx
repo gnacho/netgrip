@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, ChartColumn, CloudOff, Package, RefreshCw, Search } from "lucide-react";
 import { api } from "../api";
-import type { DPIProbe, NetifydApp, NetifydProbe, NetifydTimeline } from "../types";
+import type { DPIProbe, NetifydApp, NetifydDomain, NetifydProbe, NetifydTimeline } from "../types";
 import { ActionBanner, Button, Card, EmptyState, Pill, Skeleton, Toggle } from "../components/ui";
 import { Input } from "../components/ui/Field";
 import { MultiSeriesChart, type MultiSeries } from "../components/ui/charts";
 import { AppIcon } from "../components/dpi/appIcons";
+import { SiteIcon } from "../components/dpi/SiteIcon";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
 import { fmtBytes } from "../lib/format";
 
@@ -22,6 +23,7 @@ export function DpiPage() {
   const [probe, setProbe] = useState<DPIProbe>();
   const [netifyd, setNetifyd] = useState<NetifydProbe>();
   const [apps, setApps] = useState<NetifydApp[]>();
+  const [domains, setDomains] = useState<NetifydDomain[]>();
   const [timeline, setTimeline] = useState<NetifydTimeline>();
   const [error, setError] = useState(false);
   const [netifydError, setNetifydError] = useState("");
@@ -47,13 +49,15 @@ export function DpiPage() {
 
   const loadNetifyd = useCallback(async () => {
     try {
-      const [state, appsRes, timelineRes] = await Promise.all([
+      const [state, appsRes, domainsRes, timelineRes] = await Promise.all([
         api.netifyd(),
         api.dpiApps(),
+        api.dpiDomains(),
         api.dpiTimeline(),
       ]);
       setNetifyd(state);
       setApps(appsRes.apps);
+      setDomains(domainsRes.domains);
       setTimeline(timelineRes);
       setNetifydError("");
     } catch (e) {
@@ -169,6 +173,13 @@ export function DpiPage() {
       return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     });
   }, [timeline]);
+
+  const filteredDomains = useMemo(() => {
+    const list = domains ?? [];
+    const needle = search.trim().toLowerCase();
+    if (!needle) return list;
+    return list.filter((d) => d.name.toLowerCase().includes(needle));
+  }, [domains, search]);
 
   const filteredApps = useMemo(() => {
     const list = timeline?.top ?? apps ?? [];
@@ -309,6 +320,7 @@ export function DpiPage() {
                 chartData={chartData}
                 xLabels={xLabels}
                 filteredApps={filteredApps}
+                filteredDomains={filteredDomains}
                 search={search}
                 onSearch={setSearch}
                 sort={sort}
@@ -358,6 +370,7 @@ function DpiNetifydView({
   chartData,
   xLabels,
   filteredApps,
+  filteredDomains,
   search,
   onSearch,
   sort,
@@ -367,6 +380,7 @@ function DpiNetifydView({
   chartData: MultiSeries[];
   xLabels: string[];
   filteredApps: NetifydApp[];
+  filteredDomains: NetifydDomain[];
   search: string;
   onSearch: (v: string) => void;
   sort: { key: "name" | "local_bytes" | "other_bytes" | "bytes"; dir: "asc" | "desc" };
@@ -389,7 +403,7 @@ function DpiNetifydView({
         onClick={() => onSort({ key, dir: nextDir })}
         className="flex items-center gap-1 text-caption font-medium text-muted hover:text-text uppercase tracking-wide"
       >
-        {t(`dpi.${key === "local_bytes" ? "download" : key === "other_bytes" ? "upload" : key === "bytes" ? "colTotal" : "colApp"}`)}
+        {t(`dpi.${key === "local_bytes" ? "upload" : key === "other_bytes" ? "download" : key === "bytes" ? "colTotal" : "colApp"}`)}
         {sort.key === key && <span className="text-[10px]">{sort.dir === "desc" ? "▼" : "▲"}</span>}
       </button>
     );
@@ -420,8 +434,8 @@ function DpiNetifydView({
             <thead>
               <tr className="border-b border-border/60 text-left">
                 <th className="pb-2 pr-4">{sortHeader("name")}</th>
-                <th className="pb-2 pr-4 text-right">{sortHeader("other_bytes")}</th>
                 <th className="pb-2 pr-4 text-right">{sortHeader("local_bytes")}</th>
+                <th className="pb-2 pr-4 text-right">{sortHeader("other_bytes")}</th>
                 <th className="pb-2 pr-4 text-right">{sortHeader("bytes")}</th>
               </tr>
             </thead>
@@ -485,6 +499,44 @@ function DpiNetifydView({
             </tbody>
           </table>
         </div>
+      </Card>
+
+      <Card index={3} title={oneLine(t("dpi.sitesTitle"))} help="dpiSites">
+        {filteredDomains.length === 0 ? (
+          <EmptyState small title={t("dpi.sitesEmpty")} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-border/60 text-left">
+                  <th className="pb-2 pr-4 text-caption font-medium uppercase tracking-wide text-muted">{t("dpi.colSite")}</th>
+                  <th className="pb-2 pr-4 text-right text-caption font-medium uppercase tracking-wide text-muted">{t("dpi.upload")}</th>
+                  <th className="pb-2 pr-4 text-right text-caption font-medium uppercase tracking-wide text-muted">{t("dpi.download")}</th>
+                  <th className="pb-2 pr-4 text-right text-caption font-medium uppercase tracking-wide text-muted">{t("dpi.total")}</th>
+                  <th className="pb-2 pr-4 text-right text-caption font-medium uppercase tracking-wide text-muted">{t("dpi.flowsCol")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDomains.map((d) => (
+                  <tr key={d.name} className="border-b border-border/40 last:border-0">
+                    <td className="py-2.5 pr-4">
+                      <span className="flex items-center gap-2 text-small">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded bg-surface-2">
+                          <SiteIcon domain={d.name} size={14} />
+                        </span>
+                        <span className="min-w-0 truncate" title={d.name}>{d.name}</span>
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4 text-right font-mono text-small" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtBytes(d.local_bytes)}</td>
+                    <td className="py-2.5 pr-4 text-right font-mono text-small" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtBytes(d.other_bytes)}</td>
+                    <td className="py-2.5 pr-4 text-right font-mono text-small" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtBytes(d.bytes)}</td>
+                    <td className="py-2.5 pr-4 text-right text-caption text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>{d.flows.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );

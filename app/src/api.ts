@@ -978,6 +978,8 @@ const realApi = {
     }),
   dpiApps: () =>
     request<{ apps: import("./types").NetifydApp[] }>("/api/dpi/apps"),
+  dpiDomains: () =>
+    request<{ domains: import("./types").NetifydDomain[] }>("/api/dpi/domains"),
   dpiTimeline: () =>
     request<import("./types").NetifydTimeline>("/api/dpi/timeline"),
   usteerProfile: () =>

@@ -18,6 +18,7 @@ const (
 	netifydSocketPath      = "/var/run/netifyd/netifyd.sock"
 	defaultMaxApps         = 256
 	defaultMaxFlows        = 4096
+	defaultMaxDomains      = 200
 	timelineBucketDuration = 5 * time.Minute
 	maxTimelineBuckets     = 288 // 24h at 5-minute buckets
 )
@@ -67,10 +68,12 @@ type netifydFlow struct {
 	protoName string
 	hostName  string
 	catName   string
-	lastLocal int64
-	lastOther int64
-	lastTotal int64
-	lastPkts  int64
+	// domainCounted marks the flow as counted in the site table, once.
+	domainCounted bool
+	lastLocal     int64
+	lastOther     int64
+	lastTotal     int64
+	lastPkts      int64
 	// pending holds deltas keyed by timeline bucket while appName is empty.
 	pending   map[int64]*NetifydBucket
 	pendingAt time.Time
@@ -109,9 +112,11 @@ type netifydAppTable struct {
 	cats       map[string]string
 	flows      map[string]*netifydFlow
 	buckets    map[int64]map[string]*NetifydBucket
+	domains    map[string]*NetifydDomain
 	maxApps    int
 	maxFlows   int
 	maxBuckets int
+	maxDomains int
 }
 
 func newNetifydTable(maxApps, maxFlows int) *netifydAppTable {
@@ -126,9 +131,11 @@ func newNetifydTable(maxApps, maxFlows int) *netifydAppTable {
 		cats:       make(map[string]string),
 		flows:      make(map[string]*netifydFlow),
 		buckets:    make(map[int64]map[string]*NetifydBucket),
+		domains:    make(map[string]*NetifydDomain),
 		maxApps:    maxApps,
 		maxFlows:   maxFlows,
 		maxBuckets: maxTimelineBuckets,
+		maxDomains: defaultMaxDomains,
 	}
 }
 
@@ -139,6 +146,7 @@ func (t *netifydAppTable) Reset() {
 	t.apps = make(map[string]*NetifydApp)
 	t.flows = make(map[string]*netifydFlow)
 	t.buckets = make(map[int64]map[string]*NetifydBucket)
+	t.domains = make(map[string]*NetifydDomain)
 }
 
 // Apps returns a sorted snapshot of the current app table.
@@ -285,10 +293,16 @@ func (t *netifydAppTable) setFlowHost(digest, host string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	f := t.flowLocked(digest)
-	if f.appName != "" || f.hostName == host {
+	if f.hostName == host {
 		return
 	}
 	f.hostName = host
+	// The domain is kept even when nDPI already named the application: the
+	// app table ignores it, the site table needs it (#1010). Whatever the
+	// flow moved before the name arrived is still its traffic.
+	if !f.domainCounted && f.lastTotal > 0 {
+		t.creditDomainLocked(f, f.lastLocal, f.lastOther, f.lastTotal)
+	}
 }
 
 // addStats credits the delta since the last message for digest.
@@ -305,8 +319,11 @@ func (t *netifydAppTable) addStats(digest string, local, other, total, packets i
 func (t *netifydAppTable) creditDeltaLocked(f *netifydFlow, local, other, total, packets int64) {
 	if local < f.lastLocal || other < f.lastOther || total < f.lastTotal || packets < f.lastPkts {
 		// Counters went backwards: the digest is being reused by a new flow,
-		// so what arrived is the whole traffic of the new one.
+		// so what arrived is the whole traffic of the new one. Its domain is
+		// the new flow's, not the previous one's.
 		f.lastLocal, f.lastOther, f.lastTotal, f.lastPkts = 0, 0, 0, 0
+		f.hostName = ""
+		f.domainCounted = false
 	}
 	dLocal := local - f.lastLocal
 	dOther := other - f.lastOther
@@ -318,6 +335,10 @@ func (t *netifydAppTable) creditDeltaLocked(f *netifydFlow, local, other, total,
 	}
 	f.sawBytes = true
 	bucket := bucketNow()
+
+	// The site gets the delta as soon as the domain is known, whether or not
+	// nDPI has named the application (#1010).
+	t.creditDomainLocked(f, dLocal, dOther, dTotal)
 
 	if f.appName != "" {
 		t.creditLocked(f.appName, bucket, dLocal, dOther, dTotal, dPkts)

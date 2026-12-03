@@ -694,6 +694,7 @@ export const demoApi: typeof api = {
     return write(state.netifyd);
   },
   dpiApps: () => get({ apps: state.netifyd.apps }),
+  dpiDomains: () => get({ domains: D.demoDpiDomains }),
   dpiTimeline: () => get(D.demoNetifydTimeline),
 
   // red local
