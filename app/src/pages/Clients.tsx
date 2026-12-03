@@ -6,7 +6,7 @@ import { api } from "../api";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePolling } from "../hooks/usePolling";
 import type { BlockedClient, Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
-import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
+import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
@@ -34,12 +34,13 @@ function leaseCell(c: Client, t: (k: string, o?: Record<string, string>) => stri
   return { text: fmtDurationShort(mins), title };
 }
 
-/** Fila de detalle: etiqueta a la izquierda, valor a la derecha. */
-function DetailRow({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+/** Casilla compacta del detalle: etiqueta arriba y valor debajo, en una de
+ *  las columnas de la fila de estado (#1004). */
+function DetailTile({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2 border-b border-border/60 last:border-0">
-      <span className="text-small text-muted shrink-0">{label}</span>
-      <span className={`text-small font-medium text-right min-w-0 break-all ${mono ? "font-mono" : ""}`}>{value}</span>
+    <div className="rounded-md border border-border/60 px-3 py-2 min-w-0">
+      <p className="text-caption text-muted truncate">{label}</p>
+      <div className="mt-1 text-small font-medium">{children}</div>
     </div>
   );
 }
@@ -86,15 +87,6 @@ function BlockedPill({ c }: { c: Client }) {
     return <Pill tone="warn">{t("clients.blockedOn", { bands })}</Pill>;
   }
   return null;
-}
-
-function blockedDetail(c: Client, t: (k: string, o?: Record<string, string>) => string): string {
-  if (c.blocked) return t("clients.on");
-  if (c.blocked_on?.length) {
-    const bands = c.blocked_on.map((b) => t(BAND_KEYS[b] ?? b)).join(" + ");
-    return t("clients.blockedOn", { bands });
-  }
-  return t("clients.off");
 }
 
 /** Pill de horario parental (#304): "bloqueado ahora" o "bloquea a las HH:MM".
@@ -712,60 +704,64 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
 
   const DevIcon = deviceTypeIcon(client.device_type, client.name);
   return (
-    <Modal open onClose={onClose} title={t("clients.detailTitle")}>
-      <div className="flex flex-col gap-4">
+    <Modal open onClose={onClose} title={t("clients.detailTitle")} wide>
+      <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal" aria-hidden="true">
             <DevIcon size={18} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-h2">{client.name || client.mac}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-h2 leading-tight">{client.name || client.mac}</p>
+            <p className="font-mono text-caption text-muted">{client.mac}</p>
+          </div>
+          <BlockedPill c={client} />
         </div>
-        {/* Solo lo que no se ve ya en el listado: identidad, velocidad en
-            vivo, tráfico desglosado y el estado de bloqueo cuando es parcial
-            (#613). IP, tipo, conexión, reserva y caducidad viven en la tabla. */}
-        <div className="rounded-md border border-border/60 px-3 divide-y divide-border/60">
-          <DetailRow label={t("clients.mac")} value={client.mac} mono />
-          <DetailRow label={t("clients.speed")}
-            value={rate ? <RatePair down={rate.rx} up={rate.tx} /> : <span className="text-muted">—</span>} />
-          <DetailRow label={t("clients.traffic")}
-            value={<RatePair down={client.rx_bytes} up={client.tx_bytes} downColor="var(--color-ok)" upColor="var(--color-text)" />} />
-          <DetailRow label={t("clients.block")} value={blockedDetail(client, t)} />
+        {/* Velocidad, tráfico y límite en una línea (#1004). El estado de
+            bloqueo va en el pill de la cabecera; IP, tipo, conexión, reserva y
+            caducidad ya están en la tabla. */}
+        <div className="grid gap-2 sm:grid-cols-3">
+          <DetailTile label={t("clients.limitTitle")}>
+            {canLimit ? (
+              <Toggle checked={enabled} onChange={(v) => { setEnabled(v); if (!v) { void removeLimit(); } }} label={t("clients.limitTitle")} />
+            ) : (
+              <span className="text-caption text-muted">{t("clients.limitNotApplicable")}</span>
+            )}
+          </DetailTile>
+          <DetailTile label={t("clients.speed")}>
+            {rate ? <RatePair down={rate.rx} up={rate.tx} /> : <span className="text-muted">—</span>}
+          </DetailTile>
+          <DetailTile label={t("clients.traffic")}>
+            <RatePair down={client.rx_bytes} up={client.tx_bytes} downColor="var(--color-ok)" upColor="var(--color-text)" />
+          </DetailTile>
         </div>
 
-        {canLimit && (
-          <div className="rounded-md border border-border/60 p-3">
-            {error && <p className="text-small text-danger mb-2">{error}</p>}
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-small font-medium">{t("clients.limitTitle")}</span>
-              <Toggle checked={enabled} onChange={(v) => { setEnabled(v); if (!v) { void removeLimit(); } }} label={t("clients.limitTitle")} />
-            </div>
-            {enabled && (
-              <div className="flex flex-col gap-3">
-                {!client.reserved && (
-                  <p className="text-caption text-muted">{t("clients.limitReservationHint")}</p>
-                )}
-                {client.ip_source === "arp" && (
-                  <p className="text-caption text-muted">{t("clients.limitArpHint")}</p>
-                )}
-                <p className="text-caption text-muted">{t("clients.limitOffloadingHint")}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label={t("clients.limitDownload")}>
-                    <Input type="number" min={0} value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
-                  </Field>
-                  <Field label={t("clients.limitUpload")}>
-                    <Input type="number" min={0} value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
-                  </Field>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); void removeLimit(); }}>{t("common.remove")}</Button>
-                  <Button size="sm" loading={busy} onClick={saveLimit}>{t("common.save")}</Button>
-                </div>
-              </div>
+        {canLimit && enabled && (
+          <div className="rounded-md border border-border/60 p-3 flex flex-col gap-3">
+            {error && <p className="text-small text-danger">{error}</p>}
+            {!client.reserved && (
+              <p className="text-caption text-muted">{t("clients.limitReservationHint")}</p>
             )}
+            {client.ip_source === "arp" && (
+              <p className="text-caption text-muted">{t("clients.limitArpHint")}</p>
+            )}
+            <p className="text-caption text-muted">{t("clients.limitOffloadingHint")}</p>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-32">
+                <Field label={t("clients.limitDownload")}>
+                  <Input type="number" min={0} value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                </Field>
+              </div>
+              <div className="w-32">
+                <Field label={t("clients.limitUpload")}>
+                  <Input type="number" min={0} value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                </Field>
+              </div>
+              <div className="ml-auto flex gap-2">
+                <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); void removeLimit(); }}>{t("common.remove")}</Button>
+                <Button size="sm" loading={busy} onClick={saveLimit}>{t("common.save")}</Button>
+              </div>
+            </div>
           </div>
-        )}
-        {!canLimit && (
-          <p className="text-caption text-muted">{t("clients.limitNotApplicable")}</p>
         )}
         <ParentalSection
           client={client}
@@ -843,44 +839,55 @@ function ParentalSection({ client, rule, onChanged }: {
     }
   };
 
+  // Plegado como la cuota de datos (#1004): apagado solo deja la cabecera.
   return (
     <div className="rounded-md border border-border/60 p-3">
       {error && <p className="text-small text-danger mb-2">{error}</p>}
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="inline-flex items-center gap-1.5 text-small font-medium">
           <Clock size={14} className="text-muted" aria-hidden="true" />
           {t("clients.parentalTitle")}
+          <HelpTip title={t("help.parental.title")} body={t("help.parental.body")} />
         </span>
-        <Toggle checked={enabled} onChange={setEnabled} label={t("clients.parentalTitle")} />
-      </div>
-      <div className="flex flex-wrap gap-1.5 mb-3">
-        {PARENTAL_DAYS.map((d) => (
-          <button key={d} type="button" onClick={() => toggleDay(d)}
-            aria-pressed={days.includes(d)}
-            className={`h-8 w-8 rounded-md text-caption font-medium ring-focus transition-colors
-              ${days.includes(d) ? "bg-accent text-white" : "bg-surface-2 text-muted hover:text-text"}`}>
-            {t(`clients.day${d}`)}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        <Field label={t("clients.parentalStart")}>
-          <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        <Field label={t("clients.parentalEnd")}>
-          <Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-        </Field>
-      </div>
-      <p className="text-caption text-muted mb-3">{t("clients.parentalHint")}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={paused ? "secondary" : "primary"} loading={busy} icon={paused ? Play : Pause} onClick={togglePause}>
-          {paused ? t("clients.parentalResume") : t("clients.parentalPause")}
-        </Button>
-        <Button size="sm" loading={busy} onClick={save}>{t("common.save")}</Button>
-        {rule && (
-          <Button size="sm" variant="ghost" loading={busy} onClick={remove}>{t("common.remove")}</Button>
+        {enabled && (
+          <div className="flex flex-wrap gap-1.5">
+            {PARENTAL_DAYS.map((d) => (
+              <button key={d} type="button" onClick={() => toggleDay(d)}
+                aria-pressed={days.includes(d)}
+                className={`h-7 w-7 rounded-md text-caption font-medium ring-focus transition-colors
+                  ${days.includes(d) ? "bg-accent text-white" : "bg-surface-2 text-muted hover:text-text"}`}>
+                {t(`clients.day${d}`)}
+              </button>
+            ))}
+          </div>
         )}
+        <span className="ml-auto"><Toggle checked={enabled} onChange={setEnabled} label={t("clients.parentalTitle")} /></span>
       </div>
+      {enabled && (
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-32">
+              <Field label={t("clients.parentalStart")}>
+                <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+              </Field>
+            </div>
+            <div className="w-32">
+              <Field label={t("clients.parentalEnd")}>
+                <Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+              </Field>
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" loading={busy} icon={paused ? Play : Pause} onClick={togglePause}>
+                {paused ? t("clients.parentalResumeNow") : t("clients.parentalPauseNow")}
+              </Button>
+              <Button size="sm" loading={busy} onClick={save}>{t("clients.parentalSave")}</Button>
+              {rule && (
+                <Button size="sm" variant="ghost" loading={busy} onClick={remove}>{t("common.remove")}</Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
