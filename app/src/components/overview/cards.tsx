@@ -404,12 +404,15 @@ export function UplinkCard({ wan, mode, index = 1 }: { wan?: WanStatus; mode?: M
       ) : (
         <>
           {!wan.up && <Banner tone="danger" className="mb-3">{t("overview.wanDown")}</Banner>}
-          {/* Una sola fila con todo lo del enlace (#610). En móvil envuelve. */}
-          <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+          {/* Los cuatro datos del enlace repartidos a lo ancho (#1008): dos
+              columnas en el móvil y cuatro en escritorio, todas del mismo
+              peso. Antes se apiñaban a la izquierda y la IP destacaba dos
+              escalones sobre el resto. */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
             {wan.up && wan.ipv4.length > 0 && (
               <div className="min-w-0">
                 <p className="text-eyebrow text-faint">{t("wan.ip")}</p>
-                <p className="stat-lg font-mono">{wan.ipv4[0]}</p>
+                <p className="stat-md font-mono break-all">{wan.ipv4[0]}</p>
               </div>
             )}
             <WanItem label={t("wan.gateway")} value={wan.gateway ?? "—"} />
