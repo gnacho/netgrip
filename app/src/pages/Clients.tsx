@@ -144,7 +144,9 @@ export function ClientsPage() {
   const [rates, setRates] = useState<Record<string, { rx: number; tx: number }>>({});
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "name", dir: "asc" });
+  // IP ascending is the default view (#1002): it is the order used to find a
+  // device, and the name of a client that has no reservation is its MAC.
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "ip", dir: "asc" });
   const [busyMac, setBusyMac] = useState<string>();
   const [menuMac, setMenuMac] = useState<string>();
   const [editTarget, setEditTarget] = useState<Client>();
