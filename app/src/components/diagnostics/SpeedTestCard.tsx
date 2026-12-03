@@ -111,6 +111,7 @@ export function SpeedTestCard() {
                 <span className="font-mono text-body text-text">{last.ping_ms.toFixed(1)} ms</span>
               </span>
             ) : null}
+            <Pill tone="muted">{last.server || "speed.cloudflare.com"}</Pill>
             <Pill tone="muted">
               {fmtDate(last.finished_at!)} {t(last.origin === "scheduled" ? "speedtest.bySchedule" : "speedtest.byHand")}
             </Pill>
