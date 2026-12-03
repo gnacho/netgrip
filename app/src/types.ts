@@ -1492,6 +1492,16 @@ export interface NetifydTimelineBucket {
   apps: Record<string, NetifydBucket>;
 }
 
+/** Un sitio visto por netifyd: el dominio del SNI o del DNS, sin la ruta
+ *  (HTTPS cifra la ruta) (#1010). */
+export interface NetifydDomain {
+  name: string;
+  bytes: number;
+  local_bytes: number;
+  other_bytes: number;
+  flows: number;
+}
+
 export interface NetifydTimeline {
   buckets: NetifydTimelineBucket[];
   top: NetifydApp[];

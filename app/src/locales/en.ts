@@ -181,6 +181,10 @@ export default {
     },
   },
   help: {
+    dpiSites: {
+      title: "Which sites are visited",
+      body: "The domain, not the page: HTTPS encrypts the path, so the router only sees the server name (SNI) and DNS queries. Known apps use their brand icon and the rest the site's own favicon. Traffic that is end-to-end encrypted, or QUIC without a visible name, does not show up.",
+    },
     parental: {
       title: "Parental schedule",
       body: "No internet during the selected window ({{machine}} local time). Pause blocks immediately, overriding the schedule.",
