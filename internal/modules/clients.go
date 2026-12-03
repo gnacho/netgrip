@@ -165,6 +165,11 @@ func ListClients(requesterIP string) []Client {
 		}
 	}
 
+	// One row per device (#1002). A station reported by more than one hostapd
+	// object at the same time (it roams) used to render as several identical
+	// rows with the same address and MAC.
+	clients = collapseByMAC(clients)
+
 	// Apply user-assigned metadata (custom name + device type) overrides.
 	meta := clientMeta()
 	quotaUsage := QuotaUsageForClients()
@@ -947,4 +952,55 @@ func radiosForSections(sections []string) []string {
 		}
 	}
 	return radios
+}
+
+// collapseByMAC keeps one row per device, preserving the order of the first
+// appearance. The same MAC can reach the list twice while a client roams
+// between interfaces (each hostapd object reports it) and, on a gateway, a
+// wireless client can also be learned in the bridge FDB. The row kept is the
+// most informative one: a wireless association with a signal, then one with
+// an address, and traffic breaks a tie so the counters do not jump between
+// polls.
+func collapseByMAC(clients []Client) []Client {
+	if len(clients) < 2 {
+		return clients
+	}
+	index := make(map[string]int, len(clients))
+	out := make([]Client, 0, len(clients))
+	for _, c := range clients {
+		if i, ok := index[c.MAC]; ok {
+			if betterClient(c, out[i]) {
+				out[i] = c
+			}
+			continue
+		}
+		index[c.MAC] = len(out)
+		out = append(out, c)
+	}
+	return out
+}
+
+// betterClient reports whether a should replace b for the same MAC.
+func betterClient(a, b Client) bool {
+	sa, sb := clientInfoScore(a), clientInfoScore(b)
+	if sa != sb {
+		return sa > sb
+	}
+	return a.RxBytes+a.TxBytes > b.RxBytes+b.TxBytes
+}
+
+// clientInfoScore ranks how much a row says about the device: wireless over
+// wired, signal over none, and an address over an empty one.
+func clientInfoScore(c Client) int {
+	score := 0
+	if c.Type != "cable" {
+		score += 4
+	}
+	if c.Signal != 0 {
+		score += 2
+	}
+	if c.IP != "" {
+		score++
+	}
+	return score
 }
