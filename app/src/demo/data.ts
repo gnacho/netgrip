@@ -884,7 +884,7 @@ export const demoSelfTest: T.SelfTestResult = {
 };
 
 export const demoPing: T.PingResult = {
-  host: "8.8.8.8",
+  host: "9.9.9.9",
   count: 4,
   sent: 4,
   received: 4,
@@ -901,11 +901,11 @@ export const demoPing: T.PingResult = {
 };
 
 export const demoTraceroute: T.TracerouteResult = {
-  host: "8.8.8.8",
+  host: "9.9.9.9",
   hops: [
     { hop: 1, host: "192.168.1.1", rtts: [0.5, 0.48, 0.51], parsed: true },
     { hop: 2, host: "10.0.0.1", rtts: [1.2, 1.1, 1.3], parsed: true },
-    { hop: 3, host: "8.8.8.8", rtts: [20.1, 20.2, 20.3], parsed: true },
+    { hop: 3, host: "9.9.9.9", rtts: [7.1, 7.2, 7.3], parsed: true },
   ],
 };
 

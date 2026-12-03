@@ -2327,7 +2327,7 @@ export default {
     speedDownloading: "Measuring download…",
     speedUploading: "Measuring upload…",
     speedPing: "Latency",
-    speedNote: "Measured from the {{machine}} against Cloudflare servers: this is your line, not the Wi-Fi of the phone you are using. Download uses several parallel streams, so it follows the line. Upload is encrypted by the {{machine}} CPU and on modest boxes stays below it: read it as a minimum.",
+    speedNote: "Measured from the {{machine}} against speed.cloudflare.com: this is your line, not the Wi-Fi of the phone you are using. Download uses eight parallel streams, so it follows the line. Upload is encrypted by the {{machine}} CPU and on modest boxes stays below it: read it as a minimum. A test on a PC or a phone can read higher, because it uses more connections and does not go through that CPU.",
     speedIdle: "Not measured yet. The test takes about 20 s and uses data.",
     speedFailed: "The test could not complete.",
     shareTitle: "Network diagnostics",
