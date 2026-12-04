@@ -1,0 +1,207 @@
+package modules
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The secure view has to describe the listener that is really answering, not
+// the configuration: a panel configured for HTTPS but started without it was
+// the state the field incident produced.
+func TestFillSecure(t *testing.T) {
+	plain := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 8090},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 80, HTTPListening: true},
+	}
+	fillSecure(plain)
+	if plain.Secure.Enabled {
+		t.Fatal("panel and LuCI on plain HTTP must not read as secure")
+	}
+	if len(plain.Secure.Plain) != 2 {
+		t.Fatalf("want 2 plain accesses, got %d: %+v", len(plain.Secure.Plain), plain.Secure.Plain)
+	}
+	if plain.Secure.Plain[0] != (PlainAccess{Service: "panel", Port: 8090}) {
+		t.Fatalf("panel plain access = %+v", plain.Secure.Plain[0])
+	}
+	if plain.Secure.Plain[1] != (PlainAccess{Service: "web", Port: 80}) {
+		t.Fatalf("web plain access = %+v", plain.Secure.Plain[1])
+	}
+
+	secure := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 80, HTTPListening: true, HTTPSPort: 4443, ForceHTTPS: true},
+	}
+	fillSecure(secure)
+	if !secure.Secure.Enabled || len(secure.Secure.Plain) != 0 {
+		t.Fatalf("everything ciphered must be enabled with no plain accesses: %+v", secure.Secure)
+	}
+
+	// Configured HTTPS but serving plain: the running listener wins.
+	liar := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 8090, ServingHTTPS: false},
+	}
+	fillSecure(liar)
+	if liar.Secure.Enabled || len(liar.Secure.Plain) != 1 || liar.Secure.Plain[0].Port != 8090 {
+		t.Fatalf("plain listener was reported as secure: %+v", liar.Secure)
+	}
+
+	// LuCI installed but stopped promises nothing: it is not an access.
+	stopped := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: false, HTTPPort: 80, HTTPListening: true},
+	}
+	fillSecure(stopped)
+	if !stopped.Secure.Enabled {
+		t.Fatalf("a stopped uhttpd must not count as plain access: %+v", stopped.Secure)
+	}
+
+	// The 80 is a display default. A uhttpd with no HTTP listener is not
+	// serving a login there, and the warning must not invent one.
+	onlyTLS := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 80, HTTPListening: false, HTTPSPort: 443},
+	}
+	fillSecure(onlyTLS)
+	if !onlyTLS.Secure.Enabled {
+		t.Fatalf("a missing HTTP listener was reported as plain access: %+v", onlyTLS.Secure)
+	}
+}
+
+func TestHardenedWebState(t *testing.T) {
+	in := WebState{HTTPPort: 80, HTTPSPort: 443, ForceHTTPS: false, Cert: "/etc/uhttpd.crt", Key: "/etc/uhttpd.key"}
+	out := HardenedWebState(in)
+	if out.HTTPSPort != 4443 {
+		t.Fatalf("HTTPS port = %d, want 4443", out.HTTPSPort)
+	}
+	if !out.ForceHTTPS {
+		t.Fatal("the HTTP listener must redirect once secure access is on")
+	}
+	if out.HTTPPort != in.HTTPPort || out.Cert != in.Cert || out.Key != in.Key {
+		t.Fatalf("hardening changed more than the HTTPS listener: %+v", out)
+	}
+
+	// A router that never served HTTP must not get a new listener opened.
+	noHTTP := HardenedWebState(WebState{HTTPSPort: 443})
+	if noHTTP.HTTPPort != 0 {
+		t.Fatalf("HTTP port = %d, want 0 (no listener)", noHTTP.HTTPPort)
+	}
+}
+
+func TestWebStateOpsCarriesThePair(t *testing.T) {
+	ops := webStateOps(WebState{
+		HTTPPort: 80, HTTPSPort: 4443, ForceHTTPS: true,
+		Cert: "/etc/netgrip/ssl/luci-cert.pem", Key: "/etc/netgrip/ssl/luci-key.pem",
+	})
+	found := map[string]string{}
+	for _, op := range ops {
+		if len(op.Args) >= 2 && (op.Kind == "uci_set" || op.Kind == "uci_delete") {
+			found[op.Args[0]] = strings.Join(op.Args[1:], "=")
+		}
+	}
+	if found["uhttpd.main.listen_https"] != "0.0.0.0:4443 [::]:4443" {
+		t.Fatalf("listen_https op = %q", found["uhttpd.main.listen_https"])
+	}
+	if found["uhttpd.main.redirect_https"] != "1" {
+		t.Fatalf("redirect op = %q", found["uhttpd.main.redirect_https"])
+	}
+	if found["uhttpd.main.cert"] != "/etc/netgrip/ssl/luci-cert.pem" {
+		t.Fatalf("cert op = %q", found["uhttpd.main.cert"])
+	}
+	if _, ok := found["uhttpd.main.key"]; !ok {
+		t.Fatal("key op missing")
+	}
+}
+
+// A pending window that moved both doors must put both back. Restoring only
+// the panel would leave LuCI on a port the previous scheme does not use.
+func TestPanelWatchdogScriptRestoresWeb(t *testing.T) {
+	from := WebState{
+		HTTPPort: 80, HTTPSPort: 443, ForceHTTPS: false,
+		Cert: "/etc/uhttpd.crt", Key: "/etc/uhttpd.key",
+	}
+	p := &PanelPending{
+		ID: "abcd1234efab", FromPort: 8090, FromHTTPS: false,
+		ToPort: 443, ToHTTPS: true,
+		FromWeb: pendingFromWebState(from),
+	}
+	script := panelWatchdogScript(p)
+	for _, want := range []string{
+		"uci set uhttpd.main.listen_http='0.0.0.0:80 [::]:80'",
+		"uci set uhttpd.main.listen_https='0.0.0.0:443 [::]:443'",
+		"uci set uhttpd.main.redirect_https='0'",
+		"uci set uhttpd.main.cert='/etc/uhttpd.crt'",
+		"uci commit uhttpd",
+		"/etc/init.d/uhttpd restart",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("watchdog script is missing %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestPanelWatchdogScriptLeavesWebAloneWhenAbsent(t *testing.T) {
+	p := &PanelPending{ID: "abcd1234efab", FromPort: 8090, ToPort: 443, ToHTTPS: true}
+	script := panelWatchdogScript(p)
+	if strings.Contains(script, "uhttpd") {
+		t.Fatalf("a panel-only window must not touch uhttpd:\n%s", script)
+	}
+}
+
+func TestSecurePreviousRoundTrip(t *testing.T) {
+	old := securePreviousPath
+	securePreviousPath = filepath.Join(t.TempDir(), "secure-previous")
+	t.Cleanup(func() { securePreviousPath = old })
+
+	panel := PanelState{Port: 8090, HTTPS: false, Cert: "/etc/netgrip/ssl/cert.pem", Key: "/etc/netgrip/ssl/key.pem"}
+	web := WebState{HTTPPort: 80, HTTPSPort: 443, ForceHTTPS: false, Cert: "/etc/uhttpd.crt", Key: "/etc/uhttpd.key"}
+	if err := SaveSecurePrevious(panel, web, true); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if !SecurePreviousExists() {
+		t.Fatal("saved state not found")
+	}
+	got, err := LoadSecurePrevious()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.Panel != panel || got.Web != web || !got.WebActive {
+		t.Fatalf("round trip changed the state: %+v", got)
+	}
+	if err := ClearSecurePrevious(); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if SecurePreviousExists() {
+		t.Fatal("state still there after clear")
+	}
+}
+
+// Confirming the switch-off means the saved previous state has been restored
+// on purpose: keeping it would offer a restore to a state already in use.
+func TestKeepSecureOffDropsPrevious(t *testing.T) {
+	pinPendingPath(t)
+	noWatchdog(t)
+	old := securePreviousPath
+	securePreviousPath = filepath.Join(t.TempDir(), "secure-previous")
+	t.Cleanup(func() { securePreviousPath = old })
+
+	if err := SaveSecurePrevious(PanelState{Port: 8090}, WebState{HTTPPort: 80}, false); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	id, err := ArmPanelPendingWithWeb(
+		PanelState{Port: 443, HTTPS: true},
+		PanelState{Port: 8090},
+		&WebState{HTTPSPort: 4443, ForceHTTPS: true},
+		&WebState{HTTPSPort: 443},
+		true,
+	)
+	if err != nil {
+		t.Fatalf("arm: %v", err)
+	}
+	if err := KeepPanelChange(id); err != nil {
+		t.Fatalf("keep: %v", err)
+	}
+	if SecurePreviousExists() {
+		t.Fatal("confirming the switch-off must drop the saved previous state")
+	}
+}

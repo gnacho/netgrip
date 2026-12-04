@@ -1125,6 +1125,31 @@ export const demoApi: typeof api = {
     state.access.panel.serving_port = port;
     return { status: "applied", restarting: true, port };
   },
+  setSecureAccess: async (secure) => {
+    await wait(600, 1000);
+    if (secure) {
+      state.access.panel.http_port = 443;
+      state.access.panel.serving_port = 443;
+      state.access.panel.serving_https = true;
+      state.access.panel.https_enabled = true;
+      state.access.web.https_port = 4443;
+      state.access.web.force_https = true;
+      state.access.secure = { enabled: true, plain: [], previous: true };
+      return { status: "applied", secure: true, restarting: false };
+    }
+    state.access.panel.http_port = 8090;
+    state.access.panel.serving_port = 8090;
+    state.access.panel.serving_https = false;
+    state.access.panel.https_enabled = false;
+    state.access.web.https_port = 443;
+    state.access.web.force_https = false;
+    state.access.secure = {
+      enabled: false,
+      plain: [{ service: "panel", port: 8090 }, { service: "web", port: 80 }],
+      previous: false,
+    };
+    return { status: "applied", secure: false, restarting: false };
+  },
   remoteAccess: () => get(state.remote),
   setRemoteAccess: async (opts) => { Object.assign(state.remote, opts); return write(state.remote); },
   httpsState: () => get({

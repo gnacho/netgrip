@@ -357,8 +357,16 @@ export const demoAccess: T.AccessProbe = {
     http_port: 8090, serving_port: 8090, serving_https: false,
     https_enabled: false, force_https: false, session_ttl: "60m",
   },
-  web: { installed: true, http_port: 80, https_port: 443, force_https: false, enabled: true },
+  web: {
+    installed: true, http_port: 80, https_port: 443,
+    force_https: false, enabled: true, http_listening: true,
+  },
   ssh: { enabled: true, port: "22" },
+  secure: {
+    enabled: false,
+    plain: [{ service: "panel", port: 8090 }, { service: "web", port: 80 }],
+    previous: false,
+  },
 };
 
 export const demoRemoteAccess: T.RemoteAccess = {

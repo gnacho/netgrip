@@ -25,9 +25,30 @@ import (
 // AccessProbe is the read-only state of the three admin access surfaces:
 // the panel itself, the router's web UI (uhttpd) and SSH (dropbear).
 type AccessProbe struct {
-	Panel PanelAccess `json:"panel"`
-	Web   WebAccess   `json:"web"`
-	SSH   SSHAccess   `json:"ssh"`
+	Panel  PanelAccess  `json:"panel"`
+	Web    WebAccess    `json:"web"`
+	SSH    SSHAccess    `json:"ssh"`
+	Secure SecureAccess `json:"secure"`
+}
+
+// SecureAccess is the answer to "can anyone on this network read the admin
+// password while somebody logs in?". Plain lists every web surface still
+// answering without TLS; SSH is not part of the question, because dropbear
+// encrypts its own transport and has no certificate.
+type SecureAccess struct {
+	Enabled bool `json:"enabled"`
+	// Plain is empty when everything that can be reached is encrypted.
+	Plain []PlainAccess `json:"plain"`
+	// Previous says whether turning the secure switch off can restore an
+	// earlier state. A router secured by hand has none, and the card says so
+	// instead of inventing ports to go back to.
+	Previous bool `json:"previous"`
+}
+
+// PlainAccess names one admin web surface still served over plain HTTP.
+type PlainAccess struct {
+	Service string `json:"service"` // panel | web
+	Port    int    `json:"port"`
 }
 
 // PanelAccess covers the netgrip web server.
@@ -68,6 +89,11 @@ type WebAccess struct {
 	HTTPSPort  int  `json:"https_port"`
 	ForceHTTPS bool `json:"force_https"`
 	Enabled    bool `json:"enabled"`
+	// HTTPListening says whether uhttpd really has an HTTP listener. The
+	// ports above carry display defaults (80/443), and using those to decide
+	// what is in the clear reported a plain access on a router that only
+	// listens on HTTPS.
+	HTTPListening bool `json:"http_listening"`
 	// Installed: la interfaz web del router está instalada. Sin ella los
 	// puertos de uhttpd no llevan a ningún panel y la tarjeta no debe
 	// ofrecerlos (#638).
@@ -92,11 +118,36 @@ func ProbeAccess() *AccessProbe {
 		panel.PendingToPort = p.ToPort
 		panel.PendingToHTTPS = p.ToHTTPS
 	}
-	return &AccessProbe{
+	p := &AccessProbe{
 		Panel: panel,
 		Web:   probeWebAccess(),
 		SSH:   probeSSHAccess(),
 	}
+	fillSecure(p)
+	return p
+}
+
+// fillSecure derives the secure-access view from the two web surfaces. It is
+// computed rather than stored: the switch must describe the router as it is,
+// not as somebody configured it once, and a hand-secured router reads as
+// enabled without having gone through the switch.
+func fillSecure(p *AccessProbe) {
+	p.Secure = SecureAccess{Previous: SecurePreviousExists()}
+	panelTLS := p.Panel.HTTPSEnabled
+	panelPort := p.Panel.HTTPPort
+	if p.Panel.ServingPort > 0 {
+		panelTLS = p.Panel.ServingHTTPS
+		panelPort = p.Panel.ServingPort
+	}
+	if !panelTLS && panelPort > 0 {
+		p.Secure.Plain = append(p.Secure.Plain, PlainAccess{Service: "panel", Port: panelPort})
+	}
+	// A uhttpd HTTP listener with redirect_https serves a redirect, not a
+	// login form: it is not an access in the clear. Anything else on HTTP is.
+	if p.Web.Installed && p.Web.Enabled && p.Web.HTTPListening && p.Web.HTTPPort > 0 && !p.Web.ForceHTTPS {
+		p.Secure.Plain = append(p.Secure.Plain, PlainAccess{Service: "web", Port: p.Web.HTTPPort})
+	}
+	p.Secure.Enabled = len(p.Secure.Plain) == 0
 }
 
 // ProbeAccessServing is ProbeAccess with the listener this process actually
@@ -113,6 +164,9 @@ func WithServing(p *AccessProbe, port int, https bool) *AccessProbe {
 	}
 	p.Panel.ServingPort = port
 	p.Panel.ServingHTTPS = https && port > 0
+	// The real listener decides what is in the clear. Without this a panel
+	// configured for HTTPS but started without it read as secure.
+	fillSecure(p)
 	return p
 }
 
@@ -198,21 +252,46 @@ func CurrentPanelState() PanelState {
 	}
 }
 
+// PendingWeb is the uhttpd part of a pending secure-access change.
+type PendingWeb struct {
+	HTTPPort   int    `json:"http_port"`
+	HTTPSPort  int    `json:"https_port"`
+	ForceHTTPS bool   `json:"force_https"`
+	Cert       string `json:"cert"`
+	Key        string `json:"key"`
+}
+
+func webStateFromPending(w *PendingWeb) WebState {
+	return WebState{HTTPPort: w.HTTPPort, HTTPSPort: w.HTTPSPort, ForceHTTPS: w.ForceHTTPS, Cert: w.Cert, Key: w.Key}
+}
+
+func pendingFromWebState(w WebState) *PendingWeb {
+	return &PendingWeb{HTTPPort: w.HTTPPort, HTTPSPort: w.HTTPSPort, ForceHTTPS: w.ForceHTTPS, Cert: w.Cert, Key: w.Key}
+}
+
 // PanelPending is the full previous+new access state of an unconfirmed
 // door-moving change. It is a file rather than process state because the
 // process that applies the change is the one that restarts: whoever comes up
 // next reads it and turns it into the confirmation prompt.
 type PanelPending struct {
-	ID          string `json:"id"`
-	FromPort    int    `json:"from_port"`
-	FromHTTPS   bool   `json:"from_https"`
-	FromCert    string `json:"from_cert"`
-	FromKey     string `json:"from_key"`
-	ToPort      int    `json:"to_port"`
-	ToHTTPS     bool   `json:"to_https"`
-	ToCert      string `json:"to_cert"`
-	ToKey       string `json:"to_key"`
-	ExpiresUnix int64  `json:"expires_unix"`
+	ID        string `json:"id"`
+	FromPort  int    `json:"from_port"`
+	FromHTTPS bool   `json:"from_https"`
+	FromCert  string `json:"from_cert"`
+	FromKey   string `json:"from_key"`
+	ToPort    int    `json:"to_port"`
+	ToHTTPS   bool   `json:"to_https"`
+	ToCert    string `json:"to_cert"`
+	ToKey     string `json:"to_key"`
+	// FromWeb/ToWeb carry uhttpd along when the secure switch moves both
+	// doors in one save. A revert that restored only the panel would leave
+	// LuCI on a port the old scheme no longer points at.
+	FromWeb *PendingWeb `json:"from_web,omitempty"`
+	ToWeb   *PendingWeb `json:"to_web,omitempty"`
+	// SecureOff marks a switch turn-off: confirming it means the saved
+	// previous state is no longer needed and is dropped.
+	SecureOff   bool  `json:"secure_off,omitempty"`
+	ExpiresUnix int64 `json:"expires_unix"`
 	// BootID is the kernel boot the change was armed in. On service restart
 	// the next process sees the same id and leaves the window alone; a real
 	// reboot has a different one, which is what tells the two apart.
@@ -338,6 +417,13 @@ func PendingPanelChange() (*PanelPending, bool) {
 // that reverts it if nobody confirms. It captures the full previous and new
 // state so a revert can restore port, scheme AND certificate paths together.
 func ArmPanelPending(from, to PanelState) (string, error) {
+	return ArmPanelPendingWithWeb(from, to, nil, nil, false)
+}
+
+// ArmPanelPendingWithWeb arms a window that also carries uhttpd, for the
+// secure switch: the same confirmation covers both doors, and a revert puts
+// both back where they were.
+func ArmPanelPendingWithWeb(from, to PanelState, fromWeb, toWeb *WebState, secureOff bool) (string, error) {
 	p := &PanelPending{
 		ID:          newPanelPendingID(),
 		FromPort:    from.Port,
@@ -348,8 +434,15 @@ func ArmPanelPending(from, to PanelState) (string, error) {
 		ToHTTPS:     to.HTTPS,
 		ToCert:      to.Cert,
 		ToKey:       to.Key,
+		SecureOff:   secureOff,
 		ExpiresUnix: time.Now().Add(panelConfirmTimeout).Unix(),
 		BootID:      readBootID(),
+	}
+	if fromWeb != nil {
+		p.FromWeb = pendingFromWebState(*fromWeb)
+	}
+	if toWeb != nil {
+		p.ToWeb = pendingFromWebState(*toWeb)
 	}
 	if err := writePanelPending(p); err != nil {
 		return "", err
@@ -369,6 +462,13 @@ func KeepPanelChange(id string) error {
 	if p.ID != id {
 		return fmt.Errorf("pending panel change id mismatch")
 	}
+	// Turning the secure switch off and confirming it means the saved
+	// previous state has been restored on purpose: nothing left to go back to.
+	if p.SecureOff {
+		if err := ClearSecurePrevious(); err != nil {
+			log.Printf("secure access: could not drop the saved previous state: %v", err)
+		}
+	}
 	return removePanelPending()
 }
 
@@ -387,11 +487,21 @@ func RevertPanelChange(id string) error {
 	if err := executor.Apply(revertPanelOps(p), nil); err != nil {
 		return err
 	}
+	if p.FromWeb != nil {
+		if err := executor.Apply(webStateOps(webStateFromPending(p.FromWeb)), nil); err != nil {
+			return err
+		}
+	}
 	_ = removePanelPending()
 	go func() {
 		time.Sleep(700 * time.Millisecond)
 		if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"netgrip", "restart"}}); err != nil {
 			log.Printf("panel access: revert restart failed: %v", err)
+		}
+		if p.FromWeb != nil {
+			if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}}); err != nil {
+				log.Printf("secure access: uhttpd revert restart failed: %v", err)
+			}
 		}
 	}()
 	return nil
@@ -463,13 +573,25 @@ func panelWatchdogScript(p *PanelPending) string {
 	if p.FromHTTPS {
 		fromHTTPS = "1"
 	}
-	certLine := "uci delete netgrip.main.https_cert 2>/dev/null"
-	if p.FromCert != "" {
-		certLine = "uci set netgrip.main.https_cert=" + shellQuote(p.FromCert)
+	var restore strings.Builder
+	fmt.Fprintf(&restore, "uci set netgrip.main.port=\"%d\"\n", p.FromPort)
+	fmt.Fprintf(&restore, "uci set netgrip.main.https=\"%s\"\n", fromHTTPS)
+	writeCertOps(&restore, "netgrip.main.https_cert", p.FromCert)
+	writeCertOps(&restore, "netgrip.main.https_key", p.FromKey)
+	restore.WriteString("uci commit netgrip\n")
+	if p.FromWeb != nil {
+		w := webStateFromPending(p.FromWeb)
+		writeListenOp(&restore, "uhttpd.main.listen_http", w.HTTPPort)
+		writeListenOp(&restore, "uhttpd.main.listen_https", w.HTTPSPort)
+		fmt.Fprintf(&restore, "uci set uhttpd.main.redirect_https=%s\n", shellQuote(boolOption(w.ForceHTTPS)))
+		writeCertOps(&restore, "uhttpd.main.cert", w.Cert)
+		writeCertOps(&restore, "uhttpd.main.key", w.Key)
+		restore.WriteString("uci commit uhttpd\n")
 	}
-	keyLine := "uci delete netgrip.main.https_key 2>/dev/null"
-	if p.FromKey != "" {
-		keyLine = "uci set netgrip.main.https_key=" + shellQuote(p.FromKey)
+	restore.WriteString("rm -f \"$marker\"\n")
+	restore.WriteString("/etc/init.d/netgrip restart\n")
+	if p.FromWeb != nil {
+		restore.WriteString("/etc/init.d/uhttpd restart\n")
 	}
 	// A TCP/listen check via netstat is the fallback and is enough. If wget
 	// exists, an HTTPS probe with --no-check-certificate confirms the new
@@ -485,14 +607,10 @@ func panelWatchdogScript(p *PanelPending) string {
 id=%s
 sleep 45
 grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
+restore() {
+%s}
 if ! ( %s ); then
-  uci set netgrip.main.port="%d"
-  uci set netgrip.main.https="%s"
-  %s
-  %s
-  uci commit netgrip
-  rm -f "$marker"
-  /etc/init.d/netgrip restart
+  restore
   exit 0
 fi
 i=0
@@ -501,17 +619,27 @@ while [ $i -lt 75 ]; do
   sleep 1
   i=$((i+1))
 done
-uci set netgrip.main.port="%d"
-uci set netgrip.main.https="%s"
-%s
-%s
-uci commit netgrip
-rm -f "$marker"
-/etc/init.d/netgrip restart`,
-		marker, id,
-		probe, p.FromPort, fromHTTPS, certLine, keyLine,
-		p.FromPort, fromHTTPS, certLine, keyLine,
+restore`,
+		marker, id, restore.String(), probe,
 	)
+}
+
+// writeCertOps writes one uci set or delete line for a path option. Empty
+// means the option was not configured, so the honest restore deletes it.
+func writeCertOps(b *strings.Builder, key, value string) {
+	if value == "" {
+		fmt.Fprintf(b, "uci delete %s 2>/dev/null\n", key)
+		return
+	}
+	fmt.Fprintf(b, "uci set %s=%s\n", key, shellQuote(value))
+}
+
+func writeListenOp(b *strings.Builder, key string, port int) {
+	if port <= 0 || port > 65535 {
+		fmt.Fprintf(b, "uci set %s=%s\n", key, shellQuote(""))
+		return
+	}
+	fmt.Fprintf(b, "uci set %s=%s\n", key, shellQuote(fmt.Sprintf("0.0.0.0:%d [::]:%d", port, port)))
 }
 
 // ResolvePanelPendingOnBoot handles a pending panel change across a reboot.
@@ -571,7 +699,9 @@ func probeWebAccess() WebAccess {
 		Enabled:   executor.ServiceEnabled("uhttpd"),
 		Installed: webUIInstalled(),
 	}
-	l.HTTPPort = parseListenPort(uciGet("uhttpd.main.listen_http"))
+	httpListen := uciGet("uhttpd.main.listen_http")
+	l.HTTPListening = parseListenPort(httpListen) > 0
+	l.HTTPPort = parseListenPort(httpListen)
 	if l.HTTPPort == 0 {
 		l.HTTPPort = 80
 	}
@@ -703,6 +833,250 @@ func webHealth(cfg WebAccess) bool {
 		time.Sleep(500 * time.Millisecond)
 	}
 	return false
+}
+
+// Secure access ports: the panel takes the standard TLS port and the router
+// web UI moves one step aside so the two do not fight over 443.
+const (
+	securePanelPort    = 443
+	secureWebHTTPSPort = 4443
+)
+
+// WebState is the complete uhttpd access state a door-moving save can touch:
+// the two listeners, the redirect and the certificate pair. Zero means the
+// listener is not configured, which is different from the display defaults.
+type WebState struct {
+	HTTPPort   int    `json:"http_port"`
+	HTTPSPort  int    `json:"https_port"`
+	ForceHTTPS bool   `json:"force_https"`
+	Cert       string `json:"cert"`
+	Key        string `json:"key"`
+}
+
+// CurrentWebState reads uhttpd's configuration as it is, without the display
+// fallbacks probeWebAccess applies for the read view.
+func CurrentWebState() WebState {
+	cert, key := RouterCertPaths()
+	return WebState{
+		HTTPPort:   parseListenPort(uciGet("uhttpd.main.listen_http")),
+		HTTPSPort:  parseListenPort(uciGet("uhttpd.main.listen_https")),
+		ForceHTTPS: uciGet("uhttpd.main.redirect_https") == "1",
+		Cert:       cert,
+		Key:        key,
+	}
+}
+
+// hardenedWebState is what "secure access" asks of LuCI: HTTPS on 4443 and
+// any HTTP listener turned into a redirect. It never opens a port uhttpd was
+// not already listening on, and never touches a plain listener somebody else
+// owns.
+func HardenedWebState(web WebState) WebState {
+	next := web
+	next.HTTPSPort = secureWebHTTPSPort
+	next.ForceHTTPS = true
+	return next
+}
+
+// webStateOps is the full restore/apply plan for uhttpd.
+func webStateOps(s WebState) []executor.Op {
+	listen := func(key string, port int) executor.Op {
+		if port > 0 && port <= 65535 {
+			return executor.Op{Kind: "uci_set", Args: []string{key, fmt.Sprintf("0.0.0.0:%d [::]:%d", port, port)}}
+		}
+		return executor.Op{Kind: "uci_set", Args: []string{key, ""}}
+	}
+	ops := []executor.Op{
+		listen("uhttpd.main.listen_http", s.HTTPPort),
+		listen("uhttpd.main.listen_https", s.HTTPSPort),
+		{Kind: "uci_set", Args: []string{"uhttpd.main.redirect_https", boolOption(s.ForceHTTPS)}},
+	}
+	for _, opt := range []struct{ key, value string }{
+		{"uhttpd.main.cert", s.Cert},
+		{"uhttpd.main.key", s.Key},
+	} {
+		if opt.value == "" {
+			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{opt.key}})
+		} else {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{opt.key, opt.value}})
+		}
+	}
+	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"uhttpd"}})
+	return ops
+}
+
+// WebStateScript is the shell form of a uhttpd state, used when the restore
+// has to run after this process is gone.
+func WebStateScript(s WebState) string {
+	var b strings.Builder
+	writeListenOp(&b, "uhttpd.main.listen_http", s.HTTPPort)
+	writeListenOp(&b, "uhttpd.main.listen_https", s.HTTPSPort)
+	fmt.Fprintf(&b, "uci set uhttpd.main.redirect_https=%s\n", shellQuote(boolOption(s.ForceHTTPS)))
+	writeCertOps(&b, "uhttpd.main.cert", s.Cert)
+	writeCertOps(&b, "uhttpd.main.key", s.Key)
+	b.WriteString("uci commit uhttpd\n")
+	return b.String()
+}
+
+// RestoreWebAfterPanelStop applies uhttpd's previous state after stopping the
+// panel. LuCI may be going back to 443, which the running panel still holds:
+// uhttpd cannot bind it until netgrip lets go, and the request that asked for
+// the change cannot wait for the process serving it to stop. The pending
+// window is already armed, so a script that fails to bring the panel back is
+// reverted by the watchdog.
+func RestoreWebAfterPanelStop(w WebState) {
+	script := fmt.Sprintf(`sleep 1
+/etc/init.d/netgrip stop
+%s/etc/init.d/uhttpd restart
+/etc/init.d/netgrip start`, WebStateScript(w))
+	cmd := exec.Command("sh", "-c", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		log.Printf("secure access: could not restore uhttpd after stopping the panel: %v", err)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
+}
+
+func webStateHealth(s WebState) bool {
+	return webHealth(WebAccess{
+		HTTPPort:   s.HTTPPort,
+		HTTPSPort:  s.HTTPSPort,
+		ForceHTTPS: s.ForceHTTPS,
+	})
+}
+
+// ApplyWebState writes a complete uhttpd state, restarts it and checks the
+// listener answers. On failure it restores the previous configuration and
+// restarts again, so a half-applied move never stays on disk.
+func ApplyWebState(s WebState) error {
+	snap, err := executor.Snapshot("uhttpd")
+	if err != nil {
+		return fmt.Errorf("snapshot uhttpd: %w", err)
+	}
+	restore := func() {
+		_ = executor.Restore("uhttpd", snap)
+		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
+	}
+	if err := executor.Apply(webStateOps(s), nil); err != nil {
+		restore()
+		return err
+	}
+	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
+	if !webStateHealth(s) {
+		restore()
+		return fmt.Errorf("uhttpd healthcheck failed, rolled back")
+	}
+	return nil
+}
+
+// luciCertPath is where a replacement pair for uhttpd is generated. uhttpd's
+// own /etc/uhttpd.crt is never overwritten: it is not ours, and a router
+// whose pair expired still needs to keep it for whatever else serves it.
+var (
+	luciCertPath = sslDir + "/luci-cert.pem"
+	luciKeyPath  = sslDir + "/luci-key.pem"
+)
+
+// resolveWebCert returns a pair uhttpd can serve. The router's own pair is
+// preferred when it is usable; otherwise a self-signed pair is generated with
+// this machine's addresses. An expired uhttpd certificate (the one the field
+// incident had) counts as unusable here, which is the point: turning secure
+// access on must not promise TLS and then serve something the browser
+// rejects.
+func resolveWebCert() (string, string, error) {
+	cert, key := RouterCertPaths()
+	if certs.Usable(cert, key, time.Now()) == nil {
+		return cert, key, nil
+	}
+	if certs.Usable(luciCertPath, luciKeyPath, time.Now()) == nil {
+		return luciCertPath, luciKeyPath, nil
+	}
+	if err := os.MkdirAll(sslDir, 0o700); err != nil {
+		return "", "", fmt.Errorf("mkdir ssl: %w", err)
+	}
+	hostname, _ := os.Hostname()
+	certPEM, keyPEM, err := buildSelfSigned(hostname, localAddresses(), time.Now())
+	if err != nil {
+		return "", "", err
+	}
+	if err := writeSelfSigned(luciCertPath, luciKeyPath, certPEM, keyPEM); err != nil {
+		return "", "", err
+	}
+	if err := certs.Usable(luciCertPath, luciKeyPath, time.Now()); err != nil {
+		return "", "", fmt.Errorf("the generated uhttpd certificate is not usable: %w", err)
+	}
+	return luciCertPath, luciKeyPath, nil
+}
+
+// SecurePrevious is the access state before the secure switch was turned on,
+// kept so turning it off restores the ports and schemes it found. It lives
+// under /etc/netgrip: a reboot must not lose the way back.
+type SecurePrevious struct {
+	Panel     PanelState `json:"panel"`
+	Web       WebState   `json:"web"`
+	WebActive bool       `json:"web_active"`
+}
+
+var securePreviousPath = "/etc/netgrip/secure-previous"
+
+// SecurePreviousExists says whether switching secure access off can restore
+// a state. A router secured by hand has no record, and the card must not
+// pretend otherwise.
+func SecurePreviousExists() bool {
+	_, err := os.Stat(securePreviousPath)
+	return err == nil
+}
+
+func SaveSecurePrevious(p PanelState, w WebState, webActive bool) error {
+	if err := os.MkdirAll(filepath.Dir(securePreviousPath), 0o755); err != nil {
+		return err
+	}
+	b, err := json.Marshal(SecurePrevious{Panel: p, Web: w, WebActive: webActive})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(securePreviousPath, b, 0o600)
+}
+
+func LoadSecurePrevious() (*SecurePrevious, error) {
+	raw, err := os.ReadFile(securePreviousPath)
+	if err != nil {
+		return nil, err
+	}
+	var p SecurePrevious
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	if p.Panel.Port <= 0 || p.Panel.Port > 65535 {
+		return nil, fmt.Errorf("saved secure state is not usable")
+	}
+	return &p, nil
+}
+
+func ClearSecurePrevious() error {
+	if err := os.Remove(securePreviousPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// ResolvePanelCert picks and vets the panel's own pair, generating it when it
+// cannot be served. Exported for the secure switch, which must know the exact
+// paths before it decides whether the panel is really moving.
+func ResolvePanelCert() (string, string, error) {
+	return resolveSource(CertSourcePanel)
+}
+
+// ResolveWebCert is the pair uhttpd will serve: the router's when usable, a
+// generated one otherwise.
+func ResolveWebCert() (string, string, error) {
+	return resolveWebCert()
+}
+
+// WebActive says whether uhttpd is installed AND running, which is the only
+// case where the secure switch promises anything about LuCI.
+func WebActive() bool {
+	return webUIInstalled() && executor.ServiceEnabled("uhttpd")
 }
 
 // SetSSHAccess applies dropbear enable + port.
