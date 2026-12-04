@@ -445,6 +445,8 @@ export interface WebAccess {
   https_port: number;
   force_https: boolean;
   enabled: boolean;
+  /** uhttpd tiene un listener HTTP real (los puertos llevan valores por defecto). */
+  http_listening?: boolean;
 }
 
 export interface SSHAccess {
@@ -452,10 +454,27 @@ export interface SSHAccess {
   port: string;
 }
 
+/** Un acceso web de administración que aún responde en claro. */
+export interface PlainAccess {
+  service: "panel" | "web";
+  port: number;
+}
+
+/** El interruptor único de acceso seguro: NetGrip en 443 y LuCI en 4443. */
+export interface SecureAccess {
+  enabled: boolean;
+  /** La disposición recomendada: NetGrip 443 sin puerto y LuCI 4443 con redirect. */
+  recommended: boolean;
+  plain: PlainAccess[];
+  /** Hay un estado anterior guardado al que volver al apagar el interruptor. */
+  previous: boolean;
+}
+
 export interface AccessProbe {
   panel: PanelAccess;
   web: WebAccess;
   ssh: SSHAccess;
+  secure: SecureAccess;
 }
 
 export interface RemoteAccess {

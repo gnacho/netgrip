@@ -329,6 +329,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: "panel", panel_port: port }),
     }),
+  setSecureAccess: (secure: boolean) =>
+    request<{ status: string; secure: boolean; restarting: boolean; port?: number; https?: boolean }>("/api/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "secure", secure }),
+    }),
   remoteAccess: () => request<import("./types").RemoteAccess>("/api/remoteaccess"),
   setRemoteAccess: (opts: { ping_wan?: boolean; remote_https?: boolean; remote_ssh?: boolean }) =>
     request<import("./types").ModuleResult<import("./types").RemoteAccess>>("/api/remoteaccess", {
