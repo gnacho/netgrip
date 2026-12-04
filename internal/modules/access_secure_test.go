@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,6 +66,27 @@ func TestFillSecure(t *testing.T) {
 	fillSecure(onlyTLS)
 	if !onlyTLS.Secure.Enabled {
 		t.Fatalf("a missing HTTP listener was reported as plain access: %+v", onlyTLS.Secure)
+	}
+}
+
+// A secure router has no plain accesses. The slice must still travel as [],
+// never as null: the card reads plain.length and a null took the whole access
+// card down with "cannot read properties of null".
+func TestEmptyPlainSerializesAsList(t *testing.T) {
+	p := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPListening: false},
+	}
+	fillSecure(p)
+	if p.Secure.Plain == nil {
+		t.Fatal("Plain must be an empty slice, not nil")
+	}
+	b, err := json.Marshal(p.Secure)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(b), `"plain":[]`) {
+		t.Fatalf("plain must serialize as [], got %s", b)
 	}
 }
 

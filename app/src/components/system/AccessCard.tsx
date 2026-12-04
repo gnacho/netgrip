@@ -94,8 +94,8 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       setSshPort(p.ssh.port || "22");
       setTtlMin(durationToMin(p.panel.session_ttl));
       setPanelPort(p.panel.http_port);
-      setSecureOn(p.secure.enabled);
-      setSecurePrev(p.secure.previous);
+      setSecureOn(p.secure?.enabled ?? false);
+      setSecurePrev(p.secure?.previous ?? false);
     }).catch(() => {});
     api.httpsState().then((s) => {
       setHasCert(s.has_cert);
@@ -400,6 +400,10 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // The router web UI only belongs here while it is actually serving: installed
   // but stopped means those ports lead nowhere, so the row is not shown at all.
   const webActive = !!probe && probe.web.installed && probe.web.enabled;
+  // El backend actual manda siempre una lista, pero un panel antiguo o una
+  // respuesta a medio actualizar pueden dejarla en null. La tarjeta no se
+  // cae por eso.
+  const plainAccesses = probe?.secure?.plain ?? [];
 
 
   const dot = <span className="text-border-strong" aria-hidden="true">·</span>;
@@ -412,7 +416,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       help="access"
       action={probe && (
         <div className="flex items-center gap-2">
-          {!editing && probe.secure.plain.length > 0 && (
+          {!editing && plainAccesses.length > 0 && (
             <Pill tone="warn">{t("access.secureShort")}</Pill>
           )}
           {editing ? (
@@ -583,7 +587,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {probe.secure.plain.length > 0 ? (
+          {plainAccesses.length > 0 ? (
             <div className="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2.5">
               <div className="flex items-start gap-2">
                 <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
@@ -591,7 +595,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
                   <p className="text-small font-medium">{t("access.securePlainTitle")}</p>
                   <p className="text-caption text-muted mt-0.5">{t("access.securePlainBody")}</p>
                   <ul className="mt-1 flex flex-col gap-0.5">
-                    {probe.secure.plain.map((p) => (
+                    {plainAccesses.map((p) => (
                       <li key={p.service} className="font-mono text-caption break-all">
                         {t(p.service === "panel" ? "access.securePlainPanel" : "access.securePlainWeb",
                           { url: plainUrl(p) })}

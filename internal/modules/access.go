@@ -132,7 +132,10 @@ func ProbeAccess() *AccessProbe {
 // not as somebody configured it once, and a hand-secured router reads as
 // enabled without having gone through the switch.
 func fillSecure(p *AccessProbe) {
-	p.Secure = SecureAccess{Previous: SecurePreviousExists()}
+	// Plain is always a list, never nil: Go serializes a nil slice as null,
+	// and the card reads .length. A router with everything ciphered used to
+	// take the whole access card down with "cannot read properties of null".
+	p.Secure = SecureAccess{Plain: []PlainAccess{}, Previous: SecurePreviousExists()}
 	panelTLS := p.Panel.HTTPSEnabled
 	panelPort := p.Panel.HTTPPort
 	if p.Panel.ServingPort > 0 {
