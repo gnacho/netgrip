@@ -37,6 +37,12 @@ type AccessProbe struct {
 // encrypts its own transport and has no certificate.
 type SecureAccess struct {
 	Enabled bool `json:"enabled"`
+	// Recommended is the exact layout the switch applies: NetGrip on HTTPS
+	// 443 with no port in the address, and LuCI on HTTPS 4443 with its HTTP
+	// listener redirecting there. Everything ciphered on other ports is
+	// secure but not the recommended setup, and the card says which one is
+	// on rather than marking the switch for something else.
+	Recommended bool `json:"recommended"`
 	// Plain is empty when everything that can be reached is encrypted.
 	Plain []PlainAccess `json:"plain"`
 	// Previous says whether turning the secure switch off can restore an
@@ -151,6 +157,30 @@ func fillSecure(p *AccessProbe) {
 		p.Secure.Plain = append(p.Secure.Plain, PlainAccess{Service: "web", Port: p.Web.HTTPPort})
 	}
 	p.Secure.Enabled = len(p.Secure.Plain) == 0
+	p.Secure.Recommended = recommendedSecure(p)
+}
+
+// recommendedSecure is the layout the switch applies, not merely "nothing is
+// in the clear": NetGrip on 443 with TLS and LuCI on 4443 with TLS and its
+// HTTP listener redirecting. A router ciphered on other ports is secure, and
+// the warning stays quiet, but it is not the setup the recommended check
+// claims to have applied.
+func recommendedSecure(p *AccessProbe) bool {
+	panelTLS := p.Panel.HTTPSEnabled
+	panelPort := p.Panel.HTTPPort
+	if p.Panel.ServingPort > 0 {
+		panelTLS = p.Panel.ServingHTTPS
+		panelPort = p.Panel.ServingPort
+	}
+	if !panelTLS || panelPort != securePanelPort {
+		return false
+	}
+	if p.Web.Installed && p.Web.Enabled {
+		if p.Web.HTTPSPort != secureWebHTTPSPort || !p.Web.ForceHTTPS {
+			return false
+		}
+	}
+	return true
 }
 
 // ProbeAccessServing is ProbeAccess with the listener this process actually

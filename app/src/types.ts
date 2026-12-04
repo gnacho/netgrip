@@ -463,6 +463,8 @@ export interface PlainAccess {
 /** El interruptor único de acceso seguro: NetGrip en 443 y LuCI en 4443. */
 export interface SecureAccess {
   enabled: boolean;
+  /** La disposición recomendada: NetGrip 443 sin puerto y LuCI 4443 con redirect. */
+  recommended: boolean;
   plain: PlainAccess[];
   /** Hay un estado anterior guardado al que volver al apagar el interruptor. */
   previous: boolean;

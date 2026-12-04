@@ -364,6 +364,7 @@ export const demoAccess: T.AccessProbe = {
   ssh: { enabled: true, port: "22" },
   secure: {
     enabled: false,
+    recommended: false,
     plain: [{ service: "panel", port: 8090 }, { service: "web", port: 80 }],
     previous: false,
   },

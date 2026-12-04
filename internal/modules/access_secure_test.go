@@ -19,6 +19,9 @@ func TestFillSecure(t *testing.T) {
 	if plain.Secure.Enabled {
 		t.Fatal("panel and LuCI on plain HTTP must not read as secure")
 	}
+	if plain.Secure.Recommended {
+		t.Fatal("plain HTTP cannot be the recommended setup")
+	}
 	if len(plain.Secure.Plain) != 2 {
 		t.Fatalf("want 2 plain accesses, got %d: %+v", len(plain.Secure.Plain), plain.Secure.Plain)
 	}
@@ -37,13 +40,16 @@ func TestFillSecure(t *testing.T) {
 	if !secure.Secure.Enabled || len(secure.Secure.Plain) != 0 {
 		t.Fatalf("everything ciphered must be enabled with no plain accesses: %+v", secure.Secure)
 	}
+	if !secure.Secure.Recommended {
+		t.Fatalf("443 HTTPS plus 4443 HTTPS with redirect is the recommended setup: %+v", secure.Secure)
+	}
 
 	// Configured HTTPS but serving plain: the running listener wins.
 	liar := &AccessProbe{
 		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 8090, ServingHTTPS: false},
 	}
 	fillSecure(liar)
-	if liar.Secure.Enabled || len(liar.Secure.Plain) != 1 || liar.Secure.Plain[0].Port != 8090 {
+	if liar.Secure.Enabled || liar.Secure.Recommended || len(liar.Secure.Plain) != 1 || liar.Secure.Plain[0].Port != 8090 {
 		t.Fatalf("plain listener was reported as secure: %+v", liar.Secure)
 	}
 
@@ -53,8 +59,8 @@ func TestFillSecure(t *testing.T) {
 		Web:   WebAccess{Installed: true, Enabled: false, HTTPPort: 80, HTTPListening: true},
 	}
 	fillSecure(stopped)
-	if !stopped.Secure.Enabled {
-		t.Fatalf("a stopped uhttpd must not count as plain access: %+v", stopped.Secure)
+	if !stopped.Secure.Enabled || !stopped.Secure.Recommended {
+		t.Fatalf("a stopped uhttpd must not stop the panel side from being recommended: %+v", stopped.Secure)
 	}
 
 	// The 80 is a display default. A uhttpd with no HTTP listener is not
@@ -66,6 +72,9 @@ func TestFillSecure(t *testing.T) {
 	fillSecure(onlyTLS)
 	if !onlyTLS.Secure.Enabled {
 		t.Fatalf("a missing HTTP listener was reported as plain access: %+v", onlyTLS.Secure)
+	}
+	if onlyTLS.Secure.Recommended {
+		t.Fatal("LuCI on 443 is not the recommended 4443 layout")
 	}
 }
 

@@ -94,7 +94,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       setSshPort(p.ssh.port || "22");
       setTtlMin(durationToMin(p.panel.session_ttl));
       setPanelPort(p.panel.http_port);
-      setSecureOn(p.secure?.enabled ?? false);
+      setSecureOn(p.secure?.recommended ?? false);
       setSecurePrev(p.secure?.previous ?? false);
     }).catch(() => {});
     api.httpsState().then((s) => {
@@ -444,7 +444,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       />
       <ConfirmDialog
         open={confirmSecure}
-        onClose={() => { setConfirmSecure(false); setSecureOn(probe?.secure.enabled ?? false); }}
+        onClose={() => { setConfirmSecure(false); setSecureOn(probe?.secure?.recommended ?? false); }}
         onConfirm={() => { setConfirmSecure(false); void applySecure(secureOn); }}
         title={t("access.secureSection")}
         consequence={secureOn
@@ -462,6 +462,7 @@ export function AccessCard({ index = 2 }: { index?: number }) {
               <HelpTip title={t("access.secureSection")} body={secureHintBody} />
             </span>
             <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
+              <Pill tone="ok">{t("access.secureRecommended")}</Pill>
               <span className="text-small">{t("access.secureToggle")}</span>
               <Toggle
                 checked={secureOn}

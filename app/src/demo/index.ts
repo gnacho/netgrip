@@ -1136,7 +1136,7 @@ export const demoApi: typeof api = {
       state.hasCert = true;
       state.access.web.https_port = 4443;
       state.access.web.force_https = true;
-      state.access.secure = { enabled: true, plain: [], previous: true };
+      state.access.secure = { enabled: true, recommended: true, plain: [], previous: true };
       return { status: "applied", secure: true, restarting: false };
     }
     state.access.panel.http_port = 8090;
@@ -1148,6 +1148,7 @@ export const demoApi: typeof api = {
     state.access.web.force_https = false;
     state.access.secure = {
       enabled: false,
+      recommended: false,
       plain: [{ service: "panel", port: 8090 }, { service: "web", port: 80 }],
       previous: false,
     };
