@@ -1980,6 +1980,10 @@ type accessSetRequest struct {
 	// PanelPort moves the panel itself. The answer is sent before the
 	// restart, because the process serving it is the one going away.
 	PanelPort int `json:"panel_port,omitempty"`
+	// PanelID names the pending panel change to keep or revert (panel_keep /
+	// panel_revert). An id that does not match the pending record is refused,
+	// so an old tab cannot confirm a newer change.
+	PanelID string `json:"panel_id,omitempty"`
 	// Confirm opens the keep/revert window: a new uhttpd or dropbear port
 	// moves the door the user came in through, so the change is reverted
 	// unless they say they can still reach it (#912).
@@ -2008,12 +2012,28 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "panel_port must be between 1 and 65535")
 			return
 		}
-		if modules.ProbeAccessServing(s.listenPort, s.secure).Panel.HTTPPort == req.PanelPort {
+		prev := modules.CurrentPanelState()
+		if req.PanelPort == prev.Port {
 			writeJSON(w, map[string]any{"status": "unchanged", "restarting": false, "port": req.PanelPort})
+			return
+		}
+		// Port 443 is the TLS port: plaintext there is the exact state the
+		// field incident produced, so refuse it instead of silently coercing.
+		if req.PanelPort == 443 && !prev.HTTPS {
+			writeError(w, http.StatusBadRequest, "port 443 requires HTTPS")
 			return
 		}
 		if err := modules.SetPanelPort(req.PanelPort); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if _, err := modules.ArmPanelPending(prev, modules.PanelState{
+			Port: req.PanelPort, HTTPS: prev.HTTPS, Cert: prev.Cert, Key: prev.Key,
+		}); err != nil {
+			// No window means no failback: do not let the change land
+			// without it.
+			_ = modules.RestorePanelState(prev)
+			writeError(w, http.StatusInternalServerError, "could not arm the confirmation window: "+err.Error())
 			return
 		}
 		// Answer first: the sleep is what lets it reach the browser before
@@ -2026,15 +2046,15 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 	case "panel_keep":
-		// Confirmed from the new address: the watchdog finds no marker.
-		if err := modules.KeepPanelPort(); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+		// Confirmed from the new address, by id: the watchdog finds no marker.
+		if err := modules.KeepPanelChange(req.PanelID); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		writeJSON(w, map[string]any{"status": "kept", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	case "panel_revert":
-		// Taken back from the new address: same restore the watchdog runs.
-		if err := modules.RevertPanelPort(); err != nil {
+		// Taken back from the new address, by id: same restore the watchdog runs.
+		if err := modules.RevertPanelChange(req.PanelID); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -3231,7 +3251,9 @@ type httpsRequest struct {
 
 // handleHTTPSSet turns the panel's own TLS on or off. It takes effect on the
 // restart it schedules: the listener cannot change scheme underneath the
-// request that asked for it.
+// request that asked for it. Every door-moving save (scheme, certificate or
+// port) arms the pending window, so a change that turns out not to serve
+// reverts on its own.
 func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	var req httpsRequest
 	// An empty body means enable, which is what POST /api/https did before
@@ -3239,33 +3261,52 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	enable := req.Enabled == nil || *req.Enabled
 
-	// Nothing to do is not a reason to restart the panel. The running
-	// state has to agree as well as the configuration: between a change
-	// and the restart that applies it the two differ, and that gap is
-	// exactly when the restart is still owed.
-	currentPort := modules.ProbeAccess().Panel.HTTPPort
+	prev := modules.CurrentPanelState()
+	currentPort := prev.Port
 	portOwed := req.Port > 0 && req.Port != currentPort
+	newPort := currentPort
+	if portOwed {
+		newPort = req.Port
+	}
+
+	// Refuse plaintext on the TLS port: that is the incident this window is
+	// here to prevent. Turning HTTPS off while the result stays on 443 needs
+	// the port moved in the same request, or another port.
+	if !enable && newPort == 443 {
+		writeError(w, http.StatusBadRequest,
+			"port 443 requires HTTPS; move the port in the same request or choose another port")
+		return
+	}
+
+	// Nothing to do is not a reason to restart the panel (and must not arm a
+	// window nobody asked for). The running state has to agree as well as the
+	// configuration: between a change and the restart that applies it the two
+	// differ, and that gap is exactly when the restart is still owed.
 	if s.secure == enable && modules.HTTPSEnabled() == enable && !portOwed &&
 		(!enable || req.Cert == "" || req.Cert == modules.CertSource()) {
 		writeJSON(w, map[string]any{"status": "unchanged", "https": enable, "restarting": false})
 		return
 	}
 
+	newState := modules.PanelState{Port: newPort, HTTPS: enable}
+
 	if !enable {
-		prevEnabled := modules.HTTPSEnabled()
-		prevCert, prevKey := modules.HTTPSCertPaths()
+		// Disabling keeps the certificate on disk, so the paths stay the same:
+		// turning TLS on again need not regenerate the pair.
+		newState.Cert = prev.Cert
+		newState.Key = prev.Key
 		if err := modules.DisableHTTPS(); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if portOwed {
-			if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
-				_ = modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey)
+			if err := modules.SetPanelPort(newPort); err != nil {
+				_ = modules.RestoreHTTPSConfig(prev.HTTPS, prev.Cert, prev.Key)
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
-		s.respondHTTPSChange(w, false)
+		s.armAndRespondHTTPS(w, prev, newState, enable)
 		return
 	}
 
@@ -3283,13 +3324,6 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// What to go back to if the new configuration turns out not to serve.
-	// Restoring it is not the same as turning HTTPS off: on a panel already
-	// serving TLS, disabling it was a second state change that left the
-	// process on HTTPS and the configuration on plaintext.
-	prevEnabled := modules.HTTPSEnabled()
-	prevCert, prevKey := modules.HTTPSCertPaths()
-
 	if err := modules.EnableHTTPS(source); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -3304,7 +3338,7 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	// would have accepted reports an impossibility that is not there.
 	certFile, keyFile := modules.HTTPSCertPaths()
 	if _, used, err := OpenCertificate(certFile, keyFile); err != nil {
-		if rerr := modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey); rerr != nil {
+		if rerr := modules.RestoreHTTPSConfig(prev.HTTPS, prev.Cert, prev.Key); rerr != nil {
 			log.Printf("https: restoring the previous configuration failed: %v", rerr)
 		}
 		writeError(w, http.StatusInternalServerError,
@@ -3313,19 +3347,38 @@ func (s *Server) handleHTTPSSet(w http.ResponseWriter, r *http.Request) {
 	} else if used != certFile {
 		log.Printf("https: %s could not be opened, the panel will serve %s", certFile, used)
 	}
+	newState.Cert = certFile
+	newState.Key = keyFile
 	// Scheme and port in one restart, and one revert record that puts both
 	// back: TLS on the old port would answer HTTP with "Client sent an HTTP
 	// request to an HTTPS server", which is the state to avoid.
 	if portOwed {
-		if err := modules.SetPanelPortWithRevert(req.Port, currentPort, prevEnabled); err != nil {
-			if rerr := modules.RestoreHTTPSConfig(prevEnabled, prevCert, prevKey); rerr != nil {
+		if err := modules.SetPanelPort(newPort); err != nil {
+			if rerr := modules.RestoreHTTPSConfig(prev.HTTPS, prev.Cert, prev.Key); rerr != nil {
 				log.Printf("https: restoring the previous configuration failed: %v", rerr)
 			}
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-	s.respondHTTPSChange(w, true)
+	s.armAndRespondHTTPS(w, prev, newState, enable)
+}
+
+// armAndRespondHTTPS arms the pending window for the door-moving save and then
+// answers and restarts the panel. The sleep is what lets the answer reach the
+// browser: the process serving it is the one going away.
+func (s *Server) armAndRespondHTTPS(w http.ResponseWriter, prev, next modules.PanelState, https bool) {
+	if _, err := modules.ArmPanelPending(prev, next); err != nil {
+		// The change was written but cannot be watched. Put the previous
+		// state back before answering: without the window there is no
+		// failback, and that is the whole point of the change.
+		if rerr := modules.RestorePanelState(prev); rerr != nil {
+			log.Printf("https: restoring the previous state failed: %v", rerr)
+		}
+		writeError(w, http.StatusInternalServerError, "could not arm the confirmation window: "+err.Error())
+		return
+	}
+	s.respondHTTPSChange(w, https)
 }
 
 // respondHTTPSChange answers, then restarts the panel so the new scheme

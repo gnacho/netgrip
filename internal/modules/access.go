@@ -1,7 +1,10 @@
 package modules
 
 import (
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -45,13 +48,18 @@ type PanelAccess struct {
 	// meaningful next to a non-zero ServingPort.
 	ServingPort  int  `json:"serving_port"`
 	ServingHTTPS bool `json:"serving_https"`
-	// PendingFrom is the previous port while a port change waits to be
-	// confirmed from the new address. It reverts on its own if the browser
+	// PendingFrom is the previous port while a panel access change waits to
+	// be confirmed from the new address. It reverts on its own if the browser
 	// never says it got there: a door that can close behind you needs one.
 	// Zero means nothing is pending.
 	PendingFrom      int    `json:"pending_from,omitempty"`
 	PendingFromHTTPS bool   `json:"pending_from_https,omitempty"`
 	PendingUntil     string `json:"pending_until,omitempty"`
+	// PendingID names the pending change, so an old tab cannot confirm a
+	// newer one. PendingToPort/PendingToHTTPS is where the panel is headed.
+	PendingID      string `json:"pending_id,omitempty"`
+	PendingToPort  int    `json:"pending_to_port,omitempty"`
+	PendingToHTTPS bool   `json:"pending_to_https,omitempty"`
 }
 
 // WebAccess covers uhttpd, which serves the router's web UI.
@@ -76,10 +84,13 @@ type SSHAccess struct {
 // not known here: the server that owns it stamps it on with ProbeAccessServing.
 func ProbeAccess() *AccessProbe {
 	panel := probePanelAccess()
-	if from, fromHTTPS, until, ok := PendingPanelPort(); ok {
-		panel.PendingFrom = from
-		panel.PendingFromHTTPS = fromHTTPS
-		panel.PendingUntil = until.UTC().Format(time.RFC3339)
+	if p, ok := PendingPanelChange(); ok {
+		panel.PendingFrom = p.FromPort
+		panel.PendingFromHTTPS = p.FromHTTPS
+		panel.PendingUntil = time.Unix(p.ExpiresUnix, 0).UTC().Format(time.RFC3339)
+		panel.PendingID = p.ID
+		panel.PendingToPort = p.ToPort
+		panel.PendingToHTTPS = p.ToHTTPS
 	}
 	return &AccessProbe{
 		Panel: panel,
@@ -132,29 +143,15 @@ func probePanelAccess() PanelAccess {
 	return p
 }
 
-// SetPanelPort moves the panel to another port. The caller must restart the
-// service afterwards: the change only lands when the process is started again.
+// SetPanelPort moves the panel to another port, keeping the current scheme.
+// It only writes the option: the caller captures the previous state, arms the
+// pending window and restarts the service afterwards.
 //
 // Two things are checked before anything is written. The port has to be free
 // right now (binding it is the only honest test, and the listener is closed
 // immediately), because the process that would report a clash is the one
-// being moved. And once written, a detached watchdog waits for the new port
-// to come up and puts the old one back if it does not: the panel cannot revert
-// its own port change, since the process that would do it is the one that
-// failed to start.
-// SetPanelPort moves the panel to another port, keeping the current scheme.
+// being moved.
 func SetPanelPort(port int) error {
-	return movePanelPort(port, currentPanelPort(), HTTPSEnabled())
-}
-
-// SetPanelPortWithRevert moves the panel to another port when the scheme also
-// changed: EnableHTTPS has already run, so the state to go back to is the one
-// captured before it.
-func SetPanelPortWithRevert(port, revertPort int, revertHTTPS bool) error {
-	return movePanelPort(port, revertPort, revertHTTPS)
-}
-
-func movePanelPort(port, revertPort int, revertHTTPS bool) error {
 	if port <= 0 || port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
@@ -168,26 +165,9 @@ func movePanelPort(port, revertPort int, revertHTTPS bool) error {
 		return fmt.Errorf("port %d is already in use: %w", port, err)
 	}
 	_ = l.Close()
-
-	if err := applyNetgripConfig([]executor.Op{
+	return applyNetgripConfig([]executor.Op{
 		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(port)}},
-	}); err != nil {
-		return err
-	}
-	// The marker is what the new process reads to ask "did you get here?",
-	// and what the watchdog reverts to. It carries the scheme too: going from
-	// http on 80 to https on 443 has to go back to http on 80, not to https
-	// on 80, which answers HTTP with "Client sent an HTTP request to an
-	// HTTPS server".
-	deadline := time.Now().Add(panelPortConfirmTimeout)
-	httpsFlag := 0
-	if revertHTTPS {
-		httpsFlag = 1
-	}
-	_ = os.WriteFile(panelPortMarker,
-		[]byte(fmt.Sprintf("%d %d %d %d", revertPort, httpsFlag, port, deadline.Unix())), 0o600)
-	armPanelPortRevert(revertPort, revertHTTPS, port)
-	return nil
+	})
 }
 
 func currentPanelPort() int {
@@ -197,118 +177,367 @@ func currentPanelPort() int {
 	return defaultPanelPort
 }
 
-// panelPortMarker is a file rather than process state because the process
-// that applies the change is the one that restarts. Whoever comes up next
-// reads it and turns it into the confirmation prompt.
-const panelPortMarker = "/tmp/netgrip-port-pending"
-
-// panelPortConfirmTimeout leaves room to land on the new address, notice the
-// panel is there and say so.
-const panelPortConfirmTimeout = 120 * time.Second
-
-// PendingPanelPort reports an unconfirmed address change: the port and scheme
-// it came from, and when it will revert by itself.
-func PendingPanelPort() (from int, fromHTTPS bool, until time.Time, ok bool) {
-	raw, err := os.ReadFile(panelPortMarker)
-	if err != nil {
-		return 0, false, time.Time{}, false
-	}
-	fields := strings.Fields(string(raw))
-	if len(fields) != 4 {
-		return 0, false, time.Time{}, false
-	}
-	from, err1 := strconv.Atoi(fields[0])
-	https, err2 := strconv.Atoi(fields[1])
-	unix, err4 := strconv.ParseInt(fields[3], 10, 64)
-	if err1 != nil || err2 != nil || err4 != nil || from <= 0 {
-		return 0, false, time.Time{}, false
-	}
-	until = time.Unix(unix, 0)
-	if time.Now().After(until) {
-		return 0, false, time.Time{}, false
-	}
-	return from, https == 1, until, true
+// PanelState is the complete access state of the panel: the four UCI values a
+// door-moving save can touch.
+type PanelState struct {
+	Port  int
+	HTTPS bool
+	Cert  string
+	Key   string
 }
 
-// KeepPanelPort confirms the change: the marker goes away, so the watchdog
-// finds nothing to revert.
-func KeepPanelPort() error {
-	if err := os.Remove(panelPortMarker); err != nil && !os.IsNotExist(err) {
+// CurrentPanelState reads the configured access state, the same values the
+// init script will pick up on the next start.
+func CurrentPanelState() PanelState {
+	cert, key := HTTPSCertPaths()
+	return PanelState{
+		Port:  currentPanelPort(),
+		HTTPS: HTTPSEnabled(),
+		Cert:  cert,
+		Key:   key,
+	}
+}
+
+// PanelPending is the full previous+new access state of an unconfirmed
+// door-moving change. It is a file rather than process state because the
+// process that applies the change is the one that restarts: whoever comes up
+// next reads it and turns it into the confirmation prompt.
+type PanelPending struct {
+	ID          string `json:"id"`
+	FromPort    int    `json:"from_port"`
+	FromHTTPS   bool   `json:"from_https"`
+	FromCert    string `json:"from_cert"`
+	FromKey     string `json:"from_key"`
+	ToPort      int    `json:"to_port"`
+	ToHTTPS     bool   `json:"to_https"`
+	ToCert      string `json:"to_cert"`
+	ToKey       string `json:"to_key"`
+	ExpiresUnix int64  `json:"expires_unix"`
+	// BootID is the kernel boot the change was armed in. On service restart
+	// the next process sees the same id and leaves the window alone; a real
+	// reboot has a different one, which is what tells the two apart.
+	BootID string `json:"boot_id,omitempty"`
+}
+
+// panelPendingPath lives under /etc/netgrip (persistent) rather than /tmp, so
+// a reboot does not silently discard the marker while the new state stays. A
+// var so tests can point it at a temporary directory.
+var panelPendingPath = "/etc/netgrip/panel-pending"
+
+// bootIDPath and uptimePath tell a real reboot apart from the service restart
+// that applies the change. Both are vars so the boot test is hermetic.
+var (
+	bootIDPath = "/proc/sys/kernel/random/boot_id"
+	uptimePath = "/proc/uptime"
+)
+
+// readBootID is the current kernel boot, empty when the platform has no id.
+func readBootID() string {
+	b, err := os.ReadFile(bootIDPath)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// systemUptime is the fallback when no boot id exists: a marker armed minutes
+// before a reboot cannot be confused with one armed on a long-running router.
+func systemUptime() (time.Duration, error) {
+	b, err := os.ReadFile(uptimePath)
+	if err != nil {
+		return 0, err
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) == 0 {
+		return 0, fmt.Errorf("empty uptime")
+	}
+	secs, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return 0, err
+	}
+	return time.Duration(secs * float64(time.Second)), nil
+}
+
+// panelConfirmTimeout leaves room to land on the new address, notice the
+// panel is there and say so.
+const panelConfirmTimeout = 120 * time.Second
+
+// valid reports whether the record is complete enough to act on. A malformed
+// or expired record is ignored (and removed) rather than trusted.
+func (p *PanelPending) valid() bool {
+	return p.ID != "" && p.FromPort > 0 && p.FromPort <= 65535 &&
+		p.ToPort > 0 && p.ToPort <= 65535
+}
+
+func newPanelPendingID() string {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		// crypto/rand is not meant to fail; a time-based fallback keeps the
+		// id unique enough for the window either way.
+		return hex.EncodeToString([]byte(strconv.FormatInt(time.Now().UnixNano(), 16)))[:12]
+	}
+	return hex.EncodeToString(b)
+}
+
+func writePanelPending(p *PanelPending) error {
+	if err := os.MkdirAll(filepath.Dir(panelPendingPath), 0o755); err != nil {
+		return err
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(panelPendingPath, b, 0o600)
+}
+
+// readPanelPendingRaw reads and validates the record without judging its
+// deadline. Keep, revert and the boot handler use it: the watchdog and the
+// browser race at the deadline, and removing an expired marker here would let
+// the page cancel the revert the watchdog is about to run.
+func readPanelPendingRaw() (*PanelPending, bool) {
+	raw, err := os.ReadFile(panelPendingPath)
+	if err != nil {
+		return nil, false
+	}
+	var p PanelPending
+	if err := json.Unmarshal(raw, &p); err != nil {
+		// Unparseable is not a change anybody can act on: no id to match.
+		_ = os.Remove(panelPendingPath)
+		return nil, false
+	}
+	if !p.valid() {
+		_ = os.Remove(panelPendingPath)
+		return nil, false
+	}
+	return &p, true
+}
+
+// readPanelPending is the view for the card: a record past its deadline is no
+// longer pending, but the file stays for the watchdog to revert.
+func readPanelPending() (*PanelPending, bool) {
+	p, ok := readPanelPendingRaw()
+	if !ok || time.Now().Unix() > p.ExpiresUnix {
+		return nil, false
+	}
+	return p, true
+}
+
+func removePanelPending() error {
+	if err := os.Remove(panelPendingPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
 }
 
-// RevertPanelPort puts the panel back on the address an unconfirmed change
-// came from, scheme included. The watchdog runs the same restore in shell:
-// once the panel sits somewhere nobody reaches, nothing in this process can be
-// asked for help.
-func RevertPanelPort() error {
-	from, fromHTTPS, _, ok := PendingPanelPort()
+// PendingPanelChange reports the unconfirmed access change, if one is waiting.
+func PendingPanelChange() (*PanelPending, bool) {
+	return readPanelPending()
+}
+
+// ArmPanelPending records a pending door-moving change and arms the watchdog
+// that reverts it if nobody confirms. It captures the full previous and new
+// state so a revert can restore port, scheme AND certificate paths together.
+func ArmPanelPending(from, to PanelState) (string, error) {
+	p := &PanelPending{
+		ID:          newPanelPendingID(),
+		FromPort:    from.Port,
+		FromHTTPS:   from.HTTPS,
+		FromCert:    from.Cert,
+		FromKey:     from.Key,
+		ToPort:      to.Port,
+		ToHTTPS:     to.HTTPS,
+		ToCert:      to.Cert,
+		ToKey:       to.Key,
+		ExpiresUnix: time.Now().Add(panelConfirmTimeout).Unix(),
+		BootID:      readBootID(),
+	}
+	if err := writePanelPending(p); err != nil {
+		return "", err
+	}
+	armPanelWatchdog(p)
+	return p.ID, nil
+}
+
+// KeepPanelChange confirms the change by id: the marker goes away, so the
+// watchdog finds nothing to revert. An id that does not match the pending
+// record is refused, so an old tab cannot confirm a newer change.
+func KeepPanelChange(id string) error {
+	p, ok := readPanelPendingRaw()
 	if !ok {
-		return fmt.Errorf("no pending port change")
+		return fmt.Errorf("no pending panel change")
 	}
-	_ = os.Remove(panelPortMarker)
-	httpsVal := "0"
-	if fromHTTPS {
-		httpsVal = "1"
+	if p.ID != id {
+		return fmt.Errorf("pending panel change id mismatch")
 	}
-	if err := applyNetgripConfig([]executor.Op{
-		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(from)}},
-		{Kind: "uci_set", Args: []string{"netgrip.main.https", httpsVal}},
-	}); err != nil {
+	return removePanelPending()
+}
+
+// RevertPanelChange puts the panel back on the address an unconfirmed change
+// came from, scheme and certificate paths included. The watchdog runs the
+// same restore in shell: once the panel sits somewhere nobody reaches, nothing
+// in this process can be asked for help.
+func RevertPanelChange(id string) error {
+	p, ok := readPanelPendingRaw()
+	if !ok {
+		return fmt.Errorf("no pending panel change")
+	}
+	if p.ID != id {
+		return fmt.Errorf("pending panel change id mismatch")
+	}
+	if err := executor.Apply(revertPanelOps(p), nil); err != nil {
 		return err
 	}
+	_ = removePanelPending()
 	go func() {
 		time.Sleep(700 * time.Millisecond)
 		if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"netgrip", "restart"}}); err != nil {
-			log.Printf("panel port: revert restart failed: %v", err)
+			log.Printf("panel access: revert restart failed: %v", err)
 		}
 	}()
 	return nil
 }
 
-func armPanelPortRevert(revertPort int, revertHTTPS bool, newPort int) {
-	// The marker names the change it belongs to (previous port, scheme, new
-	// port, deadline). A later change rewrites it, and this watchdog then
-	// finds a different third field and leaves it alone: without that, a
-	// watchdog left over from an earlier test reverted a later change whose
-	// listener had just moved away from the port it was watching.
-	//
-	// Two ways out: the new port never listens (broken, revert early), or it
-	// listens but nobody confirms before the deadline (locked out).
-	httpsVal := 0
-	if revertHTTPS {
-		httpsVal = 1
+// RestorePanelState writes a full access state (port, scheme and certificate
+// pair) in one commit. It is used when the window cannot be armed: the change
+// must not land without the failback that window provides.
+func RestorePanelState(s PanelState) error {
+	return executor.Apply(panelStateOps(s), nil)
+}
+
+// panelStateOps is the restore plan shared by keep/revert and by the abort
+// path. Split out so the plan is testable without a uci binary.
+func panelStateOps(s PanelState) []executor.Op {
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{panelPortPath, strconv.Itoa(s.Port)}},
+		{Kind: "uci_set", Args: []string{"netgrip.main.https", boolOption(s.HTTPS)}},
 	}
-	script := fmt.Sprintf(
-		`marker=%s
+	for _, opt := range []struct{ key, value string }{
+		{"netgrip.main.https_cert", s.Cert},
+		{"netgrip.main.https_key", s.Key},
+	} {
+		if opt.value == "" {
+			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{opt.key}})
+		} else {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{opt.key, opt.value}})
+		}
+	}
+	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"netgrip"}})
+	return ops
+}
+
+// revertPanelOps restores port, https flag AND https_cert/https_key in one
+// commit, so a failed certificate swap cannot leave the previous scheme
+// pointing at the new pair.
+func revertPanelOps(p *PanelPending) []executor.Op {
+	return panelStateOps(PanelState{Port: p.FromPort, HTTPS: p.FromHTTPS, Cert: p.FromCert, Key: p.FromKey})
+}
+
+// armPanelWatchdog launches a detached shell that reverts the change if the
+// new listener never comes up (about 45 s) or nobody confirms before the
+// deadline (120 s). A var so tests can swap it for a no-op; nothing changes it
+// at runtime.
+var armPanelWatchdog = func(p *PanelPending) {
+	cmd := exec.Command("sh", "-c", panelWatchdogScript(p))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		log.Printf("panel access: could not arm the revert watchdog: %v", err)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
+}
+
+// shellQuote single-quotes a value for embedding in a shell script.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// panelWatchdogScript builds the detached revert script. Values are embedded
+// (as before) rather than parsed from the marker, so it does not depend on jq
+// or any tool OpenWrt may lack. The id check is what stops a watchdog left
+// over from an earlier change from reverting a newer one: only the marker with
+// this id counts.
+func panelWatchdogScript(p *PanelPending) string {
+	marker := shellQuote(panelPendingPath)
+	id := shellQuote(p.ID)
+	fromHTTPS := "0"
+	if p.FromHTTPS {
+		fromHTTPS = "1"
+	}
+	certLine := "uci delete netgrip.main.https_cert 2>/dev/null"
+	if p.FromCert != "" {
+		certLine = "uci set netgrip.main.https_cert=" + shellQuote(p.FromCert)
+	}
+	keyLine := "uci delete netgrip.main.https_key 2>/dev/null"
+	if p.FromKey != "" {
+		keyLine = "uci set netgrip.main.https_key=" + shellQuote(p.FromKey)
+	}
+	// A TCP/listen check via netstat is the fallback and is enough. If wget
+	// exists, an HTTPS probe with --no-check-certificate confirms the new
+	// listener actually serves TLS and not just a raw TCP port.
+	probe := fmt.Sprintf(`netstat -ltn 2>/dev/null | grep -q ":%d "`, p.ToPort)
+	if p.ToHTTPS {
+		probe = fmt.Sprintf(
+			`{ command -v wget >/dev/null 2>&1 && wget -q -O /dev/null --no-check-certificate -T 3 "https://127.0.0.1:%d/" 2>/dev/null; } || { %s; }`,
+			p.ToPort, probe,
+		)
+	}
+	return fmt.Sprintf(`marker=%s
+id=%s
 sleep 45
-read -r m_from m_https m_new m_deadline < "$marker" 2>/dev/null
-[ "$m_from" = "%d" ] && [ "$m_new" = "%d" ] || exit 0
-if ! netstat -ltn 2>/dev/null | grep -q ":%d "; then
-  uci set %s="%d" && uci set netgrip.main.https="%d" && uci commit netgrip && rm -f "$marker" && /etc/init.d/netgrip restart
+grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
+if ! ( %s ); then
+  uci set netgrip.main.port="%d"
+  uci set netgrip.main.https="%s"
+  %s
+  %s
+  uci commit netgrip
+  rm -f "$marker"
+  /etc/init.d/netgrip restart
   exit 0
 fi
 i=0
 while [ $i -lt 75 ]; do
-  read -r m_from m_https m_new m_deadline < "$marker" 2>/dev/null
-  [ "$m_new" = "%d" ] || exit 0
+  grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
   sleep 1
   i=$((i+1))
 done
-uci set %s="%d" && uci set netgrip.main.https="%d" && uci commit netgrip && rm -f "$marker" && /etc/init.d/netgrip restart`,
-		panelPortMarker, revertPort, newPort,
-		newPort, panelPortPath, revertPort, httpsVal,
-		newPort, panelPortPath, revertPort, httpsVal,
+uci set netgrip.main.port="%d"
+uci set netgrip.main.https="%s"
+%s
+%s
+uci commit netgrip
+rm -f "$marker"
+/etc/init.d/netgrip restart`,
+		marker, id,
+		probe, p.FromPort, fromHTTPS, certLine, keyLine,
+		p.FromPort, fromHTTPS, certLine, keyLine,
 	)
-	cmd := exec.Command("sh", "-c", script)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		log.Printf("panel port: could not arm the revert watchdog: %v", err)
-		return
+}
+
+// ResolvePanelPendingOnBoot handles a pending panel change across a reboot.
+// A reboot is explicit confirmation: somebody is coming back to a router that
+// just rebooted, so the change is kept rather than left to a marker that
+// would silently vanish in /tmp. It must not fire on the service restart that
+// applies the change, which runs this same code with the same boot id.
+// Returns true when a marker was cleared.
+func ResolvePanelPendingOnBoot() bool {
+	p, ok := readPanelPendingRaw()
+	if !ok {
+		return false
 	}
-	go func() { _ = cmd.Wait() }()
+	rebooted := false
+	if current := readBootID(); p.BootID != "" && current != "" {
+		rebooted = p.BootID != current
+	} else if up, err := systemUptime(); err == nil {
+		// No boot ids available: a router that just came up has a short
+		// uptime, while a service restart leaves the boot age untouched.
+		rebooted = up < 3*time.Minute
+	}
+	if !rebooted {
+		return false
+	}
+	log.Printf("panel access: pending change %s kept: the router rebooted during the confirmation window", p.ID)
+	return removePanelPending() == nil
 }
 
 // PanelSessionTTLMinutes returns the configured panel session timeout in

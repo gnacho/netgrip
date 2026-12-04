@@ -8,10 +8,12 @@ import { Button, IconTile, Modal } from "./ui";
 export interface PendingConfirm {
   id: string;
   expires: number;
-  /** "config" is /api/config/confirm; "port" is the panel address marker. */
+  /** "config" is /api/config/confirm; "port" is the panel access marker. */
   kind: "config" | "port";
   /** Where the panel lives after the change, when it is known. */
   address?: string;
+  /** The address the panel change came from, for navigating back on revert. */
+  from?: { port: number; https: boolean };
 }
 
 /**
@@ -81,8 +83,16 @@ async function refresh(force = false) {
       const expires = Math.floor(Date.parse(panel.pending_until) / 1000);
       if (!Number.isNaN(expires) && expires > Date.now() / 1000) {
         // We are already on the new address: the page only exists here after
-        // the restart, so the current origin is the place to point at.
-        publish({ id: "port", expires, kind: "port", address: window.location.origin });
+        // the restart, so the current origin is the place to point at. The
+        // real pending id is carried so keep/revert confirm exactly this
+        // change; "port" stays only as a fallback for an older backend.
+        publish({
+          id: panel.pending_id || "port",
+          expires,
+          kind: "port",
+          address: window.location.origin,
+          from: { port: panel.pending_from, https: Boolean(panel.pending_from_https) },
+        });
         return;
       }
     }
@@ -103,7 +113,7 @@ async function keepWindow(): Promise<void> {
   publish(null);
   if (!current) return;
   if (current.kind === "port") {
-    await api.keepPanelPort().catch(() => {});
+    await api.keepPanelPort(current.id).catch(() => {});
     return;
   }
   await api.confirmKeep(current.id).catch(() => {});
@@ -114,8 +124,18 @@ async function revertWindow(): Promise<void> {
   publish(null);
   if (!current) return;
   if (current.kind === "port") {
-    await api.revertPanelPort().catch(() => {});
-    // The watchdog restarts the panel on the old address.
+    await api.revertPanelPort(current.id).catch(() => {});
+    // The watchdog restarts the panel on the old address: take the browser
+    // back there instead of reloading the origin that is about to vanish.
+    const from = current.from;
+    if (from && from.port > 0) {
+      const https = Boolean(from.https);
+      const scheme = https ? "https" : "http";
+      const omit = https ? from.port === 443 : from.port === 80;
+      const target = `${scheme}://${window.location.hostname}${omit ? "" : `:${from.port}`}/`;
+      window.setTimeout(() => { window.location.href = target; }, 2500);
+      return;
+    }
     window.setTimeout(() => { window.location.reload(); }, 2500);
     return;
   }
