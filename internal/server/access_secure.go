@@ -170,6 +170,22 @@ func (s *Server) disableSecureAccess(w http.ResponseWriter) {
 			log.Printf("secure access: restoring the panel configuration failed: %v", err)
 		}
 	}
+	// If the panel is already where the saved state wants it, only LuCI
+	// moves. There is no door to confirm and no reason to restart the panel:
+	// applying uhttpd is enough, and its own healthcheck rolls it back.
+	if prev.WebActive && prev.Panel == curPanel {
+		if err := modules.ApplyWebState(prev.Web); err != nil {
+			rollbackPanel()
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if err := modules.ClearSecurePrevious(); err != nil {
+			log.Printf("secure access: could not drop the saved previous state: %v", err)
+		}
+		writeJSON(w, map[string]any{"status": "applied", "secure": false, "restarting": false})
+		return
+	}
+
 	var fromWeb, toWeb *modules.WebState
 	if prev.WebActive {
 		fromWeb, toWeb = &curWeb, &prev.Web
