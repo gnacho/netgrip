@@ -88,6 +88,12 @@ func main() {
 	// one of them could not reach a router that only self-updates (#577).
 	modules.SyncHelperScriptsAtBoot(version)
 
+	// A pending panel change across a reboot is kept, not reverted: somebody
+	// is coming back to a router that just rebooted, which is the explicit
+	// confirmation the window was waiting for. Log one line and clear the
+	// marker so it does not silently vanish in /tmp while the new state stays.
+	modules.ResolvePanelPendingOnBoot()
+
 	// Collect config snapshots left by older builds. The cap only kicks in
 	// when snapshots are created, so without this a device that already has
 	// ten of them keeps every one until the next create.

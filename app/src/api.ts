@@ -311,17 +311,17 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: "panel_session", session_ttl_minutes: minutes }),
     }),
-  keepPanelPort: () =>
+  keepPanelPort: (id: string) =>
     request<{ status: string; panel: import("./types").PanelAccess }>("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: "panel_keep" }),
+      body: JSON.stringify({ target: "panel_keep", panel_id: id }),
     }),
-  revertPanelPort: () =>
+  revertPanelPort: (id: string) =>
     request<{ status: string; restarting: boolean }>("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: "panel_revert" }),
+      body: JSON.stringify({ target: "panel_revert", panel_id: id }),
     }),
   setPanelPort: (port: number) =>
     request<{ status: string; restarting: boolean; port: number }>("/api/access", {
