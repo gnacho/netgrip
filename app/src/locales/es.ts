@@ -1948,6 +1948,7 @@ export default {
     secureToggle: "Cifrar todo el acceso",
     secureHint: "Pone NetGrip en HTTPS en el 443 y la interfaz del router en HTTPS en el 4443, cada uno con su certificado. SSH no cambia: ya va cifrado. Al guardar tendrás que aceptar el certificado una vez y confirmar desde la dirección nueva.",
     secureNoPrevious: "Este estado se configuró a mano; para apagarlo, usa los controles de abajo.",
+    securePanelFixed: "NetGrip queda en 443 con HTTPS mientras el acceso seguro esté activo.",
     secureConfirm: "NetGrip pasará a {{url}} y la interfaz del router a {{luci}}. Tendrás que aceptar el certificado una vez.",
     secureOffConfirm: "Se restauran los puertos y esquemas anteriores. Tendrás que confirmar desde la dirección nueva.",
     secureRestarting: "Reiniciando el panel; te llevo a la dirección segura…",

@@ -1949,6 +1949,7 @@ export default {
     secureToggle: "Encrypt all admin access",
     secureHint: "Puts NetGrip on HTTPS port 443 and the router web UI on HTTPS port 4443, each with its own certificate. SSH is untouched: it is already encrypted. Saving asks you to accept the certificate once and confirm from the new address.",
     secureNoPrevious: "This state was set by hand; use the controls below to turn it off.",
+    securePanelFixed: "NetGrip stays on 443 with HTTPS while secure access is on.",
     secureConfirm: "NetGrip will move to {{url}} and the router web UI to {{luci}}. You will have to accept the certificate once.",
     secureOffConfirm: "The previous ports and schemes are restored. You will have to confirm from the new address.",
     secureRestarting: "Restarting the panel; taking you to the secure address…",

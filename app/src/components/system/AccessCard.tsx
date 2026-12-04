@@ -5,7 +5,7 @@ import { Lock, Pencil, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { api, isDemo } from "../../api";
 import type { AccessProbe, PlainAccess } from "../../types";
 import {
-  ActionBanner, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
+  ActionBanner, AdvancedDisclosure, Button, Card, ConfirmDialog, HelpTip, Input, Pill,
   SegmentedControl, SkeletonRows, Toggle, useToast,
 } from "../ui";
 import { useRollbackConfirm } from "../rollback";
@@ -149,16 +149,17 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     ...(secureOn && !securePrev ? [t("access.secureNoPrevious")] : []),
   ].join(" ");
 
-  // El interruptor mueve las dos puertas, así que se pregunta antes: el panel
-  // se reinicia y la interfaz del router cambia de puerto en el mismo guardado.
-  const saveSecure = () => {
-    if (!probe || secureOn === probe.secure.enabled) return;
+  // El interruptor es la acción: no hay un segundo botón que guardar. Se
+  // pregunta antes porque mueve las dos puertas, y el check vuelve a su sitio
+  // si se cancela.
+  const toggleSecure = (value: boolean) => {
+    setSecureOn(value);
     setConfirmSecure(true);
   };
 
-  const applySecure = () =>
+  const applySecure = (value: boolean) =>
     secure.run(async () => {
-      const res = await api.setSecureAccess(secureOn);
+      const res = await api.setSecureAccess(value);
       if (!res.restarting) {
         setEditing(false);
         reload();
@@ -166,10 +167,10 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       }
       push({
         tone: "ok",
-        text: t(secureOn ? "access.secureRestarting" : "access.secureOffRestarting"),
+        text: t(value ? "access.secureRestarting" : "access.secureOffRestarting"),
       });
-      const port = res.port ?? (secureOn ? 443 : probe?.panel.http_port ?? 8090);
-      const https = res.https ?? secureOn;
+      const port = res.port ?? (value ? 443 : probe?.panel.http_port ?? 8090);
+      const https = res.https ?? value;
       if (!(await waitForRestart())) {
         push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(https, port) }) });
         return { status: "applied" as const };
@@ -439,8 +440,8 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       />
       <ConfirmDialog
         open={confirmSecure}
-        onClose={() => setConfirmSecure(false)}
-        onConfirm={() => { setConfirmSecure(false); void applySecure(); }}
+        onClose={() => { setConfirmSecure(false); setSecureOn(probe?.secure.enabled ?? false); }}
+        onConfirm={() => { setConfirmSecure(false); void applySecure(secureOn); }}
         title={t("access.secureSection")}
         consequence={secureOn
           ? t("access.secureConfirm", { url: bareUrl(true, 443), luci: bareUrl(true, 4443) })
@@ -451,36 +452,51 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         <SkeletonRows rows={3} />
       ) : editing ? (
         <div className="flex flex-col gap-2">
-          {sectionRow(
-            <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border/60 px-3 py-2.5">
+            <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-48 shrink-0">
               {t("access.secureSection")}
               <HelpTip title={t("access.secureSection")} body={secureHintBody} />
-            </>,
-            <>
-              <span className="text-small whitespace-nowrap">{t("access.secureToggle")}</span>
+            </span>
+            <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
+              <span className="text-small">{t("access.secureToggle")}</span>
               <Toggle
                 checked={secureOn}
-                onChange={setSecureOn}
+                onChange={toggleSecure}
                 label={t("access.secureToggle")}
                 disabled={secureOn && !securePrev}
+                busy={secure.busy}
               />
-            </>,
-            saveSecure, secure,
-          )}
+              {secure.phase && (
+                <ActionBanner phase={secure.phase}
+                  text={secure.phase === "done" ? t("access.saved") : undefined}
+                  detail={secure.detail} onDone={secure.clear} />
+              )}
+            </div>
+          </div>
 
+          <AdvancedDisclosure label={t("common.advanced")}>
+            <div className="flex flex-col gap-2">
           {sectionRow(
             t("access.panelSection"),
             <>
-              {/* HTTPS manda: al activarlo el panel se va al 443 y al
-                  desactivarlo al 80, así que el puerto normal no se escribe.
-                  El campo queda para casos raros (80 ocupado por LuCI). */}
-              <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
-              <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
-              <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
-              {dot}
-              <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
-              <HelpTip title={t("access.port")} body={t("access.panelPortHint")} />
-              {numPort(panelPort, setPanelPort, t("access.panelPort"))}
+              {secureOn ? (
+                // Con el acceso seguro activo el puerto y el esquema los fija
+                // el interruptor: 443 y HTTPS, sin campo que invite a moverlo.
+                <span className="text-caption text-muted">{t("access.securePanelFixed")}</span>
+              ) : (
+                <>
+                  {/* HTTPS manda: al activarlo el panel se va al 443 y al
+                      desactivarlo al 80, así que el puerto normal no se escribe.
+                      El campo queda para casos raros (80 ocupado por LuCI). */}
+                  <span className="text-small whitespace-nowrap">{t("access.panelHttps")}</span>
+                  <HelpTip title={t("access.panelHttps")} body={t("access.panelHttpsHint")} />
+                  <Toggle checked={panelHttps} onChange={setPanelHttps} label={t("access.panelHttps")} />
+                  {dot}
+                  <span className="text-small text-muted whitespace-nowrap">{t("access.port")}</span>
+                  <HelpTip title={t("access.port")} body={t("access.panelPortHint")} />
+                  {numPort(panelPort, setPanelPort, t("access.panelPort"))}
+                </>
+              )}
               {dot}
               <span className="text-small text-muted whitespace-nowrap">{t("access.sessionTtl")}</span>
               <div className="flex items-center gap-1.5">
@@ -546,6 +562,8 @@ export function AccessCard({ index = 2 }: { index?: number }) {
             </>,
             () => { void saveWeb(); }, web,
           )}
+            </div>
+          </AdvancedDisclosure>
 
           {sectionRow(
             t("access.sshSection"),
