@@ -1988,6 +1988,10 @@ type accessSetRequest struct {
 	// moves the door the user came in through, so the change is reverted
 	// unless they say they can still reach it (#912).
 	Confirm bool `json:"confirm,omitempty"`
+	// Secure is the one switch that secures NetGrip on 443 and LuCI on 4443
+	// in the same save (#1012). The panel side uses the pending window; the
+	// LuCI side travels in the same record so a revert restores both.
+	Secure *bool `json:"secure,omitempty"`
 }
 
 func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
@@ -2059,6 +2063,8 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, map[string]any{"status": "reverted", "restarting": true})
+	case "secure":
+		s.handleSecureAccess(w, req.Secure)
 	case "panel_session":
 		if req.SessionTtlM <= 0 {
 			writeError(w, http.StatusBadRequest, "session_ttl_minutes must be > 0")
@@ -2070,7 +2076,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"status": "applied", "panel": modules.ProbeAccessServing(s.listenPort, s.secure).Panel})
 	default:
-		writeError(w, http.StatusBadRequest, "target must be web, ssh, panel, panel_keep, panel_revert or panel_session")
+		writeError(w, http.StatusBadRequest, "target must be secure, web, ssh, panel, panel_keep, panel_revert or panel_session")
 	}
 }
 

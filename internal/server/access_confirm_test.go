@@ -45,6 +45,22 @@ func TestPanelPort443WithoutHTTPSRejected(t *testing.T) {
 	}
 }
 
+// The secure switch is not a bare toggle on the wire: the request has to say
+// which way it goes, or a malformed client would silently turn access off.
+func TestSecureTargetRequiresValue(t *testing.T) {
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+
+	rec := httptest.NewRecorder()
+	s.handleAccessSet(rec, httptest.NewRequest(http.MethodPost, "/api/access",
+		strings.NewReader(`{"target":"secure"}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "secure") {
+		t.Errorf("error must mention secure: %s", rec.Body.String())
+	}
+}
+
 // Turning HTTPS off while the panel stays on 443 is the same incident from the
 // other direction, and must be refused with the port move spelled out.
 func TestDisableHTTPSOn443Rejected(t *testing.T) {
