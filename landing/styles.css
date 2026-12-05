@@ -481,6 +481,41 @@ ul { padding: 0; list-style: none; }
   font-family: "JetBrains Mono", monospace; font-size: 12.5px; letter-spacing: 0.04em;
 }
 
+/* ---------- One more thing: Android ---------- */
+.onemore {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 600;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid var(--accent); border-radius: 999px;
+  padding: 6px 14px; margin-bottom: 18px;
+}
+.onemore svg { flex: none; }
+.android-video { max-width: 1040px; margin: 0 auto 56px; }
+.android-video-shell {
+  position: relative; overflow: hidden;
+  background: #0B0D10; border: 1px solid var(--border); border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+}
+.android-video-shell video {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
+  background: #0B0D10;
+}
+.android-video figcaption {
+  max-width: 74ch; margin: 16px auto 0; text-align: center;
+  color: var(--muted); font-size: 14px; line-height: 1.6;
+}
+.android-video figcaption strong { color: var(--text); font-weight: 700; }
+.android-video figcaption span { display: block; margin-top: 4px; }
+.android-actions {
+  display: flex; justify-content: center; align-items: center;
+  gap: 14px; flex-wrap: wrap; margin-top: 44px;
+}
+.android-note {
+  text-align: center; color: var(--muted); margin-top: 16px;
+  font-family: "JetBrains Mono", monospace; font-size: 12.5px; letter-spacing: 0.04em;
+}
+
 /* ---------- Comunidad ---------- */
 .section--community {
   background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
@@ -556,6 +591,7 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
   .shot--big { grid-row: auto; }
   .comm-grid { grid-template-columns: 1fr; }
   .footer-inner { flex-direction: column; }
+  .android-video { margin-bottom: 40px; }
 }
 
 @media (max-width: 560px) {
@@ -573,6 +609,9 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
   .browser-url { font-size: 10.5px; padding: 3px 9px; }
   .browser { border-radius: 12px; }
   .section-head { margin-bottom: 40px; }
+  .android-actions .btn { width: 100%; }
+  .android-note { line-height: 1.7; }
+  .android-video-shell { border-radius: 14px; }
 }
 
 /* ==========================================================================

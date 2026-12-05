@@ -13,7 +13,8 @@ server (`/opt/netgrip-web/public`). No build step: plain HTML + CSS + JS.
   fetches this file and shows matching entries. Schema:
   `id`, `urgency` ("info" | "warn"), `title`/`body`/`urlLabel` as
   `{ "es": ..., "en": ... }`, `url`, `starts`, `expires` (YYYY-MM-DD)
-- `assets/` - screenshots (`.webp` served, `.png` sources)
+- `assets/` - screenshots (`.webp` served, `.png` sources) and the 40 second
+  promo (`netgrip-promo.mp4` plus its `netgrip-promo-poster.jpg` cover)
 - `og.png`, `robots.txt`, `sitemap.xml`
 
 ## Editing rules
