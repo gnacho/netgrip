@@ -53,7 +53,9 @@ func tokenCommand(args []string) int {
 	case "add":
 		fs := flag.NewFlagSet("token add", flag.ContinueOnError)
 		role := fs.String("role", string(auth.RoleViewer), "owner or viewer")
-		if err := fs.Parse(args[1:]); err != nil {
+		// flag.Parse stops at the first positional argument, so the documented
+		// "token add phone --role owner" would silently create a viewer token.
+		if err := fs.Parse(flagsFirst(args[1:])); err != nil {
 			return 2
 		}
 		name := fs.Arg(0)
@@ -90,6 +92,29 @@ func tokenCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "unknown token command %q\n", args[0])
 		return 2
 	}
+}
+
+// flagsFirst moves the -role flag before the positional name. flag.Parse
+// stops at the first argument that is not a flag, so without this an
+// "add <name> --role owner" invocation leaves role at its default.
+func flagsFirst(args []string) []string {
+	var flags, positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-role" || a == "--role":
+			flags = append(flags, a)
+			if i+1 < len(args) {
+				flags = append(flags, args[i+1])
+				i++
+			}
+		case strings.HasPrefix(a, "-"):
+			flags = append(flags, a)
+		default:
+			positional = append(positional, a)
+		}
+	}
+	return append(flags, positional...)
 }
 
 // pairCommand mints a token and prints the link the phone scans or pastes.
