@@ -134,6 +134,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/tokens", s.requireAuth(s.handleTokenAdd))
 	s.mux.HandleFunc("DELETE /api/tokens/{name}", s.requireAuth(s.handleTokenDelete))
 	s.mux.HandleFunc("POST /api/pair", s.requireAuth(s.handlePair))
+	s.mux.HandleFunc("GET /api/external-access", s.requireAuth(s.handleExternalAccess))
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/board", s.requireAuth(s.handleBoard))
 	s.mux.HandleFunc("GET /api/system", s.requireAuth(s.handleSystem))

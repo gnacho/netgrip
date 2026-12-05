@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/auth"
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // Per-device tokens (#947). The panel's session cookie is tied to the router
@@ -94,12 +95,20 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		host = "192.168.1.1"
 	}
 	base := scheme + "://" + host
+	external := modules.ProbeExternalAccess(s.listenPort, s.secure)
 	writeJSON(w, map[string]any{
-		"name": req.Name,
-		"role": req.Role,
-		"url":  base,
-		"link": auth.PairLink(base, plain, s.routerName()),
+		"name":         req.Name,
+		"role":         req.Role,
+		"url":          base,
+		"external_url": external.URL,
+		"link":         auth.PairLinkWithExternal(base, external.URL, plain, s.routerName()),
 	})
+}
+
+// handleExternalAccess reports how a phone should reach the panel from
+// outside: the WireGuard endpoint first, then the configured DDNS domains.
+func (s *Server) handleExternalAccess(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeExternalAccess(s.listenPort, s.secure))
 }
 
 // routerName is what the phone shows for this router: the same hostname the
