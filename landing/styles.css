@@ -325,20 +325,20 @@ ul { padding: 0; list-style: none; }
 
 /* ---------- Peso vs funciones ---------- */
 .section--weight { padding-top: 24px; }
+/* Ambas tarjetas comparten altura; la nota de la derecha queda al pie. */
 .weight-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: 20px;
-  align-items: start;
-}
-.weight-card {
+  align-items: stretch;
+}.weight-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 30px;
   box-shadow: var(--shadow-sm);
 }
-.weight-card--inside { background: var(--surface-2); }
+.weight-card--inside { background: var(--surface-2); display: flex; flex-direction: column; }
 .weight-kicker {
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -369,7 +369,7 @@ ul { padding: 0; list-style: none; }
   font-size: 13.5px;
   font-weight: 600;
 }
-.weight-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin-top: 20px; }
+.weight-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin-top: auto; padding-top: 20px; }
 
 .hero-visual { position: relative; margin-top: 64px; }
 .hero-halo {
