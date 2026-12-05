@@ -797,7 +797,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 @media (min-width: 1200px) { .hero-cta-gh { display: none; } }
 
 /* Por qué: LuCI frente a NetGrip, dos columnas de la misma altura. */
-.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
+.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
 .cmp {
   border-radius: 20px; padding: 28px; border: 1px solid var(--border); background: var(--surface);
   box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
@@ -834,8 +834,8 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 .why-item p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 
 /* Qué es: cabecera centrada y dos columnas alineadas arriba. */
-.what-grid { align-items: stretch; grid-template-columns: 1.2fr 1fr; }
-.what-card { justify-content: center; }
+.what-grid { align-items: start; grid-template-columns: 1.2fr 1fr; }
+.what-card { justify-content: flex-start; }
 
 /* Capturas: rejilla regular de 2 x 3, todas del mismo tamaño. */
 .shots-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; gap: 32px 28px; }

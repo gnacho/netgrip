@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NetGrip - OpenWrt sin LuCI, con app Android</title>
-  <meta name="description" content="NetGrip es un panel de 4 MB para OpenWrt: WiFi de invitados, VPN, DNS, SQM y cortafuegos visual, cada servicio detrás de un interruptor, con copia y vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
+  <meta name="description" content="Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android.">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F7F9">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1013">
   <link rel="canonical" href="https://netgrip.cloudless.club/">
@@ -14,7 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NetGrip">
   <meta property="og:title" content="NetGrip - OpenWrt sin LuCI, con app Android">
-  <meta property="og:description" content="WiFi de invitados, VPN, DNS, SQM y cortafuegos visual, cada servicio detrás de un interruptor, con copia y vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
+  <meta property="og:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
   <meta property="og:url" content="https://netgrip.cloudless.club/">
   <meta property="og:image" content="https://netgrip.cloudless.club/og.png">
   <meta property="og:image:width" content="1200">
@@ -24,7 +24,7 @@
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="NetGrip - OpenWrt sin LuCI, con app Android">
-  <meta name="twitter:description" content="WiFi de invitados, VPN, DNS, SQM y cortafuegos visual, cada servicio detrás de un interruptor, con copia y vuelta atrás automática. Sin LuCI, sin cuentas y sin nube.">
+  <meta name="twitter:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
   <meta name="twitter:image" content="https://netgrip.cloudless.club/og.png">
   <script type="application/ld+json">
   {
@@ -136,7 +136,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232E6BE6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 16 0'/%3E%3Cpath d='M7.5 12a4.5 4.5 0 0 1 9 0'/%3E%3Ccircle cx='12' cy='13' r='1.6' fill='%232E6BE6' stroke='none'/%3E%3Cpath d='M12 15v5'/%3E%3Cpath d='M9 20h6'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -225,9 +225,9 @@
     <section class="hero" id="top">
       <div class="container hero-inner">
         <div class="hero-copy">
-        <p class="eyebrow reveal" data-i18n="hero.eyebrow">Software libre · AGPL · Hecho por la comunidad</p>
+        <p class="eyebrow reveal" data-i18n="hero.eyebrow">Software libre · AGPL</p>
         <h1 class="hero-title reveal" data-i18n="hero.title">Lo mejor de OpenWrt, sin pelearte con LuCI.</h1>
-        <p class="hero-sub reveal" data-i18n="hero.sub">Un panel de 4 MB que corre en tu router: cada servicio detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas, sin nube.</p>
+        <p class="hero-sub reveal" data-i18n="hero.sub">Un panel de 4 MB en tu router: todo detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube.</p>
         <div class="hero-ctas reveal">
           <a class="btn btn--primary btn--lg" href="#instalar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -242,13 +242,13 @@
             <span data-i18n="hero.ctaGithub">Ver en GitHub</span>
           </a>
         </div>
-        <p class="hero-micro reveal" data-i18n="hero.micro">La demo es de juguete: datos de ejemplo, nada se aplica de verdad.</p>
+        <p class="hero-micro reveal" data-i18n="hero.micro">Demo con datos de ejemplo. Nada se aplica.</p>
         </div>
 
         <div class="hero-visual reveal">
           <div class="hero-halo" aria-hidden="true"></div>
           <div class="hero-video">
-            <video id="hero-video" autoplay muted loop playsinline preload="auto" poster="assets/promo-hero-poster.webp" width="1280" height="720" aria-label="Vídeo de 40 segundos: NetGrip en acción" data-i18n-aria="hero.videoAria">
+            <video id="hero-video" muted loop playsinline preload="metadata" poster="assets/promo-hero-poster.webp" width="1280" height="720" aria-label="Vídeo de 40 segundos: NetGrip en acción" data-i18n-aria="hero.videoAria">
               <source src="assets/netgrip-promo-40s.mp4" type="video/mp4">
             </video>
             <button class="hero-sound" id="hero-sound" type="button">
@@ -269,7 +269,7 @@
           </span>
           <div>
             <p class="strip-title" data-i18n="strip.gpl.t">100% libre (AGPL)</p>
-            <p class="strip-desc" data-i18n="strip.gpl.d">Para siempre. Sin versión pro.</p>
+            <p class="strip-desc" data-i18n="strip.gpl.d">Sin versión pro.</p>
           </div>
         </div>
         <div class="strip-item reveal">
@@ -277,8 +277,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </span>
           <div>
-            <p class="strip-title" data-i18n="strip.local.t">Sin cuentas ni nube</p>
-            <p class="strip-desc" data-i18n="strip.local.d">Todo ocurre en tu router, en tu red.</p>
+            <p class="strip-title" data-i18n="strip.local.t">Sin cajas extra</p>
+            <p class="strip-desc" data-i18n="strip.local.d">Un binario, sin contenedor.</p>
           </div>
         </div>
         <div class="strip-item reveal">
@@ -287,7 +287,7 @@
           </span>
           <div>
             <p class="strip-title" data-i18n="strip.zero.t">Servicios de OpenWrt</p>
-            <p class="strip-desc" data-i18n="strip.zero.d">Más MQTT, MCP y autoactualización, que sí son nuestros.</p>
+            <p class="strip-desc" data-i18n="strip.zero.d">Más MQTT, MCP y autoactualización.</p>
           </div>
         </div>
         <div class="strip-item reveal">
@@ -295,8 +295,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
           <div>
-            <p class="strip-title" data-i18n="strip.community.t">Community-driven</p>
-            <p class="strip-desc" data-i18n="strip.community.d">Las prioridades las marca la comunidad.</p>
+            <p class="strip-title" data-i18n="strip.community.t">Comunidad</p>
+            <p class="strip-desc" data-i18n="strip.community.d">La comunidad decide.</p>
           </div>
         </div>
       </div>
@@ -308,32 +308,32 @@
         <div class="section-head reveal">
           <p class="eyebrow" data-i18n="why.eyebrow">Por qué cambiar</p>
           <h2 class="section-title" data-i18n="why.title">OpenWrt se queda. Lo que cambia es cómo lo usas.</h2>
-          <p class="section-p section-p--center" data-i18n="why.sub">LuCI enseña cada opción de OpenWrt, y para eso es perfecta. NetGrip enseña lo que quieres conseguir. Un ejemplo: una WiFi de invitados aislada.</p>
+          <p class="section-p section-p--center" data-i18n="why.sub">LuCI enseña cada opción. NetGrip te lleva al resultado. Ejemplo: una WiFi de invitados aislada.</p>
         </div>
         <div class="cmp-grid">
           <article class="cmp cmp--luci reveal">
             <header><span class="cmp-tag" data-i18n="why.luciTag">Con LuCI</span><span class="cmp-count" data-i18n="why.luciCount">5 pantallas</span></header>
-            <ol class="cmp-steps"><li><span class="cmp-n">1</span><div><code data-i18n="why.l1a">Red › Interfaces</code><span data-i18n="why.l1b">Crear la interfaz guest con su IP estática</span></div></li><li><span class="cmp-n">2</span><div><code data-i18n="why.l2a">Red › Interfaces › guest</code><span data-i18n="why.l2b">Activar y ajustar el servidor DHCP</span></div></li><li><span class="cmp-n">3</span><div><code data-i18n="why.l3a">Red › Cortafuegos</code><span data-i18n="why.l3b">Crear la zona, el reenvío a wan y las reglas de DHCP y DNS</span></div></li><li><span class="cmp-n">4</span><div><code data-i18n="why.l4a">Red › Inalámbrico</code><span data-i18n="why.l4b">Añadir la SSID y asociarla a guest</span></div></li><li><span class="cmp-n">5</span><div><code data-i18n="why.l5a">Guardar y aplicar</code><span data-i18n="why.l5b">Y comprobar a mano que nada se ha roto</span></div></li></ol>
+            <ol class="cmp-steps"><li><span class="cmp-n">1</span><div><code data-i18n="why.l1a">Red › Interfaces</code><span data-i18n="why.l1b">Crear la interfaz guest con su IP</span></div></li><li><span class="cmp-n">2</span><div><code data-i18n="why.l2a">Red › Interfaces › guest</code><span data-i18n="why.l2b">Activar el DHCP</span></div></li><li><span class="cmp-n">3</span><div><code data-i18n="why.l3a">Red › Cortafuegos</code><span data-i18n="why.l3b">Crear zona, reenvío y reglas DNS</span></div></li><li><span class="cmp-n">4</span><div><code data-i18n="why.l4a">Red › Inalámbrico</code><span data-i18n="why.l4b">Añadir la SSID y asociarla</span></div></li><li><span class="cmp-n">5</span><div><code data-i18n="why.l5a">Guardar y aplicar</code><span data-i18n="why.l5b">Guardar y aplicar a mano</span></div></li></ol>
           </article>
           <article class="cmp cmp--ng reveal">
             <header><span class="cmp-tag cmp-tag--ng" data-i18n="why.ngTag">Con NetGrip</span><span class="cmp-count cmp-count--ng" data-i18n="why.ngCount">2 toques</span></header>
             <div class="cmp-toggle">
               <span class="tile tile--accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></span>
-              <div><p class="cmp-toggle-t" data-i18n="why.ngCard">WiFi de invitados</p><p class="cmp-toggle-d" data-i18n="why.ngCardD">Nombre de la red y listo</p></div>
+              <div><p class="cmp-toggle-t" data-i18n="why.ngCard">WiFi de invitados</p><p class="cmp-toggle-d" data-i18n="why.ngCardD">Nombre y listo</p></div>
               <span class="cmp-switch" aria-hidden="true"><span></span></span>
             </div>
             <ul class="cmp-auto">
-              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n1">Crea la red, el DHCP, la zona del cortafuegos y la SSID</span></li>
-              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n2">Guarda una copia antes de tocar nada</span></li>
-              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n3">Comprueba que todo arranca y, si no, vuelve atrás solo</span></li>
-              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n4">Te da el QR para compartirla</span></li>
+              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n1">Crea red, DHCP, zona y SSID</span></li>
+              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n2">Guarda una copia antes</span></li>
+              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n3">Comprueba y revierte solo</span></li>
+              <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="why.n4">Te da el QR</span></li>
             </ul>
           </article>
         </div>
         <div class="why-grid">
-          <div class="why-item reveal"><span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></span><div><h3 data-i18n="why.r1t">La misma configuración</h3><p data-i18n="why.r1d">NetGrip escribe la configuración UCI de OpenWrt, la misma que lee LuCI. Puedes volver cuando quieras.</p></div></div>
-          <div class="why-item reveal"><span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6.01 18H6M10.01 18H10M15 10v4M17.84 7.17a4 4 0 0 0-5.66 0M20.66 4.34a8 8 0 0 0-11.31 0"/></svg></span><div><h3 data-i18n="why.r2t">No necesita LuCI</h3><p data-i18n="why.r2d">Entra con tu contraseña de root a través de rpcd, sin servidor web. Si tienes LuCI, conviven: NetGrip va en el puerto 8090.</p></div></div>
-          <div class="why-item reveal"><span class="tile tile--green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><div><h3 data-i18n="why.r3t">Con red de seguridad</h3><p data-i18n="why.r3d">Copia antes de cada cambio, comprobación después y vuelta atrás automática. Hasta si cambias la IP del router.</p></div></div>
+          <div class="why-item reveal"><span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></span><div><h3 data-i18n="why.r1t">La misma configuración</h3><p data-i18n="why.r1d">Escribe la misma configuración UCI que LuCI.</p></div></div>
+          <div class="why-item reveal"><span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6.01 18H6M10.01 18H10M15 10v4M17.84 7.17a4 4 0 0 0-5.66 0M20.66 4.34a8 8 0 0 0-11.31 0"/></svg></span><div><h3 data-i18n="why.r2t">No necesita LuCI</h3><p data-i18n="why.r2d">Entra por rpcd, sin servidor web. Convive con LuCI en el 8090.</p></div></div>
+          <div class="why-item reveal"><span class="tile tile--green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><div><h3 data-i18n="why.r3t">Con red de seguridad</h3><p data-i18n="why.r3d">Copia, comprueba y revierte cada cambio. También al cambiar la IP.</p></div></div>
         </div>
       </div>
     </section>
@@ -343,15 +343,15 @@
       <div class="container">
         <div class="section-head reveal">
           <p class="eyebrow" data-i18n="what.eyebrow">Qué es</p>
-          <h2 class="section-title" data-i18n="what.title">Toda la potencia de OpenWrt, sin la curva de aprendizaje.</h2>
+          <h2 class="section-title" data-i18n="what.title">OpenWrt entero, sin la curva.</h2>
         </div>
         <div class="what-grid">
         <div class="what-text reveal">
-          <p class="section-p" data-i18n="what.p1">OpenWrt es increíblemente capaz: VPN, cortafuegos, priorización de tráfico, redes separadas… está todo ahí dentro.</p>
-          <p class="section-p" data-i18n="what.p2">Las herramientas de serie de OpenWrt son potentes y completas, pero están pensadas para gente técnica. NetGrip es una alternativa amable: las mismas funciones, el mismo router, explicadas en tu idioma.</p>
+          <p class="section-p" data-i18n="what.p1">OpenWrt lo tiene todo: VPN, cortafuegos, QoS, VLANs. Pero está pensado para gente técnica.</p>
+          <p class="section-p" data-i18n="what.p2">NetGrip pone lo mismo detrás de interruptores, con textos claros y vuelta atrás.</p>
           <div class="what-netpulse reveal">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <span data-i18n="what.netpulse">También hace de agente de <a href="https://netpulse.cloudless.club" target="_blank" rel="noopener">NetPulse</a>: el mismo router reporta métricas, eventos WiFi y clientes sin instalar nada más.</span>
+            <span data-i18n="what.netpulse">También reporta a <a href="{NETPULSE_URL}" target="_blank" rel="noopener">NetPulse</a>: métricas, WiFi y clientes.</span>
           </div>
           <div class="what-list">
             <p class="what-list-title" data-i18n="what.listTitle">Amable =</p>
@@ -367,9 +367,9 @@
           <span class="tile tile--accent">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
           </span>
-          <h3 class="what-card-title" data-i18n="what.cardTitle">¿Qué añade NetGrip? Cuatro cosas, y las decimos.</h3>
-          <p class="what-card-text" data-i18n="what.cardText">Los servicios son los de OpenWrt: WireGuard, SQM, DNS, cortafuegos. Lo que sí es propio: el panel, MQTT con descubrimiento en Home Assistant, el agente de NetPulse, un endpoint MCP de solo lectura y la autoactualización con rollback.</p>
-          <p class="what-card-text" data-i18n="what.footprint">Ligero de verdad: unos 10 MB en disco y ~15 MB de RAM en uso, medidos en un router ARM64.</p>
+          <h3 class="what-card-title" data-i18n="what.cardTitle">Lo propio de NetGrip</h3>
+          <p class="what-card-text" data-i18n="what.cardText">Panel, MQTT para Home Assistant, agente de NetPulse, MCP de solo lectura y autoactualización.</p>
+          <p class="what-card-text" data-i18n="what.footprint">Unos 10 MB en disco y 15 MB de RAM.</p>
         </aside>
         </div>
       </div>
@@ -381,7 +381,7 @@
         <div class="section-head reveal">
           <p class="eyebrow" data-i18n="weight.eyebrow">Peso y funciones</p>
           <h2 class="section-title" data-i18n="weight.title">Lo que ocupa, y todo lo que hace.</h2>
-          <p class="section-p section-p--center" data-i18n="weight.sub">El binario instalado ocupa 4 MB. Esto es lo que cuesta tenerlo y lo que llevas dentro, sin letra pequeña.</p>
+          <p class="section-p section-p--center" data-i18n="weight.sub">4 MB instalados. Esto cuesta y esto llevas.</p>
         </div>
         <div class="weight-grid">
           <div class="weight-card reveal">
@@ -410,7 +410,7 @@
               <li data-i18n="weight.chip11">Autoactualización con rollback</li>
               <li data-i18n="weight.chip12">Agente de NetPulse</li>
             </ul>
-            <p class="weight-note" data-i18n="weight.note">La release publica también el mismo binario sin empaquetar (13,9 MB), por si quieres inspeccionarlo. Las cifras salen de medir el binario que se instala.</p>
+            <p class="weight-note" data-i18n="weight.note">El binario sin empaquetar (13,9 MB) también se publica.</p>
           </div>
         </div>
       </div>
@@ -427,82 +427,82 @@
           <article class="card feat-card reveal">
             <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg></span>
             <h3 data-i18n="feat.f1.t">WiFi sin líos</h3>
-            <p data-i18n="feat.f1.d">Redes de invitados e IoT con dos toques, QR incluido.</p>
+            <p data-i18n="feat.f1.d">Redes de invitados e IoT en dos toques, con QR.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
             <h3 data-i18n="feat.f2.t">VPN con WireGuard</h3>
-            <p data-i18n="feat.f2.d">Entra a tu casa desde fuera escaneando un código QR.</p>
+            <p data-i18n="feat.f2.d">Entra desde fuera escaneando un QR.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
             <h3 data-i18n="feat.f3.t">Quién usa tu red</h3>
-            <p data-i18n="feat.f3.d">Dispositivos, consumo y tráfico en vivo, con gráficos.</p>
+            <p data-i18n="feat.f3.d">Dispositivos, consumo y tráfico en vivo.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span>
             <h3 data-i18n="feat.f4.t">Cortafuegos visual</h3>
-            <p data-i18n="feat.f4.d">Zonas y reglas explicadas con un diagrama, no con tablas.</p>
+            <p data-i18n="feat.f4.d">Zonas y reglas con un diagrama.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
             <h3 data-i18n="feat.f5.t">Adiós al lag (SQM)</h3>
-            <p data-i18n="feat.f5.d">Videollamadas fluidas aunque alguien suba 200 fotos.</p>
+            <p data-i18n="feat.f5.d">Videollamadas fluidas incluso con subidas.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
             <h3 data-i18n="feat.f6.t">Un nombre para tu casa (DDNS)</h3>
-            <p data-i18n="feat.f6.d">Acceso remoto sin pelearte con IPs que cambian.</p>
+            <p data-i18n="feat.f6.d">Acceso remoto sin pelear con IPs.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></span>
             <h3 data-i18n="feat.f7.t">Copias y plantillas</h3>
-            <p data-i18n="feat.f7.d">Snapshots antes de tocar nada, y plantillas listas para usar.</p>
+            <p data-i18n="feat.f7.d">Snapshots antes de tocar nada y plantillas.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span>
             <h3 data-i18n="feat.f9.t">VLANs y puertos</h3>
-            <p data-i18n="feat.f9.d">Redes por cable separadas, con los puertos reales de tu placa y la de acceso protegida.</p>
+            <p data-i18n="feat.f9.d">Redes por cable separadas y puertos reales.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg></span>
             <h3 data-i18n="feat.f10.t">CPU núcleo a núcleo</h3>
-            <p data-i18n="feat.f10.d">El promedio engaña: mira el núcleo más cargado y los paquetes que se pierden.</p>
+            <p data-i18n="feat.f10.d">Mira el núcleo más cargado y los paquetes perdidos.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg></span>
             <h3 data-i18n="feat.f11.t">Diagnóstico que explica</h3>
-            <p data-i18n="feat.f11.d">Ping, traceroute y DNS con resultados legibles, y un autochequeo que dice el porqué.</p>
+            <p data-i18n="feat.f11.d">Ping, traceroute y DNS legibles, con autochequeo.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></span>
             <h3 data-i18n="feat.f12.t">Qué tienes abierto a internet</h3>
-            <p data-i18n="feat.f12.d">Todo lo visible desde fuera, forwards y listeners incluidos; lo creado fuera, en solo lectura.</p>
+            <p data-i18n="feat.f12.d">Lo visible desde fuera, forwards incluidos.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
             <h3 data-i18n="feat.f13.t">Home Assistant y MQTT</h3>
-            <p data-i18n="feat.f13.d">El router se descubre solo en Home Assistant: sensores de estado y tráfico, interruptores que actúan (WiFi de invitados, banIP, IPv6, SQM) y botón de reinicio. Desactivado por defecto.</p>
+            <p data-i18n="feat.f13.d">Sensores y switches en Home Assistant por MQTT.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m14.5 9.5-5 5"/><path d="m9.5 9.5 5 5"/></svg></span>
             <h3 data-i18n="feat.f14.t">Protección y baneo de IPs</h3>
-            <p data-i18n="feat.f14.d">banIP integrado: feeds de listas negras, listas locales y un monitor que bloquea lo que insiste, con aviso cuando la RAM aprieta.</p>
+            <p data-i18n="feat.f14.d">banIP con listas y bloqueo de quien insiste.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/></svg></span>
             <h3 data-i18n="feat.f15.t">Tu router, hablando con asistentes de IA</h3>
-            <p data-i18n="feat.f15.d">Endpoint MCP con 10 herramientas de solo lectura (estado, clientes, WiFi, WAN, SNMP) para que un asistente lea tu router en nuestro vocabulario. Desactivado por defecto, con token propio.</p>
+            <p data-i18n="feat.f15.d">MCP con 10 herramientas de solo lectura.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg></span>
             <h3 data-i18n="feat.f16.t">Modo avanzado opt-in</h3>
-            <p data-i18n="feat.f16.d">VLANs, SNMP, storm control y ACLs de MAC tras un check en Ajustes: potencia real fuera de vista hasta que la pides, y un menú que solo muestra lo que tu equipo tiene.</p>
+            <p data-i18n="feat.f16.d">VLANs, SNMP, storm control y ACLs tras un check.</p>
           </article>
           <article class="card feat-card reveal">
             <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
             <h3 data-i18n="feat.f17.t">WiFi que se ajusta solo</h3>
-            <p data-i18n="feat.f17.d">Canal recomendado a partir de la utilización real del aire, aplicable en un clic, y horarios semanales por red: la de invitados, fuera de madrugada.</p>
+            <p data-i18n="feat.f17.d">Canal recomendado y horarios por red.</p>
           </article>
         </div>
       </div>
@@ -524,7 +524,7 @@
               </div>
               <img src="assets/shot-overview-light.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Panel Overview de NetGrip en modo claro: salud del router, tráfico en vivo y CPU por núcleos" data-i18n-alt="hero.shotAlt">
             </div>
-            <figcaption data-i18n="shots.cap0">El resumen: salud del router, internet, tráfico en vivo y CPU núcleo a núcleo.</figcaption>
+            <figcaption data-i18n="shots.cap0">Resumen: salud, internet, tráfico y CPU.</figcaption>
           </figure>
           <figure class="shot reveal">
             <div class="browser browser--flat">
@@ -534,7 +534,7 @@
               </div>
               <img src="assets/shot-ports-light.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Pantalla de puertos de NetGrip: tabla de VLANs por puerto con etiquetado U/T, estadísticas y LAG" data-i18n-alt="shots.alt1">
             </div>
-            <figcaption data-i18n="shots.cap1">VLANs por puerto con su matriz de etiquetado, estadísticas y agregación LAG.</figcaption>
+            <figcaption data-i18n="shots.cap1">VLANs por puerto, estadísticas y LAG.</figcaption>
           </figure>
           <figure class="shot reveal">
             <div class="browser browser--flat">
@@ -544,7 +544,7 @@
               </div>
               <img src="assets/shot-services-light.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Pantalla de servicios de NetGrip: bloqueo de anuncios, cortafuegos visual, DDNS y consumo por dispositivo" data-i18n-alt="shots.alt2">
             </div>
-            <figcaption data-i18n="shots.cap2">Bloqueo de anuncios, cortafuegos visual, DDNS y uso por dispositivo: cada servicio en su tarjeta.</figcaption>
+            <figcaption data-i18n="shots.cap2">Anuncios, cortafuegos, DDNS y uso por dispositivo.</figcaption>
           </figure>
           <figure class="shot reveal">
             <div class="browser browser--flat">
@@ -554,7 +554,7 @@
               </div>
               <img src="assets/shot-wifi-light.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Pantalla de WiFi de NetGrip con redes de invitados e IoT y códigos QR" data-i18n-alt="shots.alt3">
             </div>
-            <figcaption data-i18n="shots.cap3">WiFi de invitados e IoT con QR listo para compartir.</figcaption>
+            <figcaption data-i18n="shots.cap3">Invitados e IoT con QR.</figcaption>
           </figure>
           <figure class="shot reveal">
             <div class="browser browser--flat">
@@ -564,7 +564,7 @@
               </div>
               <img src="assets/shot-diagnostics-light.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Pantalla de diagnóstico de NetGrip con autochequeo explicado y herramientas ping, traceroute, DNS y puerto" data-i18n-alt="shots.alt4">
             </div>
-            <figcaption data-i18n="shots.cap4">Autodiagnóstico que dice qué falla y por qué, más ping, traceroute, DNS y puertos.</figcaption>
+            <figcaption data-i18n="shots.cap4">Autodiagnóstico, ping, traceroute, DNS y puertos.</figcaption>
           </figure>
           <figure class="shot reveal">
             <div class="browser browser--flat browser--dark">
@@ -574,10 +574,10 @@
               </div>
               <img src="assets/shot-overview-dark.webp" tabindex="0" width="1440" height="900" loading="lazy" alt="Panel Overview de NetGrip en modo oscuro con gráficos de tráfico" data-i18n-alt="shots.alt5">
             </div>
-            <figcaption data-i18n="shots.cap5">El modo oscuro también es cosa seria.</figcaption>
+            <figcaption data-i18n="shots.cap5">Modo oscuro.</figcaption>
           </figure>
         </div>
-        <p class="shots-note reveal" data-i18n="shots.note">Capturas reales del modo demo.</p>
+        <p class="shots-note reveal" data-i18n="shots.note">Capturas del modo demo.</p>
       </div>
     </section>
 
@@ -587,7 +587,7 @@
         <div class="section-head reveal">
           <p class="eyebrow" data-i18n="inst.eyebrow">Instalar</p>
           <h2 class="section-title" data-i18n="inst.title">Un minuto. Un comando.</h2>
-          <p class="section-p section-p--center" data-i18n="inst.sub">Para OpenWrt 24.10 y 25.12, en amd64, ARM y MIPS. El instalador elige el paquete de tu router, arranca el servicio y te dice la dirección del panel.</p>
+          <p class="section-p section-p--center" data-i18n="inst.sub">OpenWrt 24.10 y 25.12, en amd64, ARM y MIPS. Un comando.</p>
         </div>
         <div class="term reveal">
           <div class="term-bar" aria-hidden="true"><span class="browser-dot browser-dot--r"></span><span class="browser-dot browser-dot--y"></span><span class="browser-dot browser-dot--g"></span><span class="term-title">root@OpenWrt</span></div>
@@ -601,10 +601,10 @@
         </div>
         <ol class="steps3">
           <li class="reveal"><span class="steps3-n">1</span><h3 data-i18n="inst.s1t">Entra por SSH</h3><p><code>ssh root@&lt;router-ip&gt;</code></p></li>
-          <li class="reveal"><span class="steps3-n">2</span><h3 data-i18n="inst.s2t">Pega el comando</h3><p data-i18n="inst.s2d">Usa apk u opkg según tu versión.</p></li>
-          <li class="reveal"><span class="steps3-n">3</span><h3 data-i18n="inst.s3t">Abre el panel</h3><p data-i18n="inst.s3d">En <code>http://&lt;router&gt;:8090</code>, con tu contraseña de root.</p></li>
+          <li class="reveal"><span class="steps3-n">2</span><h3 data-i18n="inst.s2t">Pega el comando</h3><p data-i18n="inst.s2d">apk u opkg, según tu versión.</p></li>
+          <li class="reveal"><span class="steps3-n">3</span><h3 data-i18n="inst.s3t">Abre el panel</h3><p data-i18n="inst.s3d">En <code>http://&lt;router&gt;:8090</code>, con la contraseña de root.</p></li>
         </ol>
-        <p class="install-notes reveal" data-i18n="inst.notes">¿Prefieres leerlo antes? Aquí está <a href="https://github.com/gnacho/netgrip/blob/main/install.sh" target="_blank" rel="noopener">install.sh</a>. Se quita con <code>apk del netgrip</code> (u <code>opkg remove netgrip</code>) y tu configuración de OpenWrt se queda como está.</p>
+        <p class="install-notes reveal" data-i18n="inst.notes">Léelo antes: <a href="https://github.com/gnacho/netgrip/blob/main/install.sh" target="_blank" rel="noopener">install.sh</a>. Se quita con <code>apk del netgrip</code> (u <code>opkg remove netgrip</code>). Tu configuración no se toca.</p>
         <div class="hero-ctas install-ctas reveal">
           <a class="btn btn--outline btn--lg" href="https://demo.netgrip.cloudless.club/?demo=1" data-url="demo" target="_blank" rel="noopener">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.54.84l12-7.5a1 1 0 0 0 0-1.68l-12-7.5A1 1 0 0 0 7 4.5Z" fill="currentColor" stroke="none"/></svg>
@@ -624,7 +624,7 @@
         <div class="omt-head reveal">
           <p class="omt-kicker" data-i18n="omt.kicker">Ah, y una cosa más…</p>
           <h2 class="omt-title" data-i18n="omt.title">NetGrip, en tu bolsillo.</h2>
-          <p class="omt-sub" data-i18n="omt.sub">NetGrip Mobile es la app nativa para Android: todos tus routers, puntos de acceso y switches, en todas tus redes. Libre y AGPL, como el panel.</p>
+          <p class="omt-sub" data-i18n="omt.sub">La app Android nativa: todas tus redes y routers, con sesión cifrada y escrituras confirmadas.</p>
         </div>
         <div class="omt-grid">
           <div class="omt-phones reveal">
@@ -635,27 +635,27 @@
           <ul class="omt-list">
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></svg></span>
-            <div><h3 data-i18n="omt.m1.t">Todas tus redes, una app</h3><p data-i18n="omt.m1.d">Casa, oficina, el pueblo: cada router con su sesión cifrada. En la LAN cuando estás en casa, por Tailscale cuando no.</p></div>
+            <div><h3 data-i18n="omt.m1.t">Todas tus redes, una app</h3><p data-i18n="omt.m1.d">Cada router con su sesión cifrada. LAN en casa, Tailscale fuera.</p></div>
           </li>
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
-            <div><h3 data-i18n="omt.m2.t">Actualiza la flota entera</h3><p data-i18n="omt.m2.d">Comprueba versión y alcance de todos a la vez y actualiza de uno en uno, con el resultado de cada equipo.</p></div>
+            <div><h3 data-i18n="omt.m2.t">Actualiza la flota entera</h3><p data-i18n="omt.m2.d">Versión y alcance de todos, y actualización de uno en uno.</p></div>
           </li>
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
-            <div><h3 data-i18n="omt.m3.t">Adopta y reinicia</h3><p data-i18n="omt.m3.d">Los equipos nuevos se anuncian en la LAN: adóptalos desde el móvil. Reiniciar toda la flota es una acción.</p></div>
+            <div><h3 data-i18n="omt.m3.t">Adopta y reinicia</h3><p data-i18n="omt.m3.d">Adopta los equipos que se anuncian y reinicia la flota.</p></div>
           </li>
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg></span>
-            <div><h3 data-i18n="omt.m4.t">Empareja con un QR</h3><p data-i18n="omt.m4.d">Un token por dispositivo, también de solo lectura para la familia, y revocable sin cambiar la contraseña.</p></div>
+            <div><h3 data-i18n="omt.m4.t">Empareja con un QR</h3><p data-i18n="omt.m4.d">Token por dispositivo, viewer para la familia y revocable.</p></div>
           </li>
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></span>
-            <div><h3 data-i18n="omt.m5.t">WiFi, clientes y tráfico</h3><p data-i18n="omt.m5.d">Cambia claves y canales con ventana de reversión, bloquea un dispositivo y ponle cuota, límite u horario.</p></div>
+            <div><h3 data-i18n="omt.m5.t">WiFi, clientes y tráfico</h3><p data-i18n="omt.m5.d">Claves y canales con vuelta atrás, bloqueo, cuota y horario.</p></div>
           </li>
           <li class="omt-item reveal">
             <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-            <div><h3 data-i18n="omt.m6.t">Segura por defecto</h3><p data-i18n="omt.m6.d">La contraseña no se guarda, la sesión va cifrada en el Keystore de Android y cada router tiene su huella TLS.</p></div>
+            <div><h3 data-i18n="omt.m6.t">Segura por defecto</h3><p data-i18n="omt.m6.d">Sin contraseña guardada, sesión cifrada y huella TLS por router.</p></div>
           </li>
           </ul>
         </div>
@@ -673,7 +673,7 @@
             <span data-i18n="omt.ctaVideo">Verla en el vídeo</span>
           </button>
         </div>
-        <p class="omt-micro" data-i18n="omt.micro">Android 8.0 o superior · AGPL-3.0 · Sin cuentas ni nube, igual que el panel.</p>
+        <p class="omt-micro" data-i18n="omt.micro">Android 8.0 · AGPL-3.0 · Capturas de ejemplo.</p>
       </div>
     </section>
 
@@ -683,23 +683,23 @@
         <div class="section-head reveal">
           <p class="eyebrow eyebrow--teal" data-i18n="comm.eyebrow">Comunidad</p>
           <h2 class="section-title" data-i18n="comm.title">Libre hoy, libre siempre.</h2>
-          <p class="section-p section-p--center" data-i18n="comm.p">NetGrip es AGPL y lo seguirá siendo: sin planes de pago, sin funciones capadas, sin sorpresas. El rumbo lo decide la comunidad en GitHub: issues, ideas, traducciones y código.</p>
+          <p class="section-p section-p--center" data-i18n="comm.p">AGPL para siempre: sin planes de pago ni funciones capadas. El rumbo lo marca la comunidad.</p>
         </div>
         <div class="comm-grid">
           <article class="card comm-card reveal">
             <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/></svg></span>
             <h3 data-i18n="comm.c1.t">Reporta o pide</h3>
-            <p data-i18n="comm.c1.d">Abre un issue con ese fallo que te persigue o la función que echas de menos.</p>
+            <p data-i18n="comm.c1.d">Abre un issue con el fallo o la idea que tengas.</p>
           </article>
           <article class="card comm-card reveal">
             <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span>
             <h3 data-i18n="comm.c2.t">Traduce</h3>
-            <p data-i18n="comm.c2.d">NetGrip ya habla español e inglés. Añade tu idioma y ayuda a más gente.</p>
+            <p data-i18n="comm.c2.d">Habla español e inglés. Añade tu idioma.</p>
           </article>
           <article class="card comm-card reveal">
             <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
             <h3 data-i18n="comm.c3.t">Programa</h3>
-            <p data-i18n="comm.c3.d">React en el front, Go en el router. Los PRs son bienvenidos, grandes o pequeños.</p>
+            <p data-i18n="comm.c3.d">React en el front, Go en el router. PRs bienvenidos.</p>
           </article>
         </div>
         <div class="comm-actions reveal">
@@ -707,8 +707,8 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
             <span data-i18n="comm.github">Échale un ojo en GitHub</span>
           </a>
-          <p class="comm-netpulse" data-i18n="comm.netpulse">¿Tienes varios routers? <a href="https://netpulse.cloudless.club" target="_blank" rel="noopener">NetPulse</a>, nuestra app hermana, los gestiona en conjunto.</p>
-          <p class="comm-netpulse" data-i18n="comm.star">¿Te sirve NetGrip? <a href="https://github.com/gnacho/netgrip/stargazers" target="_blank" rel="noopener">Una estrella en GitHub</a> ayuda mucho y no cuesta nada.</p>
+          <p class="comm-netpulse" data-i18n="comm.netpulse">¿Varios routers? <a href="{NETPULSE_URL}" target="_blank" rel="noopener">NetPulse</a> los gestiona en conjunto.</p>
+          <p class="comm-netpulse" data-i18n="comm.star">¿Te sirve? <a href="https://github.com/gnacho/netgrip/stargazers" target="_blank" rel="noopener">Una estrella</a> ayuda.</p>
         </div>
       </div>
     </section>
@@ -724,7 +724,7 @@
           <span class="brand-name">NetGrip</span>
           <span class="brand-badge">AGPL</span>
         </a>
-        <p class="footer-tag" data-i18n="footer.tag">NetGrip es software libre (AGPL) hecho por su comunidad.</p>
+        <p class="footer-tag" data-i18n="footer.tag">Software libre (AGPL), hecho por su comunidad.</p>
       </div>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/gnacho/netgrip" data-url="repo" target="_blank" rel="noopener">GitHub</a>
@@ -771,6 +771,6 @@
 
   <script data-goatcounter="https://stats.netgrip.cloudless.club/count" async src="https://stats.netgrip.cloudless.club/count.js"></script>
   <script defer src="https://stat.domatix.com/script.js" data-website-id="bdd62a39-252f-4c9e-886b-4804ce9873d9"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
