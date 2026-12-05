@@ -10,9 +10,10 @@ import (
 
 // fakePairPeer answers login and pair. The first pair call rejects the name
 // the way a peer with an existing token does, so the suffix path is covered.
-func fakePairPeer(t *testing.T, password string, rejectFirst bool) *httptest.Server {
+func fakePairPeer(t *testing.T, password string, rejectFirst bool) (*httptest.Server, *[]string) {
 	t.Helper()
 	calls := 0
+	roles := &[]string{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Password string }
@@ -27,6 +28,7 @@ func fakePairPeer(t *testing.T, password string, rejectFirst bool) *httptest.Ser
 		calls++
 		var body struct{ Name, Role string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		*roles = append(*roles, body.Role)
 		if rejectFirst && calls == 1 {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"a token named "` + body.Name + `" already exists"}`))
@@ -40,11 +42,11 @@ func fakePairPeer(t *testing.T, password string, rejectFirst bool) *httptest.Ser
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, roles
 }
 
 func TestPairFleetNodesMintsATokenPerPeer(t *testing.T) {
-	peer := fakePairPeer(t, "secreta", false)
+	peer, _ := fakePairPeer(t, "secreta", false)
 	seedFleet(t, []FleetNode{{
 		ID:       "rt3",
 		Name:     "rt3",
@@ -71,8 +73,25 @@ func TestPairFleetNodesMintsATokenPerPeer(t *testing.T) {
 	}
 }
 
+func TestPairFleetNodesDefaultsToOwner(t *testing.T) {
+	peer, roles := fakePairPeer(t, "secreta", false)
+	seedFleet(t, []FleetNode{{
+		ID:       "rt3",
+		Name:     "rt3",
+		Address:  strings.TrimPrefix(peer.URL, "http://"),
+		Password: "secreta",
+	}})
+
+	if _, err := PairFleetNodes(nil, "mobile", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(*roles) != 1 || (*roles)[0] != "owner" {
+		t.Fatalf("roles = %v, want one owner token", *roles)
+	}
+}
+
 func TestPairFleetNodesRetriesWhenTheNameIsTaken(t *testing.T) {
-	peer := fakePairPeer(t, "secreta", true)
+	peer, _ := fakePairPeer(t, "secreta", true)
 	seedFleet(t, []FleetNode{{
 		ID:       "rt3",
 		Name:     "rt3",
@@ -90,7 +109,7 @@ func TestPairFleetNodesRetriesWhenTheNameIsTaken(t *testing.T) {
 }
 
 func TestPairFleetNodesReportsARejectedPassword(t *testing.T) {
-	peer := fakePairPeer(t, "secreta", false)
+	peer, _ := fakePairPeer(t, "secreta", false)
 	seedFleet(t, []FleetNode{{
 		ID:       "rt3",
 		Name:     "rt3",

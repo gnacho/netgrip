@@ -26,9 +26,12 @@ type FleetPairResult struct {
 // for it and asks that peer for a device token. The phone then reaches every
 // router of the fleet without typing a password per node.
 //
-// Tokens are viewer by default. The requested name is used as is and gets a
-// numeric suffix when the peer already has one with that name, so calling this
-// twice does not fail.
+// Tokens are owner by default: the caller already proved it is the owner of
+// the gateway, and the gateway holds the fleet password of every peer, so a
+// viewer token here would only make the phone ask for a password per node.
+// "viewer" can still be requested explicitly. The requested name is used as
+// is and gets a numeric suffix when the peer already has one with that name,
+// so calling this twice does not fail.
 func PairFleetNodes(ids []string, tokenName, role string) ([]FleetPairResult, error) {
 	cfg, err := LoadFleetConfig()
 	if err != nil {
@@ -39,8 +42,8 @@ func PairFleetNodes(ids []string, tokenName, role string) ([]FleetPairResult, er
 		tokenName = "mobile"
 	}
 	role = strings.TrimSpace(role)
-	if role != "owner" {
-		role = "viewer"
+	if role != "viewer" {
+		role = "owner"
 	}
 	wanted := make(map[string]bool, len(ids))
 	for _, id := range ids {
