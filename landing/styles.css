@@ -311,10 +311,11 @@ ul { padding: 0; list-style: none; }
 
 /* ---------- Peso vs funciones ---------- */
 .section--weight { padding-top: 24px; }
-/* Ambas tarjetas comparten altura; la nota de la derecha queda al pie. */
+/* Una sola tarjeta: el peso, centrado. Las funciones van en su sección. */
 .weight-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
   gap: 20px;
   align-items: stretch;
 }.weight-card {
@@ -324,7 +325,6 @@ ul { padding: 0; list-style: none; }
   padding: 30px;
   box-shadow: var(--shadow-sm);
 }
-.weight-card--inside { background: var(--surface-2); display: flex; flex-direction: column; }
 .weight-kicker {
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -346,16 +346,6 @@ ul { padding: 0; list-style: none; }
 .weight-rows li { display: grid; gap: 3px; padding-top: 12px; border-top: 1px solid var(--border); }
 .weight-rows strong { font-size: 14.5px; }
 .weight-rows span { color: var(--muted); font-size: 14px; }
-.weight-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
-.weight-chips li {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.weight-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin-top: auto; padding-top: 20px; }
 
 .hero-visual { position: relative; margin-top: 64px; }
 .hero-halo {
@@ -392,19 +382,6 @@ ul { padding: 0; list-style: none; }
 .browser--dark .browser-bar { background: #101318; }
 :root[data-theme="dark"] .browser--dark .browser-bar { background: var(--surface-2); }
 
-/* ---------- Strip de principios ---------- */
-.strip { padding: 48px 0 8px; }
-.strip-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
-.strip-item {
-  display: flex; gap: 14px; align-items: flex-start;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-  padding: 20px; box-shadow: var(--shadow-sm);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.strip-item:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
-.strip-title { font-weight: 700; font-size: 15px; }
-.strip-desc { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin-top: 3px; }
-
 /* ---------- Tiles de icono ---------- */
 .tile {
   display: inline-flex; align-items: center; justify-content: center;
@@ -427,16 +404,6 @@ ul { padding: 0; list-style: none; }
 
 /* ---------- Qué es ---------- */
 .what-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 56px; align-items: center; }
-.what-list { margin-top: 28px; }
-.what-list-title {
-  font-family: "JetBrains Mono", monospace; font-size: 13px; font-weight: 600;
-  color: var(--teal); margin-bottom: 12px;
-}
-.what-list li {
-  display: flex; align-items: center; gap: 11px; padding: 7px 0;
-  color: var(--text); font-weight: 600; font-size: 15px;
-}
-.what-list li svg { color: var(--teal); flex: none; }
 .what-card { display: flex; flex-direction: column; gap: 16px; }
 .what-card-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 .what-card-text { color: var(--muted); font-size: 15px; line-height: 1.65; }
@@ -511,7 +478,6 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
    ========================================================================== */
 @media (max-width: 1080px) {
   .feat-grid { grid-template-columns: repeat(2, 1fr); }
-  .strip-grid { grid-template-columns: repeat(2, 1fr); }
   .what-grid { grid-template-columns: 1fr; gap: 36px; }
   .what-card { max-width: 560px; }
 }
@@ -546,7 +512,6 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
 
 @media (max-width: 560px) {
   .container { padding: 0 18px; }
-  .strip-grid { grid-template-columns: 1fr; }
   .feat-grid { grid-template-columns: 1fr; }
   .hero-ctas .btn { width: 100%; }
   .header-inner { gap: 12px; }
@@ -573,7 +538,7 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
   }
   .bg-blob, .browser { animation: none !important; }
   html.js .reveal { opacity: 1; transform: none; }
-  .btn:hover, .card:hover, .strip-item:hover { transform: none; }
+  .btn:hover, .card:hover { transform: none; }
 }
 
 /* ---------- Lightbox: capturas a tamano real (1440px) ---------- */
@@ -713,7 +678,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
   .omt-phone { width: 180px; }
 }
 
-/* ---------- Vídeo de 40 s en un modal ---------- */
+/* ---------- Vídeo de 38 s en un modal ---------- */
 .vmodal { position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center; padding: 24px; opacity: 0; transition: opacity 180ms ease; }
 .vmodal[hidden] { display: none; }
 .vmodal.open { opacity: 1; }
@@ -797,18 +762,18 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 @media (min-width: 1200px) { .hero-cta-gh { display: none; } }
 
 /* Por qué: LuCI frente a NetGrip, dos columnas de la misma altura. */
-.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
 .cmp {
-  border-radius: 20px; padding: 28px; border: 1px solid var(--border); background: var(--surface);
+  border-radius: 20px; padding: 24px; border: 1px solid var(--border); background: var(--surface);
   box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
 }
-.cmp header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.cmp header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .cmp-tag { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .cmp-tag--ng { color: var(--accent-ink); }
 .cmp-count { font-size: 14px; font-weight: 700; color: var(--muted); background: var(--surface-2); padding: 6px 12px; border-radius: 999px; }
 .cmp-count--ng { color: var(--green); background: var(--green-soft); }
 .cmp--luci { background: var(--surface-2); }
-.cmp-steps { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.cmp-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .cmp-steps li { display: flex; gap: 14px; align-items: flex-start; }
 .cmp-n {
   flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
@@ -828,14 +793,15 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 .cmp-auto { list-style: none; display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
 .cmp-auto li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.5; }
 .cmp-auto svg { color: var(--green); flex: none; margin-top: 3px; }
-.why-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 40px; }
+.why-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 40px; }
 .why-item { display: flex; gap: 16px; align-items: flex-start; }
 .why-item h3 { font-size: 16.5px; font-weight: 700; margin-bottom: 6px; }
 .why-item p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 
 /* Qué es: cabecera centrada y dos columnas alineadas arriba. */
-.what-grid { align-items: start; grid-template-columns: 1.2fr 1fr; }
+.what-grid { align-items: stretch; grid-template-columns: 1.2fr 1fr; }
 .what-card { justify-content: flex-start; }
+.what-card .what-card-text:last-child { margin-top: auto; }
 
 /* Capturas: rejilla regular de 2 x 3, todas del mismo tamaño. */
 .shots-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; gap: 32px 28px; }
@@ -876,4 +842,14 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 @media (max-width: 600px) {
   .hero-video { border-radius: 14px; }
   .hero-sound { left: 10px; bottom: 10px; padding: 8px 12px; font-size: 13px; }
+}
+
+/* Las rejillas de la reforma respetan los breakpoints antiguos: una columna
+   en tablet y movil. */
+@media (max-width: 1080px) {
+  .what-grid { grid-template-columns: 1fr; gap: 36px; }
+  .what-card { max-width: 560px; }
+}
+@media (max-width: 860px) {
+  .shots-grid { grid-template-columns: 1fr; }
 }
