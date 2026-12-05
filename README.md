@@ -329,7 +329,41 @@ refused on every non-GET. The MCP endpoint keeps its own separate bearer token.
 
 </details>
 
-## Phones and read-only access
+## The Android app
+
+[NetGrip Mobile](https://github.com/gnacho/netgrip-mobile) is the native
+Android client, in its own repository. Kotlin Multiplatform and Compose,
+AGPL-3.0, Android 8 or newer, no WebView. The signed APK is on its
+[releases page](https://github.com/gnacho/netgrip-mobile/releases/latest).
+
+It talks to the same JSON API as the panel and covers:
+
+- **Panel**: health, CPU, memory, firmware and the traffic chart from
+  `GET /api/history`, with 1, 6 and 24 hour windows and a touch crosshair.
+- **Clients and Wi-Fi**: rename a device, set its type, block it per band, pin
+  its IP or send Wake on LAN. The Wi-Fi screen changes the key, security,
+  channel, width and power per radio, configures guest and IoT networks and
+  sets weekly schedules.
+- **Confirmed writes**: every change asks first, shows the router error and
+  re-reads the state. Wi-Fi and network changes arm the router rollback window
+  with a countdown.
+- **Traffic**: bytes per device, protocols, applications and sites from
+  `nlbwmon` and `netifyd`, plus a data quota, bandwidth limit and parental
+  schedule per device.
+- **SQM and remote access**: bufferbloat grade and delays, rates with
+  confirmation, Tailscale, WireGuard, OpenVPN, DDNS and the WAN exposure
+  toggles.
+- **Fleet, snapshots, storage and diagnostics**: several routers with their
+  version and reachability, peer adoption, batch updates with a per-router
+  result, fleet reboot, configuration snapshots with a diff before restoring,
+  disk mount and unmount, self test and ping, traceroute, DNS and port probes.
+- **Settings**: reboot and wait until the router answers, change the admin
+  password, install firmware when owut reports it is safe, update the panel on
+  a schedule and configure Telegram, ntfy and email alerts.
+- **Several networks and routers**, each with its own encrypted session, and
+  pairing by QR or link with a per-device token.
+
+### Pairing a phone
 
 The router can issue a token per phone instead of handing out its password.
 Tokens are named, hashed at rest, revoked one at a time, and carry a role:
@@ -341,11 +375,11 @@ netgrip token del phone
 netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
 ```
 
-`netgrip pair` prints a `netgrip://pair?u=&t=&n=` link that the NetGrip Mobile
-app scans or pastes; pairing with it stores the token encrypted, so the phone
-never holds the router password. `viewer` is read only: the panel refuses
-every non-GET from that token. `owner` behaves like the password session.
-Changing the password does not revoke tokens; deleting one is immediate. See
+`netgrip pair` prints a `netgrip://pair?u=&t=&n=` link that NetGrip Mobile
+scans or pastes. Pairing stores the token encrypted, so the phone never holds
+the router password. `viewer` is read only: the panel refuses every non-GET
+from that token. `owner` behaves like the password session. Changing the
+password does not revoke tokens. Deleting one is immediate. See
 [ADR-007](docs/ADR/007-device-tokens.md).
 
 `netgrip doctor` answers what this router supports and what is missing, and

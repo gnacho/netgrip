@@ -339,7 +339,43 @@ en todo lo que no sea GET. El endpoint MCP conserva su propio token Bearer.
 
 </details>
 
-## Móviles y acceso de solo lectura
+## La app Android
+
+[NetGrip Mobile](https://github.com/gnacho/netgrip-mobile) es el cliente Android
+nativo, en su propio repositorio. Kotlin Multiplatform y Compose, AGPL-3.0,
+Android 8 o superior, sin WebView. El APK firmado está en su
+[página de releases](https://github.com/gnacho/netgrip-mobile/releases/latest).
+
+Habla con la misma API JSON que el panel y cubre:
+
+- **Panel**: salud, CPU, memoria, firmware y la gráfica de tráfico de
+  `GET /api/history`, con ventanas de 1, 6 y 24 horas y guía al tocar.
+- **Clientes y WiFi**: renombrar un dispositivo, fijar su tipo, bloquearlo por
+  banda, fijar su IP o enviar Wake on LAN. La pantalla de WiFi cambia clave,
+  seguridad, canal, ancho y potencia de cada radio, configura las redes de
+  invitados e IoT y pone horarios semanales.
+- **Escrituras confirmadas**: cada cambio pregunta antes, enseña el error del
+  router y relee el estado. Los cambios de WiFi y de red arman la ventana de
+  reversión del router con cuenta atrás.
+- **Tráfico**: bytes por dispositivo, protocolos, aplicaciones y sitios de
+  `nlbwmon` y `netifyd`, más cuota de datos, límite de velocidad y horario
+  parental por equipo.
+- **SQM y acceso remoto**: nota y tiempos de bufferbloat, tasas con
+  confirmación, Tailscale, WireGuard, OpenVPN, DDNS y los permisos de entrada
+  desde la WAN.
+- **Flota, copias, almacenamiento y diagnóstico**: varios routers con su
+  versión y alcance, adopción de los routers que se anuncian en la LAN,
+  actualizaciones por lotes con resultado por router, reinicio de flota, copias
+  de configuración con comparación antes de restaurar, montaje y desmontaje de
+  discos, autocomprobación y pruebas de ping, ruta, DNS y puerto.
+- **Ajustes**: reiniciar y esperar a que el router responda, cambiar la
+  contraseña de administración, instalar firmware cuando owut lo considera
+  seguro, actualizar el panel con programación y configurar avisos por
+  Telegram, ntfy y email.
+- **Varias redes y routers**, cada uno con su sesión cifrada, y emparejamiento
+  por QR o enlace con un token por dispositivo.
+
+### Emparejar un móvil
 
 El router puede emitir un token por móvil en vez de repartir su contraseña. Los
 tokens tienen nombre, se guardan hasheados, se revocan de uno en uno y llevan
@@ -352,13 +388,12 @@ netgrip token del phone
 netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
 ```
 
-`netgrip pair` imprime un enlace `netgrip://pair?u=&t=&n=` que la app NetGrip
-Mobile escanea o pega. Al emparejar, la app guarda el token cifrado y el móvil
-nunca tiene la contraseña del router. `viewer` es solo lectura: el panel
-rechaza cualquier petición que no sea GET hecha con ese token. `owner` se
-comporta como la sesión con contraseña. Cambiar la contraseña no revoca los
-tokens; borrar uno es inmediato. Detalle en
-[ADR-007](docs/ADR/007-device-tokens.md).
+`netgrip pair` imprime un enlace `netgrip://pair?u=&t=&n=` que NetGrip Mobile
+escanea o pega. Al emparejar, la app guarda el token cifrado y el móvil nunca
+tiene la contraseña del router. `viewer` es solo lectura: el panel rechaza
+cualquier petición que no sea GET hecha con ese token. `owner` se comporta como
+la sesión con contraseña. Cambiar la contraseña no revoca los tokens. Borrar
+uno es inmediato. Detalle en [ADR-007](docs/ADR/007-device-tokens.md).
 
 `netgrip doctor` dice qué soporta este router y qué falta, y
 `netgrip doctor --report` imprime una línea lista para pegar en
