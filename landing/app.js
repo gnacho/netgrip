@@ -635,6 +635,7 @@ const I18N = {
     const saveData = navigator.connection && navigator.connection.saveData;
     const tryPlay = () => { const p = heroVideo.play(); if (p && p.catch) p.catch(() => {}); };
     if (reducedMotion || saveData) {
+      heroVideo.removeAttribute("autoplay");
       heroVideo.removeAttribute("loop");
       heroVideo.setAttribute("controls", "");
       heroVideo.pause();
@@ -647,7 +648,7 @@ const I18N = {
             if (heroInView) tryPlay();
             else heroVideo.pause();
           });
-        }, { threshold: 0.15 }).observe(heroVideo);
+        }, { threshold: 0.05 }).observe(heroVideo);
       } else {
         heroInView = true;
         tryPlay();
