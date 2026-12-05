@@ -647,7 +647,7 @@ const I18N = {
     revealEls.forEach((el) => io.observe(el));
   }
 
-  /* ---------- Hero: vídeo en bucle y en silencio; con sonido al pedirlo ---------- */
+  /* ---------- Hero: arranca solo, en silencio y en bucle; con sonido al pedirlo ---------- */
   const heroVideo = document.getElementById("hero-video");
   if (heroVideo) {
     const wrap = heroVideo.parentElement;
@@ -655,14 +655,16 @@ const I18N = {
     const saveData = navigator.connection && navigator.connection.saveData;
     const tryPlay = () => { const p = heroVideo.play(); if (p && p.catch) p.catch(() => {}); };
     if (reducedMotion || saveData) {
+      heroVideo.removeAttribute("autoplay");
       heroVideo.removeAttribute("loop");
       heroVideo.setAttribute("controls", "");
-    } else if ("IntersectionObserver" in window) {
-      new IntersectionObserver((entries) => {
-        entries.forEach((e) => { if (e.isIntersecting) tryPlay(); else if (heroVideo.muted) heroVideo.pause(); });
-      }, { threshold: 0.35 }).observe(heroVideo);
+      heroVideo.pause();
     } else {
       tryPlay();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && heroVideo.muted) tryPlay();
+        else if (document.visibilityState === "hidden") heroVideo.pause();
+      });
     }
     soundBtn.addEventListener("click", () => {
       heroVideo.muted = false;
