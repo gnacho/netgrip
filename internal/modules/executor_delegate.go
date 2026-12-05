@@ -2,6 +2,7 @@ package modules
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -41,7 +42,8 @@ func ValidateExecutorToken(token string) bool {
 	if expected == "" {
 		return false
 	}
-	return token == expected
+	// Constant time: this endpoint is reachable without a session.
+	return subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
 }
 
 func GetExecutorToken() string {
