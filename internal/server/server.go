@@ -463,6 +463,12 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(path, "assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
+			// Go's builtin MIME table does not know .webmanifest and the
+			// router has no /etc/mime.types, so without this the browser
+			// gets it as text and ignores the manifest.
+			if strings.HasSuffix(path, ".webmanifest") {
+				w.Header().Set("Content-Type", "application/manifest+json")
+			}
 			http.FileServer(http.FS(dist)).ServeHTTP(w, r)
 			return
 		}
