@@ -557,6 +557,7 @@ const I18N = {
     const video = document.getElementById("vmodal-video");
     let vLastFocus = null;
     function vOpen(e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
       vLastFocus = e && e.currentTarget;
       vmodal.hidden = false;
       requestAnimationFrame(() => vmodal.classList.add("open"));
