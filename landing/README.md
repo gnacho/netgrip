@@ -5,15 +5,20 @@ server (`/opt/netgrip-web/public`). No build step: plain HTML + CSS + JS.
 
 ## Structure
 
-- `index.html` - the whole page (single-file sections)
+- `index.html` - the whole page: hero with the 40 second promo, why switch,
+  features, screenshots, install, Android, community
 - `styles.css` - theme (light/dark via `data-theme`), canvas-based look
 - `app.js` - ES/EN i18n dictionary (`data-i18n` attributes in the HTML),
-  theme toggle, mobile nav, star count, reveal-on-scroll
+  theme toggle, mobile nav, star count, reveal-on-scroll, hero video, install
+  copy button and video modal
 - `announcements.json` - in-app announcement channel; the NetGrip panel
   fetches this file and shows matching entries. Schema:
   `id`, `urgency` ("info" | "warn"), `title`/`body`/`urlLabel` as
   `{ "es": ..., "en": ... }`, `url`, `starts`, `expires` (YYYY-MM-DD)
-- `assets/` - screenshots (`.webp` served, `.png` sources)
+- `assets/` - screenshots (`.webp` served, `.png` sources), the Android app
+  screens, the hero video (`netgrip-promo-40s.mp4`), its
+  `promo-hero-poster.webp` cover and `promo-hero-poster.jpg` for the
+  VideoObject metadata
 - `og.png`, `robots.txt`, `sitemap.xml`
 
 ## Editing rules
