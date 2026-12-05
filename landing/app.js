@@ -25,11 +25,14 @@ const I18N = {
     "a11y.prev": "Ver la captura anterior",
     "a11y.next": "Ver la captura siguiente",
     "a11y.lightbox": "Imagen ampliada de NetGrip",
+    "a11y.video": "Vídeo de NetGrip",
+    "a11y.closeVideo": "Cerrar el vídeo",
 
     "nav.features": "Funcionalidades",
     "nav.what": "Qué es",
     "nav.shots": "Capturas",
     "nav.android": "Android",
+    "nav.new": "Nuevo",
     "nav.community": "Comunidad",
     "nav.github": "GitHub",
     "nav.demo": "Demo",
@@ -41,6 +44,7 @@ const I18N = {
     "hero.fact": "4 MB el binario instalado · cero runtimes · dos paquetes extra en OpenWrt",
     "hero.ctaDemo": "Probar la demo",
     "hero.ctaGithub": "Ver en GitHub",
+    "hero.ctaVideo": "Ver el vídeo · 40 s",
     "hero.micro": "La demo es de juguete: datos de ejemplo, nada se aplica de verdad.",
     "hero.shotAlt": "Panel Overview de NetGrip en modo claro: salud del router, tráfico en vivo y CPU por núcleos",
     "hero.shotAltDark": "Panel Overview de NetGrip en modo oscuro: salud del router, tráfico en vivo y CPU por núcleos",
@@ -146,33 +150,6 @@ const I18N = {
     "shots.alt4": "Pantalla de diagnóstico de NetGrip con autochequeo explicado y herramientas ping, traceroute, DNS y puerto",
     "shots.alt5": "Panel Overview de NetGrip en modo oscuro con gráficos de tráfico",
 
-    "android.eyebrow": "One more thing",
-    "android.title": "NetGrip también vive en tu bolsillo.",
-    "android.sub": "Una app Android nativa, escrita en Kotlin y Compose, no la web metida en un marco. Se empareja con un token por dispositivo y cubre las tareas del día a día del panel, también las escrituras: cada cambio se confirma y se puede deshacer.",
-    "android.videoAria": "Vídeo de presentación de NetGrip, 40 segundos, con las funciones del panel y la app Android",
-    "android.videoCap": "El tour de 40 segundos: un binario, tres interfaces y la app Android al final.",
-    "android.videoDesc": "Un repaso rápido: un solo binario para router, punto de acceso y switch; un interruptor para AdGuard, Tailscale, WireGuard y SQM; cambio de rango LAN con vuelta atrás; y el panel en el móvil.",
-    "android.videoFallback": "Tu navegador no puede reproducir el vídeo. <a href=\"assets/netgrip-promo.mp4\">Descárgalo aquí</a>.",
-    "android.f1.t": "El panel, en nativo",
-    "android.f1.d": "Salud, CPU, memoria, firmware y la gráfica de 1, 6 o 24 horas con guía al tocar. Compose y los mismos iconos Lucide del panel.",
-    "android.f2.t": "Clientes y WiFi",
-    "android.f2.d": "Renombrar, cambiar el tipo, bloquear por banda, fijar la IP o despertar un equipo. Clave, canal, potencia, invitados, IoT y horarios semanales.",
-    "android.f3.t": "Cambios con vuelta atrás",
-    "android.f3.d": "Toda escritura pide confirmación, enseña el error del router y relee el estado. WiFi arma la ventana de reversión con cuenta atrás.",
-    "android.f4.t": "Tráfico con nombres",
-    "android.f4.d": "Bytes por dispositivo, protocolos, apps y sitios tal como los mide el router. Cuota, límite de velocidad y horario parental por equipo.",
-    "android.f5.t": "SQM y acceso remoto",
-    "android.f5.d": "Nota de bufferbloat, tasas aplicables, Tailscale, WireGuard, OpenVPN, DDNS y lo expuesto a Internet, con aviso antes de publicar.",
-    "android.f6.t": "Flota y copias",
-    "android.f6.d": "Varios routers, adopción con su contraseña, actualización por lotes con resultado por nodo y reinicio de flota. Snapshots con comparación y restauración.",
-    "android.f7.t": "Ajustes y diagnóstico",
-    "android.f7.d": "Reinicio, contraseña, firmware con owut, actualización del panel programada, avisos Telegram, ntfy y email, autotest y ping, ruta, DNS y puertos.",
-    "android.f8.t": "Empareja sin contraseña",
-    "android.f8.d": "Token por dispositivo guardado cifrado, QR, rol viewer de solo lectura y confirmación de la huella. Varias redes y routers, cada uno con su sesión.",
-    "android.ctaApp": "Descargar NetGrip Android",
-    "android.ctaCode": "Ver el código",
-    "android.note": "APK firmado en GitHub Releases · Android 8 o superior · AGPL-3.0 · misma app, sin WebView",
-
     "comm.eyebrow": "Comunidad",
     "comm.title": "Libre hoy, libre siempre.",
     "comm.p": "NetGrip es AGPL y lo seguirá siendo: sin planes de pago, sin funciones capadas, sin sorpresas. El rumbo lo decide la comunidad en GitHub: issues, ideas, traducciones y código.",
@@ -190,6 +167,28 @@ const I18N = {
     "cta.demo": "Probar la demo",
     "cta.github": "Ver en GitHub",
     "cta.micro": "5 minutos en la demo, sin instalar nada.",
+    "omt.kicker": "Ah, y una cosa más…",
+    "omt.title": "NetGrip, en tu bolsillo.",
+    "omt.sub": "NetGrip Mobile es la app nativa para Android: todos tus routers, puntos de acceso y switches, en todas tus redes. Libre y AGPL, como el panel.",
+    "omt.m1.t": "Todas tus redes, una app",
+    "omt.m1.d": "Casa, oficina, el pueblo: cada router con su sesión cifrada. En la LAN cuando estás en casa, por Tailscale cuando no.",
+    "omt.m2.t": "Actualiza la flota entera",
+    "omt.m2.d": "Comprueba versión y alcance de todos a la vez y actualiza de uno en uno, con el resultado de cada equipo.",
+    "omt.m3.t": "Adopta y reinicia",
+    "omt.m3.d": "Los equipos nuevos se anuncian en la LAN: adóptalos desde el móvil. Reiniciar toda la flota es una acción.",
+    "omt.m4.t": "Empareja con un QR",
+    "omt.m4.d": "Un token por dispositivo, también de solo lectura para la familia, y revocable sin cambiar la contraseña.",
+    "omt.m5.t": "WiFi, clientes y tráfico",
+    "omt.m5.d": "Cambia claves y canales con ventana de reversión, bloquea un dispositivo y ponle cuota, límite u horario.",
+    "omt.m6.t": "Segura por defecto",
+    "omt.m6.d": "La contraseña no se guarda, la sesión va cifrada en el Keystore de Android y cada router tiene su huella TLS.",
+    "omt.ctaApk": "Descargar para Android",
+    "omt.ctaCode": "Código de la app",
+    "omt.ctaVideo": "Verla en el vídeo",
+    "omt.micro": "Android 8.0 o superior · AGPL-3.0 · Sin cuentas ni nube, igual que el panel. Capturas con datos de ejemplo.",
+    "omt.alt1": "NetGrip Mobile: lista de redes guardadas",
+    "omt.alt2": "NetGrip Mobile: dispositivos de una red con rol y estado",
+    "omt.alt3": "NetGrip Mobile: panel con la salud del router y el tráfico de 24 horas",
 
     "footer.tag": "NetGrip es software libre (AGPL) hecho por su comunidad.",
     "footer.disclaimer": "OpenWrt es una marca de su proyecto; NetGrip no está afiliado oficialmente.",
@@ -207,11 +206,14 @@ const I18N = {
     "a11y.prev": "View the previous screenshot",
     "a11y.next": "View the next screenshot",
     "a11y.lightbox": "Enlarged NetGrip image",
+    "a11y.video": "NetGrip video",
+    "a11y.closeVideo": "Close the video",
 
     "nav.features": "Features",
     "nav.what": "What it is",
     "nav.shots": "Screenshots",
     "nav.android": "Android",
+    "nav.new": "New",
     "nav.community": "Community",
     "nav.github": "GitHub",
     "nav.demo": "Demo",
@@ -223,6 +225,7 @@ const I18N = {
     "hero.fact": "4 MB installed binary · zero runtimes · two extra OpenWrt packages",
     "hero.ctaDemo": "Try the demo",
     "hero.ctaGithub": "View on GitHub",
+    "hero.ctaVideo": "Watch the video · 40 s",
     "hero.micro": "The demo is a playground: sample data, nothing is applied for real.",
     "hero.shotAlt": "NetGrip Overview dashboard in light mode: router health, live traffic and per-core CPU",
     "hero.shotAltDark": "NetGrip Overview dashboard in dark mode: router health, live traffic and per-core CPU",
@@ -328,33 +331,6 @@ const I18N = {
     "shots.alt4": "NetGrip diagnostics screen with an explained self-test plus ping, traceroute, DNS and port tools",
     "shots.alt5": "NetGrip Overview dashboard in dark mode with traffic charts",
 
-    "android.eyebrow": "One more thing",
-    "android.title": "NetGrip lives in your pocket too.",
-    "android.sub": "A native Android app in Kotlin and Compose, not the web panel in a frame. It pairs with a per-device token and covers the day-to-day panel, writes included: every change is confirmed and can be rolled back.",
-    "android.videoAria": "NetGrip 40 second promo video, with the panel features and the Android app",
-    "android.videoCap": "The 40 second tour: one binary, three interfaces and the Android app at the end.",
-    "android.videoDesc": "A quick pass: one binary for router, access point and switch; one switch for AdGuard, Tailscale, WireGuard and SQM; a LAN range change with rollback; and the panel on your phone.",
-    "android.videoFallback": "Your browser cannot play this video. <a href=\"assets/netgrip-promo.mp4\">Download it here</a>.",
-    "android.f1.t": "The panel, natively",
-    "android.f1.d": "Health, CPU, memory, firmware and the 1, 6 or 24 hour chart with a touch crosshair. Compose and the same Lucide icons as the panel.",
-    "android.f2.t": "Clients and Wi-Fi",
-    "android.f2.d": "Rename, change the type, block per band, pin the IP or wake a device. Key, channel, power, guest, IoT and weekly schedules.",
-    "android.f3.t": "Changes you can undo",
-    "android.f3.d": "Every write asks for confirmation, shows the router error and re-reads the state. Wi-Fi arms the rollback window with a countdown.",
-    "android.f4.t": "Traffic with names",
-    "android.f4.d": "Bytes per device, protocols, apps and sites as the router measured them. Quota, bandwidth limit and parental schedule per device.",
-    "android.f5.t": "SQM and remote access",
-    "android.f5.d": "Bufferbloat grade, rates, Tailscale, WireGuard, OpenVPN, DDNS and what is exposed to the Internet, with a warning first.",
-    "android.f6.t": "Fleet and snapshots",
-    "android.f6.d": "Several routers, adoption with their password, batch updates with a per-node result and fleet reboot. Snapshots with a diff and restore.",
-    "android.f7.t": "Settings and diagnostics",
-    "android.f7.d": "Reboot, password, firmware with owut, scheduled panel updates, Telegram, ntfy and email alerts, self test and ping, traceroute, DNS and ports.",
-    "android.f8.t": "Pair without the password",
-    "android.f8.d": "Encrypted per-device token, QR, read-only viewer role and certificate fingerprint confirmation. Several networks and routers, each with its own session.",
-    "android.ctaApp": "Get NetGrip for Android",
-    "android.ctaCode": "View the source",
-    "android.note": "Signed APK on GitHub Releases · Android 8 or newer · AGPL-3.0 · native, no WebView",
-
     "comm.eyebrow": "Community",
     "comm.title": "Free today, free forever.",
     "comm.p": "NetGrip is AGPL and will stay that way: no paid plans, no crippled features, no surprises. The community steers the project on GitHub: issues, ideas, translations and code.",
@@ -372,6 +348,28 @@ const I18N = {
     "cta.demo": "Try the demo",
     "cta.github": "View on GitHub",
     "cta.micro": "5 minutes in the demo, nothing to install.",
+    "omt.kicker": "Oh, and one more thing…",
+    "omt.title": "NetGrip, in your pocket.",
+    "omt.sub": "NetGrip Mobile is the native Android app: every router, access point and switch, across all your networks. Free and AGPL, like the panel.",
+    "omt.m1.t": "Every network, one app",
+    "omt.m1.d": "Home, office, the cabin: each router keeps its own encrypted session. Over the LAN at home, over Tailscale when you are not.",
+    "omt.m2.t": "Update the whole fleet",
+    "omt.m2.d": "Check version and reachability of every device at once, then update them one at a time with a result for each.",
+    "omt.m3.t": "Adopt and reboot",
+    "omt.m3.d": "New devices announce themselves on the LAN: adopt them from your phone. Rebooting the whole fleet is one action.",
+    "omt.m4.t": "Pair with a QR code",
+    "omt.m4.d": "One token per device, read-only ones for the family too, revocable without changing the password.",
+    "omt.m5.t": "Wi-Fi, clients and traffic",
+    "omt.m5.d": "Change keys and channels with a rollback window, block a device and give it a quota, a limit or a schedule.",
+    "omt.m6.t": "Secure by default",
+    "omt.m6.d": "The password is never stored, the session is encrypted in the Android Keystore and every router has its TLS fingerprint.",
+    "omt.ctaApk": "Download for Android",
+    "omt.ctaCode": "App source code",
+    "omt.ctaVideo": "See it in the video",
+    "omt.micro": "Android 8.0 or later · AGPL-3.0 · No accounts, no cloud, just like the panel. Screens use sample data.",
+    "omt.alt1": "NetGrip Mobile: list of saved networks",
+    "omt.alt2": "NetGrip Mobile: devices of a network with role and status",
+    "omt.alt3": "NetGrip Mobile: dashboard with router health and 24-hour traffic",
 
     "footer.tag": "NetGrip is free software (AGPL) made by its community.",
     "footer.disclaimer": "OpenWrt is a trademark of its project; NetGrip is not officially affiliated.",
@@ -551,6 +549,35 @@ const I18N = {
     }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
 
     revealEls.forEach((el) => io.observe(el));
+  }
+
+  /* ---------- Vídeo de 40 s: modal con sonido, solo al pedirlo ---------- */
+  const vmodal = document.getElementById("vmodal");
+  if (vmodal) {
+    const video = document.getElementById("vmodal-video");
+    let vLastFocus = null;
+    function vOpen(e) {
+      vLastFocus = e && e.currentTarget;
+      vmodal.hidden = false;
+      requestAnimationFrame(() => vmodal.classList.add("open"));
+      try { video.currentTime = 0; } catch (err) { /* noop */ }
+      const p = video.play();
+      if (p && typeof p.catch === "function") p.catch(() => { /* el usuario puede pulsar play */ });
+      vmodal.querySelector(".vmodal-close").focus();
+      document.body.style.overflow = "hidden";
+    }
+    function vClose() {
+      video.pause();
+      vmodal.classList.remove("open");
+      document.body.style.overflow = "";
+      window.setTimeout(() => { vmodal.hidden = true; }, reducedMotion ? 0 : 180);
+      if (vLastFocus && typeof vLastFocus.focus === "function") vLastFocus.focus();
+    }
+    document.querySelectorAll("[data-video-open]").forEach((b) => b.addEventListener("click", vOpen));
+    vmodal.querySelectorAll("[data-video-close]").forEach((b) => b.addEventListener("click", vClose));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !vmodal.hidden) vClose();
+    });
   }
 
   /* ---------- Lightbox: capturas a tamano real (1440px) ---------- */

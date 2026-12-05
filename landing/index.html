@@ -68,10 +68,10 @@
         "@type": "VideoObject",
         "name": "NetGrip in 40 seconds",
         "description": "A 40 second tour of NetGrip: one binary for router, access point and switch, one switch for AdGuard, Tailscale, WireGuard and SQM, a LAN range change with rollback, and the Android app.",
-        "thumbnailUrl": "https://netgrip.cloudless.club/assets/netgrip-promo-poster.jpg",
+        "thumbnailUrl": "https://netgrip.cloudless.club/assets/promo-poster.jpg",
         "uploadDate": "2026-12-05",
         "duration": "PT40S",
-        "contentUrl": "https://netgrip.cloudless.club/assets/netgrip-promo.mp4"
+        "contentUrl": "https://netgrip.cloudless.club/assets/netgrip-promo-40s.mp4"
       },
       {
         "@type": "FAQPage",
@@ -126,7 +126,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232E6BE6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 16 0'/%3E%3Cpath d='M7.5 12a4.5 4.5 0 0 1 9 0'/%3E%3Ccircle cx='12' cy='13' r='1.6' fill='%232E6BE6' stroke='none'/%3E%3Cpath d='M12 15v5'/%3E%3Cpath d='M9 20h6'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -156,7 +156,7 @@
         <a class="nav-link" href="#funciones" data-i18n="nav.features">Funcionalidades</a>
         <a class="nav-link" href="#que-es" data-i18n="nav.what">Qué es</a>
         <a class="nav-link" href="#capturas" data-i18n="nav.shots">Capturas</a>
-        <a class="nav-link" href="#android" data-i18n="nav.android">Android</a>
+        <a class="nav-link nav-link--new" href="#android"><span data-i18n="nav.android">Android</span> <span class="nav-new" data-i18n="nav.new">Nuevo</span></a>
         <a class="nav-link" href="#comunidad" data-i18n="nav.community">Comunidad</a>
         <div class="nav-mobile-actions">
           <a class="btn btn--outline btn--sm" href="https://github.com/gnacho/netgrip" data-url="repo" target="_blank" rel="noopener">
@@ -227,6 +227,10 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
             <span data-i18n="hero.ctaGithub">Ver en GitHub</span>
           </a>
+          <button class="btn btn--outline btn--lg" type="button" data-video-open>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/></svg>
+            <span data-i18n="hero.ctaVideo">Ver el vídeo · 40 s</span>
+          </button>
         </div>
         <p class="hero-micro reveal" data-i18n="hero.micro">La demo es de juguete: datos de ejemplo, nada se aplica de verdad.</p>
 
@@ -524,85 +528,62 @@
       </div>
     </section>
 
-    <!-- ============ 6b. ONE MORE THING: ANDROID ============ -->
-    <section class="section section--android" id="android">
+    <!-- ============ 6b. ONE MORE THING: NETGRIP MOBILE ============ -->
+    <section class="section omt" id="android">
       <div class="container">
-        <div class="section-head reveal">
-          <p class="onemore">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
-            <span data-i18n="android.eyebrow">One more thing</span>
-          </p>
-          <h2 class="section-title" data-i18n="android.title">NetGrip también vive en tu bolsillo.</h2>
-          <p class="section-p section-p--center" data-i18n="android.sub">Una app Android nativa, escrita en Kotlin y Compose, no la web metida en un marco. Se empareja con un token por dispositivo y cubre las tareas del día a día del panel, también las escrituras: cada cambio se confirma y se puede deshacer.</p>
+        <div class="omt-head reveal">
+          <p class="omt-kicker" data-i18n="omt.kicker">Ah, y una cosa más…</p>
+          <h2 class="omt-title" data-i18n="omt.title">NetGrip, en tu bolsillo.</h2>
+          <p class="omt-sub" data-i18n="omt.sub">NetGrip Mobile es la app nativa para Android: todos tus routers, puntos de acceso y switches, en todas tus redes. Libre y AGPL, como el panel.</p>
         </div>
-
-        <figure class="android-video reveal">
-          <div class="android-video-shell">
-            <video controls preload="none" playsinline poster="assets/netgrip-promo-poster.jpg" width="1280" height="720" aria-label="Vídeo de presentación de NetGrip, 40 segundos" data-i18n-aria="android.videoAria">
-              <source src="assets/netgrip-promo.mp4" type="video/mp4">
-              <p data-i18n="android.videoFallback">Tu navegador no puede reproducir el vídeo. <a href="assets/netgrip-promo.mp4">Descárgalo aquí</a>.</p>
-            </video>
+        <div class="omt-grid">
+          <div class="omt-phones reveal">
+            <figure class="omt-phone omt-phone--l"><img src="assets/mobile-networks.webp" width="540" height="1200" loading="lazy" alt="NetGrip Mobile: lista de redes guardadas" data-i18n-alt="omt.alt1"></figure>
+            <figure class="omt-phone omt-phone--r"><img src="assets/mobile-devices.webp" width="540" height="1200" loading="lazy" alt="NetGrip Mobile: dispositivos de una red con rol y estado" data-i18n-alt="omt.alt2"></figure>
+            <figure class="omt-phone omt-phone--c"><img src="assets/mobile-dashboard.webp" width="540" height="1200" loading="lazy" alt="NetGrip Mobile: panel con la salud del router y el tráfico de 24 horas" data-i18n-alt="omt.alt3"></figure>
           </div>
-          <figcaption>
-            <strong data-i18n="android.videoCap">El tour de 40 segundos: un binario, tres interfaces y la app Android al final.</strong>
-            <span data-i18n="android.videoDesc">Un repaso rápido: un solo binario para router, punto de acceso y switch; un interruptor para AdGuard, Tailscale, WireGuard y SQM; cambio de rango LAN con vuelta atrás; y el panel en el móvil.</span>
-          </figcaption>
-        </figure>
-
-        <div class="feat-grid android-feats">
-          <article class="card feat-card reveal">
-            <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span>
-            <h3 data-i18n="android.f1.t">El panel, en nativo</h3>
-            <p data-i18n="android.f1.d">Salud, CPU, memoria, firmware y la gráfica de 1, 6 o 24 horas con guía al tocar. Compose y los mismos iconos Lucide del panel.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg></span>
-            <h3 data-i18n="android.f2.t">Clientes y WiFi</h3>
-            <p data-i18n="android.f2.d">Renombrar, cambiar el tipo, bloquear por banda, fijar la IP o despertar un equipo. Clave, canal, potencia, invitados, IoT y horarios semanales.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span>
-            <h3 data-i18n="android.f3.t">Cambios con vuelta atrás</h3>
-            <p data-i18n="android.f3.d">Toda escritura pide confirmación, enseña el error del router y relee el estado. WiFi arma la ventana de reversión con cuenta atrás.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
-            <h3 data-i18n="android.f4.t">Tráfico con nombres</h3>
-            <p data-i18n="android.f4.d">Bytes por dispositivo, protocolos, apps y sitios tal como los mide el router. Cuota, límite de velocidad y horario parental por equipo.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
-            <h3 data-i18n="android.f5.t">SQM y acceso remoto</h3>
-            <p data-i18n="android.f5.d">Nota de bufferbloat, tasas aplicables, Tailscale, WireGuard, OpenVPN, DDNS y lo expuesto a Internet, con aviso antes de publicar.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--teal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span>
-            <h3 data-i18n="android.f6.t">Flota y copias</h3>
-            <p data-i18n="android.f6.d">Varios routers, adopción con su contraseña, actualización por lotes con resultado por nodo y reinicio de flota. Snapshots con comparación y restauración.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg></span>
-            <h3 data-i18n="android.f7.t">Ajustes y diagnóstico</h3>
-            <p data-i18n="android.f7.d">Reinicio, contraseña, firmware con owut, actualización del panel programada, avisos Telegram, ntfy y email, autotest y ping, ruta, DNS y puertos.</p>
-          </article>
-          <article class="card feat-card reveal">
-            <span class="tile tile--violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg></span>
-            <h3 data-i18n="android.f8.t">Empareja sin contraseña</h3>
-            <p data-i18n="android.f8.d">Token por dispositivo guardado cifrado, QR, rol viewer de solo lectura y confirmación de la huella. Varias redes y routers, cada uno con su sesión.</p>
-          </article>
+          <ul class="omt-list">
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></svg></span>
+            <div><h3 data-i18n="omt.m1.t">Todas tus redes, una app</h3><p data-i18n="omt.m1.d">Casa, oficina, el pueblo: cada router con su sesión cifrada. En la LAN cuando estás en casa, por Tailscale cuando no.</p></div>
+          </li>
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+            <div><h3 data-i18n="omt.m2.t">Actualiza la flota entera</h3><p data-i18n="omt.m2.d">Comprueba versión y alcance de todos a la vez y actualiza de uno en uno, con el resultado de cada equipo.</p></div>
+          </li>
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+            <div><h3 data-i18n="omt.m3.t">Adopta y reinicia</h3><p data-i18n="omt.m3.d">Los equipos nuevos se anuncian en la LAN: adóptalos desde el móvil. Reiniciar toda la flota es una acción.</p></div>
+          </li>
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg></span>
+            <div><h3 data-i18n="omt.m4.t">Empareja con un QR</h3><p data-i18n="omt.m4.d">Un token por dispositivo, también de solo lectura para la familia, y revocable sin cambiar la contraseña.</p></div>
+          </li>
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></span>
+            <div><h3 data-i18n="omt.m5.t">WiFi, clientes y tráfico</h3><p data-i18n="omt.m5.d">Cambia claves y canales con ventana de reversión, bloquea un dispositivo y ponle cuota, límite u horario.</p></div>
+          </li>
+          <li class="omt-item reveal">
+            <span class="omt-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+            <div><h3 data-i18n="omt.m6.t">Segura por defecto</h3><p data-i18n="omt.m6.d">La contraseña no se guarda, la sesión va cifrada en el Keystore de Android y cada router tiene su huella TLS.</p></div>
+          </li>
+          </ul>
         </div>
-
-        <div class="android-actions reveal">
+        <div class="omt-ctas reveal">
           <a class="btn btn--primary btn--lg" href="https://github.com/gnacho/netgrip-mobile/releases/latest" target="_blank" rel="noopener">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
-            <span data-i18n="android.ctaApp">Descargar NetGrip Android</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span data-i18n="omt.ctaApk">Descargar para Android</span>
           </a>
           <a class="btn btn--outline btn--lg" href="https://github.com/gnacho/netgrip-mobile" target="_blank" rel="noopener">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-            <span data-i18n="android.ctaCode">Ver el código</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span data-i18n="omt.ctaCode">Código de la app</span>
           </a>
+          <button class="btn btn--outline btn--lg" type="button" data-video-open>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/></svg>
+            <span data-i18n="omt.ctaVideo">Verla en el vídeo</span>
+          </button>
         </div>
-        <p class="android-note reveal" data-i18n="android.note">APK firmado en GitHub Releases · Android 8 o superior · AGPL-3.0 · misma app, sin WebView</p>
+        <p class="omt-micro" data-i18n="omt.micro">Android 8.0 o superior · AGPL-3.0 · Sin cuentas ni nube, igual que el panel.</p>
       </div>
     </section>
 
@@ -685,6 +666,18 @@
     </div>
   </footer>
 
+  <div class="vmodal" id="vmodal" role="dialog" aria-modal="true" aria-label="Vídeo de NetGrip" data-i18n-aria="a11y.video" hidden>
+    <div class="vmodal-backdrop" data-video-close></div>
+    <div class="vmodal-box">
+      <button class="vmodal-close" type="button" data-video-close aria-label="Cerrar el vídeo" data-i18n-aria="a11y.closeVideo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+      <video id="vmodal-video" controls playsinline preload="none" poster="assets/promo-poster.webp" width="1920" height="1080">
+        <source src="assets/netgrip-promo-40s.mp4" type="video/mp4">
+      </video>
+    </div>
+  </div>
+
   <!-- ============ LIGHTBOX (capturas a tamano real) ============ -->
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Imagen ampliada" data-i18n-aria="a11y.lightbox" hidden>
     <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
@@ -705,6 +698,6 @@
 
   <script data-goatcounter="https://stats.netgrip.cloudless.club/count" async src="https://stats.netgrip.cloudless.club/count.js"></script>
   <script defer src="https://stat.domatix.com/script.js" data-website-id="bdd62a39-252f-4c9e-886b-4804ce9873d9"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
