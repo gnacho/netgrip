@@ -797,18 +797,18 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 @media (min-width: 1200px) { .hero-cta-gh { display: none; } }
 
 /* Por qué: LuCI frente a NetGrip, dos columnas de la misma altura. */
-.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
 .cmp {
-  border-radius: 20px; padding: 28px; border: 1px solid var(--border); background: var(--surface);
+  border-radius: 20px; padding: 24px; border: 1px solid var(--border); background: var(--surface);
   box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
 }
-.cmp header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.cmp header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .cmp-tag { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .cmp-tag--ng { color: var(--accent-ink); }
 .cmp-count { font-size: 14px; font-weight: 700; color: var(--muted); background: var(--surface-2); padding: 6px 12px; border-radius: 999px; }
 .cmp-count--ng { color: var(--green); background: var(--green-soft); }
 .cmp--luci { background: var(--surface-2); }
-.cmp-steps { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.cmp-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .cmp-steps li { display: flex; gap: 14px; align-items: flex-start; }
 .cmp-n {
   flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
@@ -834,8 +834,9 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 .why-item p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 
 /* Qué es: cabecera centrada y dos columnas alineadas arriba. */
-.what-grid { align-items: start; grid-template-columns: 1.2fr 1fr; }
+.what-grid { align-items: stretch; grid-template-columns: 1.2fr 1fr; }
 .what-card { justify-content: flex-start; }
+.what-card .what-card-text:last-child { margin-top: auto; }
 
 /* Capturas: rejilla regular de 2 x 3, todas del mismo tamaño. */
 .shots-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; gap: 32px 28px; }
@@ -876,4 +877,14 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 @media (max-width: 600px) {
   .hero-video { border-radius: 14px; }
   .hero-sound { left: 10px; bottom: 10px; padding: 8px 12px; font-size: 13px; }
+}
+
+/* Las rejillas de la reforma respetan los breakpoints antiguos: una columna
+   en tablet y movil. */
+@media (max-width: 1080px) {
+  .what-grid { grid-template-columns: 1fr; gap: 36px; }
+  .what-card { max-width: 560px; }
+}
+@media (max-width: 860px) {
+  .shots-grid { grid-template-columns: 1fr; }
 }
