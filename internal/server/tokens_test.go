@@ -172,3 +172,45 @@ func TestTokenEndpointsListWhatWasIssued(t *testing.T) {
 		t.Fatal("the list leaked a hash")
 	}
 }
+
+// A viewer token is read only, but some reads hand out credentials that can
+// write: the executor token alone drives POST /api/executor/apply. Those
+// stay with the owner.
+func TestViewerCannotReadCredentials(t *testing.T) {
+	s := newTokenServer(t)
+	viewer := pairViewer(t, s)
+	for _, target := range []string{
+		"/api/executor/token",
+		"/api/push-config",
+		"/api/mcp",
+		"/api/config/snapshot/export?id=x",
+	} {
+		rec := doAs(t, s, http.MethodGet, target, "", viewer)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("viewer GET %s = %d, want 403: %s", target, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "token\":\"") {
+			t.Errorf("viewer GET %s leaked a token: %s", target, rec.Body.String())
+		}
+	}
+}
+
+func TestOwnerTokenStillReadsOwnerOnlyRoutes(t *testing.T) {
+	s := newTokenServer(t)
+	rec := doAs(t, s, http.MethodPost, "/api/pair", `{"name":"laptop","role":"owner"}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pair owner = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Link string `json:"link"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	u, _ := url.Parse(out.Link)
+	owner := u.Query().Get("t")
+	if got := doAs(t, s, http.MethodGet, "/api/mcp", "", owner).Code; got == http.StatusForbidden {
+		t.Fatalf("owner token GET /api/mcp = 403")
+	}
+	if got := doAs(t, s, http.MethodGet, "/api/mcp", "", "").Code; got == http.StatusForbidden {
+		t.Fatalf("owner session GET /api/mcp = 403")
+	}
+}
