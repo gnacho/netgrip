@@ -5,7 +5,7 @@ server (`/opt/netgrip-web/public`). No build step: plain HTML + CSS + JS.
 
 ## Structure
 
-- `index.html` - the whole page: hero with the 40 second promo, why switch,
+- `index.html` - the whole page: hero with the 38 second promo, why switch,
   features, screenshots, install, Android, community
 - `styles.css` - theme (light/dark via `data-theme`), canvas-based look
 - `app.js` - ES/EN i18n dictionary (`data-i18n` attributes in the HTML),
@@ -16,7 +16,7 @@ server (`/opt/netgrip-web/public`). No build step: plain HTML + CSS + JS.
   `id`, `urgency` ("info" | "warn"), `title`/`body`/`urlLabel` as
   `{ "es": ..., "en": ... }`, `url`, `starts`, `expires` (YYYY-MM-DD)
 - `assets/` - screenshots (`.webp` served, `.png` sources), the Android app
-  screens, the hero video (`netgrip-promo-40s.mp4`), its
+  screens, the hero video (`netgrip-promo-38s.mp4`), its
   `promo-hero-poster.webp` cover and `promo-hero-poster.jpg` for the
   VideoObject metadata
 - `og.png`, `robots.txt`, `sitemap.xml`

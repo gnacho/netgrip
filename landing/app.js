@@ -160,7 +160,7 @@ const I18N = {
     "nav.install": "Instalar",
     "hero.ctaInstall": "Instálalo en un minuto",
     "hero.sound": "Verlo con sonido",
-    "hero.videoAria": "Vídeo de 40 segundos: NetGrip en acción",
+    "hero.videoAria": "Vídeo de 38 segundos: NetGrip en acción",
     "why.eyebrow": "Por qué cambiar",
     "why.title": "OpenWrt se queda. Lo que cambia es cómo lo usas.",
     "why.sub": "LuCI enseña cada opción. NetGrip te lleva al resultado. Ejemplo: una WiFi de invitados aislada.",
@@ -689,7 +689,7 @@ const I18N = {
     });
   }
 
-  /* ---------- Vídeo de 40 s: modal con sonido, solo al pedirlo ---------- */
+  /* ---------- Vídeo de 38 s: modal con sonido, solo al pedirlo ---------- */
   const vmodal = document.getElementById("vmodal");
   if (vmodal) {
     const video = document.getElementById("vmodal-video");

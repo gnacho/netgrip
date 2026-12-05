@@ -713,7 +713,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
   .omt-phone { width: 180px; }
 }
 
-/* ---------- Vídeo de 40 s en un modal ---------- */
+/* ---------- Vídeo de 38 s en un modal ---------- */
 .vmodal { position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center; padding: 24px; opacity: 0; transition: opacity 180ms ease; }
 .vmodal[hidden] { display: none; }
 .vmodal.open { opacity: 1; }
