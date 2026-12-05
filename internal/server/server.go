@@ -134,6 +134,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/tokens", s.requireAuth(s.handleTokenAdd))
 	s.mux.HandleFunc("DELETE /api/tokens/{name}", s.requireAuth(s.handleTokenDelete))
 	s.mux.HandleFunc("POST /api/pair", s.requireAuth(s.handlePair))
+	s.mux.HandleFunc("GET /api/external-access", s.requireAuth(s.handleExternalAccess))
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/board", s.requireAuth(s.handleBoard))
 	s.mux.HandleFunc("GET /api/system", s.requireAuth(s.handleSystem))
@@ -364,6 +365,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ntfy", s.requireAuth(s.handleNtfySet))
 	s.mux.HandleFunc("POST /api/ntfy/test", s.requireAuth(s.handleNtfyTest))
 	s.mux.HandleFunc("GET /api/fleet", s.requireAuth(s.handleFleetGet))
+	s.mux.HandleFunc("POST /api/fleet/pair", s.requireAuth(s.handleFleetPair))
 	s.mux.HandleFunc("POST /api/fleet", s.requireAuth(s.handleFleetAdd))
 	s.mux.HandleFunc("DELETE /api/fleet", s.requireAuth(s.handleFleetDelete))
 	s.mux.HandleFunc("POST /api/fleet/check", s.requireAuth(s.handleFleetCheck))
@@ -460,6 +462,12 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 			// produces a different URL: they can be cached forever.
 			if strings.HasPrefix(path, "assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			// Go's builtin MIME table does not know .webmanifest and the
+			// router has no /etc/mime.types, so without this the browser
+			// gets it as text and ignores the manifest.
+			if strings.HasSuffix(path, ".webmanifest") {
+				w.Header().Set("Content-Type", "application/manifest+json")
 			}
 			http.FileServer(http.FS(dist)).ServeHTTP(w, r)
 			return
@@ -3841,6 +3849,28 @@ func (s *Server) handleFleetGet(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"nodes": nodes})
+}
+
+// handleFleetPair mints one device token per fleet node, using the fleet
+// password the gateway already stores for each peer. The phone calls this
+// after importing the fleet so every router works without a password.
+// Only an owner can reach it: the viewer guard in requireAuth refuses POST.
+func (s *Server) handleFleetPair(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs  []string `json:"ids"`
+		Name string   `json:"name"`
+		Role string   `json:"role"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	results, err := modules.PairFleetNodes(req.IDs, req.Name, req.Role)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"nodes": results})
 }
 
 func (s *Server) handleFleetAdd(w http.ResponseWriter, r *http.Request) {

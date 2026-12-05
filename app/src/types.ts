@@ -2062,6 +2062,8 @@ export interface PairLink {
   name: string;
   role: string;
   url: string;
+  /** Address the phone uses away from the LAN, empty when the router has none. */
+  external_url?: string;
   link: string;
 }
 
