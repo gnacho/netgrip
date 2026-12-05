@@ -295,7 +295,7 @@ ul { padding: 0; list-style: none; }
 .section-head .section-p { margin-bottom: 0; }
 
 /* ---------- Hero ---------- */
-.hero { padding: 88px 0 40px; text-align: center; }
+.hero { padding: 88px 0 40px; text-align: center; overflow: clip; }
 .hero-title {
   font-size: clamp(42px, 7.2vw, 76px); font-weight: 800; letter-spacing: -0.035em;
   margin-bottom: 22px;
@@ -308,20 +308,6 @@ ul { padding: 0; list-style: none; }
 }
 .hero-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
 .hero-micro { color: var(--muted); font-size: 13.5px; }
-
-/* Dato objetivo del hero: el peso del binario, sin adornos. */
-.hero-fact {
-  display: inline-block;
-  margin: 0 auto 30px;
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  box-shadow: var(--shadow-sm);
-}
 
 /* ---------- Peso vs funciones ---------- */
 .section--weight { padding-top: 24px; }
@@ -786,6 +772,29 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 }
 .hero-sound:hover { background: rgba(7, 9, 13, 0.9); transform: translateY(-1px); }
 .hero-video.has-sound .hero-sound { display: none; }
+
+/* Hero en dos columnas desde 1200 px: mensaje a la izquierda, vídeo a la
+   derecha, todo en la primera pantalla. Por debajo se apila centrado. */
+@media (min-width: 1200px) {
+  .hero { padding: 64px 0 56px; text-align: left; }
+  .hero .container.hero-inner {
+    max-width: min(1280px, 100%);
+    display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 56px; align-items: center;
+  }
+  .hero-title { font-size: clamp(44px, 4.2vw, 62px); line-height: 1.04; }
+  .hero-sub { margin-left: 0; margin-right: 0; max-width: 34em; }
+  .hero-ctas { justify-content: flex-start; }
+  .hero-visual { margin-top: 0; }
+  .hero-video { max-width: none; }
+  .hero-halo { inset: -18% -10%; }
+}
+@media (min-width: 861px) and (max-width: 1199px) {
+  .hero { padding: 64px 0 40px; }
+  .hero-visual { margin-top: 44px; }
+}
+/* En dos columnas GitHub ya está en la barra: el hero se queda con dos botones. */
+@media (min-width: 1200px) { .hero-cta-gh { display: none; } }
 
 /* Por qué: LuCI frente a NetGrip, dos columnas de la misma altura. */
 .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
