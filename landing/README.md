@@ -16,8 +16,8 @@ server (`/opt/netgrip-web/public`). No build step: plain HTML + CSS + JS.
   `id`, `urgency` ("info" | "warn"), `title`/`body`/`urlLabel` as
   `{ "es": ..., "en": ... }`, `url`, `starts`, `expires` (YYYY-MM-DD)
 - `assets/` - screenshots (`.webp` served, `.png` sources), the Android app
-  screens, the hero video (`netgrip-promo-38s.mp4`), its
-  `promo-hero-poster.webp` cover and `promo-hero-poster.jpg` for the
+  screens, the hero video (`netgrip-promo-38s-v2.mp4`), its
+  `promo-hero-poster-v2.webp` cover and `promo-hero-poster-v2.jpg` for the
   VideoObject metadata
 - `og.png`, `robots.txt`, `sitemap.xml`
 
