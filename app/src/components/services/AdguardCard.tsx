@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Download, ExternalLink, Eye, EyeOff, RefreshCw, Shield, Square } from "lucide-react";
+import { Download, ExternalLink, Eye, EyeOff, RefreshCw, Shield, Square, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
 import type { AdGuardCredentials, DNSConfig } from "../../types";
 import { Button, Card, ConfirmDialog, Field, HelpTip, Input, Pill, SkeletonRows, Toggle, useToast } from "../ui";
@@ -58,6 +58,17 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
 
   const dashboardUrl = `http://${window.location.hostname}:3000`;
   const protection = cfg.adguard_protection;
+  // Memoria y listas (#1016): el pico es lo que decide si la próxima
+  // actualización de filtros cabe en la RAM del router.
+  const rssMB = Math.round((cfg.adguard_rss_kb ?? 0) / 1024);
+  const peakMB = Math.round((cfg.adguard_peak_rss_kb ?? 0) / 1024);
+  const totalMB = Math.round((cfg.adguard_mem_total_kb ?? 0) / 1024);
+  const freeMB = Math.round((cfg.adguard_mem_available_kb ?? 0) / 1024);
+  const rules = cfg.adguard_rules ?? 0;
+  const lists = cfg.adguard_lists ?? 0;
+  const peakPct = totalMB > 0 ? Math.round((peakMB * 100) / totalMB) : 0;
+  const memoryWarn = Boolean(cfg.adguard_memory_warning || cfg.adguard_rules_warning);
+  const fmtRules = rules >= 1000 ? `${Math.round(rules / 1000)}k` : String(rules);
 
   const doEnable = async () => {
     setConfirmEnable(false);
@@ -363,6 +374,46 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
               </Button>
             )}
           </div>
+
+          {cfg.adguard_running && rssMB > 0 && (
+            <>
+              {memoryWarn && (
+                <div className="mt-3 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2.5">
+                  <div className="flex items-start gap-2">
+                    <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-small font-medium">{t("adguard.memoryWarnTitle")}</p>
+                      <div className="mt-0.5 flex flex-col gap-0.5 text-caption text-muted">
+                        {cfg.adguard_rules_warning && <p>{t("adguard.memoryWarnRules", { rules: fmtRules })}</p>}
+                        {cfg.adguard_memory_warning && <p>{t("adguard.memoryWarnPeak", { peak: peakMB, total: totalMB })}</p>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border/60 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-muted w-full sm:w-40 shrink-0">
+                  {t("adguard.memoryTitle")}
+                  <HelpTip title={t("adguard.memoryTitle")} body={t("adguard.memoryHint")} />
+                </span>
+                <span className="text-small text-muted">{t("adguard.memoryNow")}</span>
+                <span className="font-mono text-small">{rssMB} MB</span>
+                <span className="text-border-strong" aria-hidden="true">·</span>
+                <span className="text-small text-muted">{t("adguard.memoryPeak")}</span>
+                <span className="font-mono text-small">{peakMB} MB ({peakPct}%)</span>
+                <span className="text-border-strong" aria-hidden="true">·</span>
+                <span className="text-small text-muted">{t("adguard.memoryTotal")}</span>
+                <span className="font-mono text-small">{totalMB} MB</span>
+                <span className="text-border-strong" aria-hidden="true">·</span>
+                <span className="text-small text-muted">{t("adguard.memoryFree")}</span>
+                <span className="font-mono text-small">{freeMB} MB</span>
+                <span className="text-border-strong" aria-hidden="true">·</span>
+                <span className="text-small text-muted">{t("adguard.memoryRules")}</span>
+                <span className="font-mono text-small">{fmtRules}</span>
+                <span className="text-small text-muted">{t("adguard.memoryLists", { count: lists })}</span>
+              </div>
+            </>
+          )}
 
           {busyWith && (
             <div className="mt-3 flex flex-col gap-1.5" role="status">

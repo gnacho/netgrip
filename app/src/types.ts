@@ -562,6 +562,17 @@ export interface DNSConfig {
   doh_upstreams: string[];
   doh_providers: { id: string; url: string }[];
   hosts: HostEntry[];
+  /** Memoria y listas de AdGuard (#1016). AdGuard duplica los filtros
+   *  mientras actualiza una lista, así que el pico decide si el router
+   *  aguanta la siguiente actualización. */
+  adguard_rss_kb?: number;
+  adguard_peak_rss_kb?: number;
+  adguard_mem_total_kb?: number;
+  adguard_mem_available_kb?: number;
+  adguard_rules?: number;
+  adguard_lists?: number;
+  adguard_memory_warning?: boolean;
+  adguard_rules_warning?: boolean;
 }
 
 export interface AdGuardCredentials {

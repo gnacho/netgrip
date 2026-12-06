@@ -51,6 +51,17 @@ type DNSConfig struct {
 	DohUpstreams []string      `json:"doh_upstreams"`
 	DohProviders []DohProvider `json:"doh_providers"`
 	Hosts        []HostEntry   `json:"hosts"`
+	// AdGuard memory and list size (#1016). AdGuard doubles the filter data
+	// while it updates a list, so the peak RSS and the number of rules are
+	// what decide whether the router has room for the next update.
+	AdGuardRSSKB          int  `json:"adguard_rss_kb,omitempty"`
+	AdGuardPeakRSSKB      int  `json:"adguard_peak_rss_kb,omitempty"`
+	AdGuardMemTotalKB     int  `json:"adguard_mem_total_kb,omitempty"`
+	AdGuardMemAvailableKB int  `json:"adguard_mem_available_kb,omitempty"`
+	AdGuardRules          int  `json:"adguard_rules,omitempty"`
+	AdGuardLists          int  `json:"adguard_lists,omitempty"`
+	AdGuardMemoryWarning  bool `json:"adguard_memory_warning,omitempty"`
+	AdGuardRulesWarning   bool `json:"adguard_rules_warning,omitempty"`
 }
 
 // HostEntry is one line of the custom hosts mapping.
@@ -87,6 +98,9 @@ func ProbeDNS() *DNSConfig {
 		c.AdGuardCredentials = adGuardCredStateNow()
 		if c.AdGuardProtection && c.AdGuardDnsPort > 0 {
 			c.AdGuardClients = adGuardClientsEnabled(adguardClientsFirewallShow(), c.AdGuardDnsPort)
+		}
+		if c.AdGuardRunning {
+			adGuardMemoryAndFilters(c)
 		}
 		c.DohEnabled, c.DohUpstreams = probeDoHState()
 	}
