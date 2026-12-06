@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NetGrip - OpenWrt sin LuCI, con app Android</title>
-  <meta name="description" content="Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android.">
+  <title>NetGrip - OpenWrt para todos, con app Android</title>
+  <meta name="description" content="Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube, con app Android.">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F7F9">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1013">
   <link rel="canonical" href="https://netgrip.cloudless.club/">
@@ -13,8 +13,8 @@
   <link rel="alternate" hreflang="x-default" href="https://netgrip.cloudless.club/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NetGrip">
-  <meta property="og:title" content="NetGrip - OpenWrt sin LuCI, con app Android">
-  <meta property="og:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
+  <meta property="og:title" content="NetGrip - OpenWrt para todos, con app Android">
+  <meta property="og:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube, con app Android nativa.">
   <meta property="og:url" content="https://netgrip.cloudless.club/">
   <meta property="og:image" content="https://netgrip.cloudless.club/og.png">
   <meta property="og:image:width" content="1200">
@@ -23,8 +23,8 @@
   <meta property="og:locale" content="es_ES">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="NetGrip - OpenWrt sin LuCI, con app Android">
-  <meta name="twitter:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android nativa.">
+  <meta name="twitter:title" content="NetGrip - OpenWrt para todos, con app Android">
+  <meta name="twitter:description" content="Servicios detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube, con app Android nativa.">
   <meta name="twitter:image" content="https://netgrip.cloudless.club/og.png">
   <script type="application/ld+json">
   {
@@ -136,7 +136,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=22">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232E6BE6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 16 0'/%3E%3Cpath d='M7.5 12a4.5 4.5 0 0 1 9 0'/%3E%3Ccircle cx='12' cy='13' r='1.6' fill='%232E6BE6' stroke='none'/%3E%3Cpath d='M12 15v5'/%3E%3Cpath d='M9 20h6'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -226,7 +226,7 @@
       <div class="container hero-inner">
         <div class="hero-copy">
         <p class="eyebrow reveal" data-i18n="hero.eyebrow">Software libre · AGPL</p>
-        <h1 class="hero-title reveal" data-i18n="hero.title">Lo mejor de OpenWrt, sin pelearte con LuCI.</h1>
+        <h1 class="hero-title reveal" data-i18n="hero.title">OpenWrt para todos, sin complicaciones.</h1>
         <p class="hero-sub reveal" data-i18n="hero.sub">4 MB en tu router: interruptores, textos claros y vuelta atrás. Sin nube.</p>
         <div class="hero-ctas reveal">
           <a class="btn btn--primary btn--lg" href="#instalar">
@@ -248,9 +248,13 @@
         <div class="hero-visual reveal">
           <div class="hero-halo" aria-hidden="true"></div>
           <div class="hero-video">
-            <video id="hero-video" autoplay muted loop playsinline preload="metadata" poster="assets/promo-hero-poster.webp" width="1280" height="720" aria-label="Vídeo de 38 segundos: NetGrip en acción" data-i18n-aria="hero.videoAria">
+            <video id="hero-video" autoplay muted loop playsinline preload="auto" poster="assets/promo-hero-poster.webp" width="1280" height="720" aria-label="Vídeo de 38 segundos: NetGrip en acción" data-i18n-aria="hero.videoAria">
               <source src="assets/netgrip-promo-38s.mp4" type="video/mp4">
             </video>
+            <div class="hero-loader" id="hero-loader" role="status">
+              <span class="hero-spinner" aria-hidden="true"></span>
+              <span data-i18n="hero.loading">Cargando vídeo…</span>
+            </div>
             <button class="hero-sound" id="hero-sound" type="button">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
               <span data-i18n="hero.sound">Verlo con sonido</span>
@@ -295,7 +299,7 @@
       </div>
     </section>
 
-    <!-- ============ 4. QUÉ ES ============ -->
+    <!-- ============ 4. QUÉ ES Y PESO ============ -->
     <section class="section" id="que-es">
       <div class="container">
         <div class="section-head reveal">
@@ -303,41 +307,31 @@
           <h2 class="section-title" data-i18n="what.title">OpenWrt entero, sin la curva.</h2>
         </div>
         <div class="what-grid">
-        <div class="what-text reveal">
-          <p class="section-p" data-i18n="what.p1">OpenWrt lo tiene todo, pero está pensado para gente técnica.</p>
-          <p class="section-p" data-i18n="what.p2">NetGrip lo pone detrás de interruptores y textos claros.</p>
-                            </div>
-        <aside class="card card--accent what-card reveal">
-          <span class="tile tile--accent">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-          </span>
-          <h3 class="what-card-title" data-i18n="what.cardTitle">Lo propio de NetGrip</h3>
-          <p class="what-card-text" data-i18n="what.cardText">Panel, MQTT, agente de NetPulse y MCP.</p>
-          <p class="what-card-text" data-i18n="what.footprint">10 MB en disco, 15 MB de RAM.</p>
-        </aside>
+          <div class="what-text reveal">
+            <p class="section-p" data-i18n="what.p1">OpenWrt lo tiene todo, pero está pensado para gente técnica.</p>
+            <p class="section-p" data-i18n="what.p2">NetGrip lo pone detrás de interruptores y textos claros.</p>
+          </div>
+          <aside class="card card--accent what-card reveal">
+            <span class="tile tile--accent">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            </span>
+            <h3 class="what-card-title" data-i18n="what.cardTitle">Lo propio de NetGrip</h3>
+            <p class="what-card-text" data-i18n="what.cardText">Panel, MQTT, agente de NetPulse y MCP.</p>
+            <p class="what-card-text" data-i18n="what.footprint">10 MB en disco, 15 MB de RAM.</p>
+          </aside>
         </div>
-      </div>
-    </section>
-
-    <!-- ============ 4b. PESO VS FUNCIONES ============ -->
-    <section class="section section--weight" id="peso">
-      <div class="container">
-        <div class="section-head reveal">
-          <p class="eyebrow" data-i18n="weight.eyebrow">Peso</p>
-          <h2 class="section-title" data-i18n="weight.title">Lo que ocupa.</h2>
-        </div>
-        <div class="weight-grid">
-          <div class="weight-card reveal">
+        <div class="cost-band reveal">
+          <div class="cost-head">
             <p class="weight-kicker" data-i18n="weight.costTitle">Lo que cuesta</p>
             <p class="weight-number" data-i18n="weight.number">4 MB</p>
             <p class="weight-number-note" data-i18n="weight.numberNote">binario e interfaz</p>
-            <ul class="weight-rows">
-              <li><strong data-i18n="weight.cost2t">Cero runtimes</strong><span data-i18n="weight.cost2d">sin PHP, Python, Node ni contenedor</span></li>
-              <li><strong data-i18n="weight.cost3t">Dos paquetes más</strong><span data-i18n="weight.cost3d">ethtool-full y rpcd-mod-rpcsys</span></li>
-              <li><strong data-i18n="weight.cost4t">Ninguna cuenta nueva</strong><span data-i18n="weight.cost4d">la sesión que ya usas</span></li>
-            </ul>
           </div>
-                  </div>
+          <ul class="weight-rows">
+            <li><strong data-i18n="weight.cost2t">Cero runtimes</strong><span data-i18n="weight.cost2d">sin PHP, Python, Node ni contenedor</span></li>
+            <li><strong data-i18n="weight.cost3t">Dos paquetes más</strong><span data-i18n="weight.cost3d">ethtool-full y rpcd-mod-rpcsys</span></li>
+            <li><strong data-i18n="weight.cost4t">Ninguna cuenta nueva</strong><span data-i18n="weight.cost4d">la sesión que ya usas</span></li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -696,6 +690,6 @@
 
   <script data-goatcounter="https://stats.netgrip.cloudless.club/count" async src="https://stats.netgrip.cloudless.club/count.js"></script>
   <script defer src="https://stat.domatix.com/script.js" data-website-id="bdd62a39-252f-4c9e-886b-4804ce9873d9"></script>
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>
