@@ -194,6 +194,17 @@ func pickWGIface(show string) string {
 	return best
 }
 
+// wgEffectivePort is the port the server will listen on, even before the
+// config is committed. Reading listen_port alone returns empty on a fresh or
+// just-deleted interface, which wrote the WAN rule without a port and opened
+// all UDP (#1040).
+func wgEffectivePort() string {
+	if p := uciGet("network." + wgIface + ".listen_port"); p != "" {
+		return p
+	}
+	return wgDefaultPort
+}
+
 // wgRestartIfaceOps restarts the managed interface so peer changes reach the
 // kernel. `network reload` commits them to UCI but leaves a running interface
 // with the old peer set (verified on 25.12.6: the new peer never appeared in
@@ -586,8 +597,9 @@ func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 	set("network."+wgIface, "interface")
 	set("network."+wgIface+".proto", "wireguard")
 	set("network."+wgIface+".private_key", priv)
+	port := wgEffectivePort()
 	if uciGet("network."+wgIface+".listen_port") == "" {
-		set("network."+wgIface+".listen_port", wgDefaultPort)
+		set("network."+wgIface+".listen_port", port)
 	}
 	if uciGet("network."+wgIface+".addresses") == "" {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + wgIface + ".addresses", wgDefaultAddr}})
@@ -608,18 +620,20 @@ func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 		set("firewall."+wgFirewallRule, "rule")
 		set("firewall."+wgFirewallRule+".name", "Allow-netgrip-WireGuard")
 		set("firewall."+wgFirewallRule+".src", src)
-		set("firewall."+wgFirewallRule+".dest_port", uciGet("network."+wgIface+".listen_port"))
+		set("firewall."+wgFirewallRule+".dest_port", port)
 		set("firewall."+wgFirewallRule+".proto", "udp")
 		set("firewall."+wgFirewallRule+".target", "ACCEPT")
-		if zone := wgLanZoneSection(); zone != "" {
-			member := false
-			for _, n := range strings.Fields(uciGet("firewall." + zone + ".network")) {
-				if n == wgIface {
-					member = true
+		if wgZoneSection() == "" {
+			if zone := wgLanZoneSection(); zone != "" {
+				member := false
+				for _, n := range strings.Fields(uciGet("firewall." + zone + ".network")) {
+					if n == wgIface {
+						member = true
+					}
 				}
-			}
-			if !member {
-				ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", wgIface}})
+				if !member {
+					ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", wgIface}})
+				}
 			}
 		}
 		ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"firewall"}})

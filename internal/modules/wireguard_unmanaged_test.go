@@ -60,3 +60,17 @@ network.lan.proto='static'
 		t.Fatalf("unmanaged = %+v, want none", got)
 	}
 }
+
+func TestWGEffectivePortFallsBackToDefault(t *testing.T) {
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) { return []byte(""), nil })
+	if got := wgEffectivePort(); got != wgDefaultPort {
+		t.Fatalf("wgEffectivePort = %q, want %q", got, wgDefaultPort)
+	}
+}
+
+func TestWGEffectivePortReadsConfiguredPort(t *testing.T) {
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) { return []byte("59999\n"), nil })
+	if got := wgEffectivePort(); got != "59999" {
+		t.Fatalf("wgEffectivePort = %q, want 59999", got)
+	}
+}
