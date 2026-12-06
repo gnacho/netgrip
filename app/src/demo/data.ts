@@ -121,6 +121,7 @@ export const demoWg: T.WGProbe = {
     { section: "peer_marta", name: "portatil-marta", public_key: "pL2mN5bV8cX1zA4sD7fG0hJ3kL6nM9qW2eR5tY8uI1o=", allowed_ips: ["10.9.0.3/32"], admin: false },
   ],
   gl_tunnels: [],
+  unmanaged: [],
 };
 
 export const demoDdns: T.DDNSProbe = {

@@ -1,0 +1,35 @@
+package modules
+
+import "testing"
+
+func TestUnmanagedFromSections(t *testing.T) {
+	show := `network.wgserver=interface
+network.wgserver.proto='wireguard'
+network.wgserver.addresses='10.1.0.1/24'
+network.wgserver.listen_port='59999'
+network.wg0=interface
+network.wg0.proto='wireguard'
+network.wg0.addresses='10.66.0.1/24'
+network.wg0.listen_port='51820'
+network.lan=interface
+network.lan.proto='static'
+`
+	got := unmanagedFromSections(parseUCIShow(show, "network"), "wg0")
+	if len(got) != 1 {
+		t.Fatalf("unmanaged = %+v, want one interface", got)
+	}
+	if got[0].Iface != "wgserver" || got[0].Address != "10.1.0.1/24" || got[0].Port != "59999" {
+		t.Fatalf("unmanaged = %+v", got[0])
+	}
+}
+
+func TestUnmanagedFromSectionsEmpty(t *testing.T) {
+	show := `network.wg0=interface
+network.wg0.proto='wireguard'
+network.lan=interface
+network.lan.proto='static'
+`
+	if got := unmanagedFromSections(parseUCIShow(show, "network"), "wg0"); len(got) != 0 {
+		t.Fatalf("unmanaged = %+v, want none", got)
+	}
+}

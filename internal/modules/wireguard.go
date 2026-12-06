@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,19 @@ type WGProbe struct {
 	SuggestedEndpoint string       `json:"suggested_endpoint,omitempty"`
 	ManagedBy         string       `json:"managed_by,omitempty"` // "gl_firmware" when GL.iNet tunnels exist
 	GLTunnels         []WGGLTunnel `json:"gl_tunnels"`
+	// Unmanaged lists WireGuard interfaces that exist on the router but are
+	// not the one NetGrip manages. Read-only: the panel flags them so a
+	// second VPN is not created on top of one that already works.
+	Unmanaged []WGUnmanaged `json:"unmanaged"`
+}
+
+// WGUnmanaged is a WireGuard interface running outside NetGrip's control.
+type WGUnmanaged struct {
+	Iface   string `json:"iface"`
+	Address string `json:"address"`
+	Port    string `json:"port"`
+	Peers   int    `json:"peers"`
+	Running bool   `json:"running"`
 }
 
 // wgEndpointFile guarda el nombre externo elegido (una linea, sin adorno).
@@ -154,7 +168,7 @@ func wgPublicKey(priv string) string {
 
 // ProbeWG reads the current WireGuard state from UCI and the kernel.
 func ProbeWG() *WGProbe {
-	p := &WGProbe{Peers: []WGPeer{}, GLTunnels: []WGGLTunnel{}}
+	p := &WGProbe{Peers: []WGPeer{}, GLTunnels: []WGGLTunnel{}, Unmanaged: []WGUnmanaged{}}
 	p.Installed = wgInstalled()
 	if uciSectionExists("network." + wgIface) {
 		p.Active = true
@@ -171,11 +185,53 @@ func ProbeWG() *WGProbe {
 	if len(p.GLTunnels) > 0 {
 		p.ManagedBy = wgManagedGL
 	}
+	p.Unmanaged = unmanagedWGInterfaces()
 	p.Endpoint = storedWGEndpoint()
 	if p.Endpoint == "" {
 		p.SuggestedEndpoint = suggestedWGEndpoint()
 	}
 	return p
+}
+
+// unmanagedFromSections lists the WireGuard interfaces in `uci show network`
+// that are not the one NetGrip manages.
+func unmanagedFromSections(sections map[string]uciSection, managed string) []WGUnmanaged {
+	out := []WGUnmanaged{}
+	for name, s := range sections {
+		if name == managed || s.Option("proto") != "wireguard" {
+			continue
+		}
+		out = append(out, WGUnmanaged{
+			Iface:   name,
+			Address: s.Option("addresses"),
+			Port:    s.Option("listen_port"),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Iface < out[j].Iface })
+	return out
+}
+
+// unmanagedWGInterfaces reads the live router and fills the running state and
+// peer count of the interfaces above.
+func unmanagedWGInterfaces() []WGUnmanaged {
+	show, err := uciShowNetwork()
+	if err != nil {
+		return []WGUnmanaged{}
+	}
+	out := unmanagedFromSections(parseUCIShow(show, "network"), wgIface)
+	for i := range out {
+		if out[i].Port == "" {
+			out[i].Port = wgDefaultPort
+		}
+		out[i].Running = wgInstalled() && wgShowIface(out[i].Iface)
+		if !out[i].Running {
+			continue
+		}
+		if peers, err := exec.Command("wg", "show", out[i].Iface, "peers").Output(); err == nil {
+			out[i].Peers = len(strings.Fields(string(peers)))
+		}
+	}
+	return out
 }
 
 var (
