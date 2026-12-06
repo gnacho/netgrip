@@ -33,7 +33,7 @@ const I18N = {
     "nav.star": "Star",
 
     "hero.eyebrow": "Software libre · AGPL",
-    "hero.title": "Lo mejor de OpenWrt, sin pelearte con LuCI.",
+    "hero.title": "OpenWrt para todos, sin complicaciones.",
     "hero.sub": "4 MB en tu router: interruptores, textos claros y vuelta atrás. Sin nube.",
     "hero.ctaDemo": "Probar la demo",
     "hero.ctaGithub": "Ver en GitHub",
@@ -48,9 +48,6 @@ const I18N = {
     "what.cardTitle": "Lo propio de NetGrip",
     "what.cardText": "Panel, MQTT, agente de NetPulse y MCP.",
     "what.footprint": "10 MB en disco, 15 MB de RAM.",
-
-    "weight.eyebrow": "Peso",
-    "weight.title": "Lo que ocupa.",
     "weight.costTitle": "Lo que cuesta",
     "weight.number": "4 MB",
     "weight.numberNote": "binario e interfaz",
@@ -131,6 +128,7 @@ const I18N = {
     "hero.ctaInstall": "Instálalo en un minuto",
     "hero.sound": "Verlo con sonido",
     "hero.videoAria": "Vídeo de 38 segundos: NetGrip en acción",
+    "hero.loading": "Cargando vídeo…",
     "why.eyebrow": "Por qué cambiar",
     "why.title": "OpenWrt se queda. Lo que cambia es cómo lo usas.",
     "why.sub": "LuCI enseña opciones. NetGrip te lleva al resultado: una WiFi de invitados aislada.",
@@ -199,8 +197,8 @@ const I18N = {
     "footer.tag": "Software libre (AGPL), hecho por su comunidad.",
     "footer.disclaimer": "OpenWrt es una marca de su proyecto; NetGrip no está afiliado oficialmente.",
 
-    "meta.title": "NetGrip - OpenWrt sin LuCI, con app Android",
-    "meta.description": "Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android."
+    "meta.title": "NetGrip - OpenWrt para todos, con app Android",
+    "meta.description": "Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube, con app Android."
   },
 
   en: {
@@ -220,7 +218,7 @@ const I18N = {
     "nav.star": "Star",
 
     "hero.eyebrow": "Free software · AGPL",
-    "hero.title": "The best of OpenWrt, without wrestling LuCI.",
+    "hero.title": "OpenWrt for everyone, made simple.",
     "hero.sub": "4 MB on your router: switches, plain words and rollback. No cloud.",
     "hero.ctaDemo": "Try the demo",
     "hero.ctaGithub": "View on GitHub",
@@ -235,9 +233,6 @@ const I18N = {
     "what.cardTitle": "What is ours",
     "what.cardText": "Panel, MQTT, NetPulse agent and MCP.",
     "what.footprint": "10 MB on disk, 15 MB of RAM.",
-
-    "weight.eyebrow": "Weight",
-    "weight.title": "What it takes.",
     "weight.costTitle": "What it costs",
     "weight.number": "4 MB",
     "weight.numberNote": "binary and interface",
@@ -317,7 +312,8 @@ const I18N = {
     "nav.install": "Install",
     "hero.ctaInstall": "Install it in a minute",
     "hero.sound": "Watch with sound",
-    "hero.videoAria": "40-second video: NetGrip in action",
+    "hero.videoAria": "38-second video: NetGrip in action",
+    "hero.loading": "Loading video…",
     "why.eyebrow": "Why switch",
     "why.title": "OpenWrt stays. What changes is how you use it.",
     "why.sub": "LuCI shows options. NetGrip takes you to the result: an isolated guest WiFi.",
@@ -386,8 +382,8 @@ const I18N = {
     "footer.tag": "Free software (AGPL), built by its community.",
     "footer.disclaimer": "OpenWrt is a trademark of its project; NetGrip is not officially affiliated.",
 
-    "meta.title": "NetGrip - OpenWrt without LuCI, with an Android app",
-    "meta.description": "A 4 MB OpenWrt panel: every service behind a switch, with automatic rollback. No LuCI, no accounts, no cloud, with a native Android app."
+    "meta.title": "NetGrip - OpenWrt for everyone, with an Android app",
+    "meta.description": "A 4 MB OpenWrt panel: every service behind a switch, with automatic rollback. No accounts, no cloud, with a native Android app."
   }
 };
 
@@ -570,21 +566,31 @@ const I18N = {
     const soundBtn = document.getElementById("hero-sound");
     const saveData = navigator.connection && navigator.connection.saveData;
     const tryPlay = () => { const p = heroVideo.play(); if (p && p.catch) p.catch(() => {}); };
+    const markReady = () => wrap.classList.add("is-ready");
+    ["loadeddata", "canplay", "playing"].forEach((ev) => heroVideo.addEventListener(ev, markReady));
+    heroVideo.addEventListener("error", () => {
+      markReady();
+      heroVideo.setAttribute("controls", "");
+    });
+    if (heroVideo.readyState >= 2) markReady();
     if (reducedMotion || saveData) {
       heroVideo.removeAttribute("autoplay");
       heroVideo.removeAttribute("loop");
+      heroVideo.preload = "none";
       heroVideo.setAttribute("controls", "");
       heroVideo.pause();
+      markReady();
     } else {
       let heroInView = false;
-      const setHeroState = (ratio) => {
-        if (ratio >= 0.5) { heroInView = true; tryPlay(); }
-        else if (ratio <= 0.2) { heroInView = false; heroVideo.pause(); }
+      const setHeroState = (onScreen) => {
+        heroInView = onScreen;
+        if (onScreen) tryPlay();
+        else heroVideo.pause();
       };
       if ("IntersectionObserver" in window) {
         new IntersectionObserver((entries) => {
-          entries.forEach((entry) => setHeroState(entry.isIntersecting ? entry.intersectionRatio : 0));
-        }, { threshold: [0, 0.2, 0.5] }).observe(heroVideo);
+          entries.forEach((entry) => setHeroState(entry.isIntersecting));
+        }, { threshold: 0.01 }).observe(heroVideo);
       } else {
         heroInView = true;
         tryPlay();
