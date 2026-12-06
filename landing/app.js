@@ -582,14 +582,15 @@ const I18N = {
       markReady();
     } else {
       let heroInView = false;
-      const setHeroState = (ratio) => {
-        if (ratio >= 0.5) { heroInView = true; tryPlay(); }
-        else if (ratio <= 0.2) { heroInView = false; heroVideo.pause(); }
+      const setHeroState = (onScreen) => {
+        heroInView = onScreen;
+        if (onScreen) tryPlay();
+        else heroVideo.pause();
       };
       if ("IntersectionObserver" in window) {
         new IntersectionObserver((entries) => {
-          entries.forEach((entry) => setHeroState(entry.isIntersecting ? entry.intersectionRatio : 0));
-        }, { threshold: [0, 0.2, 0.5] }).observe(heroVideo);
+          entries.forEach((entry) => setHeroState(entry.isIntersecting));
+        }, { threshold: 0.01 }).observe(heroVideo);
       } else {
         heroInView = true;
         tryPlay();
