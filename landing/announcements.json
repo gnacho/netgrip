@@ -1,6 +1,25 @@
 {
  "announcements": [
   {
+   "id": "agent-deprecation-2026-12",
+   "urgency": "info",
+   "title": {
+    "es": "Keep the NetPulse agent, or move to NetGrip?",
+    "en": "Keep the NetPulse agent, or move to NetGrip?"
+   },
+   "body": {
+    "es": "I am considering retiring the NetPulse agent in favour of an agent-only mode in NetGrip: the same job, without the panel, MCP or MQTT. Before deciding I want to hear from the people running it, especially anyone running it outside OpenWrt. The discussion is open in GitHub Discussions.",
+    "en": "I am considering retiring the NetPulse agent in favour of an agent-only mode in NetGrip: the same job, without the panel, MCP or MQTT. Before deciding I want to hear from the people running it, especially anyone running it outside OpenWrt. The discussion is open in GitHub Discussions."
+   },
+   "url": "https://github.com/gnacho/netpulse/discussions/2306",
+   "urlLabel": {
+    "es": "Read and reply",
+    "en": "Read and reply"
+   },
+   "starts": "2026-12-06",
+   "expires": "2027-01-06"
+  },
+  {
    "id": "v0870-2026-12",
    "urgency": "info",
    "title": {
