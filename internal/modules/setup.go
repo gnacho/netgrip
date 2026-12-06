@@ -151,6 +151,7 @@ func InstallSetupPackages(mode SetupMode, customIDs []string) ([]string, error) 
 	if err := executor.Run(executor.Op{Kind: "pkg_add", Args: toInstall}); err != nil {
 		return nil, err
 	}
+	restartNetworkIfProtoStale()
 
 	installed := []string{}
 	for _, p := range toInstall {
