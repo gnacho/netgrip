@@ -128,6 +128,7 @@ const I18N = {
     "hero.ctaInstall": "Instálalo en un minuto",
     "hero.sound": "Verlo con sonido",
     "hero.videoAria": "Vídeo de 38 segundos: NetGrip en acción",
+    "hero.loading": "Cargando vídeo…",
     "why.eyebrow": "Por qué cambiar",
     "why.title": "OpenWrt se queda. Lo que cambia es cómo lo usas.",
     "why.sub": "LuCI enseña opciones. NetGrip te lleva al resultado: una WiFi de invitados aislada.",
@@ -311,7 +312,8 @@ const I18N = {
     "nav.install": "Install",
     "hero.ctaInstall": "Install it in a minute",
     "hero.sound": "Watch with sound",
-    "hero.videoAria": "40-second video: NetGrip in action",
+    "hero.videoAria": "38-second video: NetGrip in action",
+    "hero.loading": "Loading video…",
     "why.eyebrow": "Why switch",
     "why.title": "OpenWrt stays. What changes is how you use it.",
     "why.sub": "LuCI shows options. NetGrip takes you to the result: an isolated guest WiFi.",
@@ -564,11 +566,20 @@ const I18N = {
     const soundBtn = document.getElementById("hero-sound");
     const saveData = navigator.connection && navigator.connection.saveData;
     const tryPlay = () => { const p = heroVideo.play(); if (p && p.catch) p.catch(() => {}); };
+    const markReady = () => wrap.classList.add("is-ready");
+    ["loadeddata", "canplay", "playing"].forEach((ev) => heroVideo.addEventListener(ev, markReady));
+    heroVideo.addEventListener("error", () => {
+      markReady();
+      heroVideo.setAttribute("controls", "");
+    });
+    if (heroVideo.readyState >= 2) markReady();
     if (reducedMotion || saveData) {
       heroVideo.removeAttribute("autoplay");
       heroVideo.removeAttribute("loop");
+      heroVideo.preload = "none";
       heroVideo.setAttribute("controls", "");
       heroVideo.pause();
+      markReady();
     } else {
       let heroInView = false;
       const setHeroState = (ratio) => {

@@ -725,7 +725,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 
 /* Hero: el vídeo ocupa el lugar de la captura. */
 .hero-video {
-  position: relative; max-width: 1040px; margin: 0 auto; aspect-ratio: 16 / 9;
+  position: relative; max-width: 100%; margin: 0 auto; aspect-ratio: 16 / 9;
   border-radius: 22px; overflow: hidden; background: #07090D;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), var(--shadow-lg);
 }
@@ -739,29 +739,28 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 }
 .hero-sound:hover { background: rgba(7, 9, 13, 0.9); transform: translateY(-1px); }
 .hero-video.has-sound .hero-sound { display: none; }
-
-/* Hero en dos columnas desde 1200 px: mensaje a la izquierda, vídeo a la
-   derecha, todo en la primera pantalla. Por debajo se apila centrado. */
-@media (min-width: 1200px) {
-  .hero { padding: 64px 0 56px; text-align: left; }
-  .hero .container.hero-inner {
-    max-width: min(1280px, 100%);
-    display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    gap: 56px; align-items: center;
-  }
-  .hero-title { font-size: clamp(44px, 4.2vw, 62px); line-height: 1.04; }
-  .hero-sub { margin-left: 0; margin-right: 0; max-width: 34em; }
-  .hero-ctas { justify-content: flex-start; }
-  .hero-visual { margin-top: 0; }
-  .hero-video { max-width: none; }
-  .hero-halo { inset: -18% -10%; }
+.hero-loader {
+  position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 10px 16px; border-radius: 999px;
+  background: rgba(7, 9, 13, 0.72); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22);
+  font: 600 14px/1 Inter, system-ui, sans-serif; backdrop-filter: blur(6px);
+  pointer-events: none; transition: opacity 0.2s ease, visibility 0.2s ease;
 }
+.hero-video.is-ready .hero-loader { opacity: 0; visibility: hidden; }
+.hero-spinner {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff;
+  animation: hero-spin 0.8s linear infinite;
+}
+@keyframes hero-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hero-spinner { animation: none; } }
+
 @media (min-width: 861px) and (max-width: 1199px) {
   .hero { padding: 64px 0 40px; }
   .hero-visual { margin-top: 44px; }
 }
 /* En dos columnas GitHub ya está en la barra: el hero se queda con dos botones. */
-@media (min-width: 1200px) { .hero-cta-gh { display: none; } }
 
 /* Por qué: LuCI frente a NetGrip, dos columnas de la misma altura. */
 .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
