@@ -166,6 +166,12 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
               <img src={qr} alt={t("phones.qrAlt")} className="mx-auto rounded-md border border-border bg-white p-2" width={220} height={220} />
             ) : null}
             <code className="block break-all rounded-md border border-border bg-surface-2 p-2 text-xs">{created.link}</code>
+            {created.external_url ? (
+              <p className="text-xs text-muted">
+                {t("phones.externalHint")}{" "}
+                <code className="break-all">{created.external_url}</code>
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onClick={() => void copy(created.link)}>
                 <Copy size={15} /> {t("phones.copyLink")}

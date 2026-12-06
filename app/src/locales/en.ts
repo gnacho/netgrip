@@ -2010,6 +2010,7 @@ export default {
     linkTitle: "Link for {{name}}",
     linkOnce: "Shown once and cannot be read again. Scan it in the app or paste it into the login; if it is lost, revoke it and create another.",
     qrAlt: "Pairing link QR code",
+    externalHint: "Away from the local network the app will use this address:",
     copyLink: "Copy link",
     copied: "Link copied",
     copyFailed: "Could not copy: select the text and copy it by hand",

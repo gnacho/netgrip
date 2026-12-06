@@ -200,8 +200,18 @@ func RedactToken(plain string) string {
 // PairLink is what the phone scans or pastes. The token travels in the link,
 // so the link is a secret: it must not be logged and it is shown once.
 func PairLink(baseURL, token, name string) string {
+	return PairLinkWithExternal(baseURL, "", token, name)
+}
+
+// PairLinkWithExternal adds the address the phone should use when it is away
+// from the LAN. The parameter is optional: a client that does not know it
+// simply ignores it, and an empty external URL leaves the link as before.
+func PairLinkWithExternal(baseURL, externalURL, token, name string) string {
 	q := "u=" + url.QueryEscape(strings.TrimRight(baseURL, "/")) +
 		"&t=" + url.QueryEscape(token) +
 		"&n=" + url.QueryEscape(name)
+	if external := strings.TrimRight(strings.TrimSpace(externalURL), "/"); external != "" {
+		q += "&e=" + url.QueryEscape(external)
+	}
 	return "netgrip://pair?" + q
 }
