@@ -48,9 +48,6 @@ const I18N = {
     "what.cardTitle": "Lo propio de NetGrip",
     "what.cardText": "Panel, MQTT, agente de NetPulse y MCP.",
     "what.footprint": "10 MB en disco, 15 MB de RAM.",
-
-    "weight.eyebrow": "Peso",
-    "weight.title": "Lo que ocupa.",
     "weight.costTitle": "Lo que cuesta",
     "weight.number": "4 MB",
     "weight.numberNote": "binario e interfaz",
@@ -235,9 +232,6 @@ const I18N = {
     "what.cardTitle": "What is ours",
     "what.cardText": "Panel, MQTT, NetPulse agent and MCP.",
     "what.footprint": "10 MB on disk, 15 MB of RAM.",
-
-    "weight.eyebrow": "Weight",
-    "weight.title": "What it takes.",
     "weight.costTitle": "What it costs",
     "weight.number": "4 MB",
     "weight.numberNote": "binary and interface",

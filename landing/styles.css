@@ -309,22 +309,25 @@ ul { padding: 0; list-style: none; }
 .hero-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
 .hero-micro { color: var(--muted); font-size: 13.5px; }
 
-/* ---------- Peso vs funciones ---------- */
-.section--weight { padding-top: 24px; }
-/* Una sola tarjeta: el peso, centrado. Las funciones van en su sección. */
-.weight-grid {
+/* ---------- Peso dentro de "Qué es" ---------- */
+.cost-band {
   display: grid;
-  grid-template-columns: minmax(0, 560px);
-  justify-content: center;
-  gap: 20px;
-  align-items: stretch;
-}.weight-card {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.2fr);
+  gap: 40px;
+  align-items: center;
+  margin-top: 32px;
+  padding: 26px 32px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
-  padding: 30px;
   box-shadow: var(--shadow-sm);
 }
+.cost-head .weight-kicker { margin-bottom: 10px; }
+.cost-band .weight-number { font-size: clamp(42px, 5vw, 64px); margin-bottom: 2px; }
+.cost-band .weight-number-note { margin-bottom: 0; }
+.cost-band .weight-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.cost-band .weight-rows li { padding-top: 0; padding-left: 20px; border-top: 0; border-left: 1px solid var(--border); }
+.cost-band .weight-rows li:first-child { padding-left: 0; border-left: 0; }
 .weight-kicker {
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -484,7 +487,6 @@ html.js .reveal.in { opacity: 1; transform: translateY(0); }
 
 /* ---------- Nav hamburguesa < 1200px ---------- */
 @media (max-width: 1199px) {
-  .weight-grid { grid-template-columns: 1fr; }
   .hamburger { display: inline-flex; }
   .nav-github, .nav-demo { display: none; }
   .nav {
@@ -852,4 +854,11 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 }
 @media (max-width: 860px) {
   .shots-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 1080px) {
+  .cost-band { grid-template-columns: 1fr; gap: 20px; padding: 24px; }
+  .cost-band .weight-rows { grid-template-columns: 1fr; gap: 12px; }
+  .cost-band .weight-rows li { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+  .cost-band .weight-rows li:first-child { padding-top: 0; border-top: 0; }
 }
