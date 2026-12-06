@@ -220,15 +220,10 @@ func RotateWGPeer(pub string) (string, *WGProbe, error) {
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{base + ".public_key", newPub}},
 		{Kind: "uci_commit", Args: []string{"network"}},
-		{Kind: "initd", Args: []string{"network", "reload"}},
 	}
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == newPub {
-				return true
-			}
-		}
-		return false
+		return wgRuntimePeerCheck(newPub, true)
 	})
 	if err != nil || rolledBack {
 		return "", ProbeWG(), err

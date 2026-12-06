@@ -2,6 +2,33 @@ package modules
 
 import "testing"
 
+func TestPickWGIfacePrefersMorePeers(t *testing.T) {
+	show := `network.wg0=interface
+network.wg0.proto='wireguard'
+network.wgserver=interface
+network.wgserver.proto='wireguard'
+network.peer_1=wireguard_wgserver
+network.peer_2=wireguard_wgserver
+network.peer_3=wireguard_wgserver
+network.peerx=wireguard_wg0
+`
+	if got := pickWGIface(show); got != "wgserver" {
+		t.Fatalf("pickWGIface = %q, want wgserver", got)
+	}
+}
+
+func TestPickWGIfaceDefaultsToWg0(t *testing.T) {
+	if got := pickWGIface(""); got != "wg0" {
+		t.Fatalf("pickWGIface = %q, want wg0", got)
+	}
+	show := `network.wg0=interface
+network.wg0.proto='wireguard'
+`
+	if got := pickWGIface(show); got != "wg0" {
+		t.Fatalf("pickWGIface = %q, want wg0", got)
+	}
+}
+
 func TestUnmanagedFromSections(t *testing.T) {
 	show := `network.wgserver=interface
 network.wgserver.proto='wireguard'

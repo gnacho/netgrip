@@ -15,11 +15,16 @@ import (
 )
 
 const (
-	wgIface        = "wg0"
 	wgDefaultPort  = "51820"
 	wgDefaultAddr  = "10.66.0.1/24"
 	wgFirewallRule = "allow_netgrip_wg"
 )
+
+// wgIface is the WireGuard server the panel manages. It used to be a hardcoded
+// "wg0", which made NetGrip create a second VPN next to an existing server
+// with another name. Resolved once at startup: the interface with more peers,
+// wg0 on a tie, and wg0 when there is none yet.
+var wgIface = resolveWGIface()
 
 // WGPeer is one WireGuard peer as stored in UCI. The preshared key itself
 // is never exposed through the API, only its presence.
@@ -154,6 +159,78 @@ func wgInstalled() bool {
 func wgShowIface(iface string) bool {
 	out, err := exec.Command("wg", "show", iface).CombinedOutput()
 	return err == nil && strings.Contains(string(out), "interface: "+iface)
+}
+
+// resolveWGIface picks the WireGuard interface the panel should manage.
+func resolveWGIface() string {
+	out, err := exec.Command("uci", "show", "network").Output()
+	if err != nil {
+		return "wg0"
+	}
+	return pickWGIface(string(out))
+}
+
+// pickWGIface returns the interface with more peers, wg0 on a tie, and wg0
+// when there is none yet.
+func pickWGIface(show string) string {
+	best, bestPeers := "", -1
+	for name, s := range parseUCIShow(show, "network") {
+		if s.Option("proto") != "wireguard" {
+			continue
+		}
+		peers := 0
+		for _, line := range strings.Split(show, "\n") {
+			if strings.HasSuffix(strings.TrimSpace(line), "=wireguard_"+name) {
+				peers++
+			}
+		}
+		if peers > bestPeers || (peers == bestPeers && name == "wg0") {
+			best, bestPeers = name, peers
+		}
+	}
+	if best == "" {
+		return "wg0"
+	}
+	return best
+}
+
+// wgRestartIfaceOps restarts the managed interface so peer changes reach the
+// kernel. `network reload` commits them to UCI but leaves a running interface
+// with the old peer set (verified on 25.12.6: the new peer never appeared in
+// `wg show` and the client could not connect).
+func wgRestartIfaceOps() []executor.Op {
+	return []executor.Op{
+		{Kind: "ifdown", Args: []string{wgIface}},
+		{Kind: "ifup", Args: []string{wgIface}},
+	}
+}
+
+// wgRuntimePeerKeys reads the peer keys the kernel currently has.
+func wgRuntimePeerKeys() []string {
+	out, err := exec.Command("wg", "show", wgIface, "peers").Output()
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(out))
+}
+
+// wgRuntimePeerCheck waits for a peer to appear (want=true) or disappear
+// (want=false) in the running interface.
+func wgRuntimePeerCheck(pub string, want bool) bool {
+	for range 10 {
+		found := false
+		for _, k := range wgRuntimePeerKeys() {
+			if k == pub {
+				found = true
+				break
+			}
+		}
+		if found == want {
+			return true
+		}
+		time.Sleep(time.Second)
+	}
+	return false
 }
 
 func wgPublicKey(priv string) string {
@@ -661,17 +738,10 @@ func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, 
 	for _, ip := range allowedIPs {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{base + ".allowed_ips", ip}})
 	}
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
-	)
+	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == pubkey {
-				return true
-			}
-		}
-		return false
+		return wgRuntimePeerCheck(pubkey, true)
 	})
 	return ProbeWG(), rolledBack, err
 }
@@ -699,15 +769,10 @@ func RemoveWGPeer(pubkey string) (*WGProbe, bool, error) {
 	ops := []executor.Op{
 		{Kind: "uci_delete", Args: []string{"network." + target.Section}},
 		{Kind: "uci_commit", Args: []string{"network"}},
-		{Kind: "initd", Args: []string{"network", "reload"}},
 	}
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == pubkey {
-				return false
-			}
-		}
-		return true
+		return wgRuntimePeerCheck(pubkey, false)
 	})
 	if err == nil && !rolledBack {
 		ForgetWGClient(pubkey)
