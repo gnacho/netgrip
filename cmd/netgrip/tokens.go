@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // tokenCommand manages the per-device tokens (#947):
@@ -52,7 +53,9 @@ func tokenCommand(args []string) int {
 	case "add":
 		fs := flag.NewFlagSet("token add", flag.ContinueOnError)
 		role := fs.String("role", string(auth.RoleViewer), "owner or viewer")
-		if err := fs.Parse(args[1:]); err != nil {
+		// flag.Parse stops at the first positional argument, so the documented
+		// "token add phone --role owner" would silently create a viewer token.
+		if err := fs.Parse(flagsFirst(args[1:])); err != nil {
 			return 2
 		}
 		name := fs.Arg(0)
@@ -91,6 +94,29 @@ func tokenCommand(args []string) int {
 	}
 }
 
+// flagsFirst moves the -role flag before the positional name. flag.Parse
+// stops at the first argument that is not a flag, so without this an
+// "add <name> --role owner" invocation leaves role at its default.
+func flagsFirst(args []string) []string {
+	var flags, positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-role" || a == "--role":
+			flags = append(flags, a)
+			if i+1 < len(args) {
+				flags = append(flags, args[i+1])
+				i++
+			}
+		case strings.HasPrefix(a, "-"):
+			flags = append(flags, a)
+		default:
+			positional = append(positional, a)
+		}
+	}
+	return append(flags, positional...)
+}
+
 // pairCommand mints a token and prints the link the phone scans or pastes.
 // The link is a secret, so it goes to stdout and nothing else.
 func pairCommand(args []string) int {
@@ -98,11 +124,12 @@ func pairCommand(args []string) int {
 	name := fs.String("name", "phone", "device name")
 	role := fs.String("role", string(auth.RoleViewer), "owner or viewer")
 	base := fs.String("url", "", "panel URL the phone will use, e.g. http://192.168.1.1:8090")
+	external := fs.String("external", "", "URL the phone will use away from the LAN (default: detected)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if strings.TrimSpace(*base) == "" {
-		fmt.Fprintln(os.Stderr, "usage: netgrip pair --url http://192.168.1.1:8090 [--name phone] [--role viewer|owner]")
+		fmt.Fprintln(os.Stderr, "usage: netgrip pair --url http://192.168.1.1:8090 [--external https://router.example.com] [--name phone] [--role viewer|owner]")
 		return 2
 	}
 	plain, err := auth.AddToken(*name, auth.Role(*role))
@@ -110,7 +137,12 @@ func pairCommand(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	fmt.Println(auth.PairLink(*base, plain, hostname()))
+	externalURL := strings.TrimSpace(*external)
+	if externalURL == "" {
+		panel := modules.CurrentPanelState()
+		externalURL = modules.ProbeExternalAccess(panel.Port, panel.HTTPS).URL
+	}
+	fmt.Println(auth.PairLinkWithExternal(*base, externalURL, plain, hostname()))
 	fmt.Fprintln(os.Stderr, "the link is a secret and is shown once: scan it or paste it into the app now")
 	return 0
 }

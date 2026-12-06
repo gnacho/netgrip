@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<defs>
+  <linearGradient id="ng-g" x1="96" y1="150" x2="416" y2="400" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#7AA7FF"/>
+    <stop offset="1" stop-color="#2E6BE6"/>
+  </linearGradient>
+  <linearGradient id="ng-ant" x1="0" y1="96" x2="0" y2="250" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#A9C6FF"/>
+    <stop offset="1" stop-color="#5B8DEF"/>
+  </linearGradient>
+  <linearGradient id="ng-bg" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#162033"/>
+    <stop offset="1" stop-color="#070B12"/>
+  </linearGradient>
+  <radialGradient id="ng-hl" cx="256" cy="0" r="420" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity=".10"/>
+    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="ng-glow" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="14"/>
+  </filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#ng-bg)"/>
+<rect width="512" height="512" rx="112" fill="url(#ng-hl)"/>
+
+<g transform="translate(256 262) scale(1.0) translate(-256 -256)">
+  <rect x="86" y="224" width="340" height="170" rx="48" fill="#2E6BE6" filter="url(#ng-glow)" opacity=".45"/>
+  <path d="M168 240 L148 118" stroke="url(#ng-ant)" stroke-width="24" stroke-linecap="round"/>
+  <path d="M344 240 L364 118" stroke="url(#ng-ant)" stroke-width="24" stroke-linecap="round"/>
+  <rect x="86" y="224" width="340" height="170" rx="48" fill="url(#ng-g)"/>
+  <rect x="86" y="224" width="340" height="170" rx="48" fill="none" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="3"/>
+  <rect x="124" y="268" width="176" height="82" rx="41" fill="#0A1A3A" fill-opacity=".45"/>
+  <circle cx="259" cy="309" r="31" fill="#FFFFFF"/>
+  <path d="M245 309 l10 10 l19 -21" stroke="#2E6BE6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="345" cy="309" r="11" fill="#5EEAD4"/>
+  <circle cx="385" cy="309" r="11" fill="#FFFFFF" fill-opacity=".55"/>
+</g>
+<rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#FFFFFF" stroke-opacity=".07" stroke-width="3"/>
+</svg>

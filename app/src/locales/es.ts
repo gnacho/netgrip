@@ -2009,6 +2009,7 @@ export default {
     linkTitle: "Enlace para {{name}}",
     linkOnce: "Se muestra una sola vez y no se puede volver a leer. Escanéalo en la app o pégalo en el login; si se pierde, revócalo y crea otro.",
     qrAlt: "Código QR del enlace de emparejamiento",
+    externalHint: "Fuera de la red local la app usará esta dirección:",
     copyLink: "Copiar enlace",
     copied: "Enlace copiado",
     copyFailed: "No se pudo copiar: elige el texto y cópialo a mano",
