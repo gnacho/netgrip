@@ -33,7 +33,7 @@ const I18N = {
     "nav.star": "Star",
 
     "hero.eyebrow": "Software libre · AGPL",
-    "hero.title": "Lo mejor de OpenWrt, sin pelearte con LuCI.",
+    "hero.title": "OpenWrt para todos, sin complicaciones.",
     "hero.sub": "4 MB en tu router: interruptores, textos claros y vuelta atrás. Sin nube.",
     "hero.ctaDemo": "Probar la demo",
     "hero.ctaGithub": "Ver en GitHub",
@@ -196,8 +196,8 @@ const I18N = {
     "footer.tag": "Software libre (AGPL), hecho por su comunidad.",
     "footer.disclaimer": "OpenWrt es una marca de su proyecto; NetGrip no está afiliado oficialmente.",
 
-    "meta.title": "NetGrip - OpenWrt sin LuCI, con app Android",
-    "meta.description": "Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin LuCI, sin cuentas y sin nube, con app Android."
+    "meta.title": "NetGrip - OpenWrt para todos, con app Android",
+    "meta.description": "Panel de 4 MB para OpenWrt: servicios detrás de un interruptor, con vuelta atrás automática. Sin cuentas ni nube, con app Android."
   },
 
   en: {
@@ -217,7 +217,7 @@ const I18N = {
     "nav.star": "Star",
 
     "hero.eyebrow": "Free software · AGPL",
-    "hero.title": "The best of OpenWrt, without wrestling LuCI.",
+    "hero.title": "OpenWrt for everyone, made simple.",
     "hero.sub": "4 MB on your router: switches, plain words and rollback. No cloud.",
     "hero.ctaDemo": "Try the demo",
     "hero.ctaGithub": "View on GitHub",
@@ -380,8 +380,8 @@ const I18N = {
     "footer.tag": "Free software (AGPL), built by its community.",
     "footer.disclaimer": "OpenWrt is a trademark of its project; NetGrip is not officially affiliated.",
 
-    "meta.title": "NetGrip - OpenWrt without LuCI, with an Android app",
-    "meta.description": "A 4 MB OpenWrt panel: every service behind a switch, with automatic rollback. No LuCI, no accounts, no cloud, with a native Android app."
+    "meta.title": "NetGrip - OpenWrt for everyone, with an Android app",
+    "meta.description": "A 4 MB OpenWrt panel: every service behind a switch, with automatic rollback. No accounts, no cloud, with a native Android app."
   }
 };
 
