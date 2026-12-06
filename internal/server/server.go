@@ -277,7 +277,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("DELETE /api/config/snapshot", s.requireAuth(s.handleSnapshotDelete))
 	s.mux.HandleFunc("GET /api/config/diff", s.requireAuth(s.handleSnapshotDiff))
 	s.mux.HandleFunc("POST /api/config/rollback", s.requireAuth(s.handleSnapshotRollback))
-	s.mux.HandleFunc("GET /api/config/snapshot/export", s.requireAuth(s.handleSnapshotExport))
+	s.mux.HandleFunc("GET /api/config/snapshot/export", s.requireOwner(s.handleSnapshotExport))
 	s.mux.HandleFunc("GET /api/config/confirm", s.requireAuth(s.handleConfirmStatus))
 	s.mux.HandleFunc("POST /api/config/confirm", s.requireAuth(s.handleConfirmKeep))
 	s.mux.HandleFunc("POST /api/config/confirm/rollback", s.requireAuth(s.handleConfirmRevert))
@@ -415,7 +415,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/netpulse", s.requireAuth(s.handleNetPulseSet))
 	s.mux.HandleFunc("GET /api/mqtt", s.requireAuth(s.handleMQTTGet))
 	s.mux.HandleFunc("PUT /api/mqtt", s.requireAuth(s.handleMQTTSet))
-	s.mux.HandleFunc("GET /api/mcp", s.requireAuth(s.handleMCPGet))
+	s.mux.HandleFunc("GET /api/mcp", s.requireOwner(s.handleMCPGet))
 	s.mux.HandleFunc("PUT /api/mcp", s.requireAuth(s.handleMCPSet))
 	s.mux.HandleFunc("POST /api/mcp/token", s.requireAuth(s.handleMCPNewToken))
 	s.mux.HandleFunc("POST /api/mqtt/test", s.requireAuth(s.handleMQTTTest))
@@ -426,7 +426,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/quotas", s.requireAuth(s.handleQuotaGet))
 	s.mux.HandleFunc("POST /api/quotas", s.requireAuth(s.handleQuotaSet))
 	s.mux.HandleFunc("DELETE /api/quotas", s.requireAuth(s.handleQuotaDelete))
-	s.mux.HandleFunc("GET /api/push-config", s.requireAuth(s.handlePushConfigGet))
+	s.mux.HandleFunc("GET /api/push-config", s.requireOwner(s.handlePushConfigGet))
 	s.mux.HandleFunc("POST /api/push-config", s.requireAuth(s.handlePushConfigSet))
 	s.mux.HandleFunc("POST /api/push-config/push", s.requireAuth(s.handlePushSnapshot))
 	s.mux.HandleFunc("GET /api/lanservices", s.requireAuth(s.handleLanServicesGet))
@@ -434,7 +434,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/lanservices/discover", s.requireAuth(s.handleLanServicesDiscover))
 	s.mux.HandleFunc("DELETE /api/lanservices", s.requireAuth(s.handleLanServicesDelete))
 	s.mux.HandleFunc("POST /api/executor/apply", s.handleExecutorApply)
-	s.mux.HandleFunc("GET /api/executor/token", s.requireAuth(s.handleExecutorToken))
+	s.mux.HandleFunc("GET /api/executor/token", s.requireOwner(s.handleExecutorToken))
 	s.mux.HandleFunc("POST /api/netpulse/agent/restart", s.handleAgentRestart)
 	return s
 }
@@ -752,12 +752,28 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			s.auditWrite(r, subject, rec.status)
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), authRoleKey{}, role))
 		if subject != "owner" {
 			r = r.WithContext(context.WithValue(r.Context(), tokenSubjectKey{}, subject))
 		}
 		next(rec, r)
 		s.auditWrite(r, subject, rec.status)
 	}
+}
+
+// requireOwner guards the reads that hand out credentials: the executor
+// token, the NetPulse push token, the MCP token and full config exports.
+// A viewer token is "read only", but reading any of these is enough to
+// write: the executor token alone accepts uci_set, package installs and
+// service restarts on POST /api/executor/apply. So these GETs are owner only.
+func (s *Server) requireOwner(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		if requestRole(r) != auth.RoleOwner {
+			writeError(w, http.StatusForbidden, "owner only")
+			return
+		}
+		next(w, r)
+	})
 }
 
 // statusRecorder keeps the status code so the audit can record what the
@@ -859,6 +875,15 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 
 // tokenSubjectKey carries the token name of the caller through the request.
 type tokenSubjectKey struct{}
+
+// authRoleKey carries the role requireAuth resolved for the request.
+type authRoleKey struct{}
+
+// requestRole returns the role of the caller, empty outside requireAuth.
+func requestRole(r *http.Request) auth.Role {
+	role, _ := r.Context().Value(authRoleKey{}).(auth.Role)
+	return role
+}
 
 // tokenSubject returns the name of the token that made the request, empty
 // when it was the panel session.
