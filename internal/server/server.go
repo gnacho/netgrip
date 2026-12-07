@@ -167,6 +167,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
 	s.mux.HandleFunc("POST /api/tls/import", s.requireAuth(s.handleTLSImport))
 	s.mux.HandleFunc("GET /api/tls/export", s.requireAuth(s.handleTLSExport))
+	// WAN over USB (#1102): phone tethering and USB Ethernet as a DHCP WAN.
+	s.mux.HandleFunc("GET /api/wan/usb", s.requireAuth(s.handleWwanGet))
+	s.mux.HandleFunc("POST /api/wan/usb", s.requireAuth(s.handleWwanCreate))
+	s.mux.HandleFunc("DELETE /api/wan/usb", s.requireAuth(s.handleWwanDelete))
 	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
 	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
 	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
@@ -1137,6 +1141,34 @@ func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleWwanGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeWwan())
+}
+
+type wwanCreateRequest struct {
+	Iface string `json:"iface"`
+}
+
+func (s *Server) handleWwanCreate(w http.ResponseWriter, r *http.Request) {
+	var req wwanCreateRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.CreateWwan(req.Iface)
+	writeModuleResult(w, probe, false, err)
+}
+
+func (s *Server) handleWwanDelete(w http.ResponseWriter, r *http.Request) {
+	section := r.URL.Query().Get("section")
+	if section == "" {
+		writeError(w, http.StatusBadRequest, "section is required")
+		return
+	}
+	probe, err := modules.DeleteWwan(section)
+	writeModuleResult(w, probe, false, err)
 }
 
 func (s *Server) handleTLSGet(w http.ResponseWriter, _ *http.Request) {

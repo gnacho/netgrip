@@ -32,6 +32,7 @@
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 //   TerminalProbe            GET /api/terminal
 //   TLSCertsProbe            GET /api/tls
+//   WwanProbe                GET /api/wan/usb
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 
@@ -655,4 +656,19 @@ export interface WirelessClient {
   signal?: number;
   rx_bytes?: number;
   tx_bytes?: number;
+}
+
+export interface WwanInterface {
+  name: string;
+  driver?: string;
+  proto?: string;
+  modem: boolean;
+  up: boolean;
+  section?: string;
+  managed: boolean;
+}
+
+/** GET /api/wan/usb */
+export interface WwanProbe {
+  interfaces: WwanInterface[];
 }

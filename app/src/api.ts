@@ -161,6 +161,18 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  wwan: (signal?: AbortSignal) =>
+    request<import("./types").WwanProbe>("/api/wan/usb", { signal }),
+  wwanCreate: (iface: string) =>
+    request<import("./types").ModuleResult<import("./types").WwanProbe>>("/api/wan/usb", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ iface }),
+    }),
+  wwanDelete: (section: string) =>
+    request<import("./types").ModuleResult<import("./types").WwanProbe>>(`/api/wan/usb?section=${encodeURIComponent(section)}`, {
+      method: "DELETE",
+    }),
   tls: (signal?: AbortSignal) =>
     request<import("./types").TLSCertsProbe>("/api/tls", { signal }),
   importTLS: (cert: string, key: string) =>
