@@ -198,6 +198,8 @@ export default {
     radio: "Radio",
     add: "Add network",
     saved: "Network saved. travelmate will try it on its next cycle.",
+    setupNeeded: "The uplink interface is missing: without it travelmate cannot connect any of the saved networks. It creates trm_wwan in the wan zone with metric 100, which is what its wizard does.",
+    setupRun: "Set up uplink",
     scan: "Scan networks",
     scanHint: "Takes a few seconds: travelmate scans the uplink radio.",
     scanEmpty: "No network found.",
