@@ -692,6 +692,20 @@ export interface ChannelPlan {
   confidence: string;
 }
 
+/** Cómo confina el paquete a AdGuard Home (#1085). */
+export interface AdGuardJailProbe {
+  installed: boolean;
+  user: string;
+  group: string;
+  work_dir: string;
+  config: string;
+  no_update_check: boolean;
+  jail: boolean;
+  capabilities: boolean;
+  run_user?: string;
+  warnings: string[];
+}
+
 export interface OffloadProbe {
   applicable: boolean;
   software: boolean;
