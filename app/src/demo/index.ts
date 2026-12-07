@@ -537,6 +537,10 @@ export const demoApi: typeof api = {
     }
     return { status: "applied" as const, rolled_back: false, state: state.banip };
   },
+  banipSetCountries: async (countries: string[]) => {
+    state.banip.countries = [...countries];
+    return { status: "applied", rolled_back: false, state: state.banip };
+  },
   banipSetFeeds: async (cfg: T.BanipFeedsConfig) => {
     await wait(800, 1500);
     state.banip.feeds = structuredClone(cfg.feeds);

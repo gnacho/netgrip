@@ -7,7 +7,7 @@ import {
   Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, useToast,
 } from "../components/ui";
 
-type Tab = "feeds" | "search" | "lists" | "dos";
+type Tab = "feeds" | "search" | "lists" | "countries" | "dos";
 
 const fmtInt = new Intl.NumberFormat();
 
@@ -247,6 +247,7 @@ export function BanipPage() {
     { value: "feeds", label: t("banip.tabFeeds") },
     { value: "search", label: t("banip.tabSearch") },
     { value: "lists", label: t("banip.tabLists") },
+    { value: "countries", label: t("banip.tabCountries") },
     ...(dosAvailable ? [{ value: "dos" as Tab, label: t("banip.tabDos") }] : []),
   ];
 
@@ -330,6 +331,7 @@ export function BanipPage() {
           )}
           {tab === "search" && <SearchTab onError={fail} />}
           {tab === "lists" && <ListsTab probe={probe} busy={busy !== null} onChanged={(p) => { setProbe(p); void load(); }} onError={fail} />}
+          {tab === "countries" && <CountriesTab probe={probe} busy={busy !== null} onChanged={(p) => { setProbe(p); push({ tone: "ok", text: t("banip.countriesSaved") }); void load(); }} onError={fail} />}
           {tab === "dos" && dosAvailable && <DosTab probe={probe} />}
         </div>
       </Card>
@@ -682,6 +684,70 @@ function ListsTab({ probe, busy, onChanged, onError }: { probe: BanipProbe; busy
     <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--card-gap)]">
       <ListCard list="allowlist" entries={probe.allowlist ?? []} busy={busy} onChanged={onChanged} onError={onError} />
       <ListCard list="blocklist" entries={probe.blocklist ?? []} busy={busy} onChanged={onChanged} onError={onError} />
+    </div>
+  );
+}
+
+
+// ── Países ─────────────────────────────────────────────────────────────────
+
+/** Bloqueo por país (#1105): los códigos ISO que banIP descarta. Se guardan
+ *  como lista completa, así que quitar un chip y guardar reescribe la lista. */
+function CountriesTab({ probe, busy, onChanged, onError }: {
+  probe: BanipProbe;
+  busy: boolean;
+  onChanged: (p: BanipProbe) => void;
+  onError: (msg: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<string[]>(probe.countries ?? []);
+  const [code, setCode] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const add = () => {
+    const value = code.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(value) || selected.includes(value)) return;
+    setSelected([...selected, value].sort());
+    setCode("");
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await api.banipSetCountries(selected);
+      if (res.error) onError(res.error);
+      else if (res.state) onChanged(res.state);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-small text-muted">{t("banip.countriesHint")}</p>
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <div className="w-32">
+          <Field label={t("banip.countryLabel")}>
+            <Input value={code} maxLength={2} placeholder="RU" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+          </Field>
+        </div>
+        <Button variant="secondary" type="submit" disabled={!/^[A-Z]{2}$/.test(code.trim().toUpperCase())}>{t("banip.countryAdd")}</Button>
+      </form>
+      <div className="flex flex-wrap gap-2">
+        {selected.length === 0 && <span className="text-small text-muted">{t("banip.countriesEmpty")}</span>}
+        {selected.map((c) => (
+          <button key={c} type="button" onClick={() => setSelected(selected.filter((x) => x !== c))}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-small hover:border-danger hover:text-danger ring-focus transition-colors">
+            <span className="font-mono">{c}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="primary" onClick={() => void save()} disabled={saving || busy} loading={saving}>{t("banip.countriesSave")}</Button>
+        <Button variant="ghost" onClick={() => setSelected(probe.countries ?? [])} disabled={saving || busy}>{t("banip.countriesReset")}</Button>
+      </div>
     </div>
   );
 }
