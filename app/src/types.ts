@@ -640,23 +640,6 @@ export interface RadarReport {
 /** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
 
 
-/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
-export type {
-  ChannelPlan,
-  ChannelScore,
-  WifiChanNeighbor,
-  WifiChanProbe,
-  WifiChanRadio,
-  WifiChanSuggestion,
-} from "./types.generated";
-
-export interface OffloadProbe {
-  applicable: boolean;
-  software: boolean;
-  hardware: boolean;
-  hardware_known: boolean;
-  hardware_active: boolean;
-}
 
 // usteer mesh AP/client types.
 export interface UsteerClient {
@@ -2229,3 +2212,15 @@ export interface SNMPVLANProbe {
   host?: string;
   vlans?: SNMPVLAN[];
 }
+
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  ChannelPlan,
+  ChannelScore,
+  OffloadProbe,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+} from "./types.generated";
+
