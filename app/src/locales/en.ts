@@ -223,6 +223,25 @@ export default {
     notInstalledTitle: "travelmate is missing",
     notInstalledBody: "The repeater runs on travelmate from the OpenWrt feed. Install it from Services and come back.",
   },
+  thermal: {
+    title: "Temperature and fan",
+    hottest: "hottest",
+    liveHint: "The graph is the hottest reading of each sample, every 5 s while this page is open. Nothing is stored: close it and it starts over.",
+    zones: "Thermal zones",
+    sensors: "Sensors",
+    fans: "Fans",
+    cooling: "Kernel cooling",
+    none: "This device exposes no thermal sensors or fans in sysfs.",
+    criticalAt: "critical {{temp}} °C",
+    rpm: "{{rpm}} rpm",
+    noTacho: "no tachometer",
+    pwm: "PWM {{pct}} %",
+    pwmOff: "no control",
+    pwmManual: "manual",
+    pwmAuto: "automatic",
+    pwmDriver: "driver-specific",
+    coolingState: "level {{state}} of {{max}}",
+  },
   certificate: {
     title: "Certificate",
     trusted: "trusted",
@@ -285,6 +304,10 @@ export default {
     repeater: {
       title: "Travel repeater",
       body: "Turns the router into a client of another Wi-Fi and shares that connection: what a hotel calls a repeater. travelmate handles the captive portal and falls back to the good link if the new one fails.",
+    },
+    thermal: {
+      title: "Temperature and fan",
+      body: "The sensors are the kernel's: thermal zones with their trip points, hwmon chips with their labels, and the fan with its rpm and PWM. A stopped fan at 0 rpm is a valid reading, not an error. The graph lives in the tab, not on disk.",
     },
     certificate: {
       title: "Panel certificate",

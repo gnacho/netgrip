@@ -161,6 +161,8 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  thermal: (signal?: AbortSignal) =>
+    request<import("./types").ThermalProbe>("/api/thermal", { signal }),
   wwan: (signal?: AbortSignal) =>
     request<import("./types").WwanProbe>("/api/wan/usb", { signal }),
   wwanCreate: (iface: string) =>

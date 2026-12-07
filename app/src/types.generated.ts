@@ -34,6 +34,7 @@
 //   TLSCertsProbe            GET /api/tls
 //   AcmeProbe                GET /api/acme
 //   WwanProbe                GET /api/wan/usb
+//   ThermalProbe             GET /api/thermal
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 
@@ -250,6 +251,12 @@ export interface Client {
   quota_exceeded?: boolean;
 }
 
+export interface CoolingDevice {
+  name: string;
+  state: number;
+  max_state: number;
+}
+
 export interface DNSAnswer {
   name: string;
   type?: string;
@@ -306,6 +313,28 @@ export interface DohProvider {
 export interface HostEntry {
   ip: string;
   hostname: string;
+}
+
+export interface HwmonChip {
+  name: string;
+  path: string;
+  temps?: HwmonTemp[];
+  fan?: HwmonFan;
+}
+
+export interface HwmonFan {
+  rpm?: number;
+  pwm?: number;
+  pwm_max?: number;
+  enable?: number;
+  enable_doc?: string;
+}
+
+export interface HwmonTemp {
+  label?: string;
+  temp_c: number;
+  crit_c?: number;
+  max_c?: number;
 }
 
 /** GET /api/ipv6/passthrough */
@@ -521,6 +550,24 @@ export interface TerminalProbe {
   available: boolean;
   running: boolean;
   port?: number;
+}
+
+/** GET /api/thermal */
+export interface ThermalProbe {
+  zones: ThermalZone[];
+  chips: HwmonChip[];
+  cooling: CoolingDevice[];
+}
+
+export interface ThermalTrip {
+  type?: string;
+  temp_c: number;
+}
+
+export interface ThermalZone {
+  name: string;
+  temp_c: number;
+  trips?: ThermalTrip[];
 }
 
 export interface TraceHop {

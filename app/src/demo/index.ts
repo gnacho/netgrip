@@ -341,6 +341,7 @@ export const demoApi: typeof api = {
   setRepeaterUplink: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
   setRepeaterEnabled: async (enabled: boolean) => ({ status: "applied", rolled_back: false, state: { installed: true, enabled, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
   repeaterSetup: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
+  thermal: () => get({ zones: [{ name: "cpu-thermal", temp_c: 58, trips: [{ type: "passive", temp_c: 85 }, { type: "critical", temp_c: 110 }] }], chips: [{ name: "pwmfan", path: "/sys/class/hwmon/hwmon2", temps: [{ label: "SoC", temp_c: 58, crit_c: 110 }], fan: { rpm: 3115, pwm: 128, pwm_max: 255, enable: 2 } }], cooling: [{ name: "pwm-fan", state: 1, max_state: 4 }] }),
   wwan: () => get({ interfaces: [{ name: "usb0", driver: "rndis_host", proto: "dhcp", modem: false, up: true, managed: false }] }),
   wwanCreate: async () => ({ status: "applied", rolled_back: false, state: { interfaces: [{ name: "usb0", driver: "rndis_host", proto: "dhcp", modem: false, up: true, section: "wanusb", managed: true }] } }),
   wwanDelete: async () => ({ status: "applied", rolled_back: false, state: { interfaces: [] } }),
