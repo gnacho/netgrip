@@ -187,6 +187,7 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
   const active = probe?.active ?? false;
   const glManaged = probe?.managed_by === "gl_firmware";
   const glTunnels = probe?.gl_tunnels ?? [];
+  const unmanaged = probe?.unmanaged ?? [];
   const [installing, setInstalling] = useState(false);
   const install = async () => {
     setInstalling(true);
@@ -216,7 +217,7 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
               <Pill className="max-w-24 sm:max-w-32" tone={active ? "ok" : "muted"}>
                 {active ? t("wg.activeCount", { count: probe.peers.length }) : t("wg.off")}
               </Pill>
-              <Toggle checked={active} busy={busy} disabled={glManaged && !active} onChange={toggle} label="WireGuard" />
+              <Toggle checked={active} busy={busy} disabled={(glManaged || unmanaged.length > 0) && !active} onChange={toggle} label="WireGuard" />
               <HelpTip title={t("help.wireguard.title")} body={t("help.wireguard.body")} />
             </span>
           </div>
@@ -260,6 +261,22 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
                 </div>
               ))}
               <p className="text-small text-muted">{t("wg.glNote")}</p>
+            </div>
+          )}
+
+          {unmanaged.length > 0 && (
+            <div className="mt-3" data-testid="wg-unmanaged">
+              <Banner tone="warn">
+                <p className="font-medium">{t("wg.unmanagedTitle")}</p>
+                <p className="mt-1 text-small">{t("wg.unmanagedBody")}</p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {unmanaged.map((u) => (
+                    <li key={u.iface} className="font-mono text-small">
+                      {u.iface} · {u.address || "-"} · {t("wg.port")} {u.port || "-"} · {u.peers} {t("wg.peers")}
+                    </li>
+                  ))}
+                </ul>
+              </Banner>
             </div>
           )}
 

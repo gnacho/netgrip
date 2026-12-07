@@ -110,6 +110,16 @@ export interface WGProbe {
   /** "gl_firmware" when the GL.iNet firmware manages WireGuard here */
   managed_by?: string;
   gl_tunnels: GLTunnel[];
+  /** WireGuard interfaces on the router that NetGrip does not manage. */
+  unmanaged: WGUnmanaged[];
+}
+
+export interface WGUnmanaged {
+  iface: string;
+  address: string;
+  port: string;
+  peers: number;
+  running: boolean;
 }
 
 

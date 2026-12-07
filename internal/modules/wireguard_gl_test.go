@@ -114,7 +114,7 @@ func TestParseWGGLTunnelsStockOpenWrt(t *testing.T) {
 	if len(tunnels) != 0 || tunnels == nil {
 		t.Errorf("stock OpenWrt must yield an empty (non-nil) list, got %+v", tunnels)
 	}
-	data, err := json.Marshal(&WGProbe{Peers: []WGPeer{}, GLTunnels: tunnels})
+	data, err := json.Marshal(&WGProbe{Peers: []WGPeer{}, GLTunnels: tunnels, Unmanaged: []WGUnmanaged{}})
 	if err != nil {
 		t.Fatal(err)
 	}

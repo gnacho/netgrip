@@ -1134,6 +1134,8 @@ export default {
     peerDeleted: "Done. User removed.",
     doneOn: "Done. The VPN is on.",
     doneOff: "Done. The VPN is off.",
+    unmanagedTitle: "Another VPN outside the panel",
+    unmanagedBody: "NetGrip does not manage these WireGuard interfaces. They are running on the router and were created outside the panel. While they exist, the switch will not create a second VPN.",
     glManagedBadge: "GL.iNet managed",
     glNote: "This router already runs WireGuard managed by the GL.iNet firmware. NetGrip shows its real state and your users, but changes are made from the GL.iNet app or panel.",
     glDisabledReason: "The GL.iNet firmware already manages WireGuard on this router",

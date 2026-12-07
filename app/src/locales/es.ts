@@ -1133,8 +1133,9 @@ export default {
     peerDeleted: "Listo. Usuario borrado.",
     doneOn: "Listo. La VPN está activa.",
     doneOff: "Listo. La VPN está apagada.",
-    glManagedBadge: "Gestión GL.iNet",
-    glNote: "Este router ya tiene WireGuard funcionando, gestionado por el firmware de GL.iNet. NetGrip te muestra su estado real y tus usuarios, pero los cambios se hacen desde la app o el panel de GL.iNet.",
+    unmanagedTitle: "Hay otra VPN fuera del panel",
+    unmanagedBody: "NetGrip no gestiona estas interfaces WireGuard. Están activas en el router y se crearon fuera del panel. Mientras existan, el interruptor no crea una segunda VPN.",
+    glManagedBadge: "Gestión GL.iNet",    glNote: "Este router ya tiene WireGuard funcionando, gestionado por el firmware de GL.iNet. NetGrip te muestra su estado real y tus usuarios, pero los cambios se hacen desde la app o el panel de GL.iNet.",
     glDisabledReason: "El firmware GL.iNet ya gestiona WireGuard en este router",
   },
   ddns: {
