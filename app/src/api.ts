@@ -1300,6 +1300,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
     }),
+  banipSetCountries: (countries: string[]) =>
+    request<import("./types").ModuleResult<import("./types").BanipProbe>>("/api/banip/countries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ countries }),
+    }),
   banipSetFeeds: (cfg: import("./types").BanipFeedsConfig) =>
     request<import("./types").ModuleResult<import("./types").BanipProbe>>("/api/banip/feeds", {
       method: "POST",
