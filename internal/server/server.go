@@ -236,6 +236,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/wifi", s.requireAuth(s.handleWifiGet))
 	// Processes and startup (#1084): read from /proc and /etc/rc.d.
 	s.mux.HandleFunc("GET /api/processes", s.requireAuth(s.handleProcessesGet))
+	// Services the panel does not manage (#1041).
+	s.mux.HandleFunc("GET /api/unmanaged-services", s.requireAuth(s.handleUnmanagedServicesGet))
 	// Kernel CVE watch (#1042): the running kernel against the fixed versions.
 	s.mux.HandleFunc("GET /api/kernel-cve", s.requireAuth(s.handleKernelCVEGet))
 	s.mux.HandleFunc("GET /api/startup", s.requireAuth(s.handleStartupGet))
@@ -2286,6 +2288,12 @@ func (s *Server) handleApkPinSet(w http.ResponseWriter, r *http.Request) {
 // (#1042).
 func (s *Server) handleKernelCVEGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeKernelCVE())
+}
+
+// handleUnmanagedServicesGet lists the services that start at boot and are
+// not one of the ones a panel card drives (#1041).
+func (s *Server) handleUnmanagedServicesGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeUnmanagedServices())
 }
 
 func (s *Server) handleProcessesGet(w http.ResponseWriter, _ *http.Request) {
