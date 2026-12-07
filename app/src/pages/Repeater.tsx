@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Radio } from "lucide-react";
+import { api } from "../api";
+import type { RepeaterProbe } from "../types";
+import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+
+/** Repetidor de viaje (#1101). El trabajo lo hace travelmate: esta página
+ *  enciende el servicio, lista sus uplinks y añade uno nuevo. La clave nunca
+ *  vuelve del servidor (solo `has_key`), así que dejarla vacía al guardar
+ *  significa "mantener la que hay". */
+export function RepeaterPage() {
+  const { t } = useTranslation();
+  const { push } = useToast();
+  const [probe, setProbe] = useState<RepeaterProbe>();
+  const [busy, setBusy] = useState(false);
+  const [ssid, setSsid] = useState("");
+  const [key, setKey] = useState("");
+  const [radio, setRadio] = useState("");
+
+  const load = useCallback(() => {
+    api.repeater().then(setProbe).catch(() => setProbe(undefined));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (fn: () => Promise<{ state?: RepeaterProbe; error?: string; status?: string }>) => {
+    setBusy(true);
+    try {
+      const res = await fn();
+      if (res.error) push({ tone: "danger", text: res.error });
+      if (res.state) setProbe(res.state);
+      else load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = () => {
+    const name = ssid.trim();
+    if (!name) return;
+    void run(() => api.setRepeaterUplink({ ssid: name, key, radio: radio.trim(), enabled: true })).then(() => {
+      setSsid("");
+      setKey("");
+      setRadio("");
+      push({ tone: "ok", text: t("repeater.saved") });
+    });
+  };
+
+  if (!probe) return <Card title={t("repeater.title")} icon={Radio}><SkeletonRows rows={4} /></Card>;
+
+  if (!probe.installed) {
+    return (
+      <Card title={t("repeater.title")} icon={Radio} iconTone="accent" help="repeater">
+        <EmptyState
+          small
+          illustration={<Radio size={40} />}
+          title={t("repeater.notInstalledTitle")}
+          body={t("repeater.notInstalledBody")}
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <Card title={t("repeater.title")} icon={Radio} iconTone="accent" help="repeater">
+      <div className="flex flex-col gap-4">
+        <Banner tone="info">{t("repeater.travelmateNote")}</Banner>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Pill tone={probe.running ? "ok" : "muted"} live={probe.running}>
+            {probe.running ? t("repeater.running") : t("repeater.stopped")}
+          </Pill>
+          {probe.captive && <Pill tone="accent">{t("repeater.captive")}</Pill>}
+          <span className="ml-auto flex items-center gap-2">
+            <span className="text-small text-muted">{t("repeater.enabled")}</span>
+            <Toggle checked={probe.enabled} busy={busy} label={t("repeater.enabled")}
+              onChange={(v) => void run(() => api.setRepeaterEnabled(v))} />
+          </span>
+        </div>
+
+        <div>
+          <p className="text-small font-medium">{t("repeater.uplinks")}</p>
+          <ul className="mt-2 divide-y divide-border/60">
+            {probe.uplinks.length === 0 && <li className="py-2 text-small text-muted">{t("repeater.noUplinks")}</li>}
+            {probe.uplinks.map((u) => (
+              <li key={u.section} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                <span className="font-medium">{u.ssid}</span>
+                {u.radio && <span className="text-muted">{u.radio}</span>}
+                {u.has_key ? <Pill tone="muted">{t("repeater.withKey")}</Pill> : <Pill tone="warn">{t("repeater.open")}</Pill>}
+                {!u.enabled && <Pill tone="muted">{t("repeater.disabled")}</Pill>}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <form className="grid grid-cols-1 gap-3 border-t border-border pt-4 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); add(); }}>
+          <Field label={t("repeater.ssid")}>
+            <Input value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder="Hotel WiFi" />
+          </Field>
+          <Field label={t("repeater.key")}>
+            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("repeater.keyPlaceholder")} />
+          </Field>
+          <Field label={t("repeater.radio")}>
+            <Input value={radio} onChange={(e) => setRadio(e.target.value)} placeholder="radio1" />
+          </Field>
+          <div className="flex items-end">
+            <Button type="submit" disabled={busy || !ssid.trim()} loading={busy}>{t("repeater.add")}</Button>
+          </div>
+        </form>
+      </div>
+    </Card>
+  );
+}
