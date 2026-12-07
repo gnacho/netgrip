@@ -88,3 +88,48 @@ func TestBanipGlobalKeepsParsing(t *testing.T) {
 		t.Fatalf("opts = %v, want enabled=1", opts)
 	}
 }
+
+// Parental reads the firewall MAC rules while rendering the clients page: a
+// wedged uci must cost the deadline, not the page (#1046).
+func TestCableParentalSetEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "sh"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if got := cableParentalSet(); len(got) != 0 {
+		t.Fatalf("a hung shell must return no MACs, got %v", got)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("cableParentalSet took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The conversion must not change the parsed result: the same firewall lines
+// still become the parental MAC set.
+func TestCableParentalSetKeepsParsing(t *testing.T) {
+	bin := t.TempDir()
+	script := `#!/bin/sh
+printf "firewall.netgrip_parental_AA_BB_CC_DD_EE_FF=rule\n"
+printf "firewall.netgrip_parental_AA_BB_CC_DD_EE_FF.src_mac='aa:bb:cc:dd:ee:ff'\n"
+printf "firewall.netgrip_block_11_22_33_44_55_66.src_mac='11:22:33:44:55:66'\n"
+`
+	if err := os.WriteFile(filepath.Join(bin, "sh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	got := cableParentalSet()
+	if !got["aa:bb:cc:dd:ee:ff"] {
+		t.Fatalf("got %v, want the parental MAC only", got)
+	}
+	if got["11:22:33:44:55:66"] {
+		t.Fatalf("got %v, a manual block must not be reported as parental", got)
+	}
+}

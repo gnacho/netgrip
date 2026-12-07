@@ -14,7 +14,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -103,10 +102,10 @@ func SetFleetDiscoveryEnabled(enabled bool) error {
 	if !enabled {
 		val = "0"
 	}
-	if err := exec.Command("uci", "set", "netgrip.main.fleet_discovery_enabled="+val).Run(); err != nil {
+	if _, err := deadlineCombined(deadlineAction, "uci", "set", "netgrip.main.fleet_discovery_enabled="+val); err != nil {
 		return fmt.Errorf("uci set: %w", err)
 	}
-	if err := exec.Command("uci", "commit", "netgrip").Run(); err != nil {
+	if _, err := deadlineCombined(deadlineAction, "uci", "commit", "netgrip"); err != nil {
 		return fmt.Errorf("uci commit: %w", err)
 	}
 	return nil
