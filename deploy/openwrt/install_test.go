@@ -1,6 +1,8 @@
 package openwrt
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +45,7 @@ esac
 done
 printf '%s\n' "$url" >> "$TEST_DOWNLOADS"
 case "$url" in
+  *.sha256) printf '%s\n' "$TEST_SHA" > "$dest"; exit 0 ;;
   *"$TEST_EXISTS.apk") ;;
   *) echo "wget: server returned 404" >&2; exit 1 ;;
 esac
@@ -58,6 +61,7 @@ printf 'package' > "$dest"
 			cmd := exec.Command("sh", "../../install.sh")
 			cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
 				"TEST_ARCH="+tc.arch, "TEST_EXISTS="+tc.exists, "TEST_DOWNLOADS="+log,
+				"TEST_SHA="+sha256Hex("package"),
 				"NETGRIP_VERSION=v0.78.0", "NETGRIP_ASSET_BASE=https://example.test/release")
 			out, err := cmd.CombinedOutput()
 			// Stop at apk add so the test never installs a package or starts a service.
@@ -70,8 +74,9 @@ printf 'package' > "$dest"
 			}
 			urls := strings.Fields(string(downloads))
 			want := "https://example.test/release/netgrip-0.78.0-r1-" + tc.exists + ".apk"
-			if urls[len(urls)-1] != want {
-				t.Fatalf("downloaded %v, want %s", urls, want)
+			// The asset, then its checksum sidecar (#1045).
+			if len(urls) < 2 || urls[len(urls)-2] != want || urls[len(urls)-1] != want+".sha256" {
+				t.Fatalf("downloaded %v, want %s and its sidecar", urls, want)
 			}
 			// An asset that does not exist is probed quietly (#665).
 			if strings.Contains(string(out), "404") {
@@ -120,6 +125,170 @@ esac
 	}
 	if strings.Contains(string(out), "no asset for this combination?") {
 		t.Errorf("error points to a missing asset despite the TLS failure:\n%s", out)
+	}
+}
+
+// The installer trusts whatever it downloads unless it checks the published
+// digest. The sidecar is optional for releases before #1045, but a mismatch
+// must stop the install (#1045).
+func TestInstallerVerifiesPublishedChecksum(t *testing.T) {
+	for _, tc := range []struct {
+		mode, wantOut string
+		wantExit      int
+	}{
+		{"match", "checksum verified", 5},
+		{"mismatch", "checksum mismatch", 5},
+		{"missing", "no checksum published", 5},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			bin := t.TempDir()
+			tools := map[string]string{
+				"id": "echo 0\n",
+				"awk": `if [ "$2" = /etc/apk/arch ]; then
+  echo aarch64_cortex-a53
+else
+  exec /usr/bin/awk "$@"
+fi
+`,
+				"apk": `case "$1" in
+  --print-arch) echo aarch64 ;;
+  add) exit 1 ;;
+esac
+`,
+				"wget": `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    *) url=$1; shift ;;
+  esac
+done
+case "$url" in
+  *.sha256)
+    case "$TEST_MODE" in
+      missing) echo "wget: server returned 404" >&2; exit 1 ;;
+      mismatch) printf '%s\n' "0000000000000000000000000000000000000000000000000000000000000000" > "$dest" ;;
+      *) printf '%s\n' "$TEST_SHA" > "$dest" ;;
+    esac
+    exit 0 ;;
+esac
+printf 'package' > "$dest"
+`,
+				"curl": "exit 1\n",
+			}
+			for name, body := range tools {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "../../install.sh")
+			cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+				"TEST_MODE="+tc.mode, "TEST_SHA="+sha256Hex("package"),
+				"NETGRIP_VERSION=v0.88.0", "NETGRIP_ASSET_BASE=https://example.test/release")
+			out, err := cmd.CombinedOutput()
+			// apk add fails on purpose: the checksum gate runs before it.
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != tc.wantExit {
+				t.Fatalf("expected exit %d, got %v:\n%s", tc.wantExit, err, out)
+			}
+			if !strings.Contains(string(out), tc.wantOut) {
+				t.Errorf("expected %q in output, got:\n%s", tc.wantOut, out)
+			}
+			if tc.mode == "mismatch" && strings.Contains(string(out), "apk add failed") {
+				t.Errorf("a mismatched package reached apk:\n%s", out)
+			}
+		})
+	}
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// opkgOnlyPath returns PATH with the faked tools first and only the real
+// utilities the installer needs, so the opkg branch runs even on a build
+// machine that has apk-tools installed (#1043).
+func opkgOnlyPath(t *testing.T, bin string) string {
+	t.Helper()
+	shadow := t.TempDir()
+	for _, name := range []string{"awk", "sed", "tr", "head", "mktemp", "rm", "cat"} {
+		real, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatalf("%s not found: %v", name, err)
+		}
+		if err := os.Symlink(real, filepath.Join(shadow, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin + ":" + shadow
+}
+
+// OpenWrt 21.02-23.05 ship an opkg that cannot read the 24.10 package format
+// and feeds without ethtool-full. The installer must stop before downloading
+// instead of leaving opkg to report "unknown package" and "incompatible
+// architectures" (#1043).
+func TestInstallerRefusesPreDakotaOpenWrt(t *testing.T) {
+	for _, tc := range []struct {
+		name, release string
+		wantExit      int
+		wantOut       string
+	}{
+		{"vendor 21.02", "21.02-SNAPSHOT", 3, "24.10"},
+		{"22.03", "22.03.7", 3, "24.10"},
+		{"23.05", "23.05.5", 3, "24.10"},
+		{"24.10", "24.10.4", 5, "opkg install failed"},
+		{"numeric dev snapshot", "SNAPSHOT", 5, "opkg install failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			log := filepath.Join(bin, "downloads")
+			tools := map[string]string{
+				"id": "echo 0\n",
+				// Only the release file read is faked, stdin filters are real.
+				"sed": `for a in "$@"; do last=$a; done
+if [ "$last" = /etc/openwrt_release ]; then echo "$TEST_RELEASE"; exit 0; fi
+exec /usr/bin/sed "$@"
+`,
+				"opkg": `case "$1" in
+  print-architecture) printf 'arch all 100\narch aarch64_cortex-a53 160\n' ;;
+  install) exit 1 ;;
+esac
+`,
+				"wget": `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    *) url=$1; shift ;;
+  esac
+done
+printf '%s\n' "$url" >> "$TEST_DOWNLOADS"
+printf 'package' > "$dest"
+`,
+				"curl": "exit 1\n",
+			}
+			for name, body := range tools {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "../../install.sh")
+			cmd.Env = append(os.Environ(), "PATH="+opkgOnlyPath(t, bin),
+				"TEST_RELEASE="+tc.release, "TEST_DOWNLOADS="+log,
+				"NETGRIP_VERSION=v0.88.0", "NETGRIP_ASSET_BASE=https://example.test/release")
+			out, err := cmd.CombinedOutput()
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != tc.wantExit {
+				t.Fatalf("release %s: expected exit %d, got %v:\n%s", tc.release, tc.wantExit, err, out)
+			}
+			if !strings.Contains(string(out), tc.wantOut) {
+				t.Errorf("release %s: expected %q in output, got:\n%s", tc.release, tc.wantOut, out)
+			}
+			downloads, _ := os.ReadFile(log)
+			if tc.wantExit == 3 && len(downloads) != 0 {
+				t.Errorf("release %s: downloaded %q before refusing", tc.release, downloads)
+			}
+			if tc.wantExit == 5 && !strings.Contains(string(downloads), "netgrip_0.88.0-1_aarch64_cortex-a53.ipk") {
+				t.Errorf("release %s: expected the package download, got %q", tc.release, downloads)
+			}
+		})
 	}
 }
 

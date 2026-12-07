@@ -33,7 +33,7 @@ func tsInstalled() bool {
 }
 
 func tsStatusNow() *tsStatus {
-	out, err := exec.Command("tailscale", "status", "--json").Output()
+	out, err := deadlineOutput("tailscale", "status", "--json")
 	if err != nil {
 		return nil
 	}
@@ -73,7 +73,7 @@ func ProbeTailscale() *TSProbe {
 // authentication URL from its output (the command prints it and then
 // blocks until authenticated, hence the timeout).
 func tsLoginURL() string {
-	out, _ := exec.Command("tailscale", "up", "--timeout=5s").CombinedOutput()
+	out, _ := deadlineCombined(deadlineAction, "tailscale", "up", "--timeout=5s")
 	for _, field := range strings.Fields(string(out)) {
 		if strings.HasPrefix(field, "https://login.tailscale.com/") {
 			return strings.TrimRight(field, ".,")
@@ -112,7 +112,7 @@ func enableTailscale() (*TSProbe, bool, error) {
 		}
 		time.Sleep(time.Second)
 	}
-	_ = exec.Command("tailscale", "up", "--timeout=5s").Run()
+	_, _ = deadlineCombined(deadlineAction, "tailscale", "up", "--timeout=5s")
 	probe := ProbeTailscale()
 	if !probe.Running {
 		return probe, true, fmt.Errorf("tailscaled is not running after enable, rolled back")

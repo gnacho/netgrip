@@ -3,7 +3,6 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,7 +21,7 @@ type NlbwmonProbe struct {
 
 func ProbeNlbwmon() *NlbwmonProbe {
 	p := &NlbwmonProbe{
-		Installed: executor.ServiceEnabled("nlbwmon") || exec.Command("which", "nlbwmon").Run() == nil,
+		Installed: executor.ServiceEnabled("nlbwmon") || nlbwInstalled(),
 		Running:   executor.ServiceRunning("nlbwmon"),
 	}
 	if !p.Installed {
@@ -107,8 +106,15 @@ func SetNlbwmon(cfg NlbwmonConfig) (*NlbwmonProbe, bool, error) {
 	return ProbeNlbwmon(), false, nil
 }
 
+// nlbwInstalled reports whether the nlbw helper exists, under the probe
+// deadline (#1046).
+func nlbwInstalled() bool {
+	_, err := deadlineOutput("which", "nlbwmon")
+	return err == nil
+}
+
 func NlbwmonTopHosts(n int) string {
-	out, err := exec.Command("nlbw", "-c", "show", "-g", "local_addr", "-o", "total_bytes", "-l", strconv.Itoa(n)).Output()
+	out, err := deadlineOutput("nlbw", "-c", "show", "-g", "local_addr", "-o", "total_bytes", "-l", strconv.Itoa(n))
 	if err != nil {
 		return ""
 	}
@@ -152,7 +158,7 @@ type NlbwUsage struct {
 // name rather than by position: the order differs between groupings, and a
 // future nlbwmon is free to add one.
 func nlbwQuery(group string) ([]map[string]any, error) {
-	out, err := exec.Command("nlbw", "-c", "json", "-g", group).Output()
+	out, err := deadlineOutput("nlbw", "-c", "json", "-g", group)
 	if err != nil {
 		return nil, err
 	}
