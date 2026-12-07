@@ -23,7 +23,7 @@ type WANConfig struct {
 	// a form that silently follows it is a form that edits the wrong link.
 	// Read-only: the server decides, the panel shows it.
 	Iface    string `json:"iface,omitempty"`
-	Proto    string `json:"proto"` // dhcp | static | pppoe
+	Proto    string `json:"proto" tsenum:"dhcp|static|pppoe"` // wan.go validates these three
 	Device   string `json:"device,omitempty"`
 	IPAddr   string `json:"ipaddr,omitempty"`
 	Netmask  string `json:"netmask,omitempty"`
