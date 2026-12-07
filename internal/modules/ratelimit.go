@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -108,7 +107,7 @@ func probeRateSupport() (ingress, egress bool) {
 	_, ingress = policeFilterAdd(src, "ingress", 99, "1mbit")
 	tcDelPrio(src, "ingress", 99)
 	if !hadClsact && !portTcInUse(src) {
-		exec.Command("tc", "qdisc", "del", "dev", src, "clsact").Run()
+		_, _ = tcRun("qdisc", "del", "dev", src, "clsact")
 	}
 
 	// Egress: tbf raiz temporal en la primera boca con cola raiz noqueue.
@@ -116,10 +115,10 @@ func probeRateSupport() (ingress, egress bool) {
 		if !strings.Contains(tcQdiscShow(port), "noqueue") {
 			continue
 		}
-		if _, err := exec.Command("tc", "qdisc", "add", "dev", port, "root",
-			"handle", "99:", "tbf", "rate", "1mbit", "burst", "32k", "latency", "100ms").CombinedOutput(); err == nil {
+		if _, err := tcRun("qdisc", "add", "dev", port, "root",
+			"handle", "99:", "tbf", "rate", "1mbit", "burst", "32k", "latency", "100ms"); err == nil {
 			egress = true
-			exec.Command("tc", "qdisc", "del", "dev", port, "root").Run()
+			_, _ = tcRun("qdisc", "del", "dev", port, "root")
 		}
 		break
 	}
@@ -139,7 +138,7 @@ func policeFilterArgs(port, direction string, prio int, rate string) []string {
 
 // policeFilterAdd crea el filtro; devuelve la salida y el exito.
 func policeFilterAdd(port, direction string, prio int, rate string) (string, bool) {
-	out, err := exec.Command("tc", policeFilterArgs(port, direction, prio, rate)...).CombinedOutput()
+	out, err := tcRun(policeFilterArgs(port, direction, prio, rate)...)
 	return string(out), err == nil
 }
 
@@ -262,17 +261,17 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 	// es noqueue o un tbf nuestro: una cola ajena no se pisa.
 	if egressPct == 0 {
 		if strings.Contains(tcQdiscShow(port), "qdisc tbf") {
-			exec.Command("tc", "qdisc", "del", "dev", port, "root").Run()
+			_, _ = tcRun("qdisc", "del", "dev", port, "root")
 		}
 	} else {
 		if !egressRootReplaceable(port) {
 			return fmt.Errorf("root qdisc on %s is not replaceable (not noqueue/tbf)", port)
 		}
 		rate := ratePercentToKbps(linkSpeedMbps(port), egressPct)
-		exec.Command("tc", "qdisc", "del", "dev", port, "root").Run()
-		if out, err := exec.Command("tc", "qdisc", "add", "dev", port, "root",
+		_, _ = tcRun("qdisc", "del", "dev", port, "root")
+		if out, err := tcRun("qdisc", "add", "dev", port, "root",
 			"handle", "1:", "tbf", "rate", fmt.Sprintf("%dkbit", rate),
-			"burst", "32k", "latency", "100ms").CombinedOutput(); err != nil {
+			"burst", "32k", "latency", "100ms"); err != nil {
 			return fmt.Errorf("add egress rate limit on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 		}
 	}
