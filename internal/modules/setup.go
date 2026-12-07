@@ -151,6 +151,7 @@ func InstallSetupPackages(mode SetupMode, customIDs []string) ([]string, error) 
 	if err := executor.Run(executor.Op{Kind: "pkg_add", Args: toInstall}); err != nil {
 		return nil, err
 	}
+	restartNetworkIfProtoStale()
 
 	installed := []string{}
 	for _, p := range toInstall {
@@ -170,9 +171,10 @@ func WizardSetupChoice(mode SetupMode) error {
 	if modeStr == "" {
 		modeStr = "skipped"
 	}
-	out, err := exec.Command("uci", "set", "netgrip.wizard.setup_choice="+modeStr).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "uci", "set", "netgrip.wizard.setup_choice="+modeStr)
 	if err != nil {
 		return fmt.Errorf("uci set: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
-	return exec.Command("uci", "commit", "netgrip").Run()
+	_, err = deadlineCombined(deadlineAction, "uci", "commit", "netgrip")
+	return err
 }

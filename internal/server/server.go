@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gnacho/netgrip/internal/apiview"
 	"github.com/gnacho/netgrip/internal/auth"
 	"github.com/gnacho/netgrip/internal/executor"
 	"github.com/gnacho/netgrip/internal/mcp"
@@ -239,6 +240,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/wifischedule", s.requireAuth(s.handleWifiScheduleGet))
 	s.mux.HandleFunc("POST /api/wifischedule", s.requireAuth(s.handleWifiScheduleSet))
 	s.mux.HandleFunc("GET /api/wifichan", s.requireAuth(s.handleWifiChanGet))
+	s.mux.HandleFunc("GET /api/wifi/radar", s.requireAuth(s.handleWifiRadarGet))
 	s.mux.HandleFunc("POST /api/wifichan", s.requireAuth(s.handleWifiChanSet))
 	s.mux.HandleFunc("GET /api/lan", s.requireAuth(s.handleLANGet))
 	s.mux.HandleFunc("POST /api/lan", s.requireAuth(s.handleLANSet))
@@ -2255,6 +2257,11 @@ func (s *Server) handleWifiChanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeWifiChanReport())
 }
 
+// handleWifiRadarGet reports the DFS detections the drivers logged (#1052).
+func (s *Server) handleWifiRadarGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.RadarEventsForPanel())
+}
+
 type wifiChanSetRequest struct {
 	Radio   string `json:"radio"`
 	Channel int    `json:"channel"`
@@ -2441,8 +2448,7 @@ func (s *Server) handleAdGuardCredentials(w http.ResponseWriter, _ *http.Request
 // handleAdGuardFallbackGet reports the DNS guard: whether dnsmasq is
 // answering from its own upstreams because AdGuard Home stopped answering
 // (#1085).
-// handleAdGuardJailGet reports how the package confines AdGuard Home:
-// user, directories, --no-check-update and the capabilities file (#1085).
+// handleAdGuardJailGet reports how the package confines AdGuard Home (#1085).
 func (s *Server) handleAdGuardJailGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeAdGuardJail())
 }
@@ -2737,20 +2743,29 @@ func (s *Server) handleParentalDelete(w http.ResponseWriter, r *http.Request) {
 // writeModuleResult is the shared response shape for write modules:
 // the new probe, whether a rollback happened, and the error if any.
 func writeModuleResult(w http.ResponseWriter, probe any, rolledBack bool, err error) {
-	result := map[string]any{"state": probe, "rolled_back": rolledBack}
+	state, marshalErr := json.Marshal(probe)
+	if marshalErr != nil {
+		// The envelope still has to be valid JSON: report the probe that
+		// could not be encoded instead of writing a truncated body.
+		state = json.RawMessage("null")
+		err = fmt.Errorf("encode probe: %w", marshalErr)
+	}
+	result := apiview.ModuleResult{RolledBack: rolledBack, State: state}
+	switch {
+	case err == nil:
+		result.Status = "applied"
+	case rolledBack:
+		result.Status = "rolled_back"
+	default:
+		result.Status = "failed"
+	}
 	if err != nil {
-		result["error"] = err.Error()
-		if rolledBack {
-			result["status"] = "rolled_back"
-		} else {
-			result["status"] = "failed"
-		}
+		result.Error = err.Error()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(result)
 		return
 	}
-	result["status"] = "applied"
 	writeJSON(w, result)
 }
 

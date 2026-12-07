@@ -2,7 +2,6 @@ package modules
 
 import (
 	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,8 +122,7 @@ func SetSwitchPort(edit SwitchPortEdit) (*SwitchProbe, bool, error) {
 	if edit.SpeedMbps != nil {
 		speed := strconv.Itoa(*edit.SpeedMbps)
 		duplex := "full"
-		cmd := exec.Command("ethtool", "-s", edit.Name, "speed", speed, "duplex", duplex, "autoneg", "off")
-		_ = cmd.Run()
+		_, _ = deadlineCombined(deadlineAction, "ethtool", "-s", edit.Name, "speed", speed, "duplex", duplex, "autoneg", "off")
 	}
 
 	if edit.PoeEnabled != nil {
@@ -141,9 +139,7 @@ func SetSwitchPort(edit SwitchPortEdit) (*SwitchProbe, bool, error) {
 		_ = EnsureNetgripSection("ports", "ports")
 		secName := sanitizeUCIKey(edit.Name)
 		if !uciSectionExists("netgrip.ports." + secName) {
-			cmd := exec.Command("uci", "-m", "import", "netgrip")
-			cmd.Stdin = strings.NewReader("config port '" + secName + "'\n")
-			_ = cmd.Run()
+			_, _ = deadlineStdin(deadlineAction, "config port '"+secName+"'\n", "uci", "-m", "import", "netgrip")
 		}
 		executor.Apply([]executor.Op{
 			{Kind: "uci_set", Args: []string{key, *edit.Description}},

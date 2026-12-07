@@ -20,7 +20,7 @@ type Client struct {
 	Name       string   `json:"name"`
 	IP         string   `json:"ip,omitempty"`
 	MAC        string   `json:"mac"`
-	Type       string   `json:"type"`                  // wifi24 | wifi5 | cable
+	Type       string   `json:"type" tsenum:"wifi24|wifi5|cable"` // never wifi6: see #1049
 	DeviceType string   `json:"device_type,omitempty"` // user-assigned: pc | phone | ...
 	Iface      string   `json:"iface,omitempty"`
 	Signal     int      `json:"signal,omitempty"`
@@ -37,18 +37,18 @@ type Client struct {
 	ParentalBlocked bool   `json:"parental_blocked"`
 	ParentalNext    string `json:"parental_next,omitempty"`
 	LeaseExpiry     int64  `json:"lease_expiry,omitempty"`
-	LeaseSource     string `json:"lease_source,omitempty"` // local | gateway
-	IPSource        string `json:"ip_source,omitempty"`    // arp | reservation: no DHCP lease to take it from (#212)
+	LeaseSource     string `json:"lease_source,omitempty" tsenum:"local|gateway"`
+	IPSource        string `json:"ip_source,omitempty" tsenum:"arp|reservation"` // no DHCP lease to take it from (#212)
 	// NameSource is set when the name does not come from a DHCP lease:
 	// "reservation" = the name pinned in /etc/config/dhcp, which is all a
 	// device with a fixed address of its own ever gets.
-	NameSource string `json:"name_source,omitempty"`
+	NameSource string `json:"name_source,omitempty" tsenum:"reservation"`
 	// Data quota (#308): current-period usage vs the configured cap, empty
 	// when the client has no quota.
 	QuotaUsed      int64  `json:"quota_used,omitempty"`
 	QuotaLimit     int64  `json:"quota_limit,omitempty"`
 	QuotaRemaining int64  `json:"quota_remaining,omitempty"`
-	QuotaPeriod    string `json:"quota_period,omitempty"`
+	QuotaPeriod    string `json:"quota_period,omitempty" tsenum:"daily|monthly"`
 	QuotaThrottled bool   `json:"quota_throttled,omitempty"`
 	QuotaExceeded  bool   `json:"quota_exceeded,omitempty"`
 }
@@ -222,7 +222,7 @@ func invalidateClients() {
 // gatewayAddr resolves the default gateway address (the DHCP server for
 // the LAN on dumb APs).
 func gatewayAddr() string {
-	out, err := exec.Command("sh", "-c", "ip route show default | awk '{print $3}' | head -1").Output()
+	out, err := deadlineOutput("sh", "-c", "ip route show default | awk '{print $3}' | head -1")
 	if err != nil {
 		return ""
 	}
@@ -557,7 +557,7 @@ func blockedEverywhere(set, avail map[string]bool) bool {
 }
 
 func hostSections() []string {
-	out, err := exec.Command("uci", "show", "dhcp").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp")
 	if err != nil {
 		return []string{}
 	}
@@ -813,7 +813,7 @@ func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
 }
 
 func wifiIfaceSections() []string {
-	out, err := exec.Command("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := deadlineOutput("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return []string{}
 	}
@@ -902,7 +902,7 @@ func BlockedClients() []BlockedClient {
 // cableBlockedSet returns the MACs of wired clients currently blocked by a
 // firewall REJECT rule written by setCableBlocked (netgrip_block_* sections).
 func cableBlockedSetImpl() map[string]bool {
-	cmdOut, _ := exec.Command("sh", "-c", "uci show firewall | grep 'src_mac='").Output()
+	cmdOut, _ := deadlineOutput("sh", "-c", "uci show firewall | grep 'src_mac='")
 	return parseCableBlocked(string(cmdOut))
 }
 

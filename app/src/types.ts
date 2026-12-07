@@ -1,3 +1,18 @@
+import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
+/** Cómo confina el paquete a AdGuard Home (#1085). */
+export interface AdGuardJailProbe {
+  installed: boolean;
+  user: string;
+  group: string;
+  work_dir: string;
+  config: string;
+  no_update_check: boolean;
+  jail: boolean;
+  capabilities: boolean;
+  run_user?: string;
+  warnings: string[];
+}
+
 export interface Board {
   model: string;
   hostname: string;
@@ -12,19 +27,7 @@ export interface SystemInfo {
   root: { total: number; free: number };
 }
 
-export interface WanStatus {
-  present: boolean;
-  up: boolean;
-  uptime: number;
-  ipv4: string[];
-  gateway?: string;
-  dns: string[];
-}
 
-export interface WirelessClient {
-  mac: string;
-  signal?: number;
-}
 
 export interface WirelessInterface {
   ifname: string;
@@ -121,16 +124,18 @@ export interface WGProbe {
   /** "gl_firmware" when the GL.iNet firmware manages WireGuard here */
   managed_by?: string;
   gl_tunnels: GLTunnel[];
+  /** WireGuard interfaces on the router that NetGrip does not manage. */
+  unmanaged: WGUnmanaged[];
 }
 
-export interface ModuleResult<T> {
-  status: "applied" | "rolled_back" | "failed";
-  rolled_back: boolean;
-  state: T;
-  error?: string;
-  /** Set when the change arms a revert timer (connectivity-risky saves). */
-  confirm?: { id: string; expires: number };
+export interface WGUnmanaged {
+  iface: string;
+  address: string;
+  port: string;
+  peers: number;
+  running: boolean;
 }
+
 
 export interface DDNSEntry {
   section: string;
@@ -511,10 +516,6 @@ export interface LANConfig {
   reservations: Reservation[];
 }
 
-export interface HostEntry {
-  ip: string;
-  hostname: string;
-}
 
 /** Clock state of the router (#822). Zone may be "" on an image that never
  *  set one, which is what leaves every date in the panel in UTC. */
@@ -535,75 +536,8 @@ export interface TimeZone {
   label: string;
 }
 
-export interface DNSConfig {
-  applicable: boolean;
-  rebind_protection: boolean;
-  override_dns: boolean;
-  dns_vpn: boolean;
-  force_dns: boolean;
-  adguard_active: boolean;
-  adguard_installed: boolean;
-  adguard_running: boolean;
-  adguard_protection: boolean;
-  /** Guardia DNS (#1085): engaged = dnsmasq responde desde sus upstreams
-   *  porque AdGuard Home dejo de contestar. */
-  adguard_fallback?: {
-    protected: boolean;
-    engaged: boolean;
-    servers?: string[];
-    last_probe?: number;
-    last_ok: boolean;
-  };
-  adguard_has_backup: boolean;
-  /** Redirect of LAN DNS straight to AdGuard (#671), so its statistics see
-   *  each device instead of the router. */
-  adguard_clients: boolean;
-  /** Global dnsmasq servers other than the AdGuard listener. With noresolv set
-   *  they are still used, so their queries bypass AdGuard (#673). */
-  adguard_other_forwarders?: string[];
-  adguard_dns_port?: number;
-  /** Credential ownership (#424): "managed" (panel can show/rotate),
-   *  "external" (set up in AdGuard itself, never touched) or "none". */
-  adguard_credentials?: string;
-  /** DoH (#364): active upstreams, current list (capped at 8) and the
-   *  provider presets the UI offers (backend single source of truth). */
-  doh_enabled: boolean;
-  doh_upstreams: string[];
-  doh_providers: { id: string; url: string }[];
-  hosts: HostEntry[];
-  /** Memoria y listas de AdGuard (#1016). AdGuard duplica los filtros
-   *  mientras actualiza una lista, así que el pico decide si el router
-   *  aguanta la siguiente actualización. */
-  adguard_rss_kb?: number;
-  adguard_peak_rss_kb?: number;
-  adguard_mem_total_kb?: number;
-  adguard_mem_available_kb?: number;
-  adguard_rules?: number;
-  adguard_lists?: number;
-  adguard_memory_warning?: boolean;
-  adguard_rules_warning?: boolean;
-}
 
-export interface AdGuardCredentials {
-  state: string;
-  username?: string;
-  password?: string;
-}
 
-export interface WifiUI {
-  section: string;
-  radio: string;
-  ifname: string;
-  band: string;
-  ssid: string;
-  encryption: string;
-  has_key: boolean;
-  hidden: boolean;
-  mac: string;
-  bssid: string;
-  disabled: boolean;
-  clients: { mac: string; signal?: number }[];
-}
 
 export interface WifiSchedule {
   section: string;
@@ -623,96 +557,32 @@ export interface WifiScheduleState {
   schedule?: WifiSchedule;
 }
 
-export interface WifiChanNeighbor {
-  bssid: string;
-  ssid: string;
-  freq: number;
-  channel: number;
-  signal: number;
-  width: number;
-}
 
-export interface WifiChanSuggestion {
-  channel: number;
-  width: number;
-  htmode: string;
-  reason: string;
-  confidence: "high" | "medium" | "low";
-}
 
 /** Resultado del sondeo de canales. `down_radios` nombra las radios que
  *  existen pero están caídas: sin esa lista, "no hay radios" y "el escaneo
  *  falló" se pintaban con el mismo mensaje (#903). */
-export interface WifiChanProbe {
-  radios: WifiChanRadio[];
-  down_radios: string[];
+
+/** DFS radar detections the Wi-Fi drivers logged (#1052). "No detections"
+ *  and "could not read the log" are different states: log_read tells them
+ *  apart. */
+export interface RadarEvent {
+  time?: string;
+  device?: string;
+  channel?: number;
+  freq_mhz?: number;
+  line: string;
 }
 
-export interface WifiChanRadio {
-  radio: string;
-  band: string;
-  ifname: string;
-  channel: number;
-  width: number;
-  htmode: string;
-  utilization: number;
-  noise: number;
-  neighbors: WifiChanNeighbor[];
-  scan_complete: boolean;
-  suggestion?: WifiChanSuggestion;
-  /** Plan de toda la banda con el motor portado de NetPulse (#846). */
-  plan?: ChannelPlan;
+export interface RadarReport {
+  events: RadarEvent[];
+  log_read: boolean;
 }
+
 
 /** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
-export interface ChannelScore {
-  channel: number;
-  /** Carga ponderada; menor es más limpio. */
-  score: number;
-  neighbors: number;
-  /** dBm de la vecina más fuerte contada; 0 cuando no hay. */
-  strongest: number;
-  dfs: boolean;
-  recommendable: boolean;
-}
 
-export interface ChannelPlan {
-  radio: string;
-  band: string;
-  channel: number;
-  width: number;
-  htmode: string;
-  utilization: number;
-  scan_error?: string;
-  scores: ChannelScore[];
-  recommended: number;
-  current_score: number;
-  best_score: number;
-  reason: string;
-  confidence: string;
-}
 
-/** Cómo confina el paquete a AdGuard Home (#1085). */
-export interface AdGuardJailProbe {
-  installed: boolean;
-  user: string;
-  group: string;
-  work_dir: string;
-  config: string;
-  no_update_check: boolean;
-  jail: boolean;
-  capabilities: boolean;
-  run_user?: string;
-  warnings: string[];
-}
-
-export interface OffloadProbe {
-  applicable: boolean;
-  software: boolean;
-  hardware: boolean;
-  hardware_known: boolean;
-  hardware_active: boolean;
-}
 
 // usteer mesh AP/client types.
 export interface UsteerClient {
@@ -733,34 +603,6 @@ export interface UsteerAP {
 }
 
 
-export interface Client {
-  name: string;
-  ip?: string;
-  mac: string;
-  type: "wifi24" | "wifi5" | "wifi6" | "cable";
-  device_type?: string;
-  iface?: string;
-  signal?: number;
-  rx_bytes: number;
-  tx_bytes: number;
-  self: boolean;
-  reserved: boolean;
-  reservable: boolean;
-  blocked: boolean;
-  blocked_on?: string[];
-  blockable: boolean;
-  parental_blocked?: boolean;
-  parental_next?: string;
-  lease_expiry?: number;
-  lease_source?: "local" | "gateway";
-  ip_source?: "arp";
-  quota_used?: number;
-  quota_limit?: number;
-  quota_remaining?: number;
-  quota_period?: string;
-  quota_throttled?: boolean;
-  quota_exceeded?: boolean;
-}
 
 export interface BlockedClient {
   mac: string;
@@ -994,14 +836,6 @@ export interface NlbwmonTop {
   apps: NlbwUsage[];
 }
 
-export interface NlbwmonProbe {
-  installed: boolean;
-  running: boolean;
-  generations: number;
-  commit_interval: number;
-  prealloc_days: number;
-  protocol_database: boolean;
-}
 
 export interface NlbwmonConfig {
   enabled?: boolean;
@@ -1011,87 +845,15 @@ export interface NlbwmonConfig {
 }
 
 // banIP (#351). banIP owns its nft table; NetGrip reads UCI + init.d only.
-export interface BanipFeed {
-  name: string;
-  enabled: boolean;
-  /** "in" | "out" | "inout" override; "" = feed default */
-  direction: "" | "in" | "out" | "inout";
-  /** true when the feed exists in the local catalog (banip.feeds / custom) */
-  in_catalog: boolean;
-  /** catalog defaults, attached by the backend for configured feeds too */
-  chain?: "" | "in" | "out" | "inout";
-  ipv6?: boolean;
-  /** true when the last download failed and the feed's sets are still empty */
-  last_download_failed?: boolean;
-}
 
 /** One feed available in the local catalog, not yet configured in UCI. */
-export interface BanipCatalogFeed {
-  name: string;
-  descr: string;
-  /** default direction from the catalog: "in" | "out" | "inout"; "" = unspecified */
-  chain: "" | "in" | "out" | "inout";
-  ipv6: boolean;
-  custom: boolean;
-}
 
-export interface BanipSetStat {
-  name: string;
-  elements: number;
-  packets_in: number;
-  packets_out: number;
-  local_allow: boolean;
-  local_block: boolean;
-}
 
-export interface BanipDos {
-  syn_packets: number;
-  udp_packets: number;
-  icmp_packets: number;
-  invalid_ct_packets: number;
-  invalid_tcp_packets: number;
-  syn_limit: number;
-  udp_limit: number;
-  icmp_limit: number;
-}
 
-export interface BanipReport {
-  parsed: boolean;
-  timestamp: string;
-  sets: BanipSetStat[];
-  total_ips: number;
-  packets_in: number;
-  packets_out: number;
-  auto_allow: number;
-  auto_block: number;
-  dos: BanipDos;
-}
 
 /** Low-RAM-after-last-run warning. Dismissible per run: `last_run` is the
  * dismiss identifier, so a new banIP run shows the warning again. */
-export interface BanipRamWarning {
-  free_mb: number;
-  last_run: string;
-  dismissed: boolean;
-}
 
-export interface BanipProbe {
-  installed: boolean;
-  enabled: boolean;
-  running: boolean;
-  nft_count: boolean;
-  applicable: boolean;
-  version: string;
-  mem_available_mb: number;
-  /** set when the last run left little free RAM (server-side threshold) */
-  ram_warning?: BanipRamWarning;
-  feeds: BanipFeed[];
-  /** available feeds not configured in UCI (from banip.feeds / custom.feeds) */
-  catalog: BanipCatalogFeed[];
-  report?: BanipReport;
-  allowlist: string[];
-  blocklist: string[];
-}
 
 export interface BanipFeedsConfig {
   feeds: BanipFeed[];
@@ -1106,48 +868,12 @@ export interface BanipSearchResult {
 }
 
 /** Lightweight banIP status for the Services overview card (no report/lists). */
-export interface BanipStatus {
-  installed: boolean;
-  enabled: boolean;
-  running: boolean;
-  applicable: boolean;
-}
 
 // UPnP / NAT-PMP (#448). miniupnpd owns its nft table; NetGrip reads UCI + the
 // lease file only. Mappings are read-only (owned by the requesting client).
-export interface UpnpLease {
-  proto: "TCP" | "UDP";
-  ext_port: number;
-  int_addr: string;
-  int_port: number;
-  /** seconds remaining; 0 = no expiry */
-  lease_time: number;
-  desc: string;
-}
 
 /** One perm_rule (ACL) entry. */
-export interface UpnpRule {
-  section: string;
-  action: "allow" | "deny";
-  int_addr: string;
-  int_ports: string;
-  ext_ports: string;
-  comment: string;
-  managed: boolean;
-}
 
-export interface UpnpProbe {
-  installed: boolean;
-  enabled: boolean;
-  running: boolean;
-  applicable: boolean;
-  secure_mode: boolean;
-  natpmp: boolean;
-  upnp: boolean;
-  lease_file: string;
-  leases: UpnpLease[];
-  rules: UpnpRule[];
-}
 
 export interface UpnpRuleConfig {
   action: "allow" | "deny";
@@ -1689,61 +1415,12 @@ export interface SelfTestResult {
   tools: DiagnosticsTools;
 }
 
-export interface PingSample {
-  seq: number;
-  time_ms: number;
-  error: boolean;
-}
 
-export interface PingResult {
-  host: string;
-  count: number;
-  sent: number;
-  received: number;
-  loss_pct: number;
-  min_ms: number;
-  avg_ms: number;
-  max_ms: number;
-  samples: PingSample[];
-  missing_tool?: string;
-}
 
-export interface TraceHop {
-  hop: number;
-  host: string;
-  rtts: number[];
-  raw?: string;
-  parsed: boolean;
-}
 
-export interface TracerouteResult {
-  host: string;
-  hops: TraceHop[];
-  missing_tool?: string;
-}
 
-export interface DNSAnswer {
-  name: string;
-  type?: string;
-  value: string;
-  ttl?: number;
-}
 
-export interface DNSResult {
-  query: string;
-  resolver?: string;
-  answers: DNSAnswer[];
-  raw?: string;
-  parsed: boolean;
-  missing_tool?: string;
-}
 
-export interface TCPResult {
-  host: string;
-  port: number;
-  open: boolean;
-  error?: string;
-}
 
 export type DiagnosticsResult = PingResult | TracerouteResult | DNSResult | TCPResult;
 
@@ -1850,68 +1527,13 @@ export interface PortSecurityProbe {
   mac_limit_supported?: boolean;
 }
 
-export interface StorageDevice {
-  name: string;
-  path: string;
-  fs_type: string;
-  size_bytes: number;
-  used_bytes: number;
-  free_bytes: number;
-  mount_point?: string;
-  /** La entrada de fstab la creó el panel: se puede desmontar desde aquí. */
-  managed: boolean;
-}
 
-export interface StorageService {
-  name: string;
-  running: boolean;
-  enabled: boolean;
-  /** El paquete está instalado. Si no, la página ofrece instalarlo. */
-  installed: boolean;
-  /** El paquete existe en los repos del router. */
-  available: boolean;
-  /** Carpetas que comparte el servicio. */
-  paths: string[];
-}
 
 /** Estado del servicio WebDAV (#826): lighttpd con mod_webdav sirviendo las
  *  carpetas del disco con usuario y contraseña. */
-export interface WebDAVProbe {
-  applicable: boolean;
-  installed: boolean;
-  available: boolean;
-  running: boolean;
-  enabled: boolean;
-  user: string;
-  port: number;
-  read_only: boolean;
-  paths: string[];
-  url: string;
-}
 
-export interface StorageProbe {
-  applicable: boolean;
-  /** El equipo tiene buses USB aunque no haya ningún disco conectado. */
-  supported: boolean;
-  /** Hay un dispositivo USB conectado (no un hub). */
-  usb_present: boolean;
-  /** El kernel tiene el controlador de almacenamiento USB cargado. */
-  usb_storage_loaded: boolean;
-  devices: StorageDevice[];
-  services: StorageService[];
-  webdav?: WebDAVProbe;
-}
 
-export interface MACACLPort {
-  port: string;
-  mode: string;
-  macs: string[];
-}
 
-export interface MACACLProbe {
-  applicable: boolean;
-  ports: MACACLPort[];
-}
 
 export interface NetPulseAgentStatus {
   running: boolean;
@@ -2285,3 +1907,52 @@ export interface SNMPVLANProbe {
   host?: string;
   vlans?: SNMPVLAN[];
 }
+
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  AdGuardCredentials,
+  BanipCatalogFeed,
+  BanipDos,
+  BanipFeed,
+  BanipProbe,
+  BanipRamWarning,
+  BanipReport,
+  BanipSetStat,
+  BanipStatus,
+  ChannelPlan,
+  ChannelScore,
+  Client,
+  DNSAnswer,
+  DNSConfig,
+  DNSResult,
+  DohProvider,
+  HostEntry,
+  MACACLPort,
+  MACACLProbe,
+  ModuleConfirm,
+  ModuleResult,
+  NlbwmonProbe,
+  OffloadProbe,
+  PingResult,
+  PingSample,
+  PublicIP,
+  StorageDevice,
+  StorageProbe,
+  StorageService,
+  TCPResult,
+  TraceHop,
+  TracerouteResult,
+  UpnpLease,
+  UpnpProbe,
+  UpnpRule,
+  WANConfig,
+  WanStatus,
+  WebDAVProbe,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+  WifiUI,
+  WirelessClient,
+} from "./types.generated";
+

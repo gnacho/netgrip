@@ -1338,6 +1338,10 @@ export const demoApi: typeof api = {
   },
   wifiKey: async () => { await wait(80, 200); return { key: "demo-passkey-1234" }; },
   wifiChan: () => get({ radios: state.wifichan, down_radios: [] }),
+  wifiRadar: () => get({
+    events: [{ time: "Sat Dec  5 21:14:02 2026", device: "wlan1", channel: 52, freq_mhz: 5260, line: "wlan1: DFS-RADAR-DETECTED freq=5260 chan=52" }],
+    log_read: true,
+  }),
   setWifiChan: async (edit) => {
     const r = state.wifichan.find((x) => x.radio === edit.radio);
     if (r && r.suggestion) {
