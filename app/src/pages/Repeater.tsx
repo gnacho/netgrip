@@ -124,7 +124,24 @@ export function RepeaterPage() {
                 <span className="font-medium">{u.ssid}</span>
                 {u.radio && <span className="text-muted">{u.radio}</span>}
                 {u.has_key ? <Pill tone="muted">{t("repeater.withKey")}</Pill> : <Pill tone="warn">{t("repeater.open")}</Pill>}
-                {!u.enabled && <Pill tone="muted">{t("repeater.disabled")}</Pill>}
+                <span className="ml-auto flex items-center gap-3">
+                  <Toggle
+                    checked={u.enabled}
+                    busy={busy}
+                    label={t("repeater.enableUplink")}
+                    onChange={(v) => void run(() => api.setRepeaterUplinkEnabled(u.section, v))}
+                  />
+                  {u.section.startsWith("ng_") && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => void run(() => api.repeaterUplinkDelete(u.section))}
+                    >
+                      {t("repeater.removeUplink")}
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

@@ -252,3 +252,69 @@ func RunRepeaterSetup() (*RepeaterProbe, error) {
 	probe := ProbeRepeater()
 	return &probe, nil
 }
+
+// repeaterUplinkDeleteOps removes one saved network and restarts travelmate.
+func repeaterUplinkDeleteOps(section string) []executor.Op {
+	return []executor.Op{
+		{Kind: "uci_delete", Args: []string{"travelmate." + section}},
+		{Kind: "uci_commit", Args: []string{"travelmate"}},
+		{Kind: "initd", Args: []string{"travelmate", "restart"}},
+	}
+}
+
+// DeleteRepeaterUplink removes a network the panel created. A hand-made
+// section is refused: it is not ours to delete, same rule as the USB WAN.
+func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
+	if !strings.HasPrefix(section, "ng_") {
+		return nil, fmt.Errorf("%s was not created by the panel", section)
+	}
+	probe := ProbeRepeater()
+	if !probe.Installed {
+		return &probe, fmt.Errorf("travelmate is not installed")
+	}
+	if err := executor.Apply(repeaterUplinkDeleteOps(section), nil); err != nil {
+		return &probe, err
+	}
+	after := ProbeRepeater()
+	return &after, nil
+}
+
+// repeaterUplinkEnabledOps flips one section on or off without deleting it.
+func repeaterUplinkEnabledOps(section string, enabled bool) []executor.Op {
+	val := "0"
+	if enabled {
+		val = "1"
+	}
+	return []executor.Op{
+		{Kind: "uci_set", Args: []string{"travelmate." + section + ".enabled", val}},
+		{Kind: "uci_commit", Args: []string{"travelmate"}},
+		{Kind: "initd", Args: []string{"travelmate", "restart"}},
+	}
+}
+
+// SetRepeaterUplinkEnabled keeps a network saved but out of rotation, so a
+// hotel can stay in the list for the next trip.
+func SetRepeaterUplinkEnabled(section string, enabled bool) (*RepeaterProbe, error) {
+	if section == "" {
+		return nil, fmt.Errorf("section is required")
+	}
+	probe := ProbeRepeater()
+	if !probe.Installed {
+		return &probe, fmt.Errorf("travelmate is not installed")
+	}
+	found := false
+	for _, u := range probe.Uplinks {
+		if u.Section == section {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return &probe, fmt.Errorf("there is no uplink section named %s", section)
+	}
+	if err := executor.Apply(repeaterUplinkEnabledOps(section, enabled), nil); err != nil {
+		return &probe, err
+	}
+	after := ProbeRepeater()
+	return &after, nil
+}

@@ -226,3 +226,53 @@ func TestRunRepeaterSetupWithoutTravelmate(t *testing.T) {
 		t.Fatal("setup without travelmate must fail")
 	}
 }
+
+func TestDeleteRepeaterUplinkRefusesForeignSection(t *testing.T) {
+	if _, err := DeleteRepeaterUplink("hotel"); err == nil {
+		t.Fatal("deleting a hand-made section must fail")
+	}
+}
+
+func TestRepeaterUplinkDeleteOps(t *testing.T) {
+	ops := repeaterUplinkDeleteOps("ng_hotel_guest")
+	if !hasOpArg(ops, "uci_delete", "travelmate.ng_hotel_guest") {
+		t.Fatalf("ops = %+v", ops)
+	}
+	if !hasOpArg(ops, "initd", "travelmate") {
+		t.Fatalf("travelmate is not restarted: %+v", ops)
+	}
+}
+
+func TestSetRepeaterUplinkEnabledOps(t *testing.T) {
+	ops := repeaterUplinkEnabledOps("ng_hotel_guest", false)
+	found := false
+	for _, op := range ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 && op.Args[0] == "travelmate.ng_hotel_guest.enabled" && op.Args[1] == "0" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("disable did not write enabled=0: %+v", ops)
+	}
+}
+
+func TestSetRepeaterUplinkEnabledUnknownSection(t *testing.T) {
+	dir := t.TempDir()
+	init := filepath.Join(dir, "travelmate")
+	if err := os.WriteFile(init, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := travelmateInit
+	travelmateInit = init
+	t.Cleanup(func() { travelmateInit = old })
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 2 && args[0] == "show" && args[1] == "travelmate" {
+			return []byte(travelmateShow), nil
+		}
+		return nil, os.ErrNotExist
+	})
+
+	if _, err := SetRepeaterUplinkEnabled("ng_nope", true); err == nil {
+		t.Fatal("enabling a section that does not exist must fail")
+	}
+}
