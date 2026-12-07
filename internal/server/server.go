@@ -233,6 +233,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/mdns", s.requireAuth(s.handleMDNSGet))
 	s.mux.HandleFunc("POST /api/mdns", s.requireAuth(s.handleMDNSSet))
 	s.mux.HandleFunc("GET /api/wifi", s.requireAuth(s.handleWifiGet))
+	// apk trust (#1083): the keys apk accepts and the world's pins.
+	s.mux.HandleFunc("GET /api/apk/trust", s.requireAuth(s.handleApkTrustGet))
+	s.mux.HandleFunc("POST /api/apk/pin", s.requireAuth(s.handleApkPinSet))
 	s.mux.HandleFunc("GET /api/wifi/key", s.requireAuth(s.handleWifiKey))
 	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.handleWifiSet))
 	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.handleWifiRadioSet))
@@ -2251,6 +2254,28 @@ func (s *Server) handleWifiScheduleSet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWifiChanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeWifiChanReport())
+}
+
+// handleApkTrustGet lists the trusted keys and the world file (#1083).
+func (s *Server) handleApkTrustGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeApkTrust())
+}
+
+// apkPinRequest pins a package to a version, or unpins it when version is
+// empty.
+type apkPinRequest struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+func (s *Server) handleApkPinSet(w http.ResponseWriter, r *http.Request) {
+	var req apkPinRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetApkPin(req.Name, req.Version)
+	writeModuleResult(w, probe, rolledBack, err)
 }
 
 type wifiChanSetRequest struct {
