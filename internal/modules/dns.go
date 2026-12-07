@@ -43,7 +43,7 @@ type DNSConfig struct {
 	// AdGuardCredentials reports who owns the web credential (#424):
 	// "managed" (NetGrip provisioned it, the card can show and rotate it),
 	// "external" (users NetGrip did not write, never touched) or "none".
-	AdGuardCredentials string `json:"adguard_credentials,omitempty"`
+	AdGuardCredentials string `json:"adguard_credentials,omitempty" tsenum:"managed|external|none"`
 	// DoH (#364): whether AdGuard resolves through DNS-over-HTTPS upstreams,
 	// the current upstream list (capped at 8) and the provider presets the UI
 	// offers. Providers are a backend constant (single source of truth).
