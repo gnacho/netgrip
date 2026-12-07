@@ -580,6 +580,8 @@ func revertPanelOps(p *PanelPending) []executor.Op {
 // deadline (120 s). A var so tests can swap it for a no-op; nothing changes it
 // at runtime.
 var armPanelWatchdog = func(p *PanelPending) {
+	// Deliberately no deadline: this is a detached watcher that sleeps until
+	// the confirm window closes, so a CommandContext would kill it (#1046).
 	cmd := exec.Command("sh", "-c", panelWatchdogScript(p))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -961,6 +963,8 @@ func RestoreWebAfterPanelStop(w WebState) {
 /etc/init.d/netgrip stop
 %s/etc/init.d/uhttpd restart
 /etc/init.d/netgrip start`, WebStateScript(w))
+	// Deliberately no deadline: this script sleeps, stops and starts the
+	// panel, so a CommandContext would kill it mid-restart (#1046).
 	cmd := exec.Command("sh", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -1609,12 +1613,10 @@ func EnsureNetgripSection(name, sectionType string) error {
 	if uciSectionExists("netgrip." + name) {
 		return nil
 	}
-	cmd := exec.Command("uci", "-m", "import", "netgrip")
-	cmd.Stdin = strings.NewReader(fmt.Sprintf("config %s '%s'\n", sectionType, name))
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := deadlineStdin(deadlineAction, fmt.Sprintf("config %s '%s'\n", sectionType, name), "uci", "-m", "import", "netgrip"); err != nil {
 		return fmt.Errorf("init netgrip.%s: %s", name, strings.TrimSpace(string(out)))
 	}
-	if out, err := exec.Command("uci", "commit", "netgrip").CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "uci", "commit", "netgrip"); err != nil {
 		return fmt.Errorf("commit netgrip.%s: %s", name, strings.TrimSpace(string(out)))
 	}
 	return nil

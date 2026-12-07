@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -113,17 +112,17 @@ func probeMirredSupport() (mirror, egress bool) {
 		tcDelPrio(src, "ingress", 99)
 		tcDelPrio(src, "egress", 99)
 		if !hadClsact && !portTcInUse(src) {
-			exec.Command("tc", "qdisc", "del", "dev", src, "clsact").Run()
+			_, _ = deadlineCombined(deadlineAction, "tc", "qdisc", "del", "dev", src, "clsact")
 		}
 	}()
 
-	if _, err := exec.Command("tc", mirrorFilterArgs(src, "ingress", dst, 99)...).CombinedOutput(); err != nil {
+	if _, err := deadlineCombined(deadlineAction, "tc", mirrorFilterArgs(src, "ingress", dst, 99)...); err != nil {
 		return false, false
 	}
 	mirror = true
 	// Si el ingress va, el egress casi seguro tambien; se prueba igual para
 	// reportar con honestidad en la UI.
-	_, egressErr := exec.Command("tc", mirrorFilterArgs(src, "egress", dst, 99)...).CombinedOutput()
+	_, egressErr := deadlineCombined(deadlineAction, "tc", mirrorFilterArgs(src, "egress", dst, 99)...)
 	return mirror, egressErr == nil
 }
 
@@ -262,10 +261,10 @@ func applyMirrorPort(port, monitor string) error {
 	tcDelPrio(port, "ingress", prioMirrorIngress)
 	tcDelPrio(port, "egress", prioMirrorEgress)
 
-	if out, err := exec.Command("tc", mirrorFilterArgs(port, "ingress", monitor, prioMirrorIngress)...).CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "tc", mirrorFilterArgs(port, "ingress", monitor, prioMirrorIngress)...); err != nil {
 		return fmt.Errorf("add ingress mirror on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 	}
-	if out, err := exec.Command("tc", mirrorFilterArgs(port, "egress", monitor, prioMirrorEgress)...).CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "tc", mirrorFilterArgs(port, "egress", monitor, prioMirrorEgress)...); err != nil {
 		tcDelPrio(port, "ingress", prioMirrorIngress)
 		return fmt.Errorf("add egress mirror on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 	}

@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -89,7 +88,7 @@ func probeApIsolation() bool {
 // old version ran four `uci get` per host section, and a router with 118 of
 // them spent 1.5 s forking uci before Local network could paint (#899).
 func probeReservations() []Reservation {
-	out, err := exec.Command("uci", "show", "dhcp").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp")
 	if err != nil {
 		return []Reservation{}
 	}
@@ -178,7 +177,7 @@ func dhcpLeaseMinutes() int {
 // dhcpOptionServers extracts DHCP options 3 (gateway) and 6 (DNS) from
 // dhcp.lan.dhcp_option, encoded as the GL portal does (e.g. "3,192.168.1.1").
 func dhcpOptionServers() (dns1, dns2, gw string) {
-	out, err := exec.Command("sh", "-c", "uci -q get dhcp.lan.dhcp_option").Output()
+	out, err := deadlineOutput("sh", "-c", "uci -q get dhcp.lan.dhcp_option")
 	if err != nil {
 		return "", "", ""
 	}

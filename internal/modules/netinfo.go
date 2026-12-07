@@ -3,7 +3,6 @@ package modules
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -201,7 +200,7 @@ func linkMasters(ipLink string, physical func(string) bool) map[string]bool {
 // The link that only exists to carry a DSA port to the SoC is excluded
 // (see linkMasters).
 func EthPorts() []EthPort {
-	out, err := exec.Command("ip", "-o", "link").Output()
+	out, err := deadlineOutput("ip", "-o", "link")
 	if err != nil {
 		return []EthPort{}
 	}
@@ -309,7 +308,7 @@ func fdbFromBrctl(bridge string) map[string][]string {
 		portNames[int(id&0xff)] = e.Name()
 	}
 
-	out, err := exec.Command("brctl", "showmacs", bridge).Output()
+	out, err := deadlineOutput("brctl", "showmacs", bridge)
 	if err != nil {
 		return nil
 	}
