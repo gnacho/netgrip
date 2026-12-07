@@ -30,6 +30,7 @@
 //   AdGuardJailProbe         GET /api/dns/adguard/jail
 //   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
+//   TerminalProbe            GET /api/terminal
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -428,6 +429,13 @@ export interface TCPResult {
   port: number;
   open: boolean;
   error?: string;
+}
+
+/** GET /api/terminal */
+export interface TerminalProbe {
+  available: boolean;
+  running: boolean;
+  port?: number;
 }
 
 export interface TraceHop {

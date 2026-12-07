@@ -181,6 +181,10 @@ export default {
     },
   },
   help: {
+    terminal: {
+      title: "Terminal",
+      body: "A root shell served by ttyd on 127.0.0.1 and proxied by the panel: only a session here gets in. Closing the terminal or restarting the panel kills the process.",
+    },
     dpiSites: {
       title: "Which sites are visited",
       body: "The domain, not the page: HTTPS encrypts the path, so the router only sees the server name (SNI) and DNS queries. Known apps use their brand icon and the rest the site's own favicon. Traffic that is end-to-end encrypted, or QUIC without a visible name, does not show up.",

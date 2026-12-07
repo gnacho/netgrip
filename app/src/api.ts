@@ -143,6 +143,14 @@ const realApi = {
       body: JSON.stringify({ mac, name, device_type }),
     }),
   ipv6: () => request<import("./types").IPv6Probe>("/api/ipv6"),
+  terminal: (signal?: AbortSignal) =>
+    request<import("./types").TerminalProbe>("/api/terminal", { signal }),
+  setTerminal: (enabled: boolean) =>
+    request<{ status?: string; state?: import("./types").TerminalProbe; error?: string }>("/api/terminal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }),
   ipv6Passthrough: (signal?: AbortSignal) =>
     request<import("./types").IPv6PassthroughProbe>("/api/ipv6/passthrough", { signal }),
   setIPv6Passthrough: (enabled: boolean) =>
