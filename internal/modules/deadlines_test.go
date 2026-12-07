@@ -256,3 +256,25 @@ func TestTSStatusKeepsStdout(t *testing.T) {
 		t.Fatalf("BackendState = %q, want Running", st.BackendState)
 	}
 }
+
+// The self-update schedule is read on every settings save and on the timer:
+// a wedged uci must cost the deadline, not the page or the scheduler (#1046).
+func TestSelfUpdateUCIGetEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "uci"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if got := selfUpdateUCIGet("enabled"); got != "" {
+		t.Fatalf("a hung uci must read as empty, got %q", got)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("selfUpdateUCIGet took %s, the deadline did not cut the child", elapsed)
+	}
+}

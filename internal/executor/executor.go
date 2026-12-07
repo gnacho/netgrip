@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/gnacho/netgrip/internal/execx"
 )
 
 // Op is a single allowlisted operation. Nothing outside these kinds can run.
@@ -386,7 +387,7 @@ func Snapshot(config string) (string, error) {
 	if !reUCIConfig.MatchString(config) {
 		return "", fmt.Errorf("invalid config name: %q", config)
 	}
-	out, err := exec.Command("uci", "export", config).Output()
+	out, err := execx.Output(execx.Probe, "uci", "export", config)
 	if err != nil {
 		return "", fmt.Errorf("uci export %s: %w", config, err)
 	}
@@ -402,9 +403,7 @@ func Restore(config, content string) error {
 	if !reUCIConfig.MatchString(config) {
 		return fmt.Errorf("invalid config name: %q", config)
 	}
-	cmd := exec.Command("uci", "import", config)
-	cmd.Stdin = bytes.NewBufferString(content)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := execx.Stdin(execx.Action, content, "uci", "import", config); err != nil {
 		return fmt.Errorf("uci import %s: %w (%s)", config, err, strings.TrimSpace(string(out)))
 	}
 	return Run(Op{Kind: "uci_commit", Args: []string{config}})
@@ -436,7 +435,8 @@ func ServiceEnabled(name string) bool {
 	}
 	entries, err := os.ReadDir(rcdDir)
 	if err != nil {
-		return exec.Command("/etc/init.d/"+name, "enabled").Run() == nil
+		_, err := execx.Combined(execx.Probe, "/etc/init.d/"+name, "enabled")
+		return err == nil
 	}
 	for _, e := range entries {
 		if m := reBootLink.FindStringSubmatch(e.Name()); m != nil && m[1] == name {
@@ -451,5 +451,6 @@ func ServiceRunning(name string) bool {
 	if !reService.MatchString(name) {
 		return false
 	}
-	return exec.Command("/etc/init.d/"+name, "running").Run() == nil
+	_, err := execx.Combined(execx.Probe, "/etc/init.d/"+name, "running")
+	return err == nil
 }
