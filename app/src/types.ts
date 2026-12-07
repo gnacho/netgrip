@@ -516,11 +516,6 @@ export interface TimeZone {
 }
 
 
-export interface AdGuardCredentials {
-  state: string;
-  username?: string;
-  password?: string;
-}
 
 export interface WifiUI {
   section: string;
@@ -565,6 +560,7 @@ export type {
   BanipReport,
   BanipSetStat,
   BanipStatus,
+  AdGuardCredentials,
   ChannelPlan,
   ChannelScore,
   Client,
