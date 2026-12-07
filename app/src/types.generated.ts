@@ -31,6 +31,7 @@
 //   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 //   TerminalProbe            GET /api/terminal
+//   RepeaterProbe            GET /api/repeater
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -377,6 +378,25 @@ export interface PublicIP {
   iface: string;
   source: string;
   checked_at: number;
+}
+
+/** GET /api/repeater */
+export interface RepeaterProbe {
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  captive: boolean;
+  proactive: boolean;
+  radio?: string;
+  uplinks: RepeaterUplink[];
+}
+
+export interface RepeaterUplink {
+  section: string;
+  ssid: string;
+  radio?: string;
+  enabled: boolean;
+  has_key: boolean;
 }
 
 /** GET /api/startup */
