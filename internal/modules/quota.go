@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -237,15 +236,15 @@ func throttleRate(kbps int) int {
 // It only ever touches the quota table, never netgrip_qos or any other
 // NetGrip/firewall table.
 func applyQuotaTable(rules string) error {
-	if exec.Command("nft", "list", "table", "inet", quotaTable).Run() == nil {
-		if out, err := exec.Command("nft", "delete", "table", "inet", quotaTable).CombinedOutput(); err != nil {
+	if _, err := deadlineCombined(deadlineAction, "nft", "list", "table", "inet", quotaTable); err == nil {
+		if out, err := deadlineCombined(deadlineAction, "nft", "delete", "table", "inet", quotaTable); err != nil {
 			return fmt.Errorf("nft delete table %s: %w (%s)", quotaTable, err, strings.TrimSpace(string(out)))
 		}
 	}
 	if err := writeFileAtomic(quotaRulesFile, []byte(rules)); err != nil {
 		return err
 	}
-	out, err := exec.Command("nft", "-f", quotaRulesFile).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "nft", "-f", quotaRulesFile)
 	if err != nil {
 		return fmt.Errorf("nft -f %s: %w (%s)", quotaRulesFile, err, strings.TrimSpace(string(out)))
 	}
@@ -253,8 +252,8 @@ func applyQuotaTable(rules string) error {
 }
 
 func dropQuotaTable() {
-	if exec.Command("nft", "list", "table", "inet", quotaTable).Run() == nil {
-		_ = exec.Command("nft", "delete", "table", "inet", quotaTable).Run()
+	if _, err := deadlineCombined(deadlineAction, "nft", "list", "table", "inet", quotaTable); err == nil {
+		_, _ = deadlineCombined(deadlineAction, "nft", "delete", "table", "inet", quotaTable)
 	}
 }
 
@@ -286,7 +285,7 @@ type nftListJSON struct {
 // cannot be parsed (the caller treats that as a fail-open accounting error).
 func readQuotaCounters() (map[string]quotaCounter, error) {
 	out := map[string]quotaCounter{}
-	raw, err := exec.Command("nft", "-j", "list", "table", "inet", quotaTable).Output()
+	raw, err := deadlineOutput("nft", "-j", "list", "table", "inet", quotaTable)
 	if err != nil {
 		return nil, err
 	}
