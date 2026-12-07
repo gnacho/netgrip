@@ -84,6 +84,7 @@ var registry = []entry{
 	{Value: modules.AdGuardFallbackStatus{}, Endpoint: "GET /api/dns/adguard/fallback"},
 	{Value: modules.IPv6PassthroughProbe{}, Endpoint: "GET /api/ipv6/passthrough"},
 	{Value: modules.TerminalProbe{}, Endpoint: "GET /api/terminal"},
+	{Value: modules.RepeaterProbe{}, Endpoint: "GET /api/repeater"},
 }
 
 func main() {

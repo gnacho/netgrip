@@ -143,6 +143,20 @@ const realApi = {
       body: JSON.stringify({ mac, name, device_type }),
     }),
   ipv6: () => request<import("./types").IPv6Probe>("/api/ipv6"),
+  repeater: (signal?: AbortSignal) =>
+    request<import("./types").RepeaterProbe>("/api/repeater", { signal }),
+  setRepeaterUplink: (uplink: { ssid: string; key: string; radio: string; enabled: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").RepeaterProbe>>("/api/repeater/uplink", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(uplink),
+    }),
+  setRepeaterEnabled: (enabled: boolean) =>
+    request<import("./types").ModuleResult<import("./types").RepeaterProbe>>("/api/repeater/enabled", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }),
   terminal: (signal?: AbortSignal) =>
     request<import("./types").TerminalProbe>("/api/terminal", { signal }),
   setTerminal: (enabled: boolean) =>

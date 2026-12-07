@@ -333,6 +333,9 @@ export const demoApi: typeof api = {
   setMode: async (target) => { state.mode.mode = target; return write({ ...state.mode }); },
 
   // servicios
+  repeater: () => get({ installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [{ section: "ng_hotel", ssid: "Hotel Guest", radio: "radio1", enabled: true, has_key: true }] }),
+  setRepeaterUplink: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [] } }),
+  setRepeaterEnabled: async (enabled: boolean) => ({ status: "applied", rolled_back: false, state: { installed: true, enabled, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [] } }),
   terminal: () => get({ available: true, running: false }),
   setTerminal: async (enabled: boolean) => ({ status: "applied", state: { available: true, running: enabled } }),
   ipv6Passthrough: () => get({ available: true, enabled: false, upstream: "wan6", prefix: "2001:db8:1234:5600::/56" }),
