@@ -3,7 +3,6 @@ package modules
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -32,8 +31,8 @@ func ChangePassword(rpcd auth.Backend, current, next string) error {
 	if !ok {
 		return errors.New("current password is wrong")
 	}
-	out, err := exec.Command("ubus", "call", "rpc-sys", "password_set",
-		fmt.Sprintf(`{"user":"root","password":%s}`, strconv.Quote(next))).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "ubus", "call", "rpc-sys", "password_set",
+		fmt.Sprintf(`{"user":"root","password":%s}`, strconv.Quote(next)))
 	if err != nil {
 		return fmt.Errorf("password_set: %w (%s)", err, strings.TrimSpace(string(out)))
 	}

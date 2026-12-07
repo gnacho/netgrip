@@ -4,9 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/gnacho/netgrip/internal/execx"
 )
 
 // Settings is the panel view of the endpoint configuration (#807). The keys
@@ -29,21 +30,27 @@ const (
 // Writes go through variables for the same reason reads do: tests assert the
 // exact uci commands, and a dev machine without uci never touches a config.
 var (
-	uciSet = func(kv string) error {
-		out, err := exec.Command("uci", "set", kv).CombinedOutput()
-		if err != nil {
-			return errors.New("uci set " + kv + ": " + strings.TrimSpace(string(out)))
-		}
-		return nil
-	}
-	uciCommit = func(pkg string) error {
-		out, err := exec.Command("uci", "commit", pkg).CombinedOutput()
-		if err != nil {
-			return errors.New("uci commit " + pkg + ": " + strings.TrimSpace(string(out)))
-		}
-		return nil
-	}
+	uciSet    = uciSetReal
+	uciCommit = uciCommitReal
 )
+
+// The real implementations stay reachable for the deadline test even when a
+// test stubs the variables.
+func uciSetReal(kv string) error {
+	out, err := execx.Combined(execx.Action, "uci", "set", kv)
+	if err != nil {
+		return errors.New("uci set " + kv + ": " + strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func uciCommitReal(pkg string) error {
+	out, err := execx.Combined(execx.Action, "uci", "commit", pkg)
+	if err != nil {
+		return errors.New("uci commit " + pkg + ": " + strings.TrimSpace(string(out)))
+	}
+	return nil
+}
 
 // ReadSettings loads the configuration. Missing keys mean disabled, no token
 // and the default rate, which is how a fresh install starts.

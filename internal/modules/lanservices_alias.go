@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"hash/fnv"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -116,7 +115,7 @@ func lanAliasConflicts(aliasFQDN string, services []LanService, selfID string, c
 // their cname/target options, so the UCI shape is a named section, not a list
 // on @dnsmasq[0].
 func readCnameList() []string {
-	out, err := exec.Command("uci", "show", "dhcp").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp")
 	if err != nil {
 		return nil
 	}

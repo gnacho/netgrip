@@ -39,7 +39,7 @@ var (
 // case (locally installed package, unknown to the ASU server).
 func CheckUpdate() *UpdateCheck {
 	check := &UpdateCheck{Warnings: []string{}, MissingPackages: []string{}}
-	out, err := exec.Command("owut", "check", "-v").CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "owut", "check", "-v")
 	if err != nil && len(out) == 0 {
 		check.OwutPresent = false
 		return check
@@ -108,6 +108,8 @@ func StartUpgrade(withReinstall bool) error {
 	if withReinstall {
 		args = append(args, "-r", "netgrip")
 	}
+	// Deliberately no deadline: this starts the detached owut upgrade and
+	// returns, so a CommandContext would kill the sysupgrade (#1046).
 	cmd := exec.Command("setsid", args...)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start owut upgrade: %w", err)

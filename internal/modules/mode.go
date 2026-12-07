@@ -3,7 +3,6 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -55,7 +54,7 @@ func ProbeMode() *ModeProbe {
 		HasWifi:       hasWifiRadios(),
 		PortCount:     len(bridgePortList()),
 	}
-	out, err := exec.Command("ip", "-o", "link", "show", wanPhysicalPort()).Output()
+	out, err := deadlineOutput("ip", "-o", "link", "show", wanPhysicalPort())
 	if err == nil && strings.Contains(string(out), "master "+LANBridge()) {
 		p.WanInBridge = true
 	}
@@ -79,7 +78,7 @@ func ProbeMode() *ModeProbe {
 }
 
 func hasWifiRadios() bool {
-	out, err := exec.Command("ls", "/sys/class/ieee80211/").Output()
+	out, err := deadlineOutput("ls", "/sys/class/ieee80211/")
 	if err != nil {
 		return false
 	}
@@ -231,8 +230,9 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 // the bridge there reports a healthy router as dead and triggers a
 // needless rollback.
 func routerAlive() bool {
-	return exec.Command("sh", "-c",
-		"ip -4 -o addr show "+LANDevice()+" | grep -q 'inet '").Run() == nil
+	_, err := deadlineCombined(deadlineProbe, "sh", "-c",
+		"ip -4 -o addr show "+LANDevice()+" | grep -q 'inet '")
+	return err == nil
 }
 
 // lanHasLeasedAddr asks netifd whether the LAN is an up DHCP client with an

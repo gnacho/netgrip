@@ -615,20 +615,32 @@ export interface WifiScheduleState {
   schedule?: WifiSchedule;
 }
 
-/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
-export type {
-  BanipDos,
-  BanipReport,
-  BanipSetStat,
-  ChannelPlan,
-  ChannelScore,
-  NlbwmonProbe,
-  OffloadProbe,
-  WifiChanNeighbor,
-  WifiChanProbe,
-  WifiChanRadio,
-  WifiChanSuggestion,
-} from "./types.generated";
+
+
+/** Resultado del sondeo de canales. `down_radios` nombra las radios que
+ *  existen pero están caídas: sin esa lista, "no hay radios" y "el escaneo
+ *  falló" se pintaban con el mismo mensaje (#903). */
+
+/** DFS radar detections the Wi-Fi drivers logged (#1052). "No detections"
+ *  and "could not read the log" are different states: log_read tells them
+ *  apart. */
+export interface RadarEvent {
+  time?: string;
+  device?: string;
+  channel?: number;
+  freq_mhz?: number;
+  line: string;
+}
+
+export interface RadarReport {
+  events: RadarEvent[];
+  log_read: boolean;
+}
+
+
+/** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
+
+
 
 // usteer mesh AP/client types.
 export interface UsteerClient {
@@ -910,6 +922,7 @@ export interface NlbwmonTop {
   apps: NlbwUsage[];
 }
 
+
 export interface NlbwmonConfig {
   enabled?: boolean;
   generations?: number;
@@ -941,6 +954,9 @@ export interface BanipCatalogFeed {
   ipv6: boolean;
   custom: boolean;
 }
+
+
+
 
 /** Low-RAM-after-last-run warning. Dismissible per run: `last_run` is the
  * dismiss identifier, so a new banIP run shows the warning again. */
@@ -2160,3 +2176,19 @@ export interface SNMPVLANProbe {
   host?: string;
   vlans?: SNMPVLAN[];
 }
+
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  BanipDos,
+  BanipReport,
+  BanipSetStat,
+  ChannelPlan,
+  ChannelScore,
+  NlbwmonProbe,
+  OffloadProbe,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+} from "./types.generated";
+
