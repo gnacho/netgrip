@@ -1042,6 +1042,7 @@ export const demoBanip: T.BanipProbe = {
     },
   },
   allowlist: ["192.168.1.0/24", "vpn.casa.example"],
+  countries: ["RU", "CN"],
   blocklist: ["203.0.113.66"],
 };
 

@@ -124,6 +124,7 @@ export interface BanipProbe {
   report?: BanipReport;
   allowlist: string[];
   blocklist: string[];
+  countries: string[];
 }
 
 export interface BanipRamWarning {
