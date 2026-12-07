@@ -1,6 +1,36 @@
 import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
 /** Cómo confina el paquete a AdGuard Home (#1085). */
 /** apk trust (#1083): claves aceptadas y world con pins. */
+export interface ProcessEntry {
+  pid: number;
+  ppid: number;
+  name: string;
+  state: string;
+  rss_kb: number;
+  cpu_ticks: number;
+  cmdline?: string;
+  kernel: boolean;
+}
+
+export interface ProcessesProbe {
+  processes: ProcessEntry[];
+  total: number;
+  truncated: boolean;
+  load1?: string;
+}
+
+export interface StartupService {
+  name: string;
+  enabled: boolean;
+  s_link?: string;
+  k_link?: string;
+  script: boolean;
+}
+
+export interface StartupProbe {
+  services: StartupService[];
+}
+
 export interface ApkKey {
   file: string;
   sha256: string;

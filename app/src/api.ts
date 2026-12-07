@@ -322,6 +322,16 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(opts),
     }),
+  processes: (signal?: AbortSignal) =>
+    request<import("./types").ProcessesProbe>("/api/processes", { signal }),
+  startup: (signal?: AbortSignal) =>
+    request<import("./types").StartupProbe>("/api/startup", { signal }),
+  setStartup: (edit: { name: string; enabled: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").StartupProbe>>("/api/startup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(edit),
+    }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
   apkTrust: (signal?: AbortSignal) =>
     request<import("./types").ApkTrustProbe>("/api/apk/trust", { signal }),
