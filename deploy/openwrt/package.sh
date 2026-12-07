@@ -56,7 +56,22 @@ SDK_URL="${SDK_DIR_URL}${SDK_NAME}"
 echo "  SDK: $SDK_URL"
 
 cd "$WORK_DIR"
-curl -fsSL "$SDK_URL" -o sdk.tar.zst
+# CI restores this directory from the Actions cache (#1109): the SDK tarball is
+# the same for every job on the same version and target, and downloading it
+# again per leg is minutes of nothing. When the variable is unset (a local
+# run), it just downloads as before.
+if [ -n "${SDK_CACHE_DIR:-}" ]; then
+  mkdir -p "$SDK_CACHE_DIR"
+  if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ]; then
+    echo "  SDK from cache: $SDK_CACHE_DIR/$SDK_NAME"
+    cp "$SDK_CACHE_DIR/$SDK_NAME" sdk.tar.zst
+  else
+    curl -fsSL "$SDK_URL" -o sdk.tar.zst
+    cp sdk.tar.zst "$SDK_CACHE_DIR/$SDK_NAME"
+  fi
+else
+  curl -fsSL "$SDK_URL" -o sdk.tar.zst
+fi
 tar --zstd -xf sdk.tar.zst
 SDK_DIR="$WORK_DIR/${SDK_NAME%.tar.zst}"
 

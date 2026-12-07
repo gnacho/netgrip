@@ -329,10 +329,21 @@ jobs:
           go-version: stable
           cache: true
 
+      # The SDK tarball is identical for every job on the same version and
+      # target; restoring it turns a fresh download per leg into a cache hit
+      # (#1109). Keyed by version and target, so bumping the SDK misses once
+      # and then serves every leg again.
+      - name: Cache the OpenWrt SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/openwrt-sdk
+          key: openwrt-sdk-${{ matrix.sdk-version }}-${{ matrix.sdk-target }}
+
       - name: Package ${{ matrix.format }} (SDK ${{ matrix.sdk-version }})
         env:
           TAG: ${{ needs.create-release.outputs.tag }}
           PKG_ARCH: ${{ matrix.pkgarch }}
+          SDK_CACHE_DIR: ~/.cache/openwrt-sdk
         run: |
           chmod +x deploy/openwrt/package.sh
           export PKG_VERSION="${TAG#v}"
