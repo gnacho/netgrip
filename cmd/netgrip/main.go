@@ -88,6 +88,12 @@ func main() {
 	// one of them could not reach a router that only self-updates (#577).
 	modules.SyncHelperScriptsAtBoot(version)
 
+	// Fan control (#1138): a saved mode is re-applied and the curve loop
+	// starts. Automatic mode touches nothing.
+	modules.LoadFanConfig()
+	modules.ApplyPersistedFan()
+	modules.StartFanController()
+
 	// A pending panel change across a reboot is kept, not reverted: somebody
 	// is coming back to a router that just rebooted, which is the explicit
 	// confirmation the window was waiting for. Log one line and clear the

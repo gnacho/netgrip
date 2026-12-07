@@ -239,6 +239,22 @@ export default {
     pwmManual: "manual",
     pwmAuto: "automático",
     pwmDriver: "según el driver",
+    fanTitle: "Control del ventilador",
+    fanNoChip: "Este equipo no expone un ventilador con PWM, así que no hay nada que controlar.",
+    fanAuto: "Automático",
+    fanQuiet: "Silencioso",
+    fanPerformance: "Rendimiento",
+    fanCustom: "Curva propia",
+    fanNow: "ahora: PWM {{pwm}}, control {{enable}}",
+    fanLow: "Bajo desde (°C)",
+    fanHigh: "Alto desde (°C)",
+    fanLowPwm: "PWM bajo",
+    fanMidPwm: "PWM medio",
+    fanHighPwm: "PWM alto",
+    fanCrit: "Crítica (°C)",
+    fanSave: "Aplicar",
+    fanSaved: "Modo aplicado y guardado.",
+    fanSafety: "Por encima de la temperatura crítica va siempre a tope, elija lo que elija la curva. Al parar el panel, el ventilador se queda en la última consigna hasta que arranque otra vez.",
     coolingState: "nivel {{state}} de {{max}}",
   },
   certificate: {
@@ -304,6 +320,10 @@ export default {
     repeater: {
       title: "Repetidor de viaje",
       body: "Convierte el router en cliente de otra Wi-Fi y reparte esa conexión: lo que en un hotel se llama repetidor. Travelmate se encarga del portal cautivo y de volver al enlace bueno si el nuevo falla.",
+    },
+    thermalFan: {
+      title: "Control del ventilador",
+      body: "Automático devuelve el ventilador al kernel, que es lo que hace sin el panel. Silencioso y rendimiento fijan una consigna. La curva mueve el PWM en tres escalones con 3 °C de histéresis, para que no oscile, y siempre a tope por encima de la temperatura crítica.",
     },
     thermal: {
       title: "Temperatura y ventilador",

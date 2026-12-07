@@ -161,6 +161,14 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  fan: (signal?: AbortSignal) =>
+    request<import("./types").FanProbe>("/api/fan", { signal }),
+  setFan: (mode: string, curve: import("./types").FanCurve) =>
+    request<import("./types").ModuleResult<import("./types").FanProbe>>("/api/fan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, curve }),
+    }),
   thermal: (signal?: AbortSignal) =>
     request<import("./types").ThermalProbe>("/api/thermal", { signal }),
   wwan: (signal?: AbortSignal) =>
