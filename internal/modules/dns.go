@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -46,7 +45,7 @@ type DNSConfig struct {
 	// AdGuardCredentials reports who owns the web credential (#424):
 	// "managed" (NetGrip provisioned it, the card can show and rotate it),
 	// "external" (users NetGrip did not write, never touched) or "none".
-	AdGuardCredentials string `json:"adguard_credentials,omitempty"`
+	AdGuardCredentials string `json:"adguard_credentials,omitempty" tsenum:"managed|external|none"`
 	// DoH (#364): whether AdGuard resolves through DNS-over-HTTPS upstreams,
 	// the current upstream list (capped at 8) and the provider presets the UI
 	// offers. Providers are a backend constant (single source of truth).
@@ -191,7 +190,7 @@ func parseHostsFile(path string) []HostEntry {
 // dhcpOptionValues returns the dhcp.lan.dhcp_option list values (e.g.
 // "3,192.168.1.1", "6,192.168.1.1").
 func dhcpOptionValues() []string {
-	out, err := exec.Command("uci", "show", "dhcp.lan.dhcp_option").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp.lan.dhcp_option")
 	if err != nil {
 		return nil
 	}

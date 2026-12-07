@@ -364,6 +364,10 @@ export default {
     wifiChan: {
       title: "Canal recomendado",
       body: "El {{machine}} mide la ocupación del aire y las redes vecinas de cada banda y sugiere el canal más despejado. Aplicarlo reinicia la banda unos segundos y los dispositivos se reconectan solos.",
+    wifiRadar: {
+      title: "Radar (DFS)",
+      body: "Los canales DFS comparten banda con radares meteorológicos y militares. Si el driver oye un pulso, la radio deja de emitir y salta a otro canal. Aquí ves cuándo pasó y a qué canal se movió.",
+    },
     },
     poeWatchdog: {
       title: "Watchdog",
@@ -688,6 +692,11 @@ export default {
       medium: "confianza media",
       low: "confianza baja",
     },
+    radarCardTitle: "Radar (DFS)",
+    radarEmpty: "Sin detecciones de radar desde el último arranque.",
+    radarUnavailable: "No se pudo leer el registro del sistema.",
+    radarChannel: "canal {{channel}}",
+    radarFreq: "{{freq}} MHz",
     chanPartial: "Sugerencia parcial (sin scan completo)",
     chanApply: "Aplicar",
     chanApplied: "Listo. Canal cambiado.",
@@ -1124,8 +1133,9 @@ export default {
     peerDeleted: "Listo. Usuario borrado.",
     doneOn: "Listo. La VPN está activa.",
     doneOff: "Listo. La VPN está apagada.",
-    glManagedBadge: "Gestión GL.iNet",
-    glNote: "Este router ya tiene WireGuard funcionando, gestionado por el firmware de GL.iNet. NetGrip te muestra su estado real y tus usuarios, pero los cambios se hacen desde la app o el panel de GL.iNet.",
+    unmanagedTitle: "Hay otra VPN fuera del panel",
+    unmanagedBody: "NetGrip no gestiona estas interfaces WireGuard. Están activas en el router y se crearon fuera del panel. Mientras existan, el interruptor no crea una segunda VPN.",
+    glManagedBadge: "Gestión GL.iNet",    glNote: "Este router ya tiene WireGuard funcionando, gestionado por el firmware de GL.iNet. NetGrip te muestra su estado real y tus usuarios, pero los cambios se hacen desde la app o el panel de GL.iNet.",
     glDisabledReason: "El firmware GL.iNet ya gestiona WireGuard en este router",
   },
   ddns: {

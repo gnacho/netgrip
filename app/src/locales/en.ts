@@ -365,6 +365,10 @@ export default {
     wifiChan: {
       title: "Recommended channel",
       body: "The {{machine}} measures airtime usage and neighboring networks on each band and suggests the clearest channel. Applying it restarts the band for a few seconds and devices reconnect on their own.",
+    wifiRadar: {
+      title: "Radar (DFS)",
+      body: "DFS channels share spectrum with weather and military radar. When the driver hears a pulse the radio stops transmitting and moves to another channel. This lists when that happened and where it went.",
+    },
     },
     poeWatchdog: {
       title: "Watchdog",
@@ -689,6 +693,11 @@ export default {
       medium: "medium confidence",
       low: "low confidence",
     },
+    radarCardTitle: "Radar (DFS)",
+    radarEmpty: "No radar detections since the last boot.",
+    radarUnavailable: "The system log could not be read.",
+    radarChannel: "channel {{channel}}",
+    radarFreq: "{{freq}} MHz",
     chanPartial: "Partial suggestion (no full scan)",
     chanApply: "Apply",
     chanApplied: "Done. Channel changed.",
@@ -1125,6 +1134,8 @@ export default {
     peerDeleted: "Done. User removed.",
     doneOn: "Done. The VPN is on.",
     doneOff: "Done. The VPN is off.",
+    unmanagedTitle: "Another VPN outside the panel",
+    unmanagedBody: "NetGrip does not manage these WireGuard interfaces. They are running on the router and were created outside the panel. While they exist, the switch will not create a second VPN.",
     glManagedBadge: "GL.iNet managed",
     glNote: "This router already runs WireGuard managed by the GL.iNet firmware. NetGrip shows its real state and your users, but changes are made from the GL.iNet app or panel.",
     glDisabledReason: "The GL.iNet firmware already manages WireGuard on this router",
