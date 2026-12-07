@@ -77,6 +77,11 @@ var registry = []entry{
 	{Value: modules.AdGuardCredentials{}, Endpoint: "GET /api/dns/adguard/credentials"},
 	{Value: modules.MACACLProbe{}, Endpoint: "GET /api/macacl"},
 	{Value: modules.WifiUI{}, Endpoint: "GET /api/wifi"},
+	{Value: modules.ProcessesProbe{}, Endpoint: "GET /api/processes"},
+	{Value: modules.StartupProbe{}, Endpoint: "GET /api/startup"},
+	{Value: modules.ApkTrustProbe{}, Endpoint: "GET /api/apk/trust"},
+	{Value: modules.AdGuardJailProbe{}, Endpoint: "GET /api/dns/adguard/jail"},
+	{Value: modules.AdGuardFallbackStatus{}, Endpoint: "GET /api/dns/adguard/fallback"},
 }
 
 func main() {
