@@ -316,3 +316,49 @@ func TestNlbwmonTopHostsKeepsStdout(t *testing.T) {
 		t.Fatalf("NlbwmonTopHosts = %q", got)
 	}
 }
+
+// probeReservations runs on every Local network render: a wedged uci must
+// cost the deadline, not the page (#1046).
+func TestProbeReservationsEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "uci"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if got := probeReservations(); len(got) != 0 {
+		t.Fatalf("a hung uci must return no reservations, got %v", got)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("probeReservations took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The conversion must not change the parsed result: one lease still becomes
+// one reservation.
+func TestProbeReservationsKeepsParsing(t *testing.T) {
+	bin := t.TempDir()
+	script := `#!/bin/sh
+printf "dhcp.@host[0]=host\n"
+printf "dhcp.@host[0].mac='AA:BB:CC:DD:EE:FF'\n"
+printf "dhcp.@host[0].ip='192.168.1.50'\n"
+printf "dhcp.@host[0].name='tv'\n"
+`
+	if err := os.WriteFile(filepath.Join(bin, "uci"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	got := probeReservations()
+	if len(got) != 1 {
+		t.Fatalf("probeReservations = %v, want one reservation", got)
+	}
+	if got[0].MAC != "aa:bb:cc:dd:ee:ff" || got[0].IP != "192.168.1.50" || got[0].Name != "tv" {
+		t.Fatalf("reservation = %+v", got[0])
+	}
+}

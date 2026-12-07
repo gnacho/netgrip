@@ -34,7 +34,7 @@ func ProbeCableTest() CableTestProbe {
 		if strings.HasPrefix(port, "phy") || strings.HasPrefix(port, "wlan") {
 			continue
 		}
-		out, _ := exec.Command("ethtool", "--cable-test", port).CombinedOutput()
+		out, _ := deadlineCombined(deadlineAction, "ethtool", "--cable-test", port)
 		if strings.Contains(strings.ToLower(string(out)), "netlink support") {
 			return CableTestProbe{Applicable: false, MissingTool: "ethtool-full"}
 		}
@@ -56,8 +56,7 @@ func ProbeCableTest() CableTestProbe {
 func testCable(port string) CableTestResult {
 	result := CableTestResult{Port: port}
 
-	cmd := exec.Command("ethtool", "--cable-test", port)
-	out, err := cmd.CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "ethtool", "--cable-test", port)
 	output := string(out)
 
 	if err != nil {
