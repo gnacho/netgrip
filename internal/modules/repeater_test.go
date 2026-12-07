@@ -1,0 +1,141 @@
+package modules
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
+)
+
+const travelmateShow = `travelmate.global=travelmate
+travelmate.global.trm_enabled='1'
+travelmate.global.trm_captive='1'
+travelmate.global.trm_proactive='0'
+travelmate.global.trm_radio='radio1'
+travelmate.hotel=uplink
+travelmate.hotel.ssid='Hotel_Guest'
+travelmate.hotel.device='radio1'
+travelmate.hotel.key='secret'
+travelmate.hotel.enabled='1'
+travelmate.openwrt=uplink
+travelmate.openwrt.ssid='openwrt'
+travelmate.openwrt.enabled='0'
+`
+
+func TestRepeaterUplinks(t *testing.T) {
+	uplinks := repeaterUplinks(travelmateShow)
+	if len(uplinks) != 2 {
+		t.Fatalf("uplinks = %+v, want two", uplinks)
+	}
+	// Sorted by SSID: Hotel_Guest before openwrt (upper-case sorts first).
+	if uplinks[0].SSID != "Hotel_Guest" || uplinks[0].Radio != "radio1" || !uplinks[0].Enabled || !uplinks[0].HasKey {
+		t.Fatalf("first = %+v", uplinks[0])
+	}
+	if uplinks[1].SSID != "openwrt" || uplinks[1].Enabled || uplinks[1].HasKey {
+		t.Fatalf("second = %+v", uplinks[1])
+	}
+	// The key never leaves the router: only its presence is reported.
+	if uplinks[0].HasKey && uplinks[0].Section == "" {
+		t.Fatalf("section lost: %+v", uplinks[0])
+	}
+}
+
+func TestProbeRepeaterNotInstalled(t *testing.T) {
+	dir := t.TempDir()
+	old := travelmateInit
+	travelmateInit = filepath.Join(dir, "missing")
+	t.Cleanup(func() { travelmateInit = old })
+
+	if probe := ProbeRepeater(); probe.Installed {
+		t.Fatalf("probe = %+v, want not installed", probe)
+	}
+	if _, _, err := SetRepeaterEnabled(true); err == nil {
+		t.Fatal("enabling a missing travelmate must fail")
+	}
+}
+
+func TestProbeRepeaterReadsGlobals(t *testing.T) {
+	dir := t.TempDir()
+	init := filepath.Join(dir, "travelmate")
+	if err := os.WriteFile(init, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := travelmateInit
+	travelmateInit = init
+	t.Cleanup(func() { travelmateInit = old })
+
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 2 && args[0] == "show" && args[1] == "travelmate" {
+			return []byte(travelmateShow), nil
+		}
+		key := args[len(args)-1]
+		switch key {
+		case "travelmate.global.trm_captive":
+			return []byte("1\n"), nil
+		case "travelmate.global.trm_proactive":
+			return []byte("0\n"), nil
+		case "travelmate.global.trm_radio":
+			return []byte("radio1\n"), nil
+		}
+		return nil, os.ErrNotExist
+	})
+
+	probe := ProbeRepeater()
+	if !probe.Installed || !probe.Captive || probe.Proactive || probe.Radio != "radio1" {
+		t.Fatalf("probe = %+v", probe)
+	}
+	if len(probe.Uplinks) != 2 {
+		t.Fatalf("uplinks = %+v", probe.Uplinks)
+	}
+}
+
+func TestUplinkSectionName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Hotel_Guest":     "ng_hotel_guest",
+		"  Mi Red 24  ":   "ng_mi_red_24",
+		"":                "ng_uplink",
+		"!!!":             "ng_uplink",
+		"Café del Puerto": "ng_caf_del_puerto",
+		"openwrt":         "ng_openwrt",
+	} {
+		if got := uplinkSectionName(in); got != want {
+			t.Errorf("uplinkSectionName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRepeaterUplinkOps(t *testing.T) {
+	ops := repeaterUplinkOps("Hotel_Guest", "secret", "radio1", true)
+	want := map[string]string{
+		"travelmate.ng_hotel_guest":         "uplink",
+		"travelmate.ng_hotel_guest.ssid":    "Hotel_Guest",
+		"travelmate.ng_hotel_guest.device":  "radio1",
+		"travelmate.ng_hotel_guest.key":     "secret",
+		"travelmate.ng_hotel_guest.enabled": "1",
+	}
+	got := map[string]string{}
+	for _, op := range ops {
+		if op.Kind == "uci_set" {
+			got[op.Args[0]] = op.Args[1]
+		}
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	if !hasOpArg(ops, "uci_commit", "travelmate") || !hasOpArg(ops, "initd", "travelmate") {
+		t.Fatalf("ops miss the commit or the restart: %+v", ops)
+	}
+
+	// An empty key must not overwrite the stored one.
+	noKey := repeaterUplinkOps("Hotel_Guest", "", "radio1", false)
+	for _, op := range noKey {
+		if op.Kind == "uci_set" && op.Args[0] == "travelmate.ng_hotel_guest.key" {
+			t.Fatalf("empty key wrote a key option: %+v", noKey)
+		}
+	}
+}
+
+var _ = executor.Op{}
