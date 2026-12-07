@@ -236,6 +236,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/wifi", s.requireAuth(s.handleWifiGet))
 	// Processes and startup (#1084): read from /proc and /etc/rc.d.
 	s.mux.HandleFunc("GET /api/processes", s.requireAuth(s.handleProcessesGet))
+	// Kernel CVE watch (#1042): the running kernel against the fixed versions.
+	s.mux.HandleFunc("GET /api/kernel-cve", s.requireAuth(s.handleKernelCVEGet))
 	s.mux.HandleFunc("GET /api/startup", s.requireAuth(s.handleStartupGet))
 	s.mux.HandleFunc("POST /api/startup", s.requireAuth(s.handleStartupSet))
 	// apk trust (#1083): the keys apk accepts and the world's pins.
@@ -2278,6 +2280,12 @@ func (s *Server) handleApkPinSet(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetApkPin(req.Name, req.Version)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+// handleKernelCVEGet reports the known CVEs the running kernel is exposed to
+// (#1042).
+func (s *Server) handleKernelCVEGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeKernelCVE())
 }
 
 func (s *Server) handleProcessesGet(w http.ResponseWriter, _ *http.Request) {
