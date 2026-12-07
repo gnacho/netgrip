@@ -35,6 +35,7 @@
 //   AcmeProbe                GET /api/acme
 //   WwanProbe                GET /api/wan/usb
 //   ThermalProbe             GET /api/thermal
+//   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 
@@ -308,6 +309,27 @@ export interface DNSResult {
 export interface DohProvider {
   id: string;
   url: string;
+}
+
+export interface FanCurve {
+  low: number;
+  high: number;
+  low_pwm: number;
+  mid_pwm: number;
+  high_pwm: number;
+  crit: number;
+}
+
+/** GET /api/fan */
+export interface FanProbe {
+  available: boolean;
+  chip?: string;
+  chip_path?: string;
+  mode: string;
+  curve: FanCurve;
+  pwm?: number;
+  enable?: number;
+  temp_c?: number;
 }
 
 export interface HostEntry {
