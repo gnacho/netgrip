@@ -431,7 +431,7 @@ func dnsResolves(host string) bool {
 // is running. This is a running check, not a proof the clock is synced.
 func ntpRunning() bool {
 	for _, svc := range []string{"sysntpd", "ntpd", "chrony", "chronyd"} {
-		if exec.Command("/etc/init.d/"+svc, "running").Run() == nil {
+		if _, err := deadlineCombined(deadlineProbe, "/etc/init.d/"+svc, "running"); err == nil {
 			return true
 		}
 	}

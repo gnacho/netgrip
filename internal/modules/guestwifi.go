@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"net"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -387,7 +386,7 @@ func guestSectionName(i int) string {
 }
 
 func guestSections() []string {
-	out, err := exec.Command("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1 | grep '^"+guestSection+"'").Output()
+	out, err := deadlineOutput("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1 | grep '^"+guestSection+"'")
 	if err != nil {
 		return []string{}
 	}
