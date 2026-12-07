@@ -2,8 +2,13 @@ name: shell
 
 # The scripts we ship are never parsed by the Go or TypeScript tooling: a
 # broken `if` in the init script only shows at boot on a router. This job
-# parses every shell file in the repo with `sh -n` and runs shellcheck at
-# error severity (style is not enforced: these run on busybox ash).
+# finds every shell file by its shebang and parses it with `sh -n`/`bash -n`
+# plus shellcheck at error severity (style is not enforced: these run on
+# busybox ash).
+#
+# Detection is by shebang on purpose: a hand-written list silently missed the
+# feed-packages copy of the init script when those files were added, and the
+# same will happen to the next file.
 
 on:
   pull_request:
@@ -25,24 +30,40 @@ jobs:
 
       - name: Parse and lint
         run: |
-          set -e
-          files="$(git ls-files '*.sh')"
-          for extra in \
-            deploy/openwrt/netgrip/files/netgrip.init \
-            deploy/openwrt/netgrip/files/netgrip-restore-rules \
-            deploy/openwrt/netgrip/files/usr/libexec/netgrip-heal-register \
-            deploy/openwrt/netgrip/files/etc/init.d/webdav; do
-            [ -f "$extra" ] && files="$files $extra"
-          done
+          set -u
           bad=0
-          for f in $files; do
-            if ! sh -n "$f"; then
-              echo "::error file=$f::sh -n failed"
-              bad=1
+          count=0
+          for f in $(git ls-files); do
+            # First line only: a Makefile or a heredoc can mention a shebang
+            # without being a script.
+            first="$(head -n1 "$f" 2>/dev/null || true)"
+            case "$first" in
+              '#!'*/bin/sh*|'#!'*/bin/ash*|'#!'*/bin/dash*|'#!'*rc.common*) dialect=sh ;;
+              '#!'*/bin/bash*) dialect=bash ;;
+              *) continue ;;
+            esac
+            count=$((count + 1))
+            if [ "$dialect" = bash ]; then
+              if ! bash -n "$f"; then
+                echo "::error file=$f::bash -n failed"
+                bad=1
+              fi
+            else
+              if ! sh -n "$f"; then
+                echo "::error file=$f::sh -n failed"
+                bad=1
+              fi
             fi
-            if ! shellcheck -S error -s sh "$f"; then
+            if ! shellcheck -S error -s "$dialect" "$f"; then
               echo "::error file=$f::shellcheck reported errors"
               bad=1
             fi
           done
+          echo "parsed $count shell files"
+          # A glob that matches nothing must not pass silently: that is how a
+          # shell job stops protecting anything.
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no shell files found"
+            exit 1
+          fi
           exit "$bad"
