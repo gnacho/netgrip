@@ -1,5 +1,4 @@
-import type { BanipFeed } from "./types.generated";
-import type { DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
+import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
 export interface Board {
   model: string;
   hostname: string;
@@ -13,6 +12,7 @@ export interface SystemInfo {
   memory: { total: number; free: number; available: number; cached: number; buffered: number };
   root: { total: number; free: number };
 }
+
 
 export interface WirelessClient {
   mac: string;
@@ -115,6 +115,7 @@ export interface WGProbe {
   managed_by?: string;
   gl_tunnels: GLTunnel[];
 }
+
 
 export interface DDNSEntry {
   section: string;
@@ -550,49 +551,32 @@ export interface WifiScheduleState {
   schedule?: WifiSchedule;
 }
 
-/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
-export type {
-  BanipCatalogFeed,
-  BanipDos,
-  BanipFeed,
-  BanipProbe,
-  BanipRamWarning,
-  BanipReport,
-  BanipSetStat,
-  BanipStatus,
-  AdGuardCredentials,
-  ChannelPlan,
-  ChannelScore,
-  Client,
-  DNSConfig,
-  DohProvider,
-  HostEntry,
-  DNSAnswer,
-  DNSResult,
-  NlbwmonProbe,
-  OffloadProbe,
-  PingResult,
-  PingSample,
-  PublicIP,
-  StorageDevice,
-  StorageProbe,
-  StorageService,
-  WebDAVProbe,
-  UpnpLease,
-  UpnpProbe,
-  UpnpRule,
-  TCPResult,
-  TraceHop,
-  ModuleConfirm,
-  ModuleResult,
-  TracerouteResult,
-  WANConfig,
-  WanStatus,
-  WifiChanNeighbor,
-  WifiChanProbe,
-  WifiChanRadio,
-  WifiChanSuggestion,
-} from "./types.generated";
+
+
+/** Resultado del sondeo de canales. `down_radios` nombra las radios que
+ *  existen pero están caídas: sin esa lista, "no hay radios" y "el escaneo
+ *  falló" se pintaban con el mismo mensaje (#903). */
+
+/** DFS radar detections the Wi-Fi drivers logged (#1052). "No detections"
+ *  and "could not read the log" are different states: log_read tells them
+ *  apart. */
+export interface RadarEvent {
+  time?: string;
+  device?: string;
+  channel?: number;
+  freq_mhz?: number;
+  line: string;
+}
+
+export interface RadarReport {
+  events: RadarEvent[];
+  log_read: boolean;
+}
+
+
+/** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
+
+
 
 // usteer mesh AP/client types.
 export interface UsteerClient {
@@ -611,6 +595,7 @@ export interface UsteerAP {
   local: boolean;
   clients: UsteerClient[];
 }
+
 
 
 export interface BlockedClient {
@@ -845,6 +830,7 @@ export interface NlbwmonTop {
   apps: NlbwUsage[];
 }
 
+
 export interface NlbwmonConfig {
   enabled?: boolean;
   generations?: number;
@@ -853,6 +839,16 @@ export interface NlbwmonConfig {
 }
 
 // banIP (#351). banIP owns its nft table; NetGrip reads UCI + init.d only.
+
+/** One feed available in the local catalog, not yet configured in UCI. */
+
+
+
+
+/** Low-RAM-after-last-run warning. Dismissible per run: `last_run` is the
+ * dismiss identifier, so a new banIP run shows the warning again. */
+
+
 export interface BanipFeedsConfig {
   feeds: BanipFeed[];
   enabled?: boolean;
@@ -866,8 +862,12 @@ export interface BanipSearchResult {
 }
 
 /** Lightweight banIP status for the Services overview card (no report/lists). */
+
 // UPnP / NAT-PMP (#448). miniupnpd owns its nft table; NetGrip reads UCI + the
 // lease file only. Mappings are read-only (owned by the requesting client).
+
+/** One perm_rule (ACL) entry. */
+
 
 export interface UpnpRuleConfig {
   action: "allow" | "deny";
@@ -1409,6 +1409,13 @@ export interface SelfTestResult {
   tools: DiagnosticsTools;
 }
 
+
+
+
+
+
+
+
 export type DiagnosticsResult = PingResult | TracerouteResult | DNSResult | TCPResult;
 
 export interface StormPort {
@@ -1903,3 +1910,48 @@ export interface SNMPVLANProbe {
   host?: string;
   vlans?: SNMPVLAN[];
 }
+
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  AdGuardCredentials,
+  BanipCatalogFeed,
+  BanipDos,
+  BanipFeed,
+  BanipProbe,
+  BanipRamWarning,
+  BanipReport,
+  BanipSetStat,
+  BanipStatus,
+  ChannelPlan,
+  ChannelScore,
+  Client,
+  DNSAnswer,
+  DNSConfig,
+  DNSResult,
+  DohProvider,
+  HostEntry,
+  ModuleConfirm,
+  ModuleResult,
+  NlbwmonProbe,
+  OffloadProbe,
+  PingResult,
+  PingSample,
+  PublicIP,
+  StorageDevice,
+  StorageProbe,
+  StorageService,
+  TCPResult,
+  TraceHop,
+  TracerouteResult,
+  UpnpLease,
+  UpnpProbe,
+  UpnpRule,
+  WANConfig,
+  WanStatus,
+  WebDAVProbe,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+} from "./types.generated";
+

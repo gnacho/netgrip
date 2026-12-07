@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
@@ -78,7 +77,7 @@ func lagBridgePorts(sec string) []string {
 	if sec == "" {
 		return ports
 	}
-	out, err := exec.Command("uci", "show", "network."+sec+".ports").Output()
+	out, err := deadlineOutput("uci", "show", "network."+sec+".ports")
 	if err != nil {
 		return ports
 	}
@@ -116,7 +115,7 @@ func ProbeLAGs() *LAGProbe {
 	p.Installed = lagKmodLoaded() && lagProtoPresent()
 
 	usedByLAG := map[string]bool{}
-	out, err := exec.Command("uci", "show", "network").Output()
+	out, err := deadlineOutput("uci", "show", "network")
 	if err == nil {
 		current := ""
 		for _, line := range strings.Split(string(out), "\n") {

@@ -1,14 +1,12 @@
 package modules
 
-import "os/exec"
-
 // uciExec runs a uci command and returns its stdout. It exists as a
 // variable (same seam idea as ubus.DefaultBackend or auth.secretPath):
 // on a device it forks the real uci, and tests swap it for a fake so
 // reads like dhcpReservations or blockedBands run without a router.
-// Add new uci reads through this instead of exec.Command("uci", ...).
+// Add new uci reads through this instead of forking uci directly.
 var uciExec = func(args ...string) ([]byte, error) {
-	return exec.Command("uci", args...).Output()
+	return deadlineOutput("uci", args...)
 }
 
 // SetUciExecForTest swaps uciExec for fn for the duration of the test and

@@ -68,9 +68,9 @@ var optionalServices = map[string]string{
 // opkg on older releases).
 func pkgInstalled(name string) bool {
 	if _, err := exec.LookPath("apk"); err == nil {
-		return exec.Command("apk", "info", "-e", name).Run() == nil
+		return runProbe("apk", "info", "-e", name) == nil
 	}
-	out, err := exec.Command("opkg", "list-installed", name).Output()
+	out, err := probeOutput("opkg", "list-installed", name)
 	return err == nil && strings.HasPrefix(string(out), name+" ")
 }
 
@@ -110,12 +110,12 @@ func availablePackages(names []string) map[string]bool {
 	}
 	if _, err := exec.LookPath("apk"); err == nil {
 		args := append([]string{"search", "-x"}, names...)
-		out, _ := exec.Command("apk", args...).Output()
+		out, _ := probeOutput("apk", args...)
 		return apkAvailableFrom(names, string(out))
 	}
 	res := make(map[string]bool, len(names))
 	for _, name := range names {
-		out, err := exec.Command("opkg", "list", name).Output()
+		out, err := probeOutput("opkg", "list", name)
 		if err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), name+" ") {
 			res[name] = true
 		}
@@ -299,13 +299,13 @@ func ListUpgradable() ([]PkgUpgrade, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		_ = exec.CommandContext(ctx, "apk", "update").Run()
-		out, err := exec.Command("apk", "list", "--upgradable").Output()
+		out, err := probeOutput("apk", "list", "--upgradable")
 		if err != nil {
 			return nil, fmt.Errorf("apk list --upgradable: %w", err)
 		}
 		return parseUpgradable(string(out)), nil
 	}
-	out, err := exec.Command("opkg", "list-upgradable").Output()
+	out, err := probeOutput("opkg", "list-upgradable")
 	if err != nil {
 		return []PkgUpgrade{}, nil
 	}
