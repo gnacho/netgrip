@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -142,7 +141,7 @@ func parentalNextToday(t time.Time, r ParentalRule) string {
 // routerLocalNow is a variable (seam, see clients_seams.go) so tests
 // can pin the router clock without exec'ing date.
 var routerLocalNow = func() (time.Time, bool) {
-	out, err := exec.Command("date", "+%Y %m %d %H %M %w").Output()
+	out, err := deadlineOutput("date", "+%Y %m %d %H %M %w")
 	if err != nil {
 		return time.Now(), false
 	}
@@ -264,7 +263,7 @@ func parentalActiveNow() (active map[string]bool, next map[string]string) {
 // cableParentalSet returns the MACs currently blocked by a parental firewall
 // REJECT rule (netgrip_parental_* sections), distinct from manual netgrip_block_*.
 func cableParentalSet() map[string]bool {
-	cmdOut, _ := exec.Command("sh", "-c", "uci show firewall | grep 'src_mac='").Output()
+	cmdOut, _ := deadlineOutput("sh", "-c", "uci show firewall | grep 'src_mac='")
 	return parseCableParental(string(cmdOut))
 }
 
