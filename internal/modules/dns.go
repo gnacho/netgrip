@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -187,7 +186,7 @@ func parseHostsFile(path string) []HostEntry {
 // dhcpOptionValues returns the dhcp.lan.dhcp_option list values (e.g.
 // "3,192.168.1.1", "6,192.168.1.1").
 func dhcpOptionValues() []string {
-	out, err := exec.Command("uci", "show", "dhcp.lan.dhcp_option").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp.lan.dhcp_option")
 	if err != nil {
 		return nil
 	}

@@ -360,6 +360,8 @@ const realApi = {
     }),
   wifiChan: (signal?: AbortSignal) =>
     request<import("./types").WifiChanProbe>("/api/wifichan", { signal }),
+  wifiRadar: (signal?: AbortSignal) =>
+    request<import("./types").RadarReport>("/api/wifi/radar", { signal }),
   setWifiChan: (edit: { radio: string; channel: number; width: number }) =>
     request<import("./types").ModuleResult<import("./types").WirelessRadio>>("/api/wifichan", {
       method: "POST",

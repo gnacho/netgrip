@@ -240,6 +240,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/wifischedule", s.requireAuth(s.handleWifiScheduleGet))
 	s.mux.HandleFunc("POST /api/wifischedule", s.requireAuth(s.handleWifiScheduleSet))
 	s.mux.HandleFunc("GET /api/wifichan", s.requireAuth(s.handleWifiChanGet))
+	s.mux.HandleFunc("GET /api/wifi/radar", s.requireAuth(s.handleWifiRadarGet))
 	s.mux.HandleFunc("POST /api/wifichan", s.requireAuth(s.handleWifiChanSet))
 	s.mux.HandleFunc("GET /api/lan", s.requireAuth(s.handleLANGet))
 	s.mux.HandleFunc("POST /api/lan", s.requireAuth(s.handleLANSet))
@@ -2252,6 +2253,11 @@ func (s *Server) handleWifiScheduleSet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWifiChanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeWifiChanReport())
+}
+
+// handleWifiRadarGet reports the DFS detections the drivers logged (#1052).
+func (s *Server) handleWifiRadarGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.RadarEventsForPanel())
 }
 
 type wifiChanSetRequest struct {
