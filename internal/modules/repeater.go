@@ -38,9 +38,14 @@ type RepeaterProbe struct {
 	Enabled   bool `json:"enabled"`
 	Running   bool `json:"running"`
 	// Captive is travelmate's captive portal handling (trm_captive).
-	Captive   bool             `json:"captive"`
-	Proactive bool             `json:"proactive"`
-	Radio     string           `json:"radio,omitempty"`
+	Captive   bool   `json:"captive"`
+	Proactive bool   `json:"proactive"`
+	Radio     string `json:"radio,omitempty"`
+	// Iface is travelmate's uplink interface (trm_iface). Empty means the
+	// one-time `setup` has not run: the uplink sections are stored but
+	// travelmate has no interface to bring up, so nothing connects.
+	Iface     string           `json:"iface,omitempty"`
+	SetupDone bool             `json:"setup_done"`
 	Uplinks   []RepeaterUplink `json:"uplinks"`
 }
 
@@ -77,6 +82,8 @@ func ProbeRepeater() RepeaterProbe {
 	probe.Captive = uciGet("travelmate.global.trm_captive") != "0"
 	probe.Proactive = uciGet("travelmate.global.trm_proactive") == "1"
 	probe.Radio = uciGet("travelmate.global.trm_radio")
+	probe.Iface = uciGet("travelmate.global.trm_iface")
+	probe.SetupDone = probe.Iface != ""
 	if out, err := uciExec("show", "travelmate"); err == nil {
 		probe.Uplinks = repeaterUplinks(string(out))
 	}
@@ -227,4 +234,21 @@ func ScanRepeater() ([]RepeaterScan, error) {
 		return nil, fmt.Errorf("read scan result: %w", err)
 	}
 	return parseRepeaterScan(raw), nil
+}
+
+// RunRepeaterSetup runs travelmate's one-time wizard with its own defaults
+// (iface trm_wwan, firewall zone wan, metric 100): the wizard carries the
+// validation of the interface name and refuses LAN or non-dhcp sections
+// itself, so there is nothing to reimplement here.
+func RunRepeaterSetup() (*RepeaterProbe, error) {
+	if _, err := os.Stat(travelmateInit); err != nil {
+		probe := ProbeRepeater()
+		return &probe, fmt.Errorf("travelmate is not installed")
+	}
+	if _, err := deadlineStdout(60*time.Second, travelmateInit, "setup"); err != nil {
+		probe := ProbeRepeater()
+		return &probe, fmt.Errorf("travelmate setup: %w", err)
+	}
+	probe := ProbeRepeater()
+	return &probe, nil
 }

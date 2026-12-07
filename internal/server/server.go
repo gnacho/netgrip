@@ -161,6 +161,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/repeater/uplink", s.requireAuth(s.handleRepeaterUplink))
 	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
 	s.mux.HandleFunc("POST /api/repeater/scan", s.requireAuth(s.handleRepeaterScan))
+	s.mux.HandleFunc("POST /api/repeater/setup", s.requireAuth(s.handleRepeaterSetup))
 	// Real certificates (#1104): state of the pair in use, import after
 	// vetting, export of what is served.
 	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
@@ -1112,6 +1113,11 @@ func (s *Server) handleRepeaterUplink(w http.ResponseWriter, r *http.Request) {
 
 type repeaterEnabledRequest struct {
 	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterSetup(w http.ResponseWriter, _ *http.Request) {
+	probe, err := modules.RunRepeaterSetup()
+	writeModuleResult(w, probe, false, err)
 }
 
 func (s *Server) handleRepeaterScan(w http.ResponseWriter, _ *http.Request) {
