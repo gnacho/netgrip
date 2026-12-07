@@ -614,74 +614,15 @@ export interface WifiScheduleState {
   schedule?: WifiSchedule;
 }
 
-export interface WifiChanNeighbor {
-  bssid: string;
-  ssid: string;
-  freq: number;
-  channel: number;
-  signal: number;
-  width: number;
-}
-
-export interface WifiChanSuggestion {
-  channel: number;
-  width: number;
-  htmode: string;
-  reason: string;
-  confidence: "high" | "medium" | "low";
-}
-
-/** Resultado del sondeo de canales. `down_radios` nombra las radios que
- *  existen pero están caídas: sin esa lista, "no hay radios" y "el escaneo
- *  falló" se pintaban con el mismo mensaje (#903). */
-export interface WifiChanProbe {
-  radios: WifiChanRadio[];
-  down_radios: string[];
-}
-
-export interface WifiChanRadio {
-  radio: string;
-  band: string;
-  ifname: string;
-  channel: number;
-  width: number;
-  htmode: string;
-  utilization: number;
-  noise: number;
-  neighbors: WifiChanNeighbor[];
-  scan_complete: boolean;
-  suggestion?: WifiChanSuggestion;
-  /** Plan de toda la banda con el motor portado de NetPulse (#846). */
-  plan?: ChannelPlan;
-}
-
-/** Una entrada del plan: un canal en 2,4 GHz o un bloque a su ancho. */
-export interface ChannelScore {
-  channel: number;
-  /** Carga ponderada; menor es más limpio. */
-  score: number;
-  neighbors: number;
-  /** dBm de la vecina más fuerte contada; 0 cuando no hay. */
-  strongest: number;
-  dfs: boolean;
-  recommendable: boolean;
-}
-
-export interface ChannelPlan {
-  radio: string;
-  band: string;
-  channel: number;
-  width: number;
-  htmode: string;
-  utilization: number;
-  scan_error?: string;
-  scores: ChannelScore[];
-  recommended: number;
-  current_score: number;
-  best_score: number;
-  reason: string;
-  confidence: string;
-}
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  ChannelPlan,
+  ChannelScore,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+} from "./types.generated";
 
 export interface OffloadProbe {
   applicable: boolean;
