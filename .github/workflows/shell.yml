@@ -34,6 +34,12 @@ jobs:
           bad=0
           count=0
           for f in $(git ls-files); do
+            # Frozen old copies of a helper, kept only for byte matching
+            # against what a router already has on disk (selfupdate_helpers.go
+            # rewrites ours, leaves a hand-edited one alone). They are not
+            # shipped nor executed, and one of them uses bash-only syntax:
+            # editing it to satisfy this gate would break the matcher.
+            case "$f" in internal/modules/selfupdate_helpers/legacy/*) continue ;; esac
             # First line only: a Makefile or a heredoc can mention a shebang
             # without being a script.
             first="$(head -n1 "$f" 2>/dev/null || true)"
