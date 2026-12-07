@@ -364,6 +364,10 @@ export default {
     wifiChan: {
       title: "Canal recomendado",
       body: "El {{machine}} mide la ocupación del aire y las redes vecinas de cada banda y sugiere el canal más despejado. Aplicarlo reinicia la banda unos segundos y los dispositivos se reconectan solos.",
+    wifiRadar: {
+      title: "Radar (DFS)",
+      body: "Los canales DFS comparten banda con radares meteorológicos y militares. Si el driver oye un pulso, la radio deja de emitir y salta a otro canal. Aquí ves cuándo pasó y a qué canal se movió.",
+    },
     },
     poeWatchdog: {
       title: "Watchdog",
@@ -688,6 +692,11 @@ export default {
       medium: "confianza media",
       low: "confianza baja",
     },
+    radarCardTitle: "Radar (DFS)",
+    radarEmpty: "Sin detecciones de radar desde el último arranque.",
+    radarUnavailable: "No se pudo leer el registro del sistema.",
+    radarChannel: "canal {{channel}}",
+    radarFreq: "{{freq}} MHz",
     chanPartial: "Sugerencia parcial (sin scan completo)",
     chanApply: "Aplicar",
     chanApplied: "Listo. Canal cambiado.",
