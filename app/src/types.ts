@@ -32,6 +32,7 @@ export type {
   DNSResult,
   DohProvider,
   HostEntry,
+  IPv6PassthroughProbe,
   MACACLPort,
   MACACLProbe,
   ModuleConfirm,

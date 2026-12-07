@@ -333,6 +333,11 @@ export const demoApi: typeof api = {
   setMode: async (target) => { state.mode.mode = target; return write({ ...state.mode }); },
 
   // servicios
+  ipv6Passthrough: () => get({ available: true, enabled: false, upstream: "wan6", prefix: "2001:db8:1234:5600::/56" }),
+  setIPv6Passthrough: async (enabled: boolean) => {
+    demoPassthrough.enabled = enabled;
+    return { status: "applied", rolled_back: false, state: demoPassthrough };
+  },
   ipv6: () => get(state.ipv6),
   setWebDAV: async (cfg) => {
     state.webdav = {
@@ -1631,3 +1636,5 @@ const demoStartup: import("../types").StartupService[] = [
   { name: "dropbear", enabled: true, s_link: "S19dropbear", script: true },
   { name: "netgrip", enabled: true, s_link: "S95netgrip", script: true },
 ];
+
+const demoPassthrough = { available: true, enabled: false, upstream: "wan6", prefix: "2001:db8:1234:5600::/56" };

@@ -29,6 +29,7 @@
 //   ApkTrustProbe            GET /api/apk/trust
 //   AdGuardJailProbe         GET /api/dns/adguard/jail
 //   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
+//   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -275,6 +276,14 @@ export interface DohProvider {
 export interface HostEntry {
   ip: string;
   hostname: string;
+}
+
+/** GET /api/ipv6/passthrough */
+export interface IPv6PassthroughProbe {
+  available: boolean;
+  enabled: boolean;
+  upstream?: string;
+  prefix?: string;
 }
 
 export interface MACACLPort {

@@ -70,7 +70,25 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
   const [dns2, setDns2] = useState(cfg.dhcp.dns2 ?? "");
   const [confirmIp, setConfirmIp] = useState(false);
   const [ipv6Busy, setIpv6Busy] = useState(false);
+  const [ipv6Pass, setIpv6Pass] = useState<import("../../types").IPv6PassthroughProbe>();
+  const [passBusy, setPassBusy] = useState(false);
   const [editingIp, setEditingIp] = useState(false);
+
+  // Passthrough IPv6 (#1103): vive con el interruptor de IPv6, en la misma
+  // tarjeta, y solo cuando IPv6 está encendido.
+  useEffect(() => {
+    if (ipv6?.state !== "enabled") { setIpv6Pass(undefined); return; }
+    api.ipv6Passthrough().then(setIpv6Pass).catch(() => setIpv6Pass(undefined));
+  }, [ipv6?.state]);
+
+  const togglePassthrough = (enabled: boolean) => {
+    setPassBusy(true);
+    void run(() => api.setIPv6Passthrough(enabled))
+      .then((res) => {
+        if (res?.state) setIpv6Pass(res.state);
+      })
+      .finally(() => setPassBusy(false));
+  };
 
   // Re-sincroniza el formulario cuando el padre recarga la config.
   useEffect(() => {
@@ -278,6 +296,29 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
                 </span>
               }
             />
+            {ipv6?.state === "enabled" && ipv6Pass?.available && (
+              <div className="w-full border-t border-border/60 pt-2.5 mt-1">
+                <SettingRow
+                  icon={Globe}
+                  title={t("lan.ipv6Passthrough")}
+                  description={
+                    ipv6Pass.enabled && !ipv6Pass.prefix
+                      ? t("lan.ipv6PassthroughNoPrefix", { upstream: ipv6Pass.upstream ?? "" })
+                      : t("lan.ipv6PassthroughDesc", { upstream: ipv6Pass.upstream ?? "" })
+                  }
+                  checked={ipv6Pass.enabled}
+                  busy={passBusy}
+                  control={
+                    <Toggle
+                      checked={ipv6Pass.enabled}
+                      busy={passBusy}
+                      onChange={togglePassthrough}
+                      label={t("lan.ipv6Passthrough")}
+                    />
+                  }
+                />
+              </div>
+            )}
             <Button
               className="ml-auto shrink-0"
               onClick={() => (ipChanged ? setConfirmIp(true) : save())}
