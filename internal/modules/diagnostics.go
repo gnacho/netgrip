@@ -178,7 +178,12 @@ func parsePing(out string) (sent, received int, lossPct float64, samples []PingS
 		received, _ = strconv.Atoi(m[1])
 	}
 	if m := rePingLoss.FindStringSubmatch(out); m != nil {
-		lossPct, _ = strconv.ParseFloat(m[1], 64)
+		// A real ping prints 0-100. Anything else is not a percentage, so
+		// leave the loss at zero instead of publishing a number the UI would
+		// draw as a full bar (#1050).
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil && v >= 0 && v <= 100 {
+			lossPct = v
+		}
 	}
 	if received == 0 && len(samples) > 0 {
 		received = len(samples)
@@ -282,8 +287,13 @@ func parseNslookup(out string) []DNSAnswer {
 			continue
 		}
 		if m := reNsAddr.FindStringSubmatch(line); m != nil && name != "" {
-			v := strings.Fields(m[1])[0]
-			answers = append(answers, DNSAnswer{Name: name, Value: v})
+			//  and friends are not in Go's \S, so the regex can capture a
+			// token that Fields then splits away: check before indexing (#1050).
+			f := strings.Fields(m[1])
+			if len(f) == 0 {
+				continue
+			}
+			answers = append(answers, DNSAnswer{Name: name, Value: f[0]})
 		}
 	}
 	return answers
