@@ -517,11 +517,6 @@ export interface TimeZone {
 }
 
 
-export interface AdGuardCredentials {
-  state: string;
-  username?: string;
-  password?: string;
-}
 
 export interface WifiUI {
   section: string;
@@ -1918,6 +1913,7 @@ export interface SNMPVLANProbe {
 
 /** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
 export type {
+  AdGuardCredentials,
   BanipCatalogFeed,
   BanipDos,
   BanipFeed,
