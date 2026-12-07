@@ -16,6 +16,7 @@
 //   BanipStatus              GET /api/banip/status
 //   WANConfig                GET /api/wan/config
 //   PublicIP                 GET /api/wan/public-ip
+//   WanStatus                WAN status (ubus)
 
 export interface BanipCatalogFeed {
   name: string;
@@ -255,6 +256,16 @@ export interface WANConfig {
   username?: string;
   password?: string;
   vlanid?: string;
+}
+
+/** WAN status (ubus) */
+export interface WanStatus {
+  present: boolean;
+  up: boolean;
+  uptime: number;
+  ipv4: string[];
+  gateway?: string;
+  dns: string[];
 }
 
 export interface WifiChanNeighbor {
