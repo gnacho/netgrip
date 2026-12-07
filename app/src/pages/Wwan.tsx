@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Usb } from "lucide-react";
 import { api } from "../api";
 import type { WwanProbe } from "../types";
-import { Banner, Button, Card, EmptyState, Pill, SkeletonRows, useToast } from "../components/ui";
+import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, useToast } from "../components/ui";
 
 /** WAN por USB (#1102). Un móvil compartiendo datos o un adaptador USB
  *  Ethernet: la interfaz ya existe en el sistema, aquí solo se le da una
@@ -14,11 +14,36 @@ export function WwanPage() {
   const { push } = useToast();
   const [probe, setProbe] = useState<WwanProbe>();
   const [busy, setBusy] = useState<string>();
+  const [modem, setModem] = useState<string>();
+  const [apn, setApn] = useState("");
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
 
   const load = useCallback(() => {
     api.wwan().then(setProbe).catch(() => setProbe(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const saveModem = async (iface: string) => {
+    setBusy(`modem-${iface}`);
+    try {
+      const res = await api.wwanModem({ iface, apn: apn.trim(), username: user.trim(), password: pass });
+      if (res.error) push({ tone: "danger", text: res.error });
+      else {
+        push({ tone: "ok", text: t("wwan.modemSaved") });
+        setModem(undefined);
+        setApn("");
+        setUser("");
+        setPass("");
+      }
+      if (res.state) setProbe(res.state);
+      else load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(undefined);
+    }
+  };
 
   const run = async (key: string, fn: () => Promise<{ state?: WwanProbe; error?: string }>) => {
     setBusy(key);
@@ -79,10 +104,47 @@ export function WwanPage() {
                       {t("wwan.use")}
                     </Button>
                   )}
-                  {!i.section && i.modem && (
-                    <span className="text-muted">{t("wwan.modemNeeds", { proto: i.proto })}</span>
+                  {!i.section && i.modem && i.proto === "qmi" && probe.qmi && probe.control_devices?.length ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy !== undefined}
+                      onClick={() => setModem(modem === i.name ? undefined : i.name)}
+                    >
+                      {t("wwan.modemConfigure")}
+                    </Button>
+                  ) : null}
+                  {!i.section && i.modem && (i.proto !== "qmi" || !probe.qmi || !probe.control_devices?.length) && (
+                    <span className="text-muted">
+                      {i.proto === "qmi"
+                        ? probe.qmi
+                          ? t("wwan.modemNoControl")
+                          : t("wwan.modemNeedsUqmi")
+                        : t("wwan.modemNeeds", { proto: i.proto })}
+                    </span>
                   )}
                 </span>
+                {modem === i.name && (
+                  <form
+                    className="mt-2 grid w-full grid-cols-1 gap-2 border-t border-border/60 pt-2 md:grid-cols-4"
+                    onSubmit={(e) => { e.preventDefault(); void saveModem(i.name); }}
+                  >
+                    <Field label={t("wwan.apn")}>
+                      <Input value={apn} onChange={(e) => setApn(e.target.value)} placeholder="internet.provider" />
+                    </Field>
+                    <Field label={t("wwan.apnUser")}>
+                      <Input value={user} onChange={(e) => setUser(e.target.value)} />
+                    </Field>
+                    <Field label={t("wwan.apnPass")}>
+                      <Input type="password" value={pass} onChange={(e) => setPass(e.target.value)} />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button type="submit" disabled={busy !== undefined || !apn.trim()} loading={busy === `modem-${i.name}`}>
+                        {t("wwan.modemSave")}
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </li>
             ))}
           </ul>

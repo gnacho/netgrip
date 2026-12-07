@@ -189,6 +189,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ iface }),
     }),
+  wwanModem: (req: { iface: string; apn: string; username?: string; password?: string; auth?: string; pdntype?: string; control?: string }) =>
+    request<import("./types").ModuleResult<import("./types").WwanProbe>>("/api/wan/modem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
   wwanDelete: (section: string) =>
     request<import("./types").ModuleResult<import("./types").WwanProbe>>(`/api/wan/usb?section=${encodeURIComponent(section)}`, {
       method: "DELETE",
