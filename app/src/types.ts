@@ -1,4 +1,4 @@
-import type { BanipReport } from "./types.generated";
+import type { BanipReport, DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
 export interface Board {
   model: string;
   hostname: string;
@@ -1580,61 +1580,12 @@ export interface SelfTestResult {
   tools: DiagnosticsTools;
 }
 
-export interface PingSample {
-  seq: number;
-  time_ms: number;
-  error: boolean;
-}
 
-export interface PingResult {
-  host: string;
-  count: number;
-  sent: number;
-  received: number;
-  loss_pct: number;
-  min_ms: number;
-  avg_ms: number;
-  max_ms: number;
-  samples: PingSample[];
-  missing_tool?: string;
-}
 
-export interface TraceHop {
-  hop: number;
-  host: string;
-  rtts: number[];
-  raw?: string;
-  parsed: boolean;
-}
 
-export interface TracerouteResult {
-  host: string;
-  hops: TraceHop[];
-  missing_tool?: string;
-}
 
-export interface DNSAnswer {
-  name: string;
-  type?: string;
-  value: string;
-  ttl?: number;
-}
 
-export interface DNSResult {
-  query: string;
-  resolver?: string;
-  answers: DNSAnswer[];
-  raw?: string;
-  parsed: boolean;
-  missing_tool?: string;
-}
 
-export interface TCPResult {
-  host: string;
-  port: number;
-  open: boolean;
-  error?: string;
-}
 
 export type DiagnosticsResult = PingResult | TracerouteResult | DNSResult | TCPResult;
 
@@ -2184,8 +2135,15 @@ export type {
   BanipSetStat,
   ChannelPlan,
   ChannelScore,
+  DNSAnswer,
+  DNSResult,
   NlbwmonProbe,
   OffloadProbe,
+  PingResult,
+  PingSample,
+  TCPResult,
+  TraceHop,
+  TracerouteResult,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
