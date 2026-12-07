@@ -27,6 +27,11 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # The panel's API types are generated from the Go structs (#1049):
+      # fail before the build when someone changed one side only.
+      - name: Generated API types are current
+        run: go run ./tools/tsgen -check
+
       - name: Build frontend
         working-directory: app
         run: npm ci && npm run build

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "lint": "tsc --noEmit && eslint src --max-warnings=0",
-    "lint:eslint": "eslint src --max-warnings=0"
+    "lint:eslint": "eslint src --max-warnings=0",
+    "schema:generate": "cd .. && go run ./tools/tsgen",
+    "schema:check": "cd .. && go run ./tools/tsgen -check"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",

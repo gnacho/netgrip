@@ -41,7 +41,7 @@ type WifiChanSuggestion struct {
 	Width      int    `json:"width"`
 	Htmode     string `json:"htmode"`
 	Reason     string `json:"reason"`
-	Confidence string `json:"confidence"`
+	Confidence string `json:"confidence" tsenum:"high|medium|low"`
 }
 
 // WifiChanRadio is the RF survey probe for one radio.
