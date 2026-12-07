@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -128,6 +129,23 @@ const wgManagedGL = "gl_firmware"
 
 // wgGLManagedError is returned when a management action would compete with
 // the GL.iNet firmware's own WireGuard stack.
+// WireGuard's commands are local and must answer quickly: a wedged `wg`
+// (stuck on a netlink dump) or a `uci show` waiting on a lock would otherwise
+// hold the request that asked, and Go leaves a killed child running (#1046).
+// A var so the test can shorten it.
+var wgCommandTimeout = 8 * time.Second
+
+func wgExec(stdin, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), wgCommandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	return cmd.Output()
+}
+
 var wgGLManagedError = fmt.Errorf("wireguard is managed by the GL.iNet firmware; use the GL.iNet admin UI to change it")
 
 var reWGPubkey = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
@@ -138,14 +156,12 @@ func wgInstalled() bool {
 }
 
 func wgShowIface(iface string) bool {
-	out, err := exec.Command("wg", "show", iface).CombinedOutput()
+	out, err := wgExec("", "wg", "show", iface)
 	return err == nil && strings.Contains(string(out), "interface: "+iface)
 }
 
 func wgPublicKey(priv string) string {
-	cmd := exec.Command("wg", "pubkey")
-	cmd.Stdin = strings.NewReader(priv + "\n")
-	out, err := cmd.Output()
+	out, err := wgExec(priv+"\n", "wg", "pubkey")
 	if err != nil {
 		return ""
 	}
@@ -187,8 +203,8 @@ var (
 
 // probeWGGLTunnels discovers GL.iNet-managed tunnels live on this router.
 func probeWGGLTunnels() []WGGLTunnel {
-	networkOut, _ := exec.Command("sh", "-c", "uci show network 2>/dev/null").Output()
-	serverOut, _ := exec.Command("sh", "-c", "uci show wireguard_server 2>/dev/null").Output()
+	networkOut, _ := wgExec("", "sh", "-c", "uci show network 2>/dev/null")
+	serverOut, _ := wgExec("", "sh", "-c", "uci show wireguard_server 2>/dev/null")
 	tunnels := parseWGGLTunnels(string(networkOut), string(serverOut))
 	for i := range tunnels {
 		tunnels[i].Running = wgInstalled() && wgShowIface(tunnels[i].Iface)
@@ -328,7 +344,7 @@ func splitGLList(value string) []string {
 // wgZoneSection returns the firewall zone section whose network list
 // contains wg0 ("" when absent).
 func wgZoneSection() string {
-	out, err := exec.Command("sh", "-c", "uci show firewall | grep '=zone' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := wgExec("", "sh", "-c", "uci show firewall | grep '=zone' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return ""
 	}
@@ -345,7 +361,7 @@ func wgZoneSection() string {
 
 // wgLanZoneSection returns the firewall section of the zone named 'lan'.
 func wgLanZoneSection() string {
-	out, err := exec.Command("sh", "-c", "uci show firewall | grep '=zone' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := wgExec("", "sh", "-c", "uci show firewall | grep '=zone' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return ""
 	}
@@ -358,14 +374,14 @@ func wgLanZoneSection() string {
 }
 
 func wgPeers() []WGPeer {
-	out, err := exec.Command("sh", "-c", "uci show network | grep '=wireguard_"+wgIface+"' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := wgExec("", "sh", "-c", "uci show network | grep '=wireguard_"+wgIface+"' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return []WGPeer{}
 	}
 	peers := []WGPeer{}
 	for _, section := range strings.Fields(string(out)) {
 		base := "network." + section
-		ipList, _ := exec.Command("sh", "-c", "uci get "+base+".allowed_ips 2>/dev/null").Output()
+		ipList, _ := wgExec("", "sh", "-c", "uci get "+base+".allowed_ips 2>/dev/null")
 		allowed := strings.Fields(strings.TrimSpace(string(ipList)))
 		if allowed == nil {
 			allowed = []string{}
@@ -436,14 +452,14 @@ func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 	}
 	priv := uciGet("network." + wgIface + ".private_key")
 	if priv == "" {
-		out, err := exec.Command("wg", "genkey").Output()
+		out, err := wgExec("", "wg", "genkey")
 		if err != nil {
 			// wg binary missing before pkg_add: install first, then retry.
 			if err := executor.Run(executor.Op{Kind: "pkg_add", Args: []string{"wireguard-tools", "kmod-wireguard"}}); err != nil {
 				return ProbeWG(), false, fmt.Errorf("install wireguard packages: %w", err)
 			}
 			ops = nil
-			out, err = exec.Command("wg", "genkey").Output()
+			out, err = wgExec("", "wg", "genkey")
 			if err != nil {
 				return ProbeWG(), false, fmt.Errorf("wg genkey: %w", err)
 			}
@@ -593,7 +609,7 @@ func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, 
 		// keypair (extra layer recommended by the WireGuard docs).
 		{Kind: "uci_set", Args: []string{base + ".route_allowed_ips", "1"}},
 	}
-	if psk, err := exec.Command("wg", "genpsk").Output(); err == nil {
+	if psk, err := wgExec("", "wg", "genpsk"); err == nil {
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".preshared_key", strings.TrimSpace(string(psk))}})
 	}
 	if name != "" {
@@ -664,7 +680,7 @@ func RemoveWGPeer(pubkey string) (*WGProbe, bool, error) {
 // The private key is never persisted by the panel; only the public key and
 // the preshared key live in UCI.
 func AddWGPeerGenerated(name string, admin bool, endpoint string) (string, *WGProbe, error) {
-	privOut, err := exec.Command("wg", "genkey").Output()
+	privOut, err := wgExec("", "wg", "genkey")
 	if err != nil {
 		return "", nil, fmt.Errorf("wg genkey: %w", err)
 	}
