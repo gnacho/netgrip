@@ -51,6 +51,7 @@ var registry = []entry{
 	{Value: modules.TracerouteResult{}, Endpoint: "POST /api/diagnostics (traceroute)"},
 	{Value: modules.DNSResult{}, Endpoint: "POST /api/diagnostics (dns)"},
 	{Value: modules.TCPResult{}, Endpoint: "POST /api/diagnostics (tcp)"},
+	{Value: modules.Client{}, Endpoint: "GET /api/clients"},
 }
 
 func main() {
