@@ -77,7 +77,7 @@ func binaryAssetName() string {
 // manager here, which is the case on OpenWrt 24 and earlier (opkg).
 // Overridable in tests.
 var apkPrintArch = func() string {
-	out, err := exec.Command("apk", "--print-arch").Output()
+	out, err := deadlineOutput("apk", "--print-arch")
 	if err != nil {
 		return ""
 	}
@@ -530,6 +530,8 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 
 	setUpdateStatus("restarting", 100, "")
 	reportSelfUpdateOutcome(true, "")
+	// Deliberately no deadline: this starts the restart of the panel that
+	// is running this code, so a CommandContext would kill it (#1046).
 	exec.Command("/etc/init.d/netgrip", "restart").Start()
 }
 
@@ -580,7 +582,7 @@ func elfArchMatches(goarch, path string) (bool, error) {
 // apkAddInstall runs the package install. It is a var so tests can stub the
 // package manager.
 var apkAddInstall = func(apkPath string) ([]byte, error) {
-	return exec.Command("apk", "add", "--no-scripts", "--allow-untrusted", "--force-overwrite", apkPath).CombinedOutput()
+	return deadlineCombined(deadlineAction, "apk", "add", "--no-scripts", "--allow-untrusted", "--force-overwrite", apkPath)
 }
 
 // verifyPackageRelease checks a downloaded release asset against its signed
