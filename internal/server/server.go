@@ -1240,19 +1240,13 @@ func (s *Server) handleACMEGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeACME())
 }
 
-type acmeIssueRequest struct {
-	Domain  string `json:"domain"`
-	Email   string `json:"email"`
-	Staging bool   `json:"staging"`
-}
-
 func (s *Server) handleACMEIssue(w http.ResponseWriter, r *http.Request) {
-	var req acmeIssueRequest
+	var req modules.AcmeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, err := modules.StartPanelCertificate(req.Domain, req.Email, req.Staging)
+	probe, err := modules.StartPanelCertificate(req)
 	if err != nil {
 		writeModuleResult(w, probe, false, err)
 		return

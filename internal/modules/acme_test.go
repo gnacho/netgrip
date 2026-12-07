@@ -82,7 +82,7 @@ func TestValidateAcmeDomain(t *testing.T) {
 }
 
 func TestAcmeIssueOps(t *testing.T) {
-	ops := acmeIssueOps("panel.example.org", "ops@example.org", true)
+	ops := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org", Staging: true})
 	want := map[string]string{
 		"acme.global.account_email":      "ops@example.org",
 		"acme.netgrip.validation_method": "webroot",
@@ -118,7 +118,7 @@ func TestIssueWithoutACMEInstalled(t *testing.T) {
 	acmeInitPath = filepath.Join(t.TempDir(), "missing")
 	t.Cleanup(func() { acmeInitPath = old })
 
-	if _, err := StartPanelCertificate("panel.example.org", "ops@example.org", true); err == nil {
+	if _, err := StartPanelCertificate(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org"}); err == nil {
 		t.Fatal("issuing without the acme package must fail")
 	}
 }
@@ -165,5 +165,61 @@ func TestRenewStartsThePackage(t *testing.T) {
 	}
 	if called != 1 {
 		t.Fatalf("renew called %d times, want 1", called)
+	}
+}
+
+func TestValidateAcmeRequestDNS(t *testing.T) {
+	good := AcmeRequest{Domain: "panel.example.org", Method: "dns", DNSProvider: "dns_cloudflare", Credentials: []string{`CF_Token="abc"`, `CF_Account_ID="123"`}}
+	if err := ValidateAcmeRequest(good); err != nil {
+		t.Fatalf("valid dns request rejected: %v", err)
+	}
+	bad := []AcmeRequest{
+		{Domain: "panel.example.org", Method: "dns", DNSProvider: "cloudflare", Credentials: []string{`CF_Token="abc"`}},
+		{Domain: "panel.example.org", Method: "dns", DNSProvider: "dns_cloudflare"},
+		{Domain: "panel.example.org", Method: "dns", DNSProvider: "dns_cloudflare", Credentials: []string{"no equals sign"}},
+		{Domain: "panel.example.org", Method: "dns", DNSProvider: "dns_cloudflare", Credentials: []string{"1bad=x"}},
+		{Domain: "panel.example.org", Method: "telepathy"},
+	}
+	for _, req := range bad {
+		if err := ValidateAcmeRequest(req); err == nil {
+			t.Errorf("request accepted: %+v", req)
+		}
+	}
+}
+
+func TestAcmeIssueOpsDNS(t *testing.T) {
+	ops := acmeIssueOps(AcmeRequest{
+		Domain:      "panel.example.org",
+		Email:       "ops@example.org",
+		Method:      "dns",
+		DNSProvider: "dns_cloudflare",
+		Credentials: []string{`CF_Token="abc"`},
+	})
+	values := map[string]string{}
+	lists := map[string][]string{}
+	for _, op := range ops {
+		if len(op.Args) != 2 {
+			continue
+		}
+		switch op.Kind {
+		case "uci_set":
+			values[op.Args[0]] = op.Args[1]
+		case "uci_add_list":
+			lists[op.Args[0]] = append(lists[op.Args[0]], op.Args[1])
+		}
+	}
+	if values["acme.netgrip.validation_method"] != "dns" || values["acme.netgrip.dns"] != "dns_cloudflare" {
+		t.Fatalf("values = %+v", values)
+	}
+	if len(lists["acme.netgrip.credentials"]) != 1 || lists["acme.netgrip.credentials"][0] != `CF_Token="abc"` {
+		t.Fatalf("credentials = %+v", lists["acme.netgrip.credentials"])
+	}
+	if !hasOpArg(ops, "uci_delete", "acme.netgrip.webroot") {
+		t.Fatalf("a stale webroot is left behind: %+v", ops)
+	}
+	// And the webroot path clears any stale DNS credentials.
+	web := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org"})
+	if !hasOpArg(web, "uci_delete", "acme.netgrip.credentials") || !hasOpArg(web, "uci_delete", "acme.netgrip.dns") {
+		t.Fatalf("webroot leaves stale dns config: %+v", web)
 	}
 }

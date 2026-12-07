@@ -150,30 +150,105 @@ func ValidateAcmeDomain(domain string) error {
 	return nil
 }
 
+// AcmeRequest is what the page sends: a hostname and how to prove control.
+type AcmeRequest struct {
+	Domain  string `json:"domain"`
+	Email   string `json:"email"`
+	Staging bool   `json:"staging"`
+	// Method is "webroot" (HTTP-01, served by uhttpd on port 80) or "dns"
+	// (DNS-01, needed when port 80 is not reachable; the provider does the
+	// work and the panel only stores its credentials).
+	Method      string   `json:"method"`
+	DNSProvider string   `json:"dns_provider,omitempty"`
+	Credentials []string `json:"credentials,omitempty"`
+}
+
+var reACMEDNSProvider = regexp.MustCompile(`^dns_[a-z0-9_]+$`)
+var reACMECredential = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*=.*$`)
+
+// ValidateAcmeRequest checks what would otherwise fail minutes into a build
+// on the router, or worse, store a credential line that acme.sh would eval
+// into something unexpected.
+func ValidateAcmeRequest(req AcmeRequest) error {
+	if err := ValidateAcmeDomain(req.Domain); err != nil {
+		return err
+	}
+	switch req.Method {
+	case "", "webroot":
+		return nil
+	case "dns":
+		if !reACMEDNSProvider.MatchString(req.DNSProvider) {
+			return fmt.Errorf("%q is not a dnsapi provider: it looks like dns_cloudflare, dns_gandi_livedns...", req.DNSProvider)
+		}
+		if len(req.Credentials) == 0 {
+			return fmt.Errorf("the DNS provider needs at least one credential")
+		}
+		if len(req.Credentials) > 10 {
+			return fmt.Errorf("too many credential lines")
+		}
+		for _, line := range req.Credentials {
+			line = strings.TrimSpace(line)
+			if len(line) > 500 {
+				return fmt.Errorf("a credential line is too long")
+			}
+			if !reACMECredential.MatchString(line) {
+				return fmt.Errorf("credentials are KEY=value lines (got %q)", line)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("unknown validation method %q", req.Method)
+	}
+}
+
 // acmeIssueOps writes the global account and the panel's cert section, then
-// enables nightly renewal and starts an issuance.
-func acmeIssueOps(domain, email string, staging bool) []executor.Op {
+// enables nightly renewal. Validation happens before this, in
+// ValidateAcmeRequest.
+func acmeIssueOps(req AcmeRequest) []executor.Op {
 	stagingVal := "0"
-	if staging {
+	if req.Staging {
 		stagingVal = "1"
+	}
+	method := req.Method
+	if method == "" {
+		method = "webroot"
 	}
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{"acme.global", "acme"}},
 	}
-	if email != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"acme.global.account_email", email}})
+	if req.Email != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"acme.global.account_email", req.Email}})
 	}
 	ops = append(ops,
 		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip", "cert"}},
 		// The list is replaced, not appended: the section belongs to the
 		// panel and a leftover domain would request a name nobody asked for.
 		executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.domains"}},
-		executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.domains", domain}},
+		executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.domains", req.Domain}},
 		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.enabled", "1"}},
-		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.validation_method", "webroot"}},
-		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.webroot", acmeWebroot}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.validation_method", method}},
 		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.staging", stagingVal}},
 		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.key_type", "ec256"}},
+	)
+	if method == "dns" {
+		ops = append(ops,
+			executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.dns", req.DNSProvider}},
+			executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.credentials"}},
+		)
+		for _, line := range req.Credentials {
+			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.credentials", strings.TrimSpace(line)}})
+		}
+		// A leftover webroot from a previous HTTP-01 attempt is dead weight
+		// now, and the package only reads it in webroot mode anyway.
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.webroot"}})
+	} else {
+		ops = append(ops,
+			executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.webroot", acmeWebroot}},
+			executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.dns"}},
+			executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.credentials"}},
+		)
+	}
+	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"acme"}},
 		executor.Op{Kind: "initd", Args: []string{"acme", "enable"}},
 	)
@@ -185,21 +260,23 @@ func acmeIssueOps(domain, email string, staging bool) []executor.Op {
 // issuance runs in the background under procd, and holding an HTTP request
 // open for two minutes is how proxies turn a success into a 504. The page
 // polls ProbeACME and adopts the pair when it appears.
-func StartPanelCertificate(domain, email string, staging bool) (*AcmeProbe, error) {
-	if err := ValidateAcmeDomain(domain); err != nil {
+func StartPanelCertificate(req AcmeRequest) (*AcmeProbe, error) {
+	if err := ValidateAcmeRequest(req); err != nil {
 		return nil, err
 	}
 	probe := ProbeACME()
 	if !probe.Installed {
 		return &probe, fmt.Errorf("the acme package is not installed (acme-common and acme-acmesh)")
 	}
+	email := req.Email
 	if email == "" {
 		email = probe.Email
 	}
 	if email == "" {
 		return &probe, fmt.Errorf("an account email is required for registration")
 	}
-	if err := executor.Apply(acmeIssueOps(domain, email, staging), nil); err != nil {
+	req.Email = email
+	if err := executor.Apply(acmeIssueOps(req), nil); err != nil {
 		return &probe, fmt.Errorf("write the acme configuration: %w", err)
 	}
 	if err := acmeRenew(); err != nil {
