@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,9 +82,9 @@ func ProbeUsteerProfile() UsteerProfile {
 
 	running := false
 	remoteHosts := []string{}
-	if out, err := exec.Command("ubus", "call", "usteer", "local_info").Output(); err == nil && len(out) > 0 {
+	if out, err := deadlineOutput("ubus", "call", "usteer", "local_info"); err == nil && len(out) > 0 {
 		running = true
-		if rh, err := exec.Command("ubus", "call", "usteer", "remote_hosts").Output(); err == nil {
+		if rh, err := deadlineOutput("ubus", "call", "usteer", "remote_hosts"); err == nil {
 			var hosts map[string]json.RawMessage
 			if json.Unmarshal(rh, &hosts) == nil {
 				for ip := range hosts {
@@ -96,8 +95,8 @@ func ProbeUsteerProfile() UsteerProfile {
 		}
 	}
 
-	usteerShow, _ := exec.Command("uci", "show", "usteer").Output()
-	wirelessShow, _ := exec.Command("uci", "show", "wireless").Output()
+	usteerShow, _ := deadlineOutput("uci", "show", "usteer")
+	wirelessShow, _ := deadlineOutput("uci", "show", "wireless")
 
 	return parseUsteerProfile(string(usteerShow), string(wirelessShow), installed, running, remoteHosts)
 }

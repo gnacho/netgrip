@@ -1,3 +1,7 @@
+import type { PublicIP, WANConfig } from "./types";
+
+export type { PublicIP, WANConfig };
+
 export class UnauthorizedError extends Error {}
 
 /** Too many failed logins from this address. retryAfter is in seconds, from
@@ -24,30 +28,6 @@ let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn;
-}
-
-export interface WANConfig {
-  /** Which interface these settings belong to. Read-only: with several
-   *  uplinks it follows the one in use, and the card says so. */
-  iface?: string;
-  proto: "dhcp" | "static" | "pppoe";
-  device?: string;
-  ipaddr?: string;
-  netmask?: string;
-  gateway?: string;
-  dns?: string;
-  mtu?: string;
-  username?: string;
-  password?: string;
-  vlanid?: string;
-}
-
-/** The address the internet sees, fetched only when asked for. */
-export interface PublicIP {
-  ip: string;
-  iface: string;
-  source: string;
-  checked_at: number;
 }
 
 export type InstallPhase = "idle" | "updating" | "installing" | "done" | "error";
@@ -343,6 +323,17 @@ const realApi = {
       body: JSON.stringify(opts),
     }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
+  apkTrust: (signal?: AbortSignal) =>
+    request<import("./types").ApkTrustProbe>("/api/apk/trust", { signal }),
+  setApkPin: (pin: { name: string; version: string }) =>
+    request<import("./types").ModuleResult<import("./types").ApkTrustProbe>>("/api/apk/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pin),
+    }),
+  adguardJail: (signal?: AbortSignal) =>
+    request<import("./types").AdGuardJailProbe>("/api/dns/adguard/jail", { signal }),
+
   setOffload: (enabled: boolean) =>
     request<import("./types").ModuleResult<import("./types").OffloadProbe>>("/api/offload", {
       method: "POST",
@@ -380,6 +371,8 @@ const realApi = {
     }),
   wifiChan: (signal?: AbortSignal) =>
     request<import("./types").WifiChanProbe>("/api/wifichan", { signal }),
+  wifiRadar: (signal?: AbortSignal) =>
+    request<import("./types").RadarReport>("/api/wifi/radar", { signal }),
   setWifiChan: (edit: { radio: string; channel: number; width: number }) =>
     request<import("./types").ModuleResult<import("./types").WirelessRadio>>("/api/wifichan", {
       method: "POST",

@@ -1,10 +1,8 @@
 package modules
 
 import (
-	"os/exec"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -97,7 +95,8 @@ func watchdogTick(cfg PoEWatchdogConfig, rt poeWatchdogRuntime, now time.Time, p
 }
 
 func poePing(target string) bool {
-	return exec.Command("ping", "-c", "1", "-W", "2", target).Run() == nil
+	_, err := deadlineCombined(deadlineProbe, "ping", "-c", "1", "-W", "2", target)
+	return err == nil
 }
 
 // poeSetPort enables or disables PoE on a port using the same backends as
@@ -108,8 +107,8 @@ func poeSetPort(port string, on bool) error {
 	if on {
 		action = "enable"
 	}
-	cmd := exec.Command("sh", "-c", "echo "+action+" > /sys/class/net/"+port+"/device/of_node/poe/status 2>/dev/null || poe-util "+action+" "+port)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := deadlineCombined(deadlineAction, "sh", "-c", "echo "+action+" > /sys/class/net/"+port+"/device/of_node/poe/status 2>/dev/null || poe-util "+action+" "+port)
+	if err != nil {
 		return &poeCycleError{port: port, out: string(out), err: err}
 	}
 	return nil
@@ -231,9 +230,7 @@ func ensurePoESection(port string) {
 	_ = EnsureNetgripSection("poe", "poe")
 	secName := sanitizeUCIKey(port)
 	if !uciSectionExists("netgrip.poe." + secName) {
-		cmd := exec.Command("uci", "-m", "import", "netgrip")
-		cmd.Stdin = strings.NewReader("config poeport '" + secName + "'\n")
-		_ = cmd.Run()
+		_, _ = deadlineStdin(deadlineAction, "config poeport '"+secName+"'\n", "uci", "-m", "import", "netgrip")
 	}
 }
 

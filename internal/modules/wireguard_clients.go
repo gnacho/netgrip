@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -203,7 +202,7 @@ func RotateWGPeer(pub string) (string, *WGProbe, error) {
 	if peer == nil {
 		return "", probe, fmt.Errorf("peer not found")
 	}
-	privOut, err := exec.Command("wg", "genkey").Output()
+	privOut, err := deadlineOutput("wg", "genkey")
 	if err != nil {
 		return "", probe, fmt.Errorf("wg genkey: %w", err)
 	}
@@ -220,15 +219,10 @@ func RotateWGPeer(pub string) (string, *WGProbe, error) {
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{base + ".public_key", newPub}},
 		{Kind: "uci_commit", Args: []string{"network"}},
-		{Kind: "initd", Args: []string{"network", "reload"}},
 	}
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == newPub {
-				return true
-			}
-		}
-		return false
+		return wgRuntimePeerCheck(newPub, true)
 	})
 	if err != nil || rolledBack {
 		return "", ProbeWG(), err

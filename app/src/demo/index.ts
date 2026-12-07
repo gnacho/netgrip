@@ -747,6 +747,18 @@ export const demoApi: typeof api = {
     state.dns.adguard_credentials = enable ? "managed" : state.dns.adguard_credentials;
     return { status: "applied" as const, rolled_back: false, state: { ...state.dns } };
   },
+  adguardJail: () => get({
+    installed: true,
+    user: "adguardhome",
+    group: "adguardhome",
+    work_dir: "/var/lib/adguardhome",
+    config: "/etc/adguardhome/adguardhome.yaml",
+    no_update_check: true,
+    jail: true,
+    capabilities: true,
+    run_user: "adguardhome",
+    warnings: [],
+  }),
   adguardCredentials: async () => {
     await wait(200, 400);
     return { state: "managed", username: "admin", password: "demo-adguard-pass-42" };
@@ -967,6 +979,15 @@ export const demoApi: typeof api = {
     return undefined;
   },
   offload: () => get(state.offload),
+  apkTrust: () => get(demoApkTrust()),
+  setApkPin: async ({ name, version }: { name: string; version: string }) => {
+    const entry = demoApkWorld.find((e) => e.name === name);
+    if (entry) {
+      entry.pinned = version !== "";
+      entry.version = version || undefined;
+    }
+    return { status: "applied", rolled_back: false, state: demoApkTrust() };
+  },
   setOffload: async (enabled) => { state.offload.software = enabled; return write(state.offload); },
   igmp: () => get(state.igmp),
   setIgmp: async (enabled) => { await wait(800, 1500); state.igmp.enabled = enabled; return { ...state.igmp }; },
@@ -1326,6 +1347,10 @@ export const demoApi: typeof api = {
   },
   wifiKey: async () => { await wait(80, 200); return { key: "demo-passkey-1234" }; },
   wifiChan: () => get({ radios: state.wifichan, down_radios: [] }),
+  wifiRadar: () => get({
+    events: [{ time: "Sat Dec  5 21:14:02 2026", device: "wlan1", channel: 52, freq_mhz: 5260, line: "wlan1: DFS-RADAR-DETECTED freq=5260 chan=52" }],
+    log_read: true,
+  }),
   setWifiChan: async (edit) => {
     const r = state.wifichan.find((x) => x.radio === edit.radio);
     if (r && r.suggestion) {
@@ -1566,5 +1591,19 @@ function demoUsteerProfile() {
       encryption: "sae-mixed", k: true, v: true, r: true, mobility_domain: "2025",
       random_bssid: false,
     }],
+  };
+}
+
+const demoApkWorld: import("../types").ApkWorldEntry[] = [
+  { name: "netgrip", pinned: true, version: "0.88.0-r1" },
+  { name: "busybox", pinned: false },
+  { name: "dnsmasq", tag: "netgrip", pinned: false },
+];
+
+function demoApkTrust(): import("../types").ApkTrustProbe {
+  return {
+    applicable: true,
+    keys: [{ file: "netgrip-feed.pem", sha256: "9f2c41a8d3b6c0e5a7f1d2c3b4a5968778695a4b3c2d1e0f", type: "PUBLIC KEY" }],
+    world: demoApkWorld.map((e) => ({ ...e })),
   };
 }

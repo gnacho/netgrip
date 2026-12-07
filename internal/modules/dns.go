@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -40,10 +39,13 @@ type DNSConfig struct {
 	// queries that go through them bypass AdGuard filtering and statistics
 	// (#673).
 	AdGuardOtherForwarders []string `json:"adguard_other_forwarders"`
+	// AdGuardFallback is the DNS guard (#1085): engaged means dnsmasq is
+	// answering from its own upstreams because AdGuard stopped answering.
+	AdGuardFallback AdGuardFallbackStatus `json:"adguard_fallback"`
 	// AdGuardCredentials reports who owns the web credential (#424):
 	// "managed" (NetGrip provisioned it, the card can show and rotate it),
 	// "external" (users NetGrip did not write, never touched) or "none".
-	AdGuardCredentials string `json:"adguard_credentials,omitempty"`
+	AdGuardCredentials string `json:"adguard_credentials,omitempty" tsenum:"managed|external|none"`
 	// DoH (#364): whether AdGuard resolves through DNS-over-HTTPS upstreams,
 	// the current upstream list (capped at 8) and the provider presets the UI
 	// offers. Providers are a backend constant (single source of truth).
@@ -88,6 +90,7 @@ func ProbeDNS() *DNSConfig {
 		AdGuardProtection:      protection,
 		AdGuardHasBackup:       loadAdGuardBackup() != nil,
 		AdGuardOtherForwarders: adGuardOtherForwarders(st.servers),
+		AdGuardFallback:        adGuardFallbackStatusFor(st, loadAdGuardFallbackState()),
 		Hosts:                  parseHostsFile(hostsPath()),
 	}
 	c.AdGuardInstalled = pkgInstalled("adguardhome")
@@ -187,7 +190,7 @@ func parseHostsFile(path string) []HostEntry {
 // dhcpOptionValues returns the dhcp.lan.dhcp_option list values (e.g.
 // "3,192.168.1.1", "6,192.168.1.1").
 func dhcpOptionValues() []string {
-	out, err := exec.Command("uci", "show", "dhcp.lan.dhcp_option").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp.lan.dhcp_option")
 	if err != nil {
 		return nil
 	}
