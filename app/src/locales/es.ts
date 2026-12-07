@@ -179,6 +179,19 @@ export default {
       portSlow: "{{port}} negocia a {{speed}} pudiendo {{max}}",
     },
   },
+  wwan: {
+    title: "WAN por USB",
+    hint: "Conecta el móvil por USB y activa el uso compartido de datos, o enchufa un adaptador USB Ethernet. La interfaz aparece aquí; darle uso crea una red DHCP en la zona wan con métrica 20, para que un WAN por cable siga teniendo prioridad.",
+    up: "enlace",
+    down: "sin enlace",
+    usedAs: "en {{section}}",
+    use: "Usar como WAN",
+    remove: "Quitar",
+    modem: "módem {{proto}}",
+    modemNeeds: "necesita el protocolo {{proto}} (no configurado desde el panel)",
+    noneTitle: "Ningún interfaz USB",
+    noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, el módulo del kernel para ese dispositivo no está instalado: los de telefonía están en Servicios.",
+  },
   repeater: {
     title: "Repetidor de viaje",
     travelmateNote: "Lo hace travelmate, el gestor de conexión de OpenWrt: elige el uplink, gestiona el portal del hotel y vuelve al enlace anterior si se cae. Aquí solo se enciende y se le añaden redes.",
@@ -265,6 +278,10 @@ export default {
     demoNote: "En la demo no hay terminal real.",
   },
   help: {
+    wwan: {
+      title: "WAN por USB",
+      body: "Un móvil compartiendo datos por USB se comporta como un WAN normal: DHCP, NAT y su ruta por defecto. La métrica 20 lo deja por detrás del WAN principal, así que al desenchufar no se pierde nada. Los módems LTE con qmi o mbim necesitan su protocolo y no se configuran aquí.",
+    },
     repeater: {
       title: "Repetidor de viaje",
       body: "Convierte el router en cliente de otra Wi-Fi y reparte esa conexión: lo que en un hotel se llama repetidor. Travelmate se encarga del portal cautivo y de volver al enlace bueno si el nuevo falla.",

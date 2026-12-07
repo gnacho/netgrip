@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -25,13 +25,14 @@ import { StartupPage } from "../pages/Startup";
 import { TerminalPage } from "../pages/Terminal";
 import { CertificatePage } from "../pages/Certificate";
 import { RepeaterPage } from "../pages/Repeater";
+import { WwanPage } from "../pages/Wwan";
 import { FleetPage } from "../pages/Fleet";
 import { StoragePage } from "../pages/Storage";
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
 import { ProtectionPage } from "../pages/Protection";
 import { DdnsPage, LanServicesPage, QualityPage, VpnPage } from "../pages/ServicePages";
 
-export type Page = "overview" | "internet" | "wan" | "clients" | "coverage" | "wifi" | "lan" | "trafficrules" | "banip" | "upnp" | "ports" | "forwards" | "diagnostics" | "repeater" | "processes" | "startup" | "terminal" | "certificate" | "fleet" | "storage" | "system" | "dpi" | "protection" | "vpn" | "quality" | "ddns" | "lanservices";
+export type Page = "overview" | "internet" | "wan" | "clients" | "coverage" | "wifi" | "lan" | "trafficrules" | "banip" | "upnp" | "ports" | "forwards" | "diagnostics" | "repeater" | "wanusb" | "processes" | "startup" | "terminal" | "certificate" | "fleet" | "storage" | "system" | "dpi" | "protection" | "vpn" | "quality" | "ddns" | "lanservices";
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
@@ -48,6 +49,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   forwards: Forward,
   diagnostics: Activity,
   repeater: Radio,
+  wanusb: Usb,
   processes: Cpu,
   startup: Power,
   terminal: SquareTerminal,
@@ -77,7 +79,7 @@ const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: st
  *  "internet" (solo gateway). */
 const NAV_GROUPS: { group: string | null; items: Page[] }[] = [
   { group: null, items: ["overview", "clients"] },
-  { group: "nav.group.connection", items: ["internet", "repeater", "wifi", "coverage", "lan", "ports", "trafficrules"] },
+  { group: "nav.group.connection", items: ["internet", "repeater", "wanusb", "wifi", "coverage", "lan", "ports", "trafficrules"] },
   { group: "nav.group.services", items: ["protection", "vpn", "quality", "ddns", "lanservices"] },
   { group: "nav.group.system", items: ["diagnostics", "processes", "startup", "terminal", "certificate", "storage", "fleet", "system"] },
 ];
@@ -537,6 +539,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "terminal" && <TerminalPage />}
       {activePage === "certificate" && <CertificatePage />}
       {activePage === "repeater" && <RepeaterPage />}
+      {activePage === "wanusb" && <WwanPage />}
       {activePage === "fleet" && (
         <FleetPage />
       )}
