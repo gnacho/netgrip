@@ -21,6 +21,14 @@
 //   UpnpProbe                GET /api/upnp
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
+//   AdGuardCredentials       GET /api/dns/adguard/credentials
+
+/** GET /api/dns/adguard/credentials */
+export interface AdGuardCredentials {
+  state: "managed" | "external" | "none";
+  username?: string;
+  password?: string;
+}
 
 export interface BanipCatalogFeed {
   name: string;

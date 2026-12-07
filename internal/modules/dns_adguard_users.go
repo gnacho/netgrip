@@ -41,7 +41,7 @@ var adGuardCredPath = "/etc/netgrip/adguard-cred.json"
 // password only leaves the process here, on explicit request - the DNS probe
 // carries the state alone, like the MQTT password is never returned.
 type AdGuardCredentials struct {
-	State    string `json:"state"`
+	State    string `json:"state" tsenum:"managed|external|none"`
 	Username string `json:"username,omitempty"`
 	Password string `json:"password,omitempty"`
 }
