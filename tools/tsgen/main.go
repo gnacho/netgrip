@@ -44,6 +44,7 @@ type entry struct {
 
 var registry = []entry{
 	{Value: modules.WifiChanReport{}, Name: "WifiChanProbe", Endpoint: "GET /api/wifichan"},
+	{Value: modules.OffloadProbe{}, Endpoint: "GET /api/offload"}, // card: OffloadCard
 }
 
 func main() {

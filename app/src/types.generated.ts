@@ -4,6 +4,7 @@
 //
 // Root payloads:
 //   WifiChanProbe            GET /api/wifichan
+//   OffloadProbe             GET /api/offload
 
 export interface ChannelPlan {
   radio: string;
@@ -28,6 +29,15 @@ export interface ChannelScore {
   strongest: number;
   dfs: boolean;
   recommendable: boolean;
+}
+
+/** GET /api/offload */
+export interface OffloadProbe {
+  applicable: boolean;
+  software: boolean;
+  hardware: boolean;
+  hardware_known: boolean;
+  hardware_active: boolean;
 }
 
 export interface WifiChanNeighbor {
