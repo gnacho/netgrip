@@ -73,6 +73,7 @@ var registry = []entry{
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
 	{Value: modules.UpnpProbe{}, Endpoint: "GET /api/upnp"},
 	{Value: modules.StorageProbe{}, Endpoint: "GET /api/storage"},
+	{Value: modules.DNSConfig{}, Endpoint: "GET /api/dns"},
 }
 
 func main() {
