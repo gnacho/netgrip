@@ -16,7 +16,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -626,7 +625,7 @@ func wanCandidates() []WanCandidate {
 		dump = []ubus.InterfaceState{}
 	}
 	zones := []FWZone{}
-	if out, err := exec.Command("uci", "show", "firewall").Output(); err == nil {
+	if out, err := deadlineOutput("uci", "show", "firewall"); err == nil {
 		zones = parseFWZonesFrom(string(out))
 	}
 	return classifyWanCandidates(parseUCIShow(show, "network"), zones, dump, []string{LANDevice(), LANBridge()})
@@ -643,7 +642,7 @@ func ProbeMultiWAN() *MultiWanProbe {
 	policy, shares := "", map[string]int{}
 	configPresent := false
 
-	if out, err := exec.Command("uci", "show", mwanPkg).Output(); err == nil {
+	if out, err := deadlineOutput("uci", "show", mwanPkg); err == nil {
 		configPresent = strings.TrimSpace(string(out)) != ""
 		cfg = readMwanConfig(string(out))
 	}
@@ -1102,7 +1101,7 @@ func ApplyMultiWAN(req MultiWanRequest) (*MultiWanProbe, bool, error) {
 		return probe, false, err
 	}
 
-	show, _ := exec.Command("uci", "show", mwanPkg).Output()
+	show, _ := deadlineOutput("uci", "show", mwanPkg)
 	cfg := readMwanConfig(string(show))
 
 	// Taking over deletes sections netgrip did not write, and mwan3 has no
@@ -1264,7 +1263,7 @@ func mwanLiveState() (mwanConfig, map[string]string, bool) {
 	if _, err := os.Stat(mwanStateDir); err != nil {
 		return mwanConfig{}, nil, false
 	}
-	show, err := exec.Command("uci", "show", mwanPkg).Output()
+	show, err := deadlineOutput("uci", "show", mwanPkg)
 	if err != nil {
 		return mwanConfig{}, nil, false
 	}
