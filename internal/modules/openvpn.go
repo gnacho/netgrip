@@ -113,7 +113,7 @@ func ovpnHasPKI() bool {
 }
 
 func ovpnRunning() bool {
-	out, err := exec.Command("pgrep", "-f", "openvpn.*"+ovpnSection).Output()
+	out, err := ovpnOutput("pgrep", "-f", "openvpn.*"+ovpnSection)
 	return err == nil && len(strings.TrimSpace(string(out))) > 0
 }
 
@@ -147,10 +147,8 @@ func easyrsa(args ...string) error {
 		return fmt.Errorf("easyrsa %s: %s", strings.Join(args, " "), errEasyrsaMissing)
 	}
 	full := append([]string{"--batch"}, args...)
-	cmd := exec.Command(bin, full...)
-	cmd.Dir = "/etc/easy-rsa"
-	cmd.Env = append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir)
-	out, err := cmd.CombinedOutput()
+	out, err := ovpnCombined(ovpnActionTimeout, "/etc/easy-rsa",
+		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir), bin, full...)
 	if err != nil {
 		return fmt.Errorf("easyrsa %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -350,7 +348,7 @@ func disableOVPN(rollback func(), snapOvpn string) (*OVPNProbe, bool, error) {
 }
 
 func ovpnStopOurs() {
-	out, err := exec.Command("pgrep", "-f", "openvpn.*"+ovpnSection).Output()
+	out, err := ovpnOutput("pgrep", "-f", "openvpn.*"+ovpnSection)
 	if err != nil {
 		return
 	}
@@ -365,7 +363,7 @@ func ovpnStopOurs() {
 
 // lanRoute returns "192.168.1.0 255.255.255.0" style route for the lan.
 func lanRoute() string {
-	out, err := exec.Command("ubus", "call", "network.interface.lan", "status").Output()
+	out, err := ovpnOutput("ubus", "call", "network.interface.lan", "status")
 	if err != nil {
 		return ""
 	}
@@ -447,7 +445,7 @@ func RemoveOVPNClient(name string) (*OVPNProbe, error) {
 	// OpenVPN reads the CRL on startup. Restart the service explicitly:
 	// killing our instance and relying on procd respawn leaves the server
 	// down on firmwares where respawn does not fire (GL.iNet).
-	if err := exec.Command("/etc/init.d/openvpn", "restart").Run(); err != nil {
+	if _, err := ovpnCombined(ovpnActionTimeout, "", nil, "/etc/init.d/openvpn", "restart"); err != nil {
 		return probe, fmt.Errorf("crl regenerated but service restart failed: %w", err)
 	}
 	return ProbeOVPN(), nil
@@ -493,7 +491,7 @@ func lanIPv4() string {
 	}
 	// Dumb APs may get the lan address via DHCP: ubus shows it nowhere
 	// static. Fall back to the first global IPv4 on the device.
-	out, err := exec.Command("sh", "-c", "ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1").Output()
+	out, err := ovpnOutput("sh", "-c", "ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1")
 	if err != nil {
 		return ""
 	}
@@ -501,7 +499,7 @@ func lanIPv4() string {
 }
 
 func ubusIPv4(iface string) string {
-	out, err := exec.Command("ubus", "call", "network.interface."+iface, "status").Output()
+	out, err := ovpnOutput("ubus", "call", "network.interface."+iface, "status")
 	if err != nil {
 		return ""
 	}
