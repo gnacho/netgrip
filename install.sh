@@ -46,6 +46,28 @@ else
 fi
 [ -n "$PKG_ARCH" ] || die 3 "could not determine the native package architecture"
 
+# ------------------------------------------------------- OpenWrt release --
+# Release .ipk assets are built with the OpenWrt 24.10 SDK: the new tar.gz
+# package format that 21.02-23.05 opkg cannot read, and the build also needs
+# ethtool-full, which only exists in the 24.10+ feeds. On older releases opkg
+# answers with "unknown package" and "incompatible with the architectures
+# configured" (its own architecture list), which points nowhere. Check the
+# release before downloading and explain what to do instead (#1043). apk only
+# ships on 25.12+, so it needs no check.
+if [ "$PKGR" = opkg ]; then
+  _release=$(sed -n 's/^DISTRIB_RELEASE=//p' /etc/openwrt_release 2>/dev/null | tr -d "\"'" | head -n 1)
+  _major=$(printf '%s' "$_release" | sed -n 's/^\([0-9][0-9]*\)\..*/\1/p')
+  _minor=$(printf '%s' "$_release" | sed -n 's/^[0-9][0-9]*\.\([0-9][0-9]*\).*/\1/p')
+  # Development snapshots report no numeric release: let opkg decide there.
+  if [ -n "$_major" ] && [ -n "$_minor" ]; then
+    _minor=${_minor#0}
+    [ -n "$_minor" ] || _minor=0
+    if [ "$_major" -lt 24 ] || { [ "$_major" -eq 24 ] && [ "$_minor" -lt 10 ]; }; then
+      die 3 "OpenWrt $_release is not supported: NetGrip needs 24.10 or newer. Older releases cannot read the package format and their feeds lack ethtool-full. Vendor firmware based on 21.02 or 23.05 has to be replaced with upstream OpenWrt before installing: https://openwrt.org/toh/start"
+    fi
+  fi
+fi
+
 # ----------------------------------------------------------- Go ABI arch --
 # Package architectures are target-specific; release binaries use the much
 # smaller set of Go ABI families. Packages retain the exact package architecture
@@ -143,6 +165,33 @@ if [ -z "$ASSET" ]; then
   die 4 "download failed; check network/DNS/TLS and asset availability; use an HTTPS-capable wget or curl: $RELEASES_URL"
 fi
 say "downloading $URL"
+
+# --------------------------------------------------------------- integrity --
+# Every asset ships with a <asset>.sha256 sidecar (deploy/sign-release.go).
+# Compare it before handing the file to the package manager: a partial or
+# mixed-up download is caught here, and so is an asset that does not match
+# what the release published. The sidecar comes over the same HTTPS channel,
+# so this checks the file, not who published it (#1045).
+verify_asset() {
+  _asset=$1
+  _sidecar_url="${ASSET_BASE%/}/$_asset.sha256"
+  if ! fetch "$_sidecar_url" "$TMP/$_asset.sha256"; then
+    say "WARNING: no checksum published for $_asset, installing without verification"
+    return 0
+  fi
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    say "WARNING: sha256sum not available, installing without verification"
+    return 0
+  fi
+  _want=$(awk 'NR == 1 { print $1; exit }' "$TMP/$_asset.sha256")
+  _got=$(sha256sum "$TMP/$_asset" | awk 'NR == 1 { print $1; exit }')
+  if [ -z "$_want" ] || [ "$_want" != "$_got" ]; then
+    die 5 "checksum mismatch for $_asset: the download is corrupt or does not match the release"
+  fi
+  say "checksum verified"
+}
+verify_asset "$ASSET"
+
 
 # --------------------------------------------------------------- install --
 case "$PKGR" in
