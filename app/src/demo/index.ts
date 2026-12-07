@@ -747,6 +747,18 @@ export const demoApi: typeof api = {
     state.dns.adguard_credentials = enable ? "managed" : state.dns.adguard_credentials;
     return { status: "applied" as const, rolled_back: false, state: { ...state.dns } };
   },
+  adguardJail: () => get({
+    installed: true,
+    user: "adguardhome",
+    group: "adguardhome",
+    work_dir: "/var/lib/adguardhome",
+    config: "/etc/adguardhome/adguardhome.yaml",
+    no_update_check: true,
+    jail: true,
+    capabilities: true,
+    run_user: "adguardhome",
+    warnings: [],
+  }),
   adguardCredentials: async () => {
     await wait(200, 400);
     return { state: "managed", username: "admin", password: "demo-adguard-pass-42" };
