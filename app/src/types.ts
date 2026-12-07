@@ -926,12 +926,6 @@ export interface BanipSearchResult {
 }
 
 /** Lightweight banIP status for the Services overview card (no report/lists). */
-export interface BanipStatus {
-  installed: boolean;
-  enabled: boolean;
-  running: boolean;
-  applicable: boolean;
-}
 
 // UPnP / NAT-PMP (#448). miniupnpd owns its nft table; NetGrip reads UCI + the
 // lease file only. Mappings are read-only (owned by the requesting client).
@@ -2066,6 +2060,7 @@ export type {
   BanipRamWarning,
   BanipReport,
   BanipSetStat,
+  BanipStatus,
   ChannelPlan,
   ChannelScore,
   Client,
@@ -2075,9 +2070,11 @@ export type {
   OffloadProbe,
   PingResult,
   PingSample,
+  PublicIP,
   TCPResult,
   TraceHop,
   TracerouteResult,
+  WANConfig,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
