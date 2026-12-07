@@ -24,6 +24,11 @@
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
 //   MACACLProbe              GET /api/macacl
 //   WifiUI                   GET /api/wifi
+//   ProcessesProbe           GET /api/processes
+//   StartupProbe             GET /api/startup
+//   ApkTrustProbe            GET /api/apk/trust
+//   AdGuardJailProbe         GET /api/dns/adguard/jail
+//   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -38,6 +43,41 @@ export interface AdGuardFallbackStatus {
   servers?: string[];
   last_probe?: number;
   last_ok: boolean;
+}
+
+/** GET /api/dns/adguard/jail */
+export interface AdGuardJailProbe {
+  installed: boolean;
+  user: string;
+  group: string;
+  work_dir: string;
+  config: string;
+  no_update_check: boolean;
+  jail: boolean;
+  capabilities: boolean;
+  run_user?: string;
+  warnings: string[];
+}
+
+export interface ApkKey {
+  file: string;
+  sha256: string;
+  type?: string;
+}
+
+/** GET /api/apk/trust */
+export interface ApkTrustProbe {
+  applicable: boolean;
+  keys: ApkKey[];
+  world: ApkWorldEntry[];
+  world_error?: string;
+}
+
+export interface ApkWorldEntry {
+  name: string;
+  tag?: string;
+  version?: string;
+  pinned: boolean;
 }
 
 export interface BanipCatalogFeed {
@@ -301,12 +341,44 @@ export interface PingSample {
   error: boolean;
 }
 
+export interface ProcessEntry {
+  pid: number;
+  ppid: number;
+  name: string;
+  state: string;
+  rss_kb: number;
+  cpu_ticks: number;
+  cmdline?: string;
+  kernel: boolean;
+}
+
+/** GET /api/processes */
+export interface ProcessesProbe {
+  processes: ProcessEntry[];
+  total: number;
+  truncated: boolean;
+  load1?: string;
+}
+
 /** GET /api/wan/public-ip */
 export interface PublicIP {
   ip: string;
   iface: string;
   source: string;
   checked_at: number;
+}
+
+/** GET /api/startup */
+export interface StartupProbe {
+  services: StartupService[];
+}
+
+export interface StartupService {
+  name: string;
+  enabled: boolean;
+  s_link?: string;
+  k_link?: string;
+  script: boolean;
 }
 
 export interface StorageDevice {
