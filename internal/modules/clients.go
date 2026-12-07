@@ -222,7 +222,7 @@ func invalidateClients() {
 // gatewayAddr resolves the default gateway address (the DHCP server for
 // the LAN on dumb APs).
 func gatewayAddr() string {
-	out, err := exec.Command("sh", "-c", "ip route show default | awk '{print $3}' | head -1").Output()
+	out, err := deadlineOutput("sh", "-c", "ip route show default | awk '{print $3}' | head -1")
 	if err != nil {
 		return ""
 	}
@@ -557,7 +557,7 @@ func blockedEverywhere(set, avail map[string]bool) bool {
 }
 
 func hostSections() []string {
-	out, err := exec.Command("uci", "show", "dhcp").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp")
 	if err != nil {
 		return []string{}
 	}
@@ -813,7 +813,7 @@ func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
 }
 
 func wifiIfaceSections() []string {
-	out, err := exec.Command("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := deadlineOutput("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return []string{}
 	}
@@ -902,7 +902,7 @@ func BlockedClients() []BlockedClient {
 // cableBlockedSet returns the MACs of wired clients currently blocked by a
 // firewall REJECT rule written by setCableBlocked (netgrip_block_* sections).
 func cableBlockedSetImpl() map[string]bool {
-	cmdOut, _ := exec.Command("sh", "-c", "uci show firewall | grep 'src_mac='").Output()
+	cmdOut, _ := deadlineOutput("sh", "-c", "uci show firewall | grep 'src_mac='")
 	return parseCableBlocked(string(cmdOut))
 }
 
