@@ -17,7 +17,13 @@ var (
 // deadlineOutput runs a probe and returns stdout only, so a warning on stderr
 // cannot become data.
 func deadlineOutput(name string, args ...string) ([]byte, error) {
-	return deadlineRun(deadlineProbe, false, name, args...)
+	return deadlineStdout(deadlineProbe, name, args...)
+}
+
+// deadlineStdout is deadlineOutput with an explicit budget, for probes that
+// parse stdout but legitimately take longer than a plain read.
+func deadlineStdout(timeout time.Duration, name string, args ...string) ([]byte, error) {
+	return deadlineRun(timeout, false, name, args...)
 }
 
 // deadlineCombined keeps stdout and stderr, for the calls whose error text is
