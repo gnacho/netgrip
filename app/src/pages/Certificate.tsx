@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Download, FileLock2, ShieldCheck, Upload } from "lucide-react";
+import { api } from "../api";
+import type { TLSCertsProbe, TLSCertInfo } from "../types";
+import { Banner, Button, Card, Field, Pill, SkeletonRows, useToast } from "../components/ui";
+
+/** Certificado del panel (#1104). Dice qué par se sirve de verdad, si un
+ *  navegador lo abre sin aviso, y acepta uno emitido fuera tras validarlo:
+ *  cadena, clave y fechas, antes de pisar el que funciona. */
+export function CertificatePage() {
+  const { t } = useTranslation();
+  const { push } = useToast();
+  const [probe, setProbe] = useState<TLSCertsProbe>();
+  const [certPEM, setCertPEM] = useState("");
+  const [keyPEM, setKeyPEM] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    api.tls().then(setProbe).catch(() => setProbe(undefined));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const doImport = async () => {
+    setBusy(true);
+    try {
+      const res = await api.importTLS(certPEM, keyPEM);
+      if (res.error) push({ tone: "danger", text: res.error });
+      else {
+        push({ tone: "ok", text: t("certificate.imported") });
+        setCertPEM("");
+        setKeyPEM("");
+      }
+      load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doExport = async () => {
+    try {
+      const res = await api.exportTLS();
+      if (!res.cert || !res.key) {
+        push({ tone: "danger", text: t("certificate.exportFailed") });
+        return;
+      }
+      download("netgrip-cert.pem", res.cert);
+      download("netgrip-key.pem", res.key);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  if (!probe) return <Card title={t("certificate.title")} icon={FileLock2}><SkeletonRows rows={4} /></Card>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card title={t("certificate.title")} icon={FileLock2} iconTone="accent" help="certificate">
+        <CertSummary info={probe.active} />
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
+          <Button variant="secondary" onClick={() => void doExport()}>
+            <Download size={16} /> {t("certificate.export")}
+          </Button>
+          <span className="text-small text-muted">{t("certificate.exportHint")}</span>
+        </div>
+      </Card>
+
+      <Card title={t("certificate.importTitle")} icon={Upload} iconTone="muted">
+        <p className="text-small text-muted">{t("certificate.importHint")}</p>
+        <div className="mt-3 grid grid-cols-1 gap-3">
+          <Field label={t("certificate.certPem")}>
+            <textarea
+              className="h-32 w-full rounded-md border border-border bg-background p-2 font-mono text-xs"
+              spellCheck={false}
+              value={certPEM}
+              onChange={(e) => setCertPEM(e.target.value)}
+              placeholder="-----BEGIN CERTIFICATE-----"
+            />
+          </Field>
+          <Field label={t("certificate.keyPem")}>
+            <textarea
+              className="h-32 w-full rounded-md border border-border bg-background p-2 font-mono text-xs"
+              spellCheck={false}
+              value={keyPEM}
+              onChange={(e) => setKeyPEM(e.target.value)}
+              placeholder="-----BEGIN PRIVATE KEY-----"
+            />
+          </Field>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button disabled={busy || !certPEM.trim() || !keyPEM.trim()} loading={busy} onClick={() => void doImport()}>
+            <ShieldCheck size={16} /> {t("certificate.import")}
+          </Button>
+          <span className="text-small text-muted">{t("certificate.importNote")}</span>
+        </div>
+      </Card>
+
+      <Card title={t("certificate.acmeTitle")} icon={ShieldCheck} iconTone="muted">
+        <Banner tone="info">
+          {probe.acme_available ? t("certificate.acmeInstalled") : t("certificate.acmeMissing")}
+        </Banner>
+      </Card>
+    </div>
+  );
+}
+
+function download(name: string, text: string) {
+  const blob = new Blob([text], { type: "application/x-pem-file" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function CertSummary({ info }: { info: TLSCertInfo }) {
+  const { t } = useTranslation();
+  if (!info.present) {
+    return <p className="text-small text-muted">{t("certificate.none")}</p>;
+  }
+  const daysLeft = info.days_left ?? 0;
+  const tone = daysLeft <= 0 ? "danger" : daysLeft < 14 ? "warn" : "ok";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Pill tone={info.trusted ? "ok" : "warn"}>
+          {info.trusted ? t("certificate.trusted") : t("certificate.untrusted")}
+        </Pill>
+        {info.self_signed && <Pill tone="muted">{t("certificate.selfSigned")}</Pill>}
+        <Pill tone={tone}>{t("certificate.daysLeft", { days: daysLeft })}</Pill>
+        <span className="text-small text-muted">{t(`certificate.source_${info.source}`, { defaultValue: info.source })}</span>
+      </div>
+      {!info.trusted && info.trust_error && (
+        <p className="text-small text-muted">{t("certificate.whyUntrusted", { reason: info.trust_error })}</p>
+      )}
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-small sm:grid-cols-2">
+        <Row label={t("certificate.subject")} value={info.subject ?? "-"} mono />
+        <Row label={t("certificate.issuer")} value={info.issuer ?? "-"} mono />
+        <Row label={t("certificate.names")} value={[...(info.dns_names ?? []), ...(info.ips ?? [])].join(", ") || "-"} mono />
+        <Row label={t("certificate.validUntil")} value={info.not_after ? new Date(info.not_after * 1000).toLocaleString() : "-"} />
+        <Row label={t("certificate.pathLabel")} value={info.path ?? "-"} mono />
+        <Row label={t("certificate.fingerprint")} value={info.fingerprint ?? "-"} mono />
+      </dl>
+      {info.error && <Banner tone="danger">{info.error}</Banner>}
+    </div>
+  );
+}
+
+function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="text-muted">{label}</dt>
+      <dd className={mono ? "break-all font-mono text-xs" : ""}>{value}</dd>
+    </div>
+  );
+}
