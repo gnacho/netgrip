@@ -5,6 +5,7 @@
 // Root payloads:
 //   WifiChanProbe            GET /api/wifichan
 //   OffloadProbe             GET /api/offload
+//   NlbwmonProbe             GET /api/nlbwmon
 
 export interface ChannelPlan {
   radio: string;
@@ -29,6 +30,16 @@ export interface ChannelScore {
   strongest: number;
   dfs: boolean;
   recommendable: boolean;
+}
+
+/** GET /api/nlbwmon */
+export interface NlbwmonProbe {
+  installed: boolean;
+  running: boolean;
+  generations: number;
+  commit_interval: number;
+  prealloc_days: number;
+  protocol_database: boolean;
 }
 
 /** GET /api/offload */
