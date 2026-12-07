@@ -123,6 +123,94 @@ esac
 	}
 }
 
+// opkgOnlyPath returns PATH with the faked tools first and only the real
+// utilities the installer needs, so the opkg branch runs even on a build
+// machine that has apk-tools installed (#1043).
+func opkgOnlyPath(t *testing.T, bin string) string {
+	t.Helper()
+	shadow := t.TempDir()
+	for _, name := range []string{"awk", "sed", "tr", "head", "mktemp", "rm", "cat"} {
+		real, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatalf("%s not found: %v", name, err)
+		}
+		if err := os.Symlink(real, filepath.Join(shadow, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin + ":" + shadow
+}
+
+// OpenWrt 21.02-23.05 ship an opkg that cannot read the 24.10 package format
+// and feeds without ethtool-full. The installer must stop before downloading
+// instead of leaving opkg to report "unknown package" and "incompatible
+// architectures" (#1043).
+func TestInstallerRefusesPreDakotaOpenWrt(t *testing.T) {
+	for _, tc := range []struct {
+		name, release string
+		wantExit      int
+		wantOut       string
+	}{
+		{"vendor 21.02", "21.02-SNAPSHOT", 3, "24.10"},
+		{"22.03", "22.03.7", 3, "24.10"},
+		{"23.05", "23.05.5", 3, "24.10"},
+		{"24.10", "24.10.4", 5, "opkg install failed"},
+		{"numeric dev snapshot", "SNAPSHOT", 5, "opkg install failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			log := filepath.Join(bin, "downloads")
+			tools := map[string]string{
+				"id": "echo 0\n",
+				// Only the release file read is faked, stdin filters are real.
+				"sed": `for a in "$@"; do last=$a; done
+if [ "$last" = /etc/openwrt_release ]; then echo "$TEST_RELEASE"; exit 0; fi
+exec /usr/bin/sed "$@"
+`,
+				"opkg": `case "$1" in
+  print-architecture) printf 'arch all 100\narch aarch64_cortex-a53 160\n' ;;
+  install) exit 1 ;;
+esac
+`,
+				"wget": `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    *) url=$1; shift ;;
+  esac
+done
+printf '%s\n' "$url" >> "$TEST_DOWNLOADS"
+printf 'package' > "$dest"
+`,
+				"curl": "exit 1\n",
+			}
+			for name, body := range tools {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "../../install.sh")
+			cmd.Env = append(os.Environ(), "PATH="+opkgOnlyPath(t, bin),
+				"TEST_RELEASE="+tc.release, "TEST_DOWNLOADS="+log,
+				"NETGRIP_VERSION=v0.88.0", "NETGRIP_ASSET_BASE=https://example.test/release")
+			out, err := cmd.CombinedOutput()
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != tc.wantExit {
+				t.Fatalf("release %s: expected exit %d, got %v:\n%s", tc.release, tc.wantExit, err, out)
+			}
+			if !strings.Contains(string(out), tc.wantOut) {
+				t.Errorf("release %s: expected %q in output, got:\n%s", tc.release, tc.wantOut, out)
+			}
+			downloads, _ := os.ReadFile(log)
+			if tc.wantExit == 3 && len(downloads) != 0 {
+				t.Errorf("release %s: downloaded %q before refusing", tc.release, downloads)
+			}
+			if tc.wantExit == 5 && !strings.Contains(string(downloads), "netgrip_0.88.0-1_aarch64_cortex-a53.ipk") {
+				t.Errorf("release %s: expected the package download, got %q", tc.release, downloads)
+			}
+		})
+	}
+}
+
 // Execute the release upload step with local packages and a stubbed GitHub CLI.
 // Existing heal scripts require the generic suffix even in new releases.
 func TestAPKReleaseNames(t *testing.T) {
