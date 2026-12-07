@@ -71,6 +71,7 @@ var registry = []entry{
 	{Value: modules.PublicIP{}, Endpoint: "GET /api/wan/public-ip"},
 	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
+	{Value: modules.UpnpProbe{}, Endpoint: "GET /api/upnp"},
 }
 
 func main() {
