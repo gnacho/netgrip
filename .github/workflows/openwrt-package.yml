@@ -363,17 +363,17 @@ jobs:
             echo "Renamed: $newname"
           done
           # Sign every package with the release key: the self-update verifies
-          # the .apk against this digest before handing it to apk (#809).
-          for apk in dist/packages/*.apk; do
-            [ -f "$apk" ] || continue
-            go run deploy/sign-release.go "$apk"
+          # the .apk against this digest before handing it to apk (#809), and
+          # install.sh verifies either format before installing (#1045).
+          for pkg in dist/packages/*.apk dist/packages/*.ipk; do
+            [ -f "$pkg" ] || continue
+            go run deploy/sign-release.go "$pkg"
           done
           gh release upload "$TAG" dist/packages/*.${{ matrix.format }} --clobber
-          # An ipk job produces no apk checksums, and the literal glob makes
-          # gh exit 1 after the real assets are already uploaded (#889), which
-          # in turn skipped the feed jobs.
-          if ls dist/packages/*.apk.sha256 >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/packages/*.apk.sha256 dist/packages/*.apk.sha256.sig --clobber
+          # A literal glob makes gh exit 1 after the real assets are already
+          # uploaded (#889), which in turn skipped the feed jobs.
+          if ls dist/packages/*.sha256 >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/packages/*.sha256 dist/packages/*.sha256.sig --clobber
           fi
 
       # The native asset name is the package architecture. Keep the old

@@ -1,6 +1,8 @@
 package openwrt
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +45,7 @@ esac
 done
 printf '%s\n' "$url" >> "$TEST_DOWNLOADS"
 case "$url" in
+  *.sha256) printf '%s\n' "$TEST_SHA" > "$dest"; exit 0 ;;
   *"$TEST_EXISTS.apk") ;;
   *) echo "wget: server returned 404" >&2; exit 1 ;;
 esac
@@ -58,6 +61,7 @@ printf 'package' > "$dest"
 			cmd := exec.Command("sh", "../../install.sh")
 			cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
 				"TEST_ARCH="+tc.arch, "TEST_EXISTS="+tc.exists, "TEST_DOWNLOADS="+log,
+				"TEST_SHA="+sha256Hex("package"),
 				"NETGRIP_VERSION=v0.78.0", "NETGRIP_ASSET_BASE=https://example.test/release")
 			out, err := cmd.CombinedOutput()
 			// Stop at apk add so the test never installs a package or starts a service.
@@ -70,8 +74,9 @@ printf 'package' > "$dest"
 			}
 			urls := strings.Fields(string(downloads))
 			want := "https://example.test/release/netgrip-0.78.0-r1-" + tc.exists + ".apk"
-			if urls[len(urls)-1] != want {
-				t.Fatalf("downloaded %v, want %s", urls, want)
+			// The asset, then its checksum sidecar (#1045).
+			if len(urls) < 2 || urls[len(urls)-2] != want || urls[len(urls)-1] != want+".sha256" {
+				t.Fatalf("downloaded %v, want %s and its sidecar", urls, want)
 			}
 			// An asset that does not exist is probed quietly (#665).
 			if strings.Contains(string(out), "404") {
@@ -121,6 +126,82 @@ esac
 	if strings.Contains(string(out), "no asset for this combination?") {
 		t.Errorf("error points to a missing asset despite the TLS failure:\n%s", out)
 	}
+}
+
+// The installer trusts whatever it downloads unless it checks the published
+// digest. The sidecar is optional for releases before #1045, but a mismatch
+// must stop the install (#1045).
+func TestInstallerVerifiesPublishedChecksum(t *testing.T) {
+	for _, tc := range []struct {
+		mode, wantOut string
+		wantExit      int
+	}{
+		{"match", "checksum verified", 5},
+		{"mismatch", "checksum mismatch", 5},
+		{"missing", "no checksum published", 5},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			bin := t.TempDir()
+			tools := map[string]string{
+				"id": "echo 0\n",
+				"awk": `if [ "$2" = /etc/apk/arch ]; then
+  echo aarch64_cortex-a53
+else
+  exec /usr/bin/awk "$@"
+fi
+`,
+				"apk": `case "$1" in
+  --print-arch) echo aarch64 ;;
+  add) exit 1 ;;
+esac
+`,
+				"wget": `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    *) url=$1; shift ;;
+  esac
+done
+case "$url" in
+  *.sha256)
+    case "$TEST_MODE" in
+      missing) echo "wget: server returned 404" >&2; exit 1 ;;
+      mismatch) printf '%s\n' "0000000000000000000000000000000000000000000000000000000000000000" > "$dest" ;;
+      *) printf '%s\n' "$TEST_SHA" > "$dest" ;;
+    esac
+    exit 0 ;;
+esac
+printf 'package' > "$dest"
+`,
+				"curl": "exit 1\n",
+			}
+			for name, body := range tools {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "../../install.sh")
+			cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+				"TEST_MODE="+tc.mode, "TEST_SHA="+sha256Hex("package"),
+				"NETGRIP_VERSION=v0.88.0", "NETGRIP_ASSET_BASE=https://example.test/release")
+			out, err := cmd.CombinedOutput()
+			// apk add fails on purpose: the checksum gate runs before it.
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != tc.wantExit {
+				t.Fatalf("expected exit %d, got %v:\n%s", tc.wantExit, err, out)
+			}
+			if !strings.Contains(string(out), tc.wantOut) {
+				t.Errorf("expected %q in output, got:\n%s", tc.wantOut, out)
+			}
+			if tc.mode == "mismatch" && strings.Contains(string(out), "apk add failed") {
+				t.Errorf("a mismatched package reached apk:\n%s", out)
+			}
+		})
+	}
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // Execute the release upload step with local packages and a stubbed GitHub CLI.
