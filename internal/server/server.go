@@ -159,6 +159,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// Travel repeater (#1101): travelmate, the OpenWrt uplink manager.
 	s.mux.HandleFunc("GET /api/repeater", s.requireAuth(s.handleRepeaterGet))
 	s.mux.HandleFunc("POST /api/repeater/uplink", s.requireAuth(s.handleRepeaterUplink))
+	s.mux.HandleFunc("DELETE /api/repeater/uplink", s.requireAuth(s.handleRepeaterUplinkDelete))
+	s.mux.HandleFunc("POST /api/repeater/uplink/enabled", s.requireAuth(s.handleRepeaterUplinkEnabled))
 	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
 	s.mux.HandleFunc("POST /api/repeater/scan", s.requireAuth(s.handleRepeaterScan))
 	s.mux.HandleFunc("POST /api/repeater/setup", s.requireAuth(s.handleRepeaterSetup))
@@ -1140,6 +1142,31 @@ func (s *Server) handleRepeaterScan(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"scan": scan})
+}
+
+func (s *Server) handleRepeaterUplinkDelete(w http.ResponseWriter, r *http.Request) {
+	section := r.URL.Query().Get("section")
+	if section == "" {
+		writeError(w, http.StatusBadRequest, "section is required")
+		return
+	}
+	probe, err := modules.DeleteRepeaterUplink(section)
+	writeModuleResult(w, probe, false, err)
+}
+
+type repeaterUplinkEnabledRequest struct {
+	Section string `json:"section"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterUplinkEnabled(w http.ResponseWriter, r *http.Request) {
+	var req repeaterUplinkEnabledRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.SetRepeaterUplinkEnabled(req.Section, req.Enabled)
+	writeModuleResult(w, probe, false, err)
 }
 
 func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
