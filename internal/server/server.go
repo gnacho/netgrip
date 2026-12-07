@@ -167,6 +167,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
 	s.mux.HandleFunc("POST /api/tls/import", s.requireAuth(s.handleTLSImport))
 	s.mux.HandleFunc("GET /api/tls/export", s.requireAuth(s.handleTLSExport))
+	// ACME (#1104): configure OpenWrt's acme package and adopt what it issues.
+	s.mux.HandleFunc("GET /api/acme", s.requireAuth(s.handleACMEGet))
+	s.mux.HandleFunc("POST /api/acme/issue", s.requireAuth(s.handleACMEIssue))
+	s.mux.HandleFunc("POST /api/acme/adopt", s.requireAuth(s.handleACMEAdopt))
 	// WAN over USB (#1102): phone tethering and USB Ethernet as a DHCP WAN.
 	s.mux.HandleFunc("GET /api/wan/usb", s.requireAuth(s.handleWwanGet))
 	s.mux.HandleFunc("POST /api/wan/usb", s.requireAuth(s.handleWwanCreate))
@@ -1169,6 +1173,50 @@ func (s *Server) handleWwanDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, err := modules.DeleteWwan(section)
 	writeModuleResult(w, probe, false, err)
+}
+
+func (s *Server) handleACMEGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeACME())
+}
+
+type acmeIssueRequest struct {
+	Domain  string `json:"domain"`
+	Email   string `json:"email"`
+	Staging bool   `json:"staging"`
+}
+
+func (s *Server) handleACMEIssue(w http.ResponseWriter, r *http.Request) {
+	var req acmeIssueRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.StartPanelCertificate(req.Domain, req.Email, req.Staging)
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, "acme-issue "+req.Domain, http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
+}
+
+type acmeAdoptRequest struct {
+	Domain string `json:"domain"`
+}
+
+func (s *Server) handleACMEAdopt(w http.ResponseWriter, r *http.Request) {
+	var req acmeAdoptRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.AdoptACME(req.Domain)
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, "acme-adopt "+req.Domain, http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
 }
 
 func (s *Server) handleTLSGet(w http.ResponseWriter, _ *http.Request) {

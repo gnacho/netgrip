@@ -85,6 +85,7 @@ var registry = []entry{
 	{Value: modules.IPv6PassthroughProbe{}, Endpoint: "GET /api/ipv6/passthrough"},
 	{Value: modules.TerminalProbe{}, Endpoint: "GET /api/terminal"},
 	{Value: modules.TLSCertsProbe{}, Endpoint: "GET /api/tls"},
+	{Value: modules.AcmeProbe{}, Endpoint: "GET /api/acme"},
 	{Value: modules.WwanProbe{}, Endpoint: "GET /api/wan/usb"},
 	{Value: modules.RepeaterProbe{}, Endpoint: "GET /api/repeater"},
 	{Value: modules.RepeaterScan{}, Endpoint: "POST /api/repeater/scan (scan field)"},

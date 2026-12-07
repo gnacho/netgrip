@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, FileLock2, ShieldCheck, Upload } from "lucide-react";
 import { api } from "../api";
-import type { TLSCertsProbe, TLSCertInfo } from "../types";
-import { Banner, Button, Card, Field, Pill, SkeletonRows, useToast } from "../components/ui";
+import type { AcmeProbe, TLSCertsProbe, TLSCertInfo } from "../types";
+import { Banner, Button, Card, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** Certificado del panel (#1104). Dice qué par se sirve de verdad, si un
  *  navegador lo abre sin aviso, y acepta uno emitido fuera tras validarlo:
@@ -15,9 +15,18 @@ export function CertificatePage() {
   const [certPEM, setCertPEM] = useState("");
   const [keyPEM, setKeyPEM] = useState("");
   const [busy, setBusy] = useState(false);
+  const [acme, setAcme] = useState<AcmeProbe>();
+  const [domain, setDomain] = useState("");
+  const [email, setEmail] = useState("");
+  const [staging, setStaging] = useState(false);
+  // pending is the domain being issued: while set, the page polls the acme
+  // state and adopts the pair the moment the package writes it.
+  const [pending, setPending] = useState<string>();
+  const [pendingStarted, setPendingStarted] = useState(0);
 
   const load = useCallback(() => {
     api.tls().then(setProbe).catch(() => setProbe(undefined));
+    api.acme().then(setAcme).catch(() => setAcme(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -32,6 +41,63 @@ export function CertificatePage() {
         setKeyPEM("");
       }
       load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Poll while an issuance is in flight: the acme package runs it in the
+  // background, so the only way to know is to look. Adopting is a separate
+  // POST (a GET never changes what is served) and happens once.
+  useEffect(() => {
+    if (!pending) return;
+    let stopped = false;
+    const tick = async () => {
+      if (stopped) return;
+      if (Date.now() - pendingStarted > 3 * 60 * 1000) {
+        setPending(undefined);
+        push({ tone: "danger", text: t("certificate.acmeTimeout") });
+        return;
+      }
+      try {
+        const state = await api.acme();
+        if (stopped) return;
+        setAcme(state);
+        const issued = state.certificates?.find((c) => c.domains?.[0] === pending && c.present);
+        if (issued && !issued.panel_uses) {
+          const res = await api.acmeAdopt(pending);
+          if (res.error) push({ tone: "danger", text: res.error });
+          else {
+            push({ tone: "ok", text: t("certificate.acmeIssued") });
+            setPending(undefined);
+            load();
+          }
+        } else if (issued?.panel_uses) {
+          setPending(undefined);
+        }
+      } catch {
+        /* keep polling: a transient error is not the issuance failing */
+      }
+    };
+    const id = setInterval(() => void tick(), 4000);
+    void tick();
+    return () => { stopped = true; clearInterval(id); };
+  }, [pending, pendingStarted, push, t, load]);
+
+  const doIssue = async () => {
+    const name = domain.trim().toLowerCase();
+    setBusy(true);
+    try {
+      const res = await api.acmeIssue(name, email.trim(), staging);
+      if (res.error) {
+        push({ tone: "danger", text: res.error });
+        return;
+      }
+      setPending(name);
+      setPendingStarted(Date.now());
+      push({ tone: "info", text: t("certificate.acmeStarted") });
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -98,9 +164,52 @@ export function CertificatePage() {
       </Card>
 
       <Card title={t("certificate.acmeTitle")} icon={ShieldCheck} iconTone="muted">
-        <Banner tone="info">
-          {probe.acme_available ? t("certificate.acmeInstalled") : t("certificate.acmeMissing")}
-        </Banner>
+        {!acme?.installed ? (
+          <Banner tone="info">{t("certificate.acmeMissing")}</Banner>
+        ) : (
+          <div className="flex flex-col gap-4">
+            {(acme.certificates?.length ?? 0) > 0 && (
+              <ul className="divide-y divide-border/60">
+                {acme.certificates.map((c) => (
+                  <li key={c.section} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                    <span className="font-mono">{c.domains.join(", ")}</span>
+                    {c.present ? (
+                      <Pill tone={(c.days_left ?? 0) < 14 ? "warn" : "ok"}>
+                        {t("certificate.daysLeft", { days: c.days_left ?? 0 })}
+                      </Pill>
+                    ) : (
+                      <Pill tone="muted">{t("certificate.acmeNotIssued")}</Pill>
+                    )}
+                    {c.present && !c.trusted && <Pill tone="warn">{t("certificate.untrusted")}</Pill>}
+                    {c.staging && <Pill tone="muted">staging</Pill>}
+                    {c.panel_uses && <Pill tone="ok">{t("certificate.acmeInUse")}</Pill>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="grid grid-cols-1 gap-3 border-t border-border/60 pt-4 md:grid-cols-3"
+              onSubmit={(e) => { e.preventDefault(); void doIssue(); }}
+            >
+              <Field label={t("certificate.acmeDomain")}>
+                <Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="panel.example.org" />
+              </Field>
+              <Field label={t("certificate.acmeEmail")}>
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={acme.email ?? "you@example.org"} />
+              </Field>
+              <div className="flex items-end gap-3">
+                <label className="flex items-center gap-2 text-small text-muted">
+                  <Toggle checked={staging} onChange={setStaging} label={t("certificate.acmeStaging")} />
+                  {t("certificate.acmeStaging")}
+                </label>
+                <Button type="submit" disabled={busy || !domain.trim() || pending !== undefined} loading={busy}>
+                  {pending ? t("certificate.acmeWorking") : t("certificate.acmeIssue")}
+                </Button>
+              </div>
+            </form>
+            <p className="text-small text-muted">{t("certificate.acmeHint")}</p>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -32,9 +32,34 @@
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 //   TerminalProbe            GET /api/terminal
 //   TLSCertsProbe            GET /api/tls
+//   AcmeProbe                GET /api/acme
 //   WwanProbe                GET /api/wan/usb
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
+
+export interface AcmeCert {
+  section: string;
+  domains: string[];
+  enabled: boolean;
+  validation?: string;
+  staging: boolean;
+  cert_path?: string;
+  key_path?: string;
+  present: boolean;
+  not_after?: number;
+  days_left?: number;
+  trusted: boolean;
+  panel_uses: boolean;
+  error?: string;
+}
+
+/** GET /api/acme */
+export interface AcmeProbe {
+  installed: boolean;
+  service_enabled: boolean;
+  email?: string;
+  certificates: AcmeCert[];
+}
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
