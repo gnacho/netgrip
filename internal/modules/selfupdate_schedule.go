@@ -6,7 +6,6 @@ import (
 	"log"
 	"math/rand"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,7 +69,7 @@ func (c SelfUpdateConfig) inWindow(hour int) bool {
 }
 
 func selfUpdateUCIGet(opt string) string {
-	out, err := exec.Command("uci", "-q", "get", "netgrip.selfupdate."+opt).Output()
+	out, err := deadlineOutput("uci", "-q", "get", "netgrip.selfupdate."+opt)
 	if err != nil {
 		return ""
 	}
@@ -107,11 +106,11 @@ func WriteSelfUpdateConfig(c SelfUpdateConfig) (SelfUpdateConfig, error) {
 		"netgrip.selfupdate.window_end=" + strconv.Itoa(c.WindowEnd),
 	}
 	for _, s := range sets {
-		if out, err := exec.Command("uci", "set", s).CombinedOutput(); err != nil {
+		if out, err := deadlineCombined(deadlineAction, "uci", "set", s); err != nil {
 			return c, errors.New("uci set " + s + ": " + strings.TrimSpace(string(out)))
 		}
 	}
-	if out, err := exec.Command("uci", "commit", "netgrip").CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "uci", "commit", "netgrip"); err != nil {
 		return c, errors.New("uci commit: " + strings.TrimSpace(string(out)))
 	}
 	return c, nil
@@ -164,7 +163,7 @@ type SelfUpdateScheduleStatus struct {
 // Go does not understand OpenWrt's busybox /tmp/TZ, so time.Now() runs in
 // UTC while date and cron show local time: ask the system instead.
 func routerLocalHour() int {
-	if out, err := exec.Command("date", "+%H").Output(); err == nil {
+	if out, err := deadlineOutput("date", "+%H"); err == nil {
 		if h, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil {
 			return h
 		}

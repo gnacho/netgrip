@@ -3,7 +3,6 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 )
 
@@ -39,12 +38,12 @@ type usteerAPRaw struct {
 // UsteerNetwork parses usteer local_info + remote_info into the mesh view.
 // Returns an error when usteer is not running on this router.
 func UsteerNetwork() ([]UsteerAP, error) {
-	localOut, err := exec.Command("ubus", "call", "usteer", "local_info").Output()
+	localOut, err := deadlineOutput("ubus", "call", "usteer", "local_info")
 	if err != nil {
 		return nil, fmt.Errorf("usteer is not running on this router")
 	}
-	remoteOut, _ := exec.Command("ubus", "call", "usteer", "remote_info").Output()
-	clientsOut, _ := exec.Command("ubus", "call", "usteer", "connected_clients").Output()
+	remoteOut, _ := deadlineOutput("ubus", "call", "usteer", "remote_info")
+	clientsOut, _ := deadlineOutput("ubus", "call", "usteer", "connected_clients")
 
 	clientsByIface := map[string]map[string]usteerClientRaw{}
 	_ = json.Unmarshal(clientsOut, &clientsByIface)
