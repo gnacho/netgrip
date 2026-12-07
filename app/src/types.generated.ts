@@ -32,6 +32,7 @@
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 //   TerminalProbe            GET /api/terminal
 //   RepeaterProbe            GET /api/repeater
+//   RepeaterScan             POST /api/repeater/scan (scan field)
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -389,6 +390,16 @@ export interface RepeaterProbe {
   proactive: boolean;
   radio?: string;
   uplinks: RepeaterUplink[];
+}
+
+/** POST /api/repeater/scan (scan field) */
+export interface RepeaterScan {
+  ssid: string;
+  bssid?: string;
+  channel?: number;
+  quality: number;
+  hidden?: boolean;
+  encrypted: boolean;
 }
 
 export interface RepeaterUplink {

@@ -333,6 +333,10 @@ export const demoApi: typeof api = {
   setMode: async (target) => { state.mode.mode = target; return write({ ...state.mode }); },
 
   // servicios
+  repeaterScan: () => get({ scan: [
+    { ssid: "Hotel Guest", bssid: "aa:bb:cc:dd:ee:ff", channel: 6, quality: 72, encrypted: true },
+    { ssid: "", bssid: "11:22:33:44:55:66", channel: 36, quality: 40, hidden: true, encrypted: false },
+  ] }),
   repeater: () => get({ installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [{ section: "ng_hotel", ssid: "Hotel Guest", radio: "radio1", enabled: true, has_key: true }] }),
   setRepeaterUplink: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [] } }),
   setRepeaterEnabled: async (enabled: boolean) => ({ status: "applied", rolled_back: false, state: { installed: true, enabled, running: false, captive: true, proactive: false, radio: "radio1", uplinks: [] } }),
