@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, FileLock2, ShieldCheck, Upload } from "lucide-react";
 import { api } from "../api";
 import type { AcmeProbe, TLSCertsProbe, TLSCertInfo } from "../types";
-import { Banner, Button, Card, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { Banner, Button, Card, Field, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** Certificado del panel (#1104). Dice qué par se sirve de verdad, si un
  *  navegador lo abre sin aviso, y acepta uno emitido fuera tras validarlo:
@@ -19,6 +19,9 @@ export function CertificatePage() {
   const [domain, setDomain] = useState("");
   const [email, setEmail] = useState("");
   const [staging, setStaging] = useState(false);
+  const [method, setMethod] = useState<"webroot" | "dns">("webroot");
+  const [dnsProvider, setDnsProvider] = useState("dns_cloudflare");
+  const [credentials, setCredentials] = useState("");
   // pending is the domain being issued: while set, the page polls the acme
   // state and adopts the pair the moment the package writes it.
   const [pending, setPending] = useState<string>();
@@ -90,7 +93,17 @@ export function CertificatePage() {
     const name = domain.trim().toLowerCase();
     setBusy(true);
     try {
-      const res = await api.acmeIssue(name, email.trim(), staging);
+      const res = await api.acmeIssue({
+        domain: name,
+        email: email.trim(),
+        staging,
+        method,
+        dns_provider: method === "dns" ? dnsProvider.trim() : undefined,
+        credentials:
+          method === "dns"
+            ? credentials.split("\n").map((l) => l.trim()).filter(Boolean)
+            : undefined,
+      });
       if (res.error) {
         push({ tone: "danger", text: res.error });
         return;
@@ -236,6 +249,34 @@ export function CertificatePage() {
                   {pending ? t("certificate.acmeWorking") : t("certificate.acmeIssue")}
                 </Button>
               </div>
+              <div className="md:col-span-3">
+                <SegmentedControl
+                  value={method}
+                  onChange={(v) => setMethod(v as "webroot" | "dns")}
+                  options={[
+                    { value: "webroot", label: t("certificate.acmeMethodWebroot") },
+                    { value: "dns", label: t("certificate.acmeMethodDns") },
+                  ]}
+                />
+              </div>
+              {method === "dns" && (
+                <>
+                  <Field label={t("certificate.acmeProvider")}>
+                    <Input value={dnsProvider} onChange={(e) => setDnsProvider(e.target.value)} placeholder="dns_cloudflare" />
+                  </Field>
+                  <div className="md:col-span-2">
+                    <Field label={t("certificate.acmeCredentials")}>
+                      <textarea
+                        className="h-24 w-full rounded-md border border-border bg-background p-2 font-mono text-xs"
+                        spellCheck={false}
+                        value={credentials}
+                        onChange={(e) => setCredentials(e.target.value)}
+                        placeholder={'CF_Token="..."'}
+                      />
+                    </Field>
+                  </div>
+                </>
+              )}
             </form>
             <p className="text-small text-muted">{t("certificate.acmeHint")}</p>
           </div>
