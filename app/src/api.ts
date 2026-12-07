@@ -145,6 +145,16 @@ const realApi = {
   ipv6: () => request<import("./types").IPv6Probe>("/api/ipv6"),
   repeaterSetup: () =>
     request<import("./types").ModuleResult<import("./types").RepeaterProbe>>("/api/repeater/setup", { method: "POST" }),
+  repeaterUplinkDelete: (section: string) =>
+    request<import("./types").ModuleResult<import("./types").RepeaterProbe>>(`/api/repeater/uplink?section=${encodeURIComponent(section)}`, {
+      method: "DELETE",
+    }),
+  setRepeaterUplinkEnabled: (section: string, enabled: boolean) =>
+    request<import("./types").ModuleResult<import("./types").RepeaterProbe>>("/api/repeater/uplink/enabled", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ section, enabled }),
+    }),
   repeaterScan: () =>
     request<{ scan?: import("./types").RepeaterScan[] }>("/api/repeater/scan", { method: "POST" }),
   repeater: (signal?: AbortSignal) =>
