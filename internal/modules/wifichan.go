@@ -80,6 +80,9 @@ func init() {
 type WifiChanReport struct {
 	Radios     []WifiChanRadio `json:"radios"`
 	DownRadios []string        `json:"down_radios"`
+	// History is the last channel moves, newest first (#1110): what changed,
+	// when, and whether it stuck.
+	History []WifiChanMove `json:"history,omitempty"`
 }
 
 // ProbeWifiChan keeps the old list-only shape for callers that do not need
@@ -95,7 +98,7 @@ func ProbeWifiChan() []WifiChanRadio {
 // radio that cannot be read at all is still listed with channel 0: dropping
 // it would turn "unknown" into "no radios".
 func ProbeWifiChanReport() WifiChanReport {
-	rep := WifiChanReport{Radios: []WifiChanRadio{}, DownRadios: []string{}}
+	rep := WifiChanReport{Radios: []WifiChanRadio{}, DownRadios: []string{}, History: RecentWifiChanMoves()}
 	if _, err := exec.LookPath("iw"); err != nil {
 		return rep
 	}
@@ -224,6 +227,12 @@ func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
 // write path (snapshot, wifi_reload, healthcheck, rollback) is the same the
 // radio editor uses.
 func ApplyWifiChan(radio string, channel, width int) (*ubus.WirelessRadio, bool, error) {
+	return applyWifiChan(radio, channel, width, "manual")
+}
+
+// applyWifiChan is the shared body: reason only decides what the history
+// records, not what the radio does (#1110).
+func applyWifiChan(radio string, channel, width int, reason string) (*ubus.WirelessRadio, bool, error) {
 	if radio == "" {
 		return nil, false, fmt.Errorf("radio is required")
 	}
@@ -239,11 +248,28 @@ func ApplyWifiChan(radio string, channel, width int) (*ubus.WirelessRadio, bool,
 			prefix = m[1]
 		}
 	}
-	return SetWifiRadio(RadioEdit{
+	fromChannel, fromWidth := 0, 0
+	if before, err := radioFromStatus(radio); err == nil {
+		if ch, err := strconv.Atoi(before.Channel); err == nil {
+			fromChannel = ch
+		}
+		fromWidth = htmodeWidth(before.Htmode)
+	}
+	updated, rolledBack, err := SetWifiRadio(RadioEdit{
 		Radio:   radio,
 		Channel: strconv.Itoa(channel),
 		Htmode:  fmt.Sprintf("%s%d", prefix, width),
 	})
+	_ = recordWifiChanMove(WifiChanMove{
+		Radio:       radio,
+		FromChannel: fromChannel,
+		FromWidth:   fromWidth,
+		ToChannel:   channel,
+		ToWidth:     width,
+		Reason:      reason,
+		RolledBack:  rolledBack || err != nil,
+	})
+	return updated, rolledBack, err
 }
 
 // htmodeWidth extracts the channel width in MHz from an htmode like HE80.
