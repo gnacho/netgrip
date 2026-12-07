@@ -197,11 +197,11 @@ const realApi = {
     request<import("./types").TLSCertsProbe>("/api/tls", { signal }),
   acme: (signal?: AbortSignal) =>
     request<import("./types").AcmeProbe>("/api/acme", { signal }),
-  acmeIssue: (domain: string, email: string, staging: boolean) =>
+  acmeIssue: (req: { domain: string; email: string; staging: boolean; method?: string; dns_provider?: string; credentials?: string[] }) =>
     request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/issue", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domain, email, staging }),
+      body: JSON.stringify(req),
     }),
   acmeRenew: () =>
     request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/renew", { method: "POST" }),
