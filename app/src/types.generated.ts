@@ -31,6 +31,7 @@
 //   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
 //   IPv6PassthroughProbe     GET /api/ipv6/passthrough
 //   TerminalProbe            GET /api/terminal
+//   TLSCertsProbe            GET /api/tls
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 
@@ -460,6 +461,31 @@ export interface TCPResult {
   port: number;
   open: boolean;
   error?: string;
+}
+
+export interface TLSCertInfo {
+  present: boolean;
+  source?: string;
+  path?: string;
+  subject?: string;
+  issuer?: string;
+  dns_names?: string[];
+  ips?: string[];
+  not_before?: number;
+  not_after?: number;
+  days_left?: number;
+  self_signed: boolean;
+  trusted: boolean;
+  trust_error?: string;
+  fingerprint?: string;
+  error?: string;
+}
+
+/** GET /api/tls */
+export interface TLSCertsProbe {
+  active: TLSCertInfo;
+  panel: TLSCertInfo;
+  acme_available: boolean;
 }
 
 /** GET /api/terminal */

@@ -159,6 +159,16 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  tls: (signal?: AbortSignal) =>
+    request<import("./types").TLSCertsProbe>("/api/tls", { signal }),
+  importTLS: (cert: string, key: string) =>
+    request<{ status?: string; state?: import("./types").TLSCertInfo; error?: string }>("/api/tls/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cert, key }),
+    }),
+  exportTLS: () =>
+    request<{ cert?: string; key?: string }>("/api/tls/export"),
   terminal: (signal?: AbortSignal) =>
     request<import("./types").TerminalProbe>("/api/terminal", { signal }),
   setTerminal: (enabled: boolean) =>
