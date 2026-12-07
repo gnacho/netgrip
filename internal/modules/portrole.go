@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -153,7 +152,7 @@ func readStringFile(path string) string {
 // answers (ethtool -P prints nothing on some switches), so "" means unknown
 // and the caller falls back to the address in use.
 func permanentMAC(name string) string {
-	out, err := exec.Command("ethtool", "-P", name).Output()
+	out, err := deadlineOutput("ethtool", "-P", name)
 	if err != nil {
 		return ""
 	}

@@ -72,13 +72,13 @@ func ddnsInstalled() bool {
 }
 
 func ddnsServiceRunning(section string) bool {
-	out, err := exec.Command("pgrep", "-f", "dynamic_dns_updater.sh.*"+section).Output()
+	out, err := deadlineOutput("pgrep", "-f", "dynamic_dns_updater.sh.*"+section)
 	return err == nil && len(strings.TrimSpace(string(out))) > 0
 }
 
 // ddnsSections returns the named ddns service sections currently configured.
 func ddnsSections() []string {
-	out, err := exec.Command("uci", "show", "ddns").Output()
+	out, err := deadlineOutput("uci", "show", "ddns")
 	if err != nil {
 		return nil
 	}
@@ -167,6 +167,8 @@ func ForceDDNSUpdate(section string) (*DDNSProbe, error) {
 		return ProbeDDNS(), fmt.Errorf("ddns section %q not found", section)
 	}
 	_ = os.Remove("/tmp/run/ddns/" + section + ".update")
+	// Deliberately no deadline: this is fire-and-forget (Start + Release), so
+	// a CommandContext would kill the updater when its budget expired (#1046).
 	cmd := exec.Command("/usr/lib/ddns/dynamic_dns_updater.sh", "-S", section, "-v", "2")
 	if err := cmd.Start(); err != nil {
 		return ProbeDDNS(), fmt.Errorf("failed to start ddns updater: %w", err)
