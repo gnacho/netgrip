@@ -178,3 +178,40 @@ func TestSnapshotNftRulesetKeepsStdout(t *testing.T) {
 		t.Fatalf("snapshot = %q, stderr leaked into the ruleset", got)
 	}
 }
+
+// hostSections reads the DHCP hosts list on every clients render: a wedged
+// uci must cost the deadline, not the page (#1046).
+func TestHostSectionsEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "uci"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if got := hostSections(); len(got) != 0 {
+		t.Fatalf("a hung uci must return no hosts, got %v", got)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("hostSections took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The gateway probe parses stdout only: the warning must not become the
+// gateway address.
+func TestGatewayAddrKeepsStdout(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf '192.168.1.1\\n'; echo warning >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "sh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	if got := gatewayAddr(); got != "192.168.1.1" {
+		t.Fatalf("gatewayAddr = %q, want 192.168.1.1", got)
+	}
+}
