@@ -74,8 +74,7 @@ func GetBufferbloatHistory() []BufferbloatResult {
 var rttRe = regexp.MustCompile(`time=([0-9.]+)\s*ms`)
 
 func pingRTTs(gateway string, count int) ([]float64, error) {
-	cmd := exec.Command("ping", "-c", fmt.Sprint(count), "-i", "0.2", gateway)
-	out, err := cmd.Output()
+	out, err := deadlineOutput("ping", "-c", fmt.Sprint(count), "-i", "0.2", gateway)
 	if err != nil {
 		return nil, fmt.Errorf("ping failed: %w", err)
 	}
@@ -127,7 +126,7 @@ func defaultGateway() (string, error) {
 	if st, err := ubus.GetWanStatus(); err == nil && st.Up && st.Gateway != "" {
 		return st.Gateway, nil
 	}
-	out, err := exec.Command("sh", "-c", "ip route show default 2>/dev/null | awk '{print $3}' | head -1").Output()
+	out, err := deadlineOutput("sh", "-c", "ip route show default 2>/dev/null | awk '{print $3}' | head -1")
 	if err != nil {
 		return "", fmt.Errorf("cannot resolve default gateway: %w", err)
 	}
@@ -150,6 +149,8 @@ func RunBufferbloatTest() (*BufferbloatResult, error) {
 	}
 	baselineMs := median(baselineRTTs)
 
+	// Deliberately no deadline: this download is started and killed by hand
+	// after the loaded pings, so a CommandContext would end it early (#1046).
 	wget := exec.Command("wget", "-O", "/dev/null", "--timeout=15", "-q", saturateURL)
 	if err := wget.Start(); err != nil {
 		return nil, fmt.Errorf("saturation download: %w", err)

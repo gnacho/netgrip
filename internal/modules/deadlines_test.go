@@ -278,3 +278,41 @@ func TestSelfUpdateUCIGetEnforcesDeadline(t *testing.T) {
 		t.Fatalf("selfUpdateUCIGet took %s, the deadline did not cut the child", elapsed)
 	}
 }
+
+// The mode check runs while deciding whether a rollback is needed: a wedged
+// shell must cost the deadline, not the decision (#1046).
+func TestRouterAliveEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "sh"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if routerAlive() {
+		t.Fatal("a hung shell must not report the router alive")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("routerAlive took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The traffic tables parse nlbw stdout: a warning on stderr must not appear
+// as a host line.
+func TestNlbwmonTopHostsKeepsStdout(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf '192.168.1.50  123456\\n'; echo warning >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "nlbw"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	got := NlbwmonTopHosts(5)
+	if got != "192.168.1.50  123456" {
+		t.Fatalf("NlbwmonTopHosts = %q", got)
+	}
+}

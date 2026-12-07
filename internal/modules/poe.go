@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,7 +39,7 @@ func ProbePoE() *PoEProbe {
 	}
 
 	if !p.Applicable {
-		out, err := exec.Command("poe-util", "status").Output()
+		out, err := deadlineOutput("poe-util", "status")
 		if err == nil {
 			parsePoeUtilStatus(p, string(out))
 		}
@@ -141,9 +140,7 @@ func SetPoESchedule(sched PoESchedule) (*PoEProbe, error) {
 	_ = EnsureNetgripSection("poe", "poe")
 	secName := sanitizeUCIKey(sched.Port)
 	if !uciSectionExists("netgrip.poe." + secName) {
-		cmd := exec.Command("uci", "-m", "import", "netgrip")
-		cmd.Stdin = strings.NewReader("config poeport '" + secName + "'\n")
-		_ = cmd.Run()
+		_, _ = deadlineStdin(deadlineAction, "config poeport '"+secName+"'\n", "uci", "-m", "import", "netgrip")
 	}
 
 	ops := []executor.Op{
@@ -167,7 +164,7 @@ func applyPoESchedule(sched PoESchedule) {
 		cronLine := poeCronSchedule(sched.OffTime) + " /bin/sh -c 'echo disable > /sys/class/net/" + sched.Port + "/device/of_node/poe/status 2>/dev/null || poe-util disable " + sched.Port + " 2>/dev/null'"
 		writeCronEntry("netgrip-poe-off-"+sanitizeUCIKey(sched.Port), cronLine)
 	}
-	exec.Command("/etc/init.d/cron", "restart").Run()
+	_, _ = deadlineCombined(deadlineAction, "/etc/init.d/cron", "restart")
 }
 
 func writeCronEntry(name, line string) {
