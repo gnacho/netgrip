@@ -163,6 +163,20 @@ const realApi = {
     }),
   tls: (signal?: AbortSignal) =>
     request<import("./types").TLSCertsProbe>("/api/tls", { signal }),
+  acme: (signal?: AbortSignal) =>
+    request<import("./types").AcmeProbe>("/api/acme", { signal }),
+  acmeIssue: (domain: string, email: string, staging: boolean) =>
+    request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/issue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain, email, staging }),
+    }),
+  acmeAdopt: (domain: string) =>
+    request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/adopt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain }),
+    }),
   importTLS: (cert: string, key: string) =>
     request<{ status?: string; state?: import("./types").TLSCertInfo; error?: string }>("/api/tls/import", {
       method: "POST",

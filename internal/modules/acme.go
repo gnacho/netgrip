@@ -1,0 +1,224 @@
+package modules
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/gnacho/netgrip/internal/executor"
+)
+
+// ACME issuance for the panel (#1104), second slice, on top of OpenWrt's own
+// `acme` package (acme-common + acme-acmesh) instead of driving acme.sh by
+// hand:
+//
+//   - `/etc/config/acme` holds a global section (account_email) and one
+//     `config cert` per certificate (domains list, validation_method,
+//     staging, key_type...). Verified against acme-common's files/acme.init.
+//   - `/etc/init.d/acme renew` runs the issuance in the background under
+//     procd, and the package's own cron line renews nightly.
+//   - The hook links the result into `/etc/ssl/acme/<main_domain>.crt`,
+//     `.key`, `.fullchain.crt`, `.chain.crt` (net/acme-acmesh/files/hook.sh).
+//
+// Reimplementing any of that would duplicate a maintained package and its
+// renewal, so the panel writes the UCI and reads the files.
+var (
+	acmeInitPath = "/etc/init.d/acme"
+	acmeCertDir  = "/etc/ssl/acme"
+	// acmeWebroot is where the HTTP-01 challenge is written. uhttpd serves
+	// /www on port 80, so the tokens are reachable without touching its
+	// configuration; the alternative (the package's default challenge dir)
+	// needs a uhttpd alias that only LuCI's app installs.
+	acmeWebroot = "/www"
+)
+
+// AcmeCert is one `config cert` section and what is on disk for it.
+type AcmeCert struct {
+	Section    string   `json:"section"`
+	Domains    []string `json:"domains"`
+	Enabled    bool     `json:"enabled"`
+	Validation string   `json:"validation,omitempty"`
+	Staging    bool     `json:"staging"`
+	// CertPath/KeyPath are the fullchain and key the hook links for the main
+	// domain; Present says they are there to serve.
+	CertPath string `json:"cert_path,omitempty"`
+	KeyPath  string `json:"key_path,omitempty"`
+	Present  bool   `json:"present"`
+	NotAfter int64  `json:"not_after,omitempty"`
+	DaysLeft int    `json:"days_left,omitempty"`
+	Trusted  bool   `json:"trusted"`
+	// PanelUses is true when the panel is configured to serve this pair.
+	PanelUses bool   `json:"panel_uses"`
+	Error     string `json:"error,omitempty"`
+}
+
+// AcmeProbe is the ACME state the certificate page needs.
+type AcmeProbe struct {
+	Installed      bool       `json:"installed"`
+	ServiceEnabled bool       `json:"service_enabled"`
+	Email          string     `json:"email,omitempty"`
+	Certificates   []AcmeCert `json:"certificates"`
+}
+
+// acmeCerts reads the `cert` sections from `uci show acme` and pairs them
+// with the files the hook links.
+func acmeCerts(show, panelCert, panelKey string) []AcmeCert {
+	sections := parseUCIShow(show, "acme")
+	out := []AcmeCert{}
+	for name, s := range sections {
+		if s.Type != "cert" {
+			continue
+		}
+		domains := s.Options["domains"]
+		if len(domains) == 0 {
+			continue
+		}
+		main := domains[0]
+		cert := AcmeCert{
+			Section:    name,
+			Domains:    domains,
+			Enabled:    s.Option("enabled") != "0",
+			Validation: s.Option("validation_method"),
+			Staging:    s.Option("staging") == "1",
+			CertPath:   acmeCertDir + "/" + main + ".fullchain.crt",
+			KeyPath:    acmeCertDir + "/" + main + ".key",
+		}
+		cert.PanelUses = panelCert == cert.CertPath && panelKey == cert.KeyPath
+		if info := certInfo(cert.CertPath, cert.KeyPath, CertSourceCustom); info.Present {
+			cert.Present = true
+			cert.NotAfter = info.NotAfter
+			cert.DaysLeft = info.DaysLeft
+			cert.Trusted = info.Trusted
+			cert.Error = info.Error
+		}
+		out = append(out, cert)
+	}
+	return out
+}
+
+// ProbeACME reads the package state and what it has issued.
+func ProbeACME() AcmeProbe {
+	probe := AcmeProbe{Certificates: []AcmeCert{}}
+	if _, err := os.Stat(acmeInitPath); err != nil {
+		return probe
+	}
+	probe.Installed = true
+	probe.ServiceEnabled = executor.ServiceEnabled("acme")
+	if out, err := uciExec("show", "acme"); err == nil {
+		show := string(out)
+		// The first section of type `acme` carries account_email.
+		for _, s := range parseUCIShow(show, "acme") {
+			if s.Type == "acme" && probe.Email == "" {
+				probe.Email = s.Option("account_email")
+			}
+		}
+		panelCert, panelKey := certPathsInUse()
+		probe.Certificates = acmeCerts(show, panelCert, panelKey)
+	}
+	return probe
+}
+
+var reDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// ValidateAcmeDomain refuses what ACME cannot issue for and what would land
+// in a shell argument: an IP, a single label, an uppercase or IDN form that
+// the CA would reject anyway.
+func ValidateAcmeDomain(domain string) error {
+	if domain == "" {
+		return fmt.Errorf("a domain is required")
+	}
+	if len(domain) > 253 {
+		return fmt.Errorf("the domain is too long")
+	}
+	if strings.ToLower(domain) != domain {
+		return fmt.Errorf("write the domain in lowercase, without a trailing dot or a scheme")
+	}
+	if net.ParseIP(domain) != nil {
+		return fmt.Errorf("%q is an IP address: ACME issues for names, not addresses", domain)
+	}
+	if !reDomain.MatchString(domain) {
+		return fmt.Errorf("%q is not a hostname: it needs at least one dot and only letters, digits and hyphens", domain)
+	}
+	return nil
+}
+
+// acmeIssueOps writes the global account and the panel's cert section, then
+// enables nightly renewal and starts an issuance.
+func acmeIssueOps(domain, email string, staging bool) []executor.Op {
+	stagingVal := "0"
+	if staging {
+		stagingVal = "1"
+	}
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{"acme.global", "acme"}},
+	}
+	if email != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"acme.global.account_email", email}})
+	}
+	ops = append(ops,
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip", "cert"}},
+		// The list is replaced, not appended: the section belongs to the
+		// panel and a leftover domain would request a name nobody asked for.
+		executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.domains"}},
+		executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.domains", domain}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.enabled", "1"}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.validation_method", "webroot"}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.webroot", acmeWebroot}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.staging", stagingVal}},
+		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip.key_type", "ec256"}},
+		executor.Op{Kind: "uci_commit", Args: []string{"acme"}},
+		executor.Op{Kind: "initd", Args: []string{"acme", "enable"}},
+	)
+	return ops
+}
+
+// StartPanelCertificate configures the acme package for one hostname and
+// starts the issuance. It returns as soon as the renewal is scheduled: the
+// issuance runs in the background under procd, and holding an HTTP request
+// open for two minutes is how proxies turn a success into a 504. The page
+// polls ProbeACME and adopts the pair when it appears.
+func StartPanelCertificate(domain, email string, staging bool) (*AcmeProbe, error) {
+	if err := ValidateAcmeDomain(domain); err != nil {
+		return nil, err
+	}
+	probe := ProbeACME()
+	if !probe.Installed {
+		return &probe, fmt.Errorf("the acme package is not installed (acme-common and acme-acmesh)")
+	}
+	if email == "" {
+		email = probe.Email
+	}
+	if email == "" {
+		return &probe, fmt.Errorf("an account email is required for registration")
+	}
+	if err := executor.Apply(acmeIssueOps(domain, email, staging), nil); err != nil {
+		return &probe, fmt.Errorf("write the acme configuration: %w", err)
+	}
+	if _, err := deadlineStdout(30*time.Second, acmeInitPath, "renew"); err != nil {
+		return &probe, fmt.Errorf("start the issuance: %w", err)
+	}
+	after := ProbeACME()
+	return &after, nil
+}
+
+// AdoptACME issues nothing: it points the panel at a pair the acme package
+// has already produced, after the same vetting any other pair gets. Separate
+// from Start so a GET never changes what is served.
+func AdoptACME(domain string) (*AcmeProbe, error) {
+	if err := ValidateAcmeDomain(domain); err != nil {
+		return nil, err
+	}
+	certPath := acmeCertDir + "/" + domain + ".fullchain.crt"
+	keyPath := acmeCertDir + "/" + domain + ".key"
+	if !fileReadable(certPath) || !fileReadable(keyPath) {
+		return nil, fmt.Errorf("there is no certificate for %s yet", domain)
+	}
+	if err := EnableHTTPSWithPaths(certPath, keyPath); err != nil {
+		return nil, fmt.Errorf("serve %s: %w", domain, err)
+	}
+	after := ProbeACME()
+	return &after, nil
+}

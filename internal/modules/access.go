@@ -1450,6 +1450,21 @@ func EnableHTTPS(source string) error {
 	return applyNetgripConfig(ops)
 }
 
+// EnableHTTPSWithPaths serves a specific pair, vetting it first. This is what
+// an ACME-issued certificate needs: its paths belong to the acme package
+// (/etc/ssl/acme), not to the panel's own pair, and they must be written
+// explicitly or the next start would fall back to something else.
+func EnableHTTPSWithPaths(certFile, keyFile string) error {
+	if err := certs.Usable(certFile, keyFile, time.Now()); err != nil {
+		return fmt.Errorf("the certificate at %s cannot be served: %w", certFile, err)
+	}
+	return applyNetgripConfig([]executor.Op{
+		{Kind: "uci_set", Args: []string{"netgrip.main.https", "1"}},
+		{Kind: "uci_set", Args: []string{"netgrip.main.https_cert", certFile}},
+		{Kind: "uci_set", Args: []string{"netgrip.main.https_key", keyFile}},
+	})
+}
+
 // resolveSource vets the chosen pair and returns it. Nothing is written until
 // this succeeds, so a pair that cannot serve leaves the configuration alone.
 func resolveSource(source string) (certFile, keyFile string, err error) {

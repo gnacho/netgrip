@@ -53,6 +53,8 @@ export type {
   StorageProbe,
   StorageService,
   TCPResult,
+  AcmeCert,
+  AcmeProbe,
   TerminalProbe,
   TLSCertInfo,
   TLSCertsProbe,
