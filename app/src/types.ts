@@ -683,6 +683,37 @@ export interface ChannelPlan {
   confidence: string;
 }
 
+/** Procesos y arranque (#1084). */
+export interface ProcessEntry {
+  pid: number;
+  ppid: number;
+  name: string;
+  state: string;
+  rss_kb: number;
+  cpu_ticks: number;
+  cmdline?: string;
+  kernel: boolean;
+}
+
+export interface ProcessesProbe {
+  processes: ProcessEntry[];
+  total: number;
+  truncated: boolean;
+  load1?: string;
+}
+
+export interface StartupService {
+  name: string;
+  enabled: boolean;
+  s_link?: string;
+  k_link?: string;
+  script: boolean;
+}
+
+export interface StartupProbe {
+  services: StartupService[];
+}
+
 export interface OffloadProbe {
   applicable: boolean;
   software: boolean;

@@ -967,6 +967,21 @@ export const demoApi: typeof api = {
     return undefined;
   },
   offload: () => get(state.offload),
+  processes: () => get({
+    processes: [
+      { pid: 1, ppid: 0, name: "procd", state: "S", rss_kb: 1400, cpu_ticks: 120, cmdline: "/sbin/procd", kernel: false },
+      { pid: 812, ppid: 1, name: "netgrip", state: "S", rss_kb: 9800, cpu_ticks: 540, cmdline: "/usr/sbin/netgrip -listen 0.0.0.0 -port 8090", kernel: false },
+      { pid: 44, ppid: 2, name: "kworker/0:1", state: "S", rss_kb: 0, cpu_ticks: 33, kernel: true },
+    ],
+    total: 3,
+    truncated: false,
+  }),
+  startup: () => get({ services: demoStartup }),
+  setStartup: async ({ name, enabled }: { name: string; enabled: boolean }) => {
+    const svc = demoStartup.find((s) => s.name === name);
+    if (svc) svc.enabled = enabled;
+    return { status: "applied", rolled_back: false, state: { services: demoStartup } };
+  },
   setOffload: async (enabled) => { state.offload.software = enabled; return write(state.offload); },
   igmp: () => get(state.igmp),
   setIgmp: async (enabled) => { await wait(800, 1500); state.igmp.enabled = enabled; return { ...state.igmp }; },
@@ -1568,3 +1583,10 @@ function demoUsteerProfile() {
     }],
   };
 }
+
+const demoStartup: import("../types").StartupService[] = [
+  { name: "dnsmasq", enabled: true, s_link: "S19dnsmasq", script: true },
+  { name: "dropbear", enabled: true, s_link: "S19dropbear", script: true },
+  { name: "netgrip", enabled: true, s_link: "S95netgrip", script: true },
+  { name: "adguardhome", enabled: false, k_link: "K10adguardhome", script: true },
+];

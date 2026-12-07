@@ -343,6 +343,17 @@ const realApi = {
       body: JSON.stringify(opts),
     }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
+  processes: (signal?: AbortSignal) =>
+    request<import("./types").ProcessesProbe>("/api/processes", { signal }),
+  startup: (signal?: AbortSignal) =>
+    request<import("./types").StartupProbe>("/api/startup", { signal }),
+  setStartup: (edit: { name: string; enabled: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").StartupProbe>>("/api/startup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(edit),
+    }),
+
   setOffload: (enabled: boolean) =>
     request<import("./types").ModuleResult<import("./types").OffloadProbe>>("/api/offload", {
       method: "POST",
