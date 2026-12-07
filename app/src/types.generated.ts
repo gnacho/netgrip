@@ -13,6 +13,9 @@
 //   TCPResult                POST /api/diagnostics (tcp)
 //   Client                   GET /api/clients
 //   BanipProbe               GET /api/banip
+//   BanipStatus              GET /api/banip/status
+//   WANConfig                GET /api/wan/config
+//   PublicIP                 GET /api/wan/public-ip
 
 export interface BanipCatalogFeed {
   name: string;
@@ -86,6 +89,14 @@ export interface BanipSetStat {
   packets_out: number;
   local_allow: boolean;
   local_block: boolean;
+}
+
+/** GET /api/banip/status */
+export interface BanipStatus {
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  applicable: boolean;
 }
 
 export interface ChannelPlan {
@@ -200,6 +211,14 @@ export interface PingSample {
   error: boolean;
 }
 
+/** GET /api/wan/public-ip */
+export interface PublicIP {
+  ip: string;
+  iface: string;
+  source: string;
+  checked_at: number;
+}
+
 /** POST /api/diagnostics (tcp) */
 export interface TCPResult {
   host: string;
@@ -221,6 +240,21 @@ export interface TracerouteResult {
   host: string;
   hops: TraceHop[];
   missing_tool?: string;
+}
+
+/** GET /api/wan/config */
+export interface WANConfig {
+  iface?: string;
+  proto: "dhcp" | "static" | "pppoe";
+  device?: string;
+  ipaddr?: string;
+  netmask?: string;
+  gateway?: string;
+  dns?: string;
+  mtu?: string;
+  username?: string;
+  password?: string;
+  vlanid?: string;
 }
 
 export interface WifiChanNeighbor {
