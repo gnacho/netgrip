@@ -325,7 +325,7 @@ func banipReportCached() (string, bool) {
 	banipCache.Lock()
 	if banipCache.reportAt.IsZero() || time.Since(banipCache.reportAt) >= banipReportTTL {
 		banipCache.Unlock()
-		out, err := exec.Command("/etc/init.d/banip", "report").Output()
+		out, err := deadlineStdout(deadlineAction, "/etc/init.d/banip", "report")
 		banipCache.Lock()
 		banipCache.report, banipCache.reportOK = string(out), err == nil
 		banipCache.reportAt = time.Now()
@@ -438,7 +438,7 @@ func banipInstalled() bool {
 // banipGlobal parses `uci show banip` once (single fork, the pattern from
 // #343) and returns the global section options.
 func banipGlobal() map[string][]string {
-	out, err := exec.Command("uci", "show", "banip").Output()
+	out, err := deadlineOutput("uci", "show", "banip")
 	if err != nil {
 		return nil
 	}
@@ -849,7 +849,7 @@ func ProbeBanIP() *BanipProbe {
 	}()
 	go func() {
 		defer wg.Done()
-		if out, err := exec.Command("/etc/init.d/banip", "status").Output(); err == nil {
+		if out, err := deadlineOutput("/etc/init.d/banip", "status"); err == nil {
 			statusOut, statusOK = string(out), true
 		}
 	}()
