@@ -180,6 +180,19 @@ export default {
       portSlow: "{{port}} links at {{speed}}, below its {{max}} capability",
     },
   },
+  wwan: {
+    title: "WAN over USB",
+    hint: "Connect the phone by USB and turn on tethering, or plug a USB Ethernet adapter. The interface shows up here; using it creates a DHCP network in the wan zone with metric 20, so a wired WAN keeps priority.",
+    up: "link",
+    down: "no link",
+    usedAs: "in {{section}}",
+    use: "Use as WAN",
+    remove: "Remove",
+    modem: "{{proto}} modem",
+    modemNeeds: "needs the {{proto}} protocol (not configured from the panel)",
+    noneTitle: "No USB interface",
+    noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: the telephony ones are in Services.",
+  },
   repeater: {
     title: "Travel repeater",
     travelmateNote: "travelmate, OpenWrt's connection manager, does the work: it picks the uplink, handles the hotel portal and falls back to the previous link. This page only turns it on and adds networks.",
@@ -265,6 +278,10 @@ export default {
     demoNote: "The demo has no real terminal.",
   },
   help: {
+    wwan: {
+      title: "WAN over USB",
+      body: "A phone tethering over USB behaves like a normal WAN: DHCP, NAT and its default route. Metric 20 puts it behind the main WAN, so unplugging it loses nothing. LTE modems speaking qmi or mbim need their own protocol and are not configured here.",
+    },
     repeater: {
       title: "Travel repeater",
       body: "Turns the router into a client of another Wi-Fi and shares that connection: what a hotel calls a repeater. travelmate handles the captive portal and falls back to the good link if the new one fails.",
