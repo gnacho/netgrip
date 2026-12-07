@@ -2,6 +2,7 @@ package executor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -229,18 +230,23 @@ func Run(op Op) error {
 	if err := Validate(op); err != nil {
 		return err
 	}
+	// Every command runs under a deadline (#1046): a wedged uci, apk or init
+	// script must not hold the request that triggered it, and must not keep
+	// the process busy after its timeout kills it.
+	ctx, cancel := context.WithTimeout(context.Background(), commandDeadline(op.Kind))
+	defer cancel()
 	var cmd *exec.Cmd
 	switch op.Kind {
 	case "uci_set":
-		cmd = exec.Command("uci", "set", op.Args[0]+"="+op.Args[1])
+		cmd = command(ctx, "uci", "set", op.Args[0]+"="+op.Args[1])
 	case "uci_add_list":
-		cmd = exec.Command("uci", "add_list", op.Args[0]+"="+op.Args[1])
+		cmd = command(ctx, "uci", "add_list", op.Args[0]+"="+op.Args[1])
 	case "uci_del_list":
-		cmd = exec.Command("uci", "del_list", op.Args[0]+"="+op.Args[1])
+		cmd = command(ctx, "uci", "del_list", op.Args[0]+"="+op.Args[1])
 	case "uci_delete":
-		cmd = exec.Command("uci", "delete", op.Args[0])
+		cmd = command(ctx, "uci", "delete", op.Args[0])
 	case "uci_commit":
-		cmd = exec.Command("uci", "commit", op.Args[0])
+		cmd = command(ctx, "uci", "commit", op.Args[0])
 	case "uci_init":
 		path := filepath.Join(uciConfigDir, op.Args[0])
 		if _, err := os.Stat(path); err == nil {
@@ -255,45 +261,45 @@ func Run(op Op) error {
 		return nil
 	case "pkg_add":
 		if _, err := exec.LookPath("apk"); err == nil {
-			cmd = exec.Command("apk", append([]string{"add"}, op.Args...)...)
+			cmd = command(ctx, "apk", append([]string{"add"}, op.Args...)...)
 		} else {
 			// opkg needs the feed indexes in /var/opkg-lists; a freshly
 			// flashed router has none and `opkg install` fails with
 			// "Unknown package". Self-heal: refresh once when missing.
 			if opkgListsMissingDir(opkgListsDir) {
-				if out, err := exec.Command("opkg", "update").CombinedOutput(); err != nil {
+				if out, err := command(ctx, "opkg", "update").CombinedOutput(); err != nil {
 					return fmt.Errorf("pkg_add [opkg update]: %w (%s)", err, strings.TrimSpace(string(out)))
 				}
 			}
-			cmd = exec.Command("opkg", append([]string{"install"}, op.Args...)...)
+			cmd = command(ctx, "opkg", append([]string{"install"}, op.Args...)...)
 		}
 	case "pkg_del":
 		if _, err := exec.LookPath("apk"); err == nil {
-			cmd = exec.Command("apk", append([]string{"del"}, op.Args...)...)
+			cmd = command(ctx, "apk", append([]string{"del"}, op.Args...)...)
 		} else {
-			cmd = exec.Command("opkg", append([]string{"remove"}, op.Args...)...)
+			cmd = command(ctx, "opkg", append([]string{"remove"}, op.Args...)...)
 		}
 	case "apk_upgrade":
-		cmd = exec.Command("apk", append([]string{"upgrade"}, op.Args...)...)
+		cmd = command(ctx, "apk", append([]string{"upgrade"}, op.Args...)...)
 	case "wifi_reload":
-		cmd = exec.Command("wifi", append([]string{"reload"}, op.Args...)...)
+		cmd = command(ctx, "wifi", append([]string{"reload"}, op.Args...)...)
 	case "wifi_reconf":
-		cmd = exec.Command("wifi", append([]string{"reconf"}, op.Args...)...)
+		cmd = command(ctx, "wifi", append([]string{"reconf"}, op.Args...)...)
 	case "wifi_bounce":
-		if out, err := exec.Command("wifi", "down", op.Args[0]).CombinedOutput(); err != nil {
+		if out, err := command(ctx, "wifi", "down", op.Args[0]).CombinedOutput(); err != nil {
 			return fmt.Errorf("wifi down %s: %w (%s)", op.Args[0], err, strings.TrimSpace(string(out)))
 		}
 		// Give netifd a moment to actually tear the radio down: an
 		// immediate 'wifi up' after 'wifi down' races the teardown and
 		// leaves the radio dark (verified on 25.12, #452).
 		time.Sleep(2 * time.Second)
-		cmd = exec.Command("wifi", "up", op.Args[0])
+		cmd = command(ctx, "wifi", "up", op.Args[0])
 	case "ifup", "ifdown":
-		cmd = exec.Command(op.Kind, op.Args[0])
+		cmd = command(ctx, op.Kind, op.Args[0])
 	case "ip_link":
-		cmd = exec.Command("ip", "link", "set", op.Args[0], op.Args[1])
+		cmd = command(ctx, "ip", "link", "set", op.Args[0], op.Args[1])
 	case "initd":
-		cmd = exec.Command("/etc/init.d/"+op.Args[0], op.Args[1])
+		cmd = command(ctx, "/etc/init.d/"+op.Args[0], op.Args[1])
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -308,6 +314,40 @@ func Run(op Op) error {
 		return fmt.Errorf("%s %v: %w (%s)", op.Kind, op.Args, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// Command deadlines (#1046). Package operations talk to the network and write
+// flash, so they get minutes; wireless and interface changes restart daemons,
+// so they get a minute or two; uci and ip are local and fast. A map so tests
+// can shorten a deadline without waiting.
+var kindDeadlines = map[string]time.Duration{
+	"pkg_add":     5 * time.Minute,
+	"pkg_del":     5 * time.Minute,
+	"apk_upgrade": 10 * time.Minute,
+	"wifi_reload": 90 * time.Second,
+	"wifi_reconf": 90 * time.Second,
+	"wifi_bounce": 90 * time.Second,
+	"ifup":        60 * time.Second,
+	"ifdown":      60 * time.Second,
+	"initd":       60 * time.Second,
+}
+
+const defaultCommandTimeout = 15 * time.Second
+
+func commandDeadline(kind string) time.Duration {
+	if d, ok := kindDeadlines[kind]; ok {
+		return d
+	}
+	return defaultCommandTimeout
+}
+
+// command builds a command bound to ctx. WaitDelay makes Wait return even when
+// a child left a pipe open, which is what keeps a killed script from parking
+// the goroutine forever.
+func command(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
+	return cmd
 }
 
 // uciEntryNotFound reports whether uci printed its "Entry not found" error,

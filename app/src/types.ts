@@ -639,6 +639,22 @@ export interface WifiChanProbe {
   down_radios: string[];
 }
 
+/** DFS radar detections the Wi-Fi drivers logged (#1052). "No detections"
+ *  and "could not read the log" are different states: log_read tells them
+ *  apart. */
+export interface RadarEvent {
+  time?: string;
+  device?: string;
+  channel?: number;
+  freq_mhz?: number;
+  line: string;
+}
+
+export interface RadarReport {
+  events: RadarEvent[];
+  log_read: boolean;
+}
+
 export interface WifiChanRadio {
   radio: string;
   band: string;

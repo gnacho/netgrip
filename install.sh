@@ -166,6 +166,33 @@ if [ -z "$ASSET" ]; then
 fi
 say "downloading $URL"
 
+# --------------------------------------------------------------- integrity --
+# Every asset ships with a <asset>.sha256 sidecar (deploy/sign-release.go).
+# Compare it before handing the file to the package manager: a partial or
+# mixed-up download is caught here, and so is an asset that does not match
+# what the release published. The sidecar comes over the same HTTPS channel,
+# so this checks the file, not who published it (#1045).
+verify_asset() {
+  _asset=$1
+  _sidecar_url="${ASSET_BASE%/}/$_asset.sha256"
+  if ! fetch "$_sidecar_url" "$TMP/$_asset.sha256"; then
+    say "WARNING: no checksum published for $_asset, installing without verification"
+    return 0
+  fi
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    say "WARNING: sha256sum not available, installing without verification"
+    return 0
+  fi
+  _want=$(awk 'NR == 1 { print $1; exit }' "$TMP/$_asset.sha256")
+  _got=$(sha256sum "$TMP/$_asset" | awk 'NR == 1 { print $1; exit }')
+  if [ -z "$_want" ] || [ "$_want" != "$_got" ]; then
+    die 5 "checksum mismatch for $_asset: the download is corrupt or does not match the release"
+  fi
+  say "checksum verified"
+}
+verify_asset "$ASSET"
+
+
 # --------------------------------------------------------------- install --
 case "$PKGR" in
   apk)
