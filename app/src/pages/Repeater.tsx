@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Radio } from "lucide-react";
 import { api } from "../api";
-import type { RepeaterProbe } from "../types";
+import type { RepeaterProbe, RepeaterScan } from "../types";
 import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** Repetidor de viaje (#1101). El trabajo lo hace travelmate: esta página
@@ -17,6 +17,8 @@ export function RepeaterPage() {
   const [ssid, setSsid] = useState("");
   const [key, setKey] = useState("");
   const [radio, setRadio] = useState("");
+  const [scan, setScan] = useState<RepeaterScan[]>();
+  const [scanning, setScanning] = useState(false);
 
   const load = useCallback(() => {
     api.repeater().then(setProbe).catch(() => setProbe(undefined));
@@ -46,6 +48,23 @@ export function RepeaterPage() {
       setRadio("");
       push({ tone: "ok", text: t("repeater.saved") });
     });
+  };
+
+  const runScan = async () => {
+    setScanning(true);
+    try {
+      const res = await api.repeaterScan();
+      setScan(res.scan ?? []);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const pick = (row: RepeaterScan) => {
+    setSsid(row.ssid);
+    if (probe?.radio) setRadio(probe.radio);
   };
 
   if (!probe) return <Card title={t("repeater.title")} icon={Radio}><SkeletonRows rows={4} /></Card>;
@@ -93,6 +112,36 @@ export function RepeaterPage() {
               </li>
             ))}
           </ul>
+        </div>
+
+        <div className="border-t border-border pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => void runScan()} loading={scanning} disabled={busy}>
+              {t("repeater.scan")}
+            </Button>
+            <span className="text-small text-muted">{t("repeater.scanHint")}</span>
+          </div>
+          {scan && (
+            scan.length === 0 ? (
+              <p className="mt-2 text-small text-muted">{t("repeater.scanEmpty")}</p>
+            ) : (
+              <ul className="mt-2 max-h-64 divide-y divide-border/60 overflow-y-auto">
+                {scan.map((row, i) => (
+                  <li key={`${row.bssid || row.ssid}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+                    <span className="font-medium">{row.hidden ? t("repeater.hidden") : row.ssid || "—"}</span>
+                    <span className="text-muted">{t("repeater.scanQuality", { q: row.quality })}</span>
+                    {row.channel ? <span className="text-muted">ch{row.channel}</span> : null}
+                    <Pill tone={row.encrypted ? "muted" : "warn"}>{row.encrypted ? t("repeater.encrypted") : t("repeater.open")}</Pill>
+                    {!row.hidden && (
+                      <Button className="ml-auto" size="sm" variant="ghost" onClick={() => pick(row)}>
+                        {t("repeater.pick")}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
         </div>
 
         <form className="grid grid-cols-1 gap-3 border-t border-border pt-4 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); add(); }}>

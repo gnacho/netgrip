@@ -45,6 +45,7 @@ export type {
   ProcessesProbe,
   PublicIP,
   RepeaterProbe,
+  RepeaterScan,
   RepeaterUplink,
   StartupProbe,
   StartupService,
