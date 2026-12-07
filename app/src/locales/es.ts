@@ -1674,6 +1674,10 @@ export default {
   },
   channels: {
     title: "Canales",
+    historyTitle: "Últimos cambios de canal",
+    historyRolledBack: "revertido",
+    historyReason_manual: "manual",
+    historyReason_auto: "automático",
     this: "este {{machine}}",
     meshTitle: "Tus puntos WiFi",
     meshNode: "{{radios}} radios · {{stations}} dispositivos",

@@ -57,6 +57,7 @@ export type {
   WANConfig,
   WanStatus,
   WebDAVProbe,
+  WifiChanMove,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
