@@ -1,11 +1,13 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -167,4 +169,62 @@ func SetRepeaterEnabled(enable bool) (*RepeaterProbe, bool, error) {
 	}
 	after := ProbeRepeater()
 	return &after, false, nil
+}
+
+// RepeaterScan is one nearby network as travelmate's scan reports it
+// (src/scan.uc writes the array to /var/run/travelmate/travelmate.scan).
+type RepeaterScan struct {
+	SSID      string `json:"ssid"`
+	BSSID     string `json:"bssid,omitempty"`
+	Channel   int    `json:"channel,omitempty"`
+	Quality   int    `json:"quality"`
+	Hidden    bool   `json:"hidden,omitempty"`
+	Encrypted bool   `json:"encrypted"`
+}
+
+// travelmateScanPath is a var so tests can point it at a temp file.
+var travelmateScanPath = "/var/run/travelmate/travelmate.scan"
+
+// parseRepeaterScan reads the scan file: a JSON array already ranked by
+// travelmate (quality descending), with a hidden SSID as an empty name.
+func parseRepeaterScan(raw []byte) []RepeaterScan {
+	var rows []struct {
+		SSID      string `json:"ssid"`
+		BSSID     string `json:"bssid"`
+		Channel   int    `json:"channel"`
+		Quality   int    `json:"quality"`
+		Hidden    bool   `json:"hidden"`
+		Encrypted bool   `json:"encrypted"`
+	}
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return []RepeaterScan{}
+	}
+	out := make([]RepeaterScan, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, RepeaterScan{
+			SSID:      r.SSID,
+			BSSID:     r.BSSID,
+			Channel:   r.Channel,
+			Quality:   r.Quality,
+			Hidden:    r.Hidden,
+			Encrypted: r.Encrypted,
+		})
+	}
+	return out
+}
+
+// ScanRepeater asks travelmate to scan and returns the ranked list. The scan
+// takes seconds (it is a real iw scan per radio), so it gets its own budget.
+func ScanRepeater() ([]RepeaterScan, error) {
+	if _, err := os.Stat(travelmateInit); err != nil {
+		return nil, fmt.Errorf("travelmate is not installed")
+	}
+	if _, err := deadlineStdout(60*time.Second, travelmateInit, "scan"); err != nil {
+		return nil, fmt.Errorf("travelmate scan: %w", err)
+	}
+	raw, err := os.ReadFile(travelmateScanPath)
+	if err != nil {
+		return nil, fmt.Errorf("read scan result: %w", err)
+	}
+	return parseRepeaterScan(raw), nil
 }
