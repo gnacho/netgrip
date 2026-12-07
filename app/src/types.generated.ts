@@ -19,6 +19,7 @@
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
+//   StorageProbe             GET /api/storage
 
 export interface BanipCatalogFeed {
   name: string;
@@ -236,6 +237,37 @@ export interface PublicIP {
   checked_at: number;
 }
 
+export interface StorageDevice {
+  name: string;
+  path: string;
+  fs_type: string;
+  size_bytes: number;
+  used_bytes: number;
+  free_bytes: number;
+  mount_point?: string;
+  managed: boolean;
+}
+
+/** GET /api/storage */
+export interface StorageProbe {
+  applicable: boolean;
+  supported: boolean;
+  usb_present: boolean;
+  usb_storage_loaded: boolean;
+  devices: StorageDevice[];
+  services: StorageService[];
+  webdav?: WebDAVProbe;
+}
+
+export interface StorageService {
+  name: string;
+  running: boolean;
+  enabled: boolean;
+  installed: boolean;
+  available: boolean;
+  paths: string[];
+}
+
 /** POST /api/diagnostics (tcp) */
 export interface TCPResult {
   host: string;
@@ -315,6 +347,19 @@ export interface WanStatus {
   ipv4: string[];
   gateway?: string;
   dns: string[];
+}
+
+export interface WebDAVProbe {
+  applicable: boolean;
+  installed: boolean;
+  available: boolean;
+  running: boolean;
+  enabled: boolean;
+  user: string;
+  port: number;
+  read_only: boolean;
+  paths: string[];
+  url: string;
 }
 
 export interface WifiChanNeighbor {
