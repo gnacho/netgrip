@@ -1,4 +1,4 @@
-import { ClientsCard, HealthHero, LiveTrafficCard } from "./cards";
+import { ClientsCard, HealthHero, LiveTrafficCard, ResourcesCard } from "./cards";
 import { EthPortsCard } from "../ports/EthPortsCard";
 import { SpeedtestCard } from "./SpeedtestCard";
 import type { OverviewVariantProps } from "./props";
@@ -17,6 +17,9 @@ export function ApOverview(props: OverviewVariantProps) {
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
         wireless={wireless} ports={ethports} iot={iot} guest={guest} ap role="ap" />
       <LiveTrafficCard />
+      {/* CPU, memoria y disco: un AP también es una caja Linux y se satura
+          por su cuenta (#1111). */}
+      <ResourcesCard system={system} />
       {/* Lo que gestiona un AP: sus bocas y clientes asociados. */}
       <EthPortsCard ports={ethports} />
       <ClientsCard onNavigate={onNavigate} wireless={wireless} role="ap" className="md:col-span-7" />
