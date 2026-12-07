@@ -1676,6 +1676,10 @@ export default {
   },
   channels: {
     title: "Channels",
+    historyTitle: "Recent channel changes",
+    historyRolledBack: "rolled back",
+    historyReason_manual: "manual",
+    historyReason_auto: "automatic",
     this: "this {{machine}}",
     meshTitle: "Your access points",
     meshNode: "{{radios}} radios · {{stations}} devices",

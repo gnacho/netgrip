@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Radar, Radio, WifiOff } from "lucide-react";
+import { History, Radar, Radio, WifiOff } from "lucide-react";
 import { api, HttpError } from "../api";
-import type { ChannelScore, UsteerAP, WifiChanRadio } from "../types";
+import type { ChannelScore, UsteerAP, WifiChanMove, WifiChanRadio } from "../types";
 import { Banner, Button, Card, EmptyState, Pill, Skeleton } from "../components/ui";
 import { fmtTime, signalColor } from "../lib/format";
 
@@ -58,6 +58,7 @@ export function ChannelsPage({ aps, onOpenWifi }: { aps?: UsteerAP[]; onOpenWifi
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string>(); // bssid, para la fila de malla
   const [radios, setRadios] = useState<WifiChanRadio[]>();
+  const [history, setHistory] = useState<WifiChanMove[]>([]);
   const [downRadios, setDownRadios] = useState<string[]>([]);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<ScanError>();
@@ -89,6 +90,7 @@ export function ChannelsPage({ aps, onOpenWifi }: { aps?: UsteerAP[]; onOpenWifi
     try {
       const r = await api.wifiChan(ctrl.signal);
       setRadios(r.radios ?? []);
+      setHistory(r.history ?? []);
       setDownRadios(r.down_radios ?? []);
       setLastScan(Date.now());
     } catch (e) {
@@ -204,6 +206,7 @@ export function ChannelsPage({ aps, onOpenWifi }: { aps?: UsteerAP[]; onOpenWifi
         </Card>
       ) : (
         <>
+          {history.length > 0 && <HistoryCard moves={history} index={active.length + withoutPlan.length + 1} />}
           {active.map((r, i) => <RadioPlanCard key={r.radio} radio={r} index={i + 1} />)}
           {withoutPlan.map((r, i) => (
             <Card
@@ -219,6 +222,31 @@ export function ChannelsPage({ aps, onOpenWifi }: { aps?: UsteerAP[]; onOpenWifi
         </>
       )}
     </div>
+  );
+}
+
+
+/** Últimos cambios de canal (#1110): qué se movió, cuándo y si cuajó. Sin
+ *  esto, un salto a las 3 de la mañana solo dejaba un renglón en el log. */
+function HistoryCard({ moves, index }: { moves: WifiChanMove[]; index: number }) {
+  const { t } = useTranslation();
+  return (
+    <Card index={index} title={t("channels.historyTitle")} icon={History} iconTone="muted">
+      <ul className="divide-y divide-border/60">
+        {moves.slice(0, 10).map((m, i) => (
+          <li key={`${m.radio}-${m.at}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
+            <span className="font-medium">{m.radio}</span>
+            <span className="font-mono">
+              {m.from_channel ? `ch${m.from_channel} → ` : ""}ch{m.to_channel}
+            </span>
+            {m.to_width ? <span className="text-muted">{m.to_width} MHz</span> : null}
+            {m.reason ? <span className="text-muted">{t(`channels.historyReason_${m.reason}`, { defaultValue: m.reason })}</span> : null}
+            {m.rolled_back && <Pill tone="warn">{t("channels.historyRolledBack")}</Pill>}
+            <span className="ml-auto text-muted">{new Date(m.at * 1000).toLocaleString()}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
