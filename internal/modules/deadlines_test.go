@@ -3,6 +3,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -131,5 +132,49 @@ printf "firewall.netgrip_block_11_22_33_44_55_66.src_mac='11:22:33:44:55:66'\n"
 	}
 	if got["11:22:33:44:55:66"] {
 		t.Fatalf("got %v, a manual block must not be reported as parental", got)
+	}
+}
+
+// ensureTc probes `tc -V` before deciding tc works: a wedged tc must cost the
+// deadline, not the page that flipped the storm switch (#1046).
+func TestTcInstalledEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "tc"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if tcInstalled() {
+		t.Fatal("a hung tc must not be reported as working")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("tcInstalled took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The QoS snapshot is parsed back on rollback: stdout must survive the
+// conversion untouched.
+func TestSnapshotNftRulesetKeepsStdout(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf 'table inet netgrip_qos {\\n}\\n'; echo warning >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "nft"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	got, err := snapshotNftRuleset()
+	if err != nil {
+		t.Fatalf("snapshotNftRuleset: %v", err)
+	}
+	if !strings.Contains(got, "table inet netgrip_qos") {
+		t.Fatalf("snapshot = %q, want the ruleset text", got)
+	}
+	if strings.Contains(got, "warning") {
+		t.Fatalf("snapshot = %q, stderr leaked into the ruleset", got)
 	}
 }

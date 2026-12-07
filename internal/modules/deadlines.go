@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,17 @@ func deadlineStdout(timeout time.Duration, name string, args ...string) ([]byte,
 // shown or matched.
 func deadlineCombined(timeout time.Duration, name string, args ...string) ([]byte, error) {
 	return deadlineRun(timeout, true, name, args...)
+}
+
+// deadlineStdin is deadlineCombined with a pipe on stdin, for the calls that
+// restore a ruleset from a string (nft -f -).
+func deadlineStdin(timeout time.Duration, input, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
+	cmd.Stdin = strings.NewReader(input)
+	return cmd.CombinedOutput()
 }
 
 func deadlineRun(timeout time.Duration, combined bool, name string, args ...string) ([]byte, error) {
