@@ -545,6 +545,15 @@ export interface DNSConfig {
   adguard_installed: boolean;
   adguard_running: boolean;
   adguard_protection: boolean;
+  /** Guardia DNS (#1085): engaged = dnsmasq responde desde sus upstreams
+   *  porque AdGuard Home dejo de contestar. */
+  adguard_fallback?: {
+    protected: boolean;
+    engaged: boolean;
+    servers?: string[];
+    last_probe?: number;
+    last_ok: boolean;
+  };
   adguard_has_backup: boolean;
   /** Redirect of LAN DNS straight to AdGuard (#671), so its statistics see
    *  each device instead of the router. */

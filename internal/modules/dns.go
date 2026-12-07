@@ -40,6 +40,9 @@ type DNSConfig struct {
 	// queries that go through them bypass AdGuard filtering and statistics
 	// (#673).
 	AdGuardOtherForwarders []string `json:"adguard_other_forwarders"`
+	// AdGuardFallback is the DNS guard (#1085): engaged means dnsmasq is
+	// answering from its own upstreams because AdGuard stopped answering.
+	AdGuardFallback AdGuardFallbackStatus `json:"adguard_fallback"`
 	// AdGuardCredentials reports who owns the web credential (#424):
 	// "managed" (NetGrip provisioned it, the card can show and rotate it),
 	// "external" (users NetGrip did not write, never touched) or "none".
@@ -88,6 +91,7 @@ func ProbeDNS() *DNSConfig {
 		AdGuardProtection:      protection,
 		AdGuardHasBackup:       loadAdGuardBackup() != nil,
 		AdGuardOtherForwarders: adGuardOtherForwarders(st.servers),
+		AdGuardFallback:        adGuardFallbackStatusFor(st, loadAdGuardFallbackState()),
 		Hosts:                  parseHostsFile(hostsPath()),
 	}
 	c.AdGuardInstalled = pkgInstalled("adguardhome")
