@@ -1,3 +1,4 @@
+import type { BanipReport } from "./types.generated";
 export interface Board {
   model: string;
   hostname: string;
@@ -954,37 +955,8 @@ export interface BanipCatalogFeed {
   custom: boolean;
 }
 
-export interface BanipSetStat {
-  name: string;
-  elements: number;
-  packets_in: number;
-  packets_out: number;
-  local_allow: boolean;
-  local_block: boolean;
-}
 
-export interface BanipDos {
-  syn_packets: number;
-  udp_packets: number;
-  icmp_packets: number;
-  invalid_ct_packets: number;
-  invalid_tcp_packets: number;
-  syn_limit: number;
-  udp_limit: number;
-  icmp_limit: number;
-}
 
-export interface BanipReport {
-  parsed: boolean;
-  timestamp: string;
-  sets: BanipSetStat[];
-  total_ips: number;
-  packets_in: number;
-  packets_out: number;
-  auto_allow: number;
-  auto_block: number;
-  dos: BanipDos;
-}
 
 /** Low-RAM-after-last-run warning. Dismissible per run: `last_run` is the
  * dismiss identifier, so a new banIP run shows the warning again. */
@@ -2207,6 +2179,9 @@ export interface SNMPVLANProbe {
 
 /** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
 export type {
+  BanipDos,
+  BanipReport,
+  BanipSetStat,
   ChannelPlan,
   ChannelScore,
   NlbwmonProbe,
