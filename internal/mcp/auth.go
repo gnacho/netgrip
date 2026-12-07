@@ -3,11 +3,12 @@ package mcp
 import (
 	"encoding/json"
 	"net/http"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gnacho/netgrip/internal/execx"
 )
 
 // UCI keys that control the MCP endpoint. Everything lives in UCI (not in
@@ -21,8 +22,12 @@ const (
 
 // uciGet reads one UCI option. A variable so tests can stub it: on a dev
 // machine without uci it returns "" and the endpoint stays dark.
-var uciGet = func(key string) string {
-	out, err := exec.Command("uci", "-q", "get", key).Output()
+var uciGet = uciGetReal
+
+// uciGetReal is the implementation the panel runs; it stays reachable for the
+// deadline test even when a test stubs the variable.
+func uciGetReal(key string) string {
+	out, err := execx.Output(execx.Probe, "uci", "-q", "get", key)
 	if err != nil {
 		return ""
 	}
