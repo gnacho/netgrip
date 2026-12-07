@@ -20,6 +20,7 @@
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
 //   StorageProbe             GET /api/storage
+//   DNSConfig                GET /api/dns
 
 export interface BanipCatalogFeed {
   name: string;
@@ -166,6 +167,36 @@ export interface DNSAnswer {
   ttl?: number;
 }
 
+/** GET /api/dns */
+export interface DNSConfig {
+  applicable: boolean;
+  rebind_protection: boolean;
+  override_dns: boolean;
+  dns_vpn_local: boolean;
+  force_dns: boolean;
+  adguard_active: boolean;
+  adguard_installed: boolean;
+  adguard_running: boolean;
+  adguard_protection: boolean;
+  adguard_has_backup: boolean;
+  adguard_dns_port?: number;
+  adguard_clients: boolean;
+  adguard_other_forwarders: string[];
+  adguard_credentials?: "managed" | "external" | "none";
+  doh_enabled: boolean;
+  doh_upstreams: string[];
+  doh_providers: DohProvider[];
+  hosts: HostEntry[];
+  adguard_rss_kb?: number;
+  adguard_peak_rss_kb?: number;
+  adguard_mem_total_kb?: number;
+  adguard_mem_available_kb?: number;
+  adguard_rules?: number;
+  adguard_lists?: number;
+  adguard_memory_warning?: boolean;
+  adguard_rules_warning?: boolean;
+}
+
 /** POST /api/diagnostics (dns) */
 export interface DNSResult {
   query: string;
@@ -174,6 +205,16 @@ export interface DNSResult {
   raw?: string;
   parsed: boolean;
   missing_tool?: string;
+}
+
+export interface DohProvider {
+  id: string;
+  url: string;
+}
+
+export interface HostEntry {
+  ip: string;
+  hostname: string;
 }
 
 export interface ModuleConfirm {

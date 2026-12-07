@@ -496,10 +496,6 @@ export interface LANConfig {
   reservations: Reservation[];
 }
 
-export interface HostEntry {
-  ip: string;
-  hostname: string;
-}
 
 /** Clock state of the router (#822). Zone may be "" on an image that never
  *  set one, which is what leaves every date in the panel in UTC. */
@@ -520,45 +516,6 @@ export interface TimeZone {
   label: string;
 }
 
-export interface DNSConfig {
-  applicable: boolean;
-  rebind_protection: boolean;
-  override_dns: boolean;
-  dns_vpn: boolean;
-  force_dns: boolean;
-  adguard_active: boolean;
-  adguard_installed: boolean;
-  adguard_running: boolean;
-  adguard_protection: boolean;
-  adguard_has_backup: boolean;
-  /** Redirect of LAN DNS straight to AdGuard (#671), so its statistics see
-   *  each device instead of the router. */
-  adguard_clients: boolean;
-  /** Global dnsmasq servers other than the AdGuard listener. With noresolv set
-   *  they are still used, so their queries bypass AdGuard (#673). */
-  adguard_other_forwarders?: string[];
-  adguard_dns_port?: number;
-  /** Credential ownership (#424): "managed" (panel can show/rotate),
-   *  "external" (set up in AdGuard itself, never touched) or "none". */
-  adguard_credentials?: string;
-  /** DoH (#364): active upstreams, current list (capped at 8) and the
-   *  provider presets the UI offers (backend single source of truth). */
-  doh_enabled: boolean;
-  doh_upstreams: string[];
-  doh_providers: { id: string; url: string }[];
-  hosts: HostEntry[];
-  /** Memoria y listas de AdGuard (#1016). AdGuard duplica los filtros
-   *  mientras actualiza una lista, así que el pico decide si el router
-   *  aguanta la siguiente actualización. */
-  adguard_rss_kb?: number;
-  adguard_peak_rss_kb?: number;
-  adguard_mem_total_kb?: number;
-  adguard_mem_available_kb?: number;
-  adguard_rules?: number;
-  adguard_lists?: number;
-  adguard_memory_warning?: boolean;
-  adguard_rules_warning?: boolean;
-}
 
 export interface AdGuardCredentials {
   state: string;
@@ -1973,7 +1930,10 @@ export type {
   ChannelScore,
   Client,
   DNSAnswer,
+  DNSConfig,
   DNSResult,
+  DohProvider,
+  HostEntry,
   ModuleConfirm,
   ModuleResult,
   NlbwmonProbe,
