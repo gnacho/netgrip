@@ -333,6 +333,8 @@ export const demoApi: typeof api = {
   setMode: async (target) => { state.mode.mode = target; return write({ ...state.mode }); },
 
   // servicios
+  terminal: () => get({ available: true, running: false }),
+  setTerminal: async (enabled: boolean) => ({ status: "applied", state: { available: true, running: enabled } }),
   ipv6Passthrough: () => get({ available: true, enabled: false, upstream: "wan6", prefix: "2001:db8:1234:5600::/56" }),
   setIPv6Passthrough: async (enabled: boolean) => {
     demoPassthrough.enabled = enabled;
