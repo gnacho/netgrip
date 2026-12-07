@@ -1569,57 +1569,11 @@ export interface PortSecurityProbe {
   mac_limit_supported?: boolean;
 }
 
-export interface StorageDevice {
-  name: string;
-  path: string;
-  fs_type: string;
-  size_bytes: number;
-  used_bytes: number;
-  free_bytes: number;
-  mount_point?: string;
-  /** La entrada de fstab la creó el panel: se puede desmontar desde aquí. */
-  managed: boolean;
-}
 
-export interface StorageService {
-  name: string;
-  running: boolean;
-  enabled: boolean;
-  /** El paquete está instalado. Si no, la página ofrece instalarlo. */
-  installed: boolean;
-  /** El paquete existe en los repos del router. */
-  available: boolean;
-  /** Carpetas que comparte el servicio. */
-  paths: string[];
-}
 
 /** Estado del servicio WebDAV (#826): lighttpd con mod_webdav sirviendo las
  *  carpetas del disco con usuario y contraseña. */
-export interface WebDAVProbe {
-  applicable: boolean;
-  installed: boolean;
-  available: boolean;
-  running: boolean;
-  enabled: boolean;
-  user: string;
-  port: number;
-  read_only: boolean;
-  paths: string[];
-  url: string;
-}
 
-export interface StorageProbe {
-  applicable: boolean;
-  /** El equipo tiene buses USB aunque no haya ningún disco conectado. */
-  supported: boolean;
-  /** Hay un dispositivo USB conectado (no un hub). */
-  usb_present: boolean;
-  /** El kernel tiene el controlador de almacenamiento USB cargado. */
-  usb_storage_loaded: boolean;
-  devices: StorageDevice[];
-  services: StorageService[];
-  webdav?: WebDAVProbe;
-}
 
 export interface MACACLPort {
   port: string;
@@ -2027,6 +1981,9 @@ export type {
   PingResult,
   PingSample,
   PublicIP,
+  StorageDevice,
+  StorageProbe,
+  StorageService,
   TCPResult,
   TraceHop,
   TracerouteResult,
@@ -2035,6 +1992,7 @@ export type {
   UpnpRule,
   WANConfig,
   WanStatus,
+  WebDAVProbe,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
