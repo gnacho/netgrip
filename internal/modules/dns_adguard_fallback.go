@@ -40,6 +40,36 @@ type adGuardFallbackState struct {
 	Servers []string `json:"servers,omitempty"` // upstreams this guard added
 	Fails   int      `json:"fails"`
 	Oks     int      `json:"oks"`
+	// LastProbe is when the guard last asked the listener, in unix seconds,
+	// and LastProbeOK its verdict: the panel shows both so "filtering off"
+	// can say when that was decided.
+	LastProbe   int64 `json:"last_probe,omitempty"`
+	LastProbeOK bool  `json:"last_probe_ok"`
+}
+
+// AdGuardFallbackStatus is the read-only view of the guard.
+type AdGuardFallbackStatus struct {
+	// Protected: dnsmasq currently forwards to the local AdGuard listener.
+	Protected bool     `json:"protected"`
+	Engaged   bool     `json:"engaged"`
+	Servers   []string `json:"servers,omitempty"`
+	LastProbe int64    `json:"last_probe,omitempty"`
+	LastOK    bool     `json:"last_ok"`
+}
+
+func adGuardFallbackStatusFor(st dnsmasqState, fb adGuardFallbackState) AdGuardFallbackStatus {
+	return AdGuardFallbackStatus{
+		Protected: adGuardProtected(st),
+		Engaged:   fb.Engaged,
+		Servers:   fb.Servers,
+		LastProbe: fb.LastProbe,
+		LastOK:    fb.LastProbeOK,
+	}
+}
+
+// AdGuardFallbackStatusNow reads the live state for the panel.
+func AdGuardFallbackStatusNow() AdGuardFallbackStatus {
+	return adGuardFallbackStatusFor(dnsmasqStateNow(), loadAdGuardFallbackState())
 }
 
 func loadAdGuardFallbackState() adGuardFallbackState {
@@ -190,6 +220,8 @@ func EvaluateAdGuardDNS() error {
 		port = backup.Port
 	}
 	err := probeAdGuardDNS(net.JoinHostPort(adGuardProbeHost, fmt.Sprint(port)), adGuardProbeDomain, adGuardProbeTimeout)
+	st.LastProbe = time.Now().Unix()
+	st.LastProbeOK = err == nil
 	engage, release := st.observe(err == nil)
 	switch {
 	case engage:

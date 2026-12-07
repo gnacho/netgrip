@@ -255,6 +255,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/dns/adguard/action", s.requireAuth(s.handleAdGuardAction))
 	s.mux.HandleFunc("GET /api/dns/adguard/credentials", s.requireAuth(s.handleAdGuardCredentials))
 	s.mux.HandleFunc("POST /api/dns/adguard/protection", s.requireAuth(s.handleAdGuardProtection))
+	s.mux.HandleFunc("GET /api/dns/adguard/fallback", s.requireAuth(s.handleAdGuardFallbackGet))
 	s.mux.HandleFunc("POST /api/dns/adguard/forwarders", s.requireAuth(s.handleAdGuardForwarders))
 	s.mux.HandleFunc("POST /api/dns/adguard/clients", s.requireAuth(s.handleAdGuardClients))
 	s.mux.HandleFunc("POST /api/dns/doh/action", s.requireAuth(s.handleAdGuardDoH))
@@ -2441,6 +2442,13 @@ func (s *Server) handleAdGuardAction(w http.ResponseWriter, r *http.Request) {
 // it (#424).
 func (s *Server) handleAdGuardCredentials(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.AdGuardCredentialsNow())
+}
+
+// handleAdGuardFallbackGet reports the DNS guard: whether dnsmasq is
+// answering from its own upstreams because AdGuard Home stopped answering
+// (#1085).
+func (s *Server) handleAdGuardFallbackGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.AdGuardFallbackStatusNow())
 }
 
 func (s *Server) handleAdGuardProtection(w http.ResponseWriter, r *http.Request) {

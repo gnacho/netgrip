@@ -2221,6 +2221,7 @@ export default {
     dnsVpnShort: "DNS through the VPN",
     dnsVpnDesc: "When the VPN is on, lookups go through it too (more private).",
     vpnInactive: "No VPN is active right now.",
+    fallbackNote: "AdGuard Home is not answering: filtering is off and DNS keeps working through {{servers}}. It returns by itself once AdGuard answers.",
     adguardNote: "AdGuard Home handles your network DNS: these DNS settings do not apply.",
     adguardOpen: "Open AdGuard Home",
     forceShort: "Override client DNS",

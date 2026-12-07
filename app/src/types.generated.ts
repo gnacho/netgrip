@@ -32,6 +32,14 @@ export interface AdGuardCredentials {
   password?: string;
 }
 
+export interface AdGuardFallbackStatus {
+  protected: boolean;
+  engaged: boolean;
+  servers?: string[];
+  last_probe?: number;
+  last_ok: boolean;
+}
+
 export interface BanipCatalogFeed {
   name: string;
   descr: string;
@@ -192,6 +200,7 @@ export interface DNSConfig {
   adguard_dns_port?: number;
   adguard_clients: boolean;
   adguard_other_forwarders: string[];
+  adguard_fallback: AdGuardFallbackStatus;
   adguard_credentials?: "managed" | "external" | "none";
   doh_enabled: boolean;
   doh_upstreams: string[];

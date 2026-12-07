@@ -445,6 +445,7 @@ export const demoDns: T.DNSConfig = {
   override_dns: false,
   dns_vpn_local: false,
   adguard_other_forwarders: [],
+  adguard_fallback: { protected: true, engaged: false, last_ok: true },
   force_dns: false,
   adguard_active: true,
   adguard_installed: true,
