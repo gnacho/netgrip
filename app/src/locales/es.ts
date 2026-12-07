@@ -2209,6 +2209,7 @@ export default {
     dnsVpnShort: "DNS por la VPN",
     dnsVpnDesc: "Cuando la VPN está activa, las búsquedas también van por ella (más privado).",
     vpnInactive: "No hay ninguna VPN activa ahora mismo.",
+    fallbackNote: "AdGuard Home no contesta: el filtrado está apagado y el DNS sigue funcionando con {{servers}}. Vuelve solo cuando AdGuard responda.",
     adguardNote: "AdGuard Home gestiona el DNS de tu red: estos ajustes de DNS no se aplican.",
     adguardOpen: "Abrir AdGuard Home",
     forceShort: "Anular DNS de los clientes",
