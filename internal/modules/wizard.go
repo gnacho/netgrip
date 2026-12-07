@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 )
 
@@ -13,7 +12,7 @@ type WizardState struct {
 
 func ProbeWizard() *WizardState {
 	completed := false
-	if out, err := exec.Command("uci", "-q", "get", "netgrip.wizard.completed").Output(); err == nil {
+	if out, err := deadlineOutput("uci", "-q", "get", "netgrip.wizard.completed"); err == nil {
 		completed = strings.TrimSpace(string(out)) == "1"
 	}
 	mode := ProbeMode().Mode
@@ -31,11 +30,12 @@ func setWizardCompleted(v string) error {
 	if err := ensureWizardSection(); err != nil {
 		return err
 	}
-	out, err := exec.Command("uci", "set", "netgrip.wizard.completed="+v).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "uci", "set", "netgrip.wizard.completed="+v)
 	if err != nil {
 		return fmt.Errorf("set wizard completed: %s", strings.TrimSpace(string(out)))
 	}
-	return exec.Command("uci", "commit", "netgrip").Run()
+	_, err = deadlineCombined(deadlineAction, "uci", "commit", "netgrip")
+	return err
 }
 
 func CompleteWizard() error {
