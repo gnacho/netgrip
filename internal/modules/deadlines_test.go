@@ -397,3 +397,26 @@ func TestSqmCakePresentParses(t *testing.T) {
 		t.Fatal("a cake qdisc must be reported as present")
 	}
 }
+
+// CheckUpdate runs while rendering the update page: a wedged owut (it talks
+// to the ASU server) must cost the deadline (#1046).
+func TestCheckUpdateEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "owut"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineAction
+	deadlineAction = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineAction = old })
+
+	start := time.Now()
+	check := CheckUpdate()
+	if check.OwutPresent {
+		t.Fatal("a hung owut must not be reported as present")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("CheckUpdate took %s, the deadline did not cut the child", elapsed)
+	}
+}
