@@ -46,6 +46,7 @@ var registry = []entry{
 	{Value: modules.WifiChanReport{}, Name: "WifiChanProbe", Endpoint: "GET /api/wifichan"},
 	{Value: modules.OffloadProbe{}, Endpoint: "GET /api/offload"}, // card: OffloadCard
 	{Value: modules.NlbwmonProbe{}, Endpoint: "GET /api/nlbwmon"}, // card: NlbwmonCard
+	{Value: modules.BanipReport{}, Endpoint: "GET /api/banip (report field)"}, // cards: Banip*
 }
 
 func main() {

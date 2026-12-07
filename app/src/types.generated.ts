@@ -6,6 +6,40 @@
 //   WifiChanProbe            GET /api/wifichan
 //   OffloadProbe             GET /api/offload
 //   NlbwmonProbe             GET /api/nlbwmon
+//   BanipReport              GET /api/banip (report field)
+
+export interface BanipDos {
+  syn_packets: number;
+  udp_packets: number;
+  icmp_packets: number;
+  invalid_ct_packets: number;
+  invalid_tcp_packets: number;
+  syn_limit: number;
+  udp_limit: number;
+  icmp_limit: number;
+}
+
+/** GET /api/banip (report field) */
+export interface BanipReport {
+  parsed: boolean;
+  timestamp: string;
+  sets: BanipSetStat[];
+  total_ips: number;
+  packets_in: number;
+  packets_out: number;
+  auto_allow: number;
+  auto_block: number;
+  dos: BanipDos;
+}
+
+export interface BanipSetStat {
+  name: string;
+  elements: number;
+  packets_in: number;
+  packets_out: number;
+  local_allow: boolean;
+  local_block: boolean;
+}
 
 export interface ChannelPlan {
   radio: string;
