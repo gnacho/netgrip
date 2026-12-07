@@ -20,7 +20,7 @@ type Client struct {
 	Name       string   `json:"name"`
 	IP         string   `json:"ip,omitempty"`
 	MAC        string   `json:"mac"`
-	Type       string   `json:"type"`                  // wifi24 | wifi5 | cable
+	Type       string   `json:"type" tsenum:"wifi24|wifi5|cable"` // never wifi6: see #1049
 	DeviceType string   `json:"device_type,omitempty"` // user-assigned: pc | phone | ...
 	Iface      string   `json:"iface,omitempty"`
 	Signal     int      `json:"signal,omitempty"`
@@ -37,18 +37,18 @@ type Client struct {
 	ParentalBlocked bool   `json:"parental_blocked"`
 	ParentalNext    string `json:"parental_next,omitempty"`
 	LeaseExpiry     int64  `json:"lease_expiry,omitempty"`
-	LeaseSource     string `json:"lease_source,omitempty"` // local | gateway
-	IPSource        string `json:"ip_source,omitempty"`    // arp | reservation: no DHCP lease to take it from (#212)
+	LeaseSource     string `json:"lease_source,omitempty" tsenum:"local|gateway"`
+	IPSource        string `json:"ip_source,omitempty" tsenum:"arp|reservation"` // no DHCP lease to take it from (#212)
 	// NameSource is set when the name does not come from a DHCP lease:
 	// "reservation" = the name pinned in /etc/config/dhcp, which is all a
 	// device with a fixed address of its own ever gets.
-	NameSource string `json:"name_source,omitempty"`
+	NameSource string `json:"name_source,omitempty" tsenum:"reservation"`
 	// Data quota (#308): current-period usage vs the configured cap, empty
 	// when the client has no quota.
 	QuotaUsed      int64  `json:"quota_used,omitempty"`
 	QuotaLimit     int64  `json:"quota_limit,omitempty"`
 	QuotaRemaining int64  `json:"quota_remaining,omitempty"`
-	QuotaPeriod    string `json:"quota_period,omitempty"`
+	QuotaPeriod    string `json:"quota_period,omitempty" tsenum:"daily|monthly"`
 	QuotaThrottled bool   `json:"quota_throttled,omitempty"`
 	QuotaExceeded  bool   `json:"quota_exceeded,omitempty"`
 }

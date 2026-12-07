@@ -11,6 +11,7 @@
 //   TracerouteResult         POST /api/diagnostics (traceroute)
 //   DNSResult                POST /api/diagnostics (dns)
 //   TCPResult                POST /api/diagnostics (tcp)
+//   Client                   GET /api/clients
 
 export interface BanipDos {
   syn_packets: number;
@@ -68,6 +69,37 @@ export interface ChannelScore {
   strongest: number;
   dfs: boolean;
   recommendable: boolean;
+}
+
+/** GET /api/clients */
+export interface Client {
+  name: string;
+  ip?: string;
+  mac: string;
+  type: "wifi24" | "wifi5" | "cable";
+  device_type?: string;
+  iface?: string;
+  signal?: number;
+  rx_bytes: number;
+  tx_bytes: number;
+  self: boolean;
+  reserved: boolean;
+  reservable: boolean;
+  blocked: boolean;
+  blocked_on?: string[];
+  blockable: boolean;
+  parental_blocked: boolean;
+  parental_next?: string;
+  lease_expiry?: number;
+  lease_source?: "local" | "gateway";
+  ip_source?: "arp" | "reservation";
+  name_source?: "reservation";
+  quota_used?: number;
+  quota_limit?: number;
+  quota_remaining?: number;
+  quota_period?: "daily" | "monthly";
+  quota_throttled?: boolean;
+  quota_exceeded?: boolean;
 }
 
 export interface DNSAnswer {

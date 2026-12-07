@@ -661,34 +661,6 @@ export interface UsteerAP {
 }
 
 
-export interface Client {
-  name: string;
-  ip?: string;
-  mac: string;
-  type: "wifi24" | "wifi5" | "wifi6" | "cable";
-  device_type?: string;
-  iface?: string;
-  signal?: number;
-  rx_bytes: number;
-  tx_bytes: number;
-  self: boolean;
-  reserved: boolean;
-  reservable: boolean;
-  blocked: boolean;
-  blocked_on?: string[];
-  blockable: boolean;
-  parental_blocked?: boolean;
-  parental_next?: string;
-  lease_expiry?: number;
-  lease_source?: "local" | "gateway";
-  ip_source?: "arp";
-  quota_used?: number;
-  quota_limit?: number;
-  quota_remaining?: number;
-  quota_period?: string;
-  quota_throttled?: boolean;
-  quota_exceeded?: boolean;
-}
 
 export interface BlockedClient {
   mac: string;
@@ -2135,6 +2107,7 @@ export type {
   BanipSetStat,
   ChannelPlan,
   ChannelScore,
+  Client,
   DNSAnswer,
   DNSResult,
   NlbwmonProbe,
