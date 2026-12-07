@@ -1727,6 +1727,7 @@ export default {
   channels: {
     title: "Channels",
     historyTitle: "Recent channel changes",
+    historyLandedElsewhere: "landed on ch{{ch}}",
     historyRolledBack: "rolled back",
     historyReason_manual: "manual",
     historyReason_auto: "automatic",

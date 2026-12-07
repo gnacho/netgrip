@@ -1725,6 +1725,7 @@ export default {
   channels: {
     title: "Canales",
     historyTitle: "Últimos cambios de canal",
+    historyLandedElsewhere: "quedó en ch{{ch}}",
     historyRolledBack: "revertido",
     historyReason_manual: "manual",
     historyReason_auto: "automático",
