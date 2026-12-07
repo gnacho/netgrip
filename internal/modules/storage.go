@@ -2,6 +2,7 @@ package modules
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,34 @@ import (
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
+
+// Deadlines for the storage probes and the service actions (#1046). A UCI
+// read behind a lock or an init script that never returns used to hold the
+// request that asked; vars so the tests can shorten them.
+var (
+	storageProbeTimeout  = 10 * time.Second
+	storageActionTimeout = 60 * time.Second
+)
+
+// storageOutput returns stdout only: the value parsers below would otherwise
+// read a warning as data.
+func storageOutput(timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
+	return cmd.Output()
+}
+
+// storageCombined keeps stderr, for the loose checks (enabled, pidof) that
+// only look at whether something was printed.
+func storageCombined(timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
+	return cmd.CombinedOutput()
+}
 
 // diskUsage reads the usage of a mount point with statfs.
 //
@@ -114,10 +143,10 @@ func storageOnePackageAvailable(pkg string) bool {
 		return false
 	}
 	if _, err := exec.LookPath("apk"); err == nil {
-		out, err := exec.Command("apk", "search", "-x", pkg).Output()
+		out, err := storageOutput(storageProbeTimeout, "apk", "search", "-x", pkg)
 		return err == nil && strings.TrimSpace(string(out)) != ""
 	}
-	out, err := exec.Command("opkg", "list", pkg).Output()
+	out, err := storageOutput(storageProbeTimeout, "opkg", "list", pkg)
 	return err == nil && strings.Contains(string(out), pkg)
 }
 
@@ -125,7 +154,7 @@ func storageOnePackageAvailable(pkg string) bool {
 func storageServicePaths(name string) []string {
 	switch name {
 	case "minidlna":
-		out, err := exec.Command("uci", "-q", "get", "minidlna.config.media_dir").Output()
+		out, err := storageOutput(storageProbeTimeout, "uci", "-q", "get", "minidlna.config.media_dir")
 		if err != nil {
 			return []string{}
 		}
@@ -145,7 +174,7 @@ func storageServicePaths(name string) []string {
 // sambaNetgripSections lists the sambashare sections this panel created.
 // Hand-made shares are never touched.
 func sambaNetgripSections() []string {
-	out, err := exec.Command("uci", "-q", "show", "samba4").Output()
+	out, err := storageOutput(storageProbeTimeout, "uci", "-q", "show", "samba4")
 	if err != nil {
 		return nil
 	}
@@ -462,7 +491,7 @@ func probeStorageService(name string) StorageService {
 	svc.Available = svc.Installed || storagePackageAvailable(storageServicePackages[name])
 	svc.Paths = storageServicePaths(name)
 
-	out, err := exec.Command("/etc/init.d/"+name, "enabled").CombinedOutput()
+	out, err := storageCombined(storageProbeTimeout, "/etc/init.d/"+name, "enabled")
 	initEnabled := err == nil && strings.TrimSpace(string(out)) == ""
 	if key, ok := storageServiceUCI[name]; ok {
 		// Arrancará al bootear solo si el switch propio también está a 1.
@@ -472,7 +501,7 @@ func probeStorageService(name string) StorageService {
 	}
 
 	for _, proc := range storageServiceProcesses(name) {
-		out, err = exec.Command("pidof", proc).CombinedOutput()
+		out, err = storageCombined(storageProbeTimeout, "pidof", proc)
 		if err == nil && strings.TrimSpace(string(out)) != "" {
 			svc.Running = true
 			break
@@ -509,12 +538,12 @@ func SetStorageService(name string, action string) error {
 		}
 	}
 
-	exec.Command(initPath, action).Run()
+	_, _ = storageCombined(storageActionTimeout, initPath, action)
 
 	if action == "enable" {
-		exec.Command(initPath, "restart").Run()
+		_, _ = storageCombined(storageActionTimeout, initPath, "restart")
 	} else {
-		exec.Command(initPath, "stop").Run()
+		_, _ = storageCombined(storageActionTimeout, initPath, "stop")
 	}
 
 	return nil
