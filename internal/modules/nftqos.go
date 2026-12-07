@@ -1,11 +1,9 @@
 package modules
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -237,7 +235,7 @@ func saveAndApplyLimits(limits map[string]NftQoSLimit) error {
 }
 
 func snapshotNftRuleset() (string, error) {
-	out, err := exec.Command("nft", "list", "ruleset").Output()
+	out, err := deadlineOutput("nft", "list", "ruleset")
 	if err != nil {
 		return "", err
 	}
@@ -245,7 +243,7 @@ func snapshotNftRuleset() (string, error) {
 }
 
 func applyNftRuleset(path string) error {
-	out, err := exec.Command("nft", "-f", path).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "nft", "-f", path)
 	if err != nil {
 		return fmt.Errorf("nft -f %s: %w (%s)", path, err, strings.TrimSpace(string(out)))
 	}
@@ -256,8 +254,8 @@ func applyNftRuleset(path string) error {
 // netgrip_qos table (if any) is deleted first, because nft -f merges
 // declarations into an existing table and stale rules would accumulate.
 func replaceNftQoSTable(path string) error {
-	if err := exec.Command("nft", "list", "table", "inet", nftQoSTable).Run(); err == nil {
-		if out, err := exec.Command("nft", "delete", "table", "inet", nftQoSTable).CombinedOutput(); err != nil {
+	if _, err := deadlineCombined(deadlineProbe, "nft", "list", "table", "inet", nftQoSTable); err == nil {
+		if out, err := deadlineCombined(deadlineAction, "nft", "delete", "table", "inet", nftQoSTable); err != nil {
 			return fmt.Errorf("nft delete table %s: %w (%s)", nftQoSTable, err, strings.TrimSpace(string(out)))
 		}
 	}
@@ -265,9 +263,7 @@ func replaceNftQoSTable(path string) error {
 }
 
 func restoreNftRuleset(snapshot string) error {
-	cmd := exec.Command("nft", "-f", "-")
-	cmd.Stdin = bytes.NewBufferString(snapshot)
-	out, err := cmd.CombinedOutput()
+	out, err := deadlineStdin(deadlineAction, snapshot, "nft", "-f", "-")
 	if err != nil {
 		return fmt.Errorf("nft restore: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -276,7 +272,7 @@ func restoreNftRuleset(snapshot string) error {
 
 func healthcheckNftQoS(shouldExist bool) bool {
 	for range 3 {
-		out, err := exec.Command("nft", "list", "table", "inet", nftQoSTable).CombinedOutput()
+		out, err := deadlineCombined(deadlineProbe, "nft", "list", "table", "inet", nftQoSTable)
 		exists := err == nil && strings.Contains(string(out), nftQoSTable)
 		if exists == shouldExist {
 			return true
