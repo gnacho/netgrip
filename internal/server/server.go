@@ -160,6 +160,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/repeater", s.requireAuth(s.handleRepeaterGet))
 	s.mux.HandleFunc("POST /api/repeater/uplink", s.requireAuth(s.handleRepeaterUplink))
 	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
+	s.mux.HandleFunc("POST /api/repeater/scan", s.requireAuth(s.handleRepeaterScan))
 	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
 	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
 	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
@@ -1106,6 +1107,15 @@ func (s *Server) handleRepeaterUplink(w http.ResponseWriter, r *http.Request) {
 
 type repeaterEnabledRequest struct {
 	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterScan(w http.ResponseWriter, _ *http.Request) {
+	scan, err := modules.ScanRepeater()
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"scan": scan})
 }
 
 func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
