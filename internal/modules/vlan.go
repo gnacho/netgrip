@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -290,7 +289,7 @@ func findVLANSection(sections map[string]uciSection, bridge string, vid int) str
 }
 
 func createVLAN(bridge string, vid int, ports []VLANPort, snap string) (*VLANProbe, bool, error) {
-	out, err := exec.Command("uci", "add", "network", "bridge-vlan").Output()
+	out, err := deadlineStdout(deadlineAction, "uci", "add", "network", "bridge-vlan")
 	if err != nil {
 		return ProbeVLANs(), false, fmt.Errorf("uci add bridge-vlan: %w", err)
 	}
