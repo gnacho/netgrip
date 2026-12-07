@@ -75,6 +75,8 @@ var registry = []entry{
 	{Value: modules.StorageProbe{}, Endpoint: "GET /api/storage"},
 	{Value: modules.DNSConfig{}, Endpoint: "GET /api/dns"},
 	{Value: modules.AdGuardCredentials{}, Endpoint: "GET /api/dns/adguard/credentials"},
+	{Value: modules.MACACLProbe{}, Endpoint: "GET /api/macacl"},
+	{Value: modules.WifiUI{}, Endpoint: "GET /api/wifi"},
 }
 
 func main() {

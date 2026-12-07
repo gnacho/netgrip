@@ -22,6 +22,8 @@
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
+//   MACACLProbe              GET /api/macacl
+//   WifiUI                   GET /api/wifi
 
 /** GET /api/dns/adguard/credentials */
 export interface AdGuardCredentials {
@@ -223,6 +225,18 @@ export interface DohProvider {
 export interface HostEntry {
   ip: string;
   hostname: string;
+}
+
+export interface MACACLPort {
+  port: string;
+  mode: string;
+  macs: string[];
+}
+
+/** GET /api/macacl */
+export interface MACACLProbe {
+  applicable: boolean;
+  ports: MACACLPort[];
 }
 
 export interface ModuleConfirm {
@@ -447,4 +461,27 @@ export interface WifiChanSuggestion {
   htmode: string;
   reason: string;
   confidence: "high" | "medium" | "low";
+}
+
+/** GET /api/wifi */
+export interface WifiUI {
+  section: string;
+  radio: string;
+  ifname: string;
+  band: string;
+  ssid: string;
+  encryption: string;
+  has_key: boolean;
+  hidden: boolean;
+  mac: string;
+  bssid: string;
+  disabled: boolean;
+  clients: WirelessClient[];
+}
+
+export interface WirelessClient {
+  mac: string;
+  signal?: number;
+  rx_bytes?: number;
+  tx_bytes?: number;
 }

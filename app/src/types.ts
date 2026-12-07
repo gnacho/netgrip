@@ -1,4 +1,4 @@
-import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
+import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
 export interface Board {
   model: string;
   hostname: string;
@@ -14,10 +14,6 @@ export interface SystemInfo {
 }
 
 
-export interface WirelessClient {
-  mac: string;
-  signal?: number;
-}
 
 export interface WirelessInterface {
   ifname: string;
@@ -518,20 +514,6 @@ export interface TimeZone {
 
 
 
-export interface WifiUI {
-  section: string;
-  radio: string;
-  ifname: string;
-  band: string;
-  ssid: string;
-  encryption: string;
-  has_key: boolean;
-  hidden: boolean;
-  mac: string;
-  bssid: string;
-  disabled: boolean;
-  clients: { mac: string; signal?: number }[];
-}
 
 export interface WifiSchedule {
   section: string;
@@ -1527,16 +1509,7 @@ export interface PortSecurityProbe {
  *  carpetas del disco con usuario y contraseña. */
 
 
-export interface MACACLPort {
-  port: string;
-  mode: string;
-  macs: string[];
-}
 
-export interface MACACLProbe {
-  applicable: boolean;
-  ports: MACACLPort[];
-}
 
 export interface NetPulseAgentStatus {
   running: boolean;
@@ -1930,6 +1903,8 @@ export type {
   DNSResult,
   DohProvider,
   HostEntry,
+  MACACLPort,
+  MACACLProbe,
   ModuleConfirm,
   ModuleResult,
   NlbwmonProbe,
@@ -1953,5 +1928,7 @@ export type {
   WifiChanProbe,
   WifiChanRadio,
   WifiChanSuggestion,
+  WifiUI,
+  WirelessClient,
 } from "./types.generated";
 
