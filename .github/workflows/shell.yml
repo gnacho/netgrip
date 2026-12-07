@@ -1,0 +1,48 @@
+name: shell
+
+# The scripts we ship are never parsed by the Go or TypeScript tooling: a
+# broken `if` in the init script only shows at boot on a router. This job
+# parses every shell file in the repo with `sh -n` and runs shellcheck at
+# error severity (style is not enforced: these run on busybox ash).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Shell syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: Parse and lint
+        run: |
+          set -e
+          files="$(git ls-files '*.sh')"
+          for extra in \
+            deploy/openwrt/netgrip/files/netgrip.init \
+            deploy/openwrt/netgrip/files/netgrip-restore-rules \
+            deploy/openwrt/netgrip/files/usr/libexec/netgrip-heal-register \
+            deploy/openwrt/netgrip/files/etc/init.d/webdav; do
+            [ -f "$extra" ] && files="$files $extra"
+          done
+          bad=0
+          for f in $files; do
+            if ! sh -n "$f"; then
+              echo "::error file=$f::sh -n failed"
+              bad=1
+            fi
+            if ! shellcheck -S error -s sh "$f"; then
+              echo "::error file=$f::shellcheck reported errors"
+              bad=1
+            fi
+          done
+          exit "$bad"
