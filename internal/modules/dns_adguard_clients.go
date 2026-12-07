@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -103,7 +102,7 @@ func adGuardClientsOps(enable bool, port int, lanIP string, hasRedirect, hasAllo
 // can be perfect and fw4 still refuse to load it, so the promise "it works"
 // needs a look at what the kernel has.
 func adGuardRedirectLive(port int) bool {
-	out, err := exec.Command("nft", "list", "ruleset").Output()
+	out, err := deadlineOutput("nft", "list", "ruleset")
 	if err != nil {
 		return false
 	}
