@@ -56,6 +56,7 @@ export type {
   AcmeCert,
   AcmeProbe,
   TerminalProbe,
+  ThermalProbe,
   TLSCertInfo,
   TLSCertsProbe,
   TraceHop,

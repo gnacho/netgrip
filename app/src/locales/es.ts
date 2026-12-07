@@ -222,6 +222,25 @@ export default {
     notInstalledTitle: "Falta travelmate",
     notInstalledBody: "El repetidor usa travelmate del feed de OpenWrt. Instálalo desde Servicios y vuelve a esta página.",
   },
+  thermal: {
+    title: "Temperatura y ventilador",
+    hottest: "más caliente",
+    liveHint: "La gráfica es la temperatura más alta de cada lectura, muestreada cada 5 s mientras esta página está abierta. No se guarda: al cerrarla, empieza de cero.",
+    zones: "Zonas térmicas",
+    sensors: "Sensores",
+    fans: "Ventiladores",
+    cooling: "Refrigeración del kernel",
+    none: "Este equipo no expone sensores térmicos ni ventiladores en sysfs.",
+    criticalAt: "crítico {{temp}} °C",
+    rpm: "{{rpm}} rpm",
+    noTacho: "sin tacómetro",
+    pwm: "PWM {{pct}} %",
+    pwmOff: "sin control",
+    pwmManual: "manual",
+    pwmAuto: "automático",
+    pwmDriver: "según el driver",
+    coolingState: "nivel {{state}} de {{max}}",
+  },
   certificate: {
     title: "Certificado",
     trusted: "de confianza",
@@ -285,6 +304,10 @@ export default {
     repeater: {
       title: "Repetidor de viaje",
       body: "Convierte el router en cliente de otra Wi-Fi y reparte esa conexión: lo que en un hotel se llama repetidor. Travelmate se encarga del portal cautivo y de volver al enlace bueno si el nuevo falla.",
+    },
+    thermal: {
+      title: "Temperatura y ventilador",
+      body: "Los sensores son los del kernel: zonas térmicas con sus umbrales, chips hwmon con su etiqueta, y el ventilador con sus rpm y su PWM. Un ventilador parado a 0 rpm es una lectura válida, no un error. La gráfica vive en la pestaña, no en disco.",
     },
     certificate: {
       title: "Certificado del panel",

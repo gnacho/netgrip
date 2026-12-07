@@ -172,6 +172,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/acme/issue", s.requireAuth(s.handleACMEIssue))
 	s.mux.HandleFunc("POST /api/acme/adopt", s.requireAuth(s.handleACMEAdopt))
 	// WAN over USB (#1102): phone tethering and USB Ethernet as a DHCP WAN.
+	// Thermal and fan state (#1138): read-only sysfs view.
+	s.mux.HandleFunc("GET /api/thermal", s.requireAuth(s.handleThermalGet))
 	s.mux.HandleFunc("GET /api/wan/usb", s.requireAuth(s.handleWwanGet))
 	s.mux.HandleFunc("POST /api/wan/usb", s.requireAuth(s.handleWwanCreate))
 	s.mux.HandleFunc("DELETE /api/wan/usb", s.requireAuth(s.handleWwanDelete))
@@ -1145,6 +1147,10 @@ func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleThermalGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeThermal())
 }
 
 func (s *Server) handleWwanGet(w http.ResponseWriter, _ *http.Request) {
