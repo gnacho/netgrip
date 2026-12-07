@@ -7,6 +7,10 @@
 //   OffloadProbe             GET /api/offload
 //   NlbwmonProbe             GET /api/nlbwmon
 //   BanipReport              GET /api/banip (report field)
+//   PingResult               POST /api/diagnostics (ping)
+//   TracerouteResult         POST /api/diagnostics (traceroute)
+//   DNSResult                POST /api/diagnostics (dns)
+//   TCPResult                POST /api/diagnostics (tcp)
 
 export interface BanipDos {
   syn_packets: number;
@@ -66,6 +70,23 @@ export interface ChannelScore {
   recommendable: boolean;
 }
 
+export interface DNSAnswer {
+  name: string;
+  type?: string;
+  value: string;
+  ttl?: number;
+}
+
+/** POST /api/diagnostics (dns) */
+export interface DNSResult {
+  query: string;
+  resolver?: string;
+  answers: DNSAnswer[];
+  raw?: string;
+  parsed: boolean;
+  missing_tool?: string;
+}
+
 /** GET /api/nlbwmon */
 export interface NlbwmonProbe {
   installed: boolean;
@@ -83,6 +104,49 @@ export interface OffloadProbe {
   hardware: boolean;
   hardware_known: boolean;
   hardware_active: boolean;
+}
+
+/** POST /api/diagnostics (ping) */
+export interface PingResult {
+  host: string;
+  count: number;
+  sent: number;
+  received: number;
+  loss_pct: number;
+  min_ms: number;
+  avg_ms: number;
+  max_ms: number;
+  samples: PingSample[];
+  missing_tool?: string;
+}
+
+export interface PingSample {
+  seq: number;
+  time_ms: number;
+  error: boolean;
+}
+
+/** POST /api/diagnostics (tcp) */
+export interface TCPResult {
+  host: string;
+  port: number;
+  open: boolean;
+  error?: string;
+}
+
+export interface TraceHop {
+  hop: number;
+  host: string;
+  rtts: number[];
+  raw?: string;
+  parsed: boolean;
+}
+
+/** POST /api/diagnostics (traceroute) */
+export interface TracerouteResult {
+  host: string;
+  hops: TraceHop[];
+  missing_tool?: string;
 }
 
 export interface WifiChanNeighbor {
