@@ -215,3 +215,44 @@ func TestGatewayAddrKeepsStdout(t *testing.T) {
 		t.Fatalf("gatewayAddr = %q, want 192.168.1.1", got)
 	}
 }
+
+// The tailscale status probe runs on every Tailscale page render: a wedged
+// tailscale must cost the deadline, not the page (#1046).
+func TestTSStatusEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "tailscale"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if st := tsStatusNow(); st != nil {
+		t.Fatalf("a hung tailscale must return nil, got %+v", st)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("tsStatusNow took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+// The conversion must not change what is parsed: a valid status JSON still
+// reaches json.Unmarshal.
+func TestTSStatusKeepsStdout(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf '{\"BackendState\":\"Running\"}\\n'; echo warning >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "tailscale"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	st := tsStatusNow()
+	if st == nil {
+		t.Fatal("tsStatusNow returned nil for valid JSON")
+	}
+	if st.BackendState != "Running" {
+		t.Fatalf("BackendState = %q, want Running", st.BackendState)
+	}
+}
