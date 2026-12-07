@@ -105,6 +105,23 @@ export function CertificatePage() {
     }
   };
 
+  const doRenew = async () => {
+    setBusy(true);
+    try {
+      const res = await api.acmeRenew();
+      if (res.error) push({ tone: "danger", text: res.error });
+      else {
+        push({ tone: "info", text: t("certificate.acmeRenewStarted") });
+        setPending(undefined);
+        load();
+      }
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const doExport = async () => {
     try {
       const res = await api.exportTLS();
@@ -186,6 +203,19 @@ export function CertificatePage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {(acme.certificates?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={busy || pending !== undefined}
+                  loading={busy}
+                  onClick={() => void doRenew()}
+                >
+                  {t("certificate.acmeRenew")}
+                </Button>
+                <span className="text-small text-muted">{t("certificate.acmeRenewHint")}</span>
+              </div>
             )}
             <form
               className="grid grid-cols-1 gap-3 border-t border-border/60 pt-4 md:grid-cols-3"
