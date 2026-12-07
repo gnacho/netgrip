@@ -54,6 +54,8 @@ export type {
   StorageService,
   TCPResult,
   TerminalProbe,
+  TLSCertInfo,
+  TLSCertsProbe,
   TraceHop,
   TracerouteResult,
   UpnpLease,

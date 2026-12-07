@@ -162,6 +162,11 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
 	s.mux.HandleFunc("POST /api/repeater/scan", s.requireAuth(s.handleRepeaterScan))
 	s.mux.HandleFunc("POST /api/repeater/setup", s.requireAuth(s.handleRepeaterSetup))
+	// Real certificates (#1104): state of the pair in use, import after
+	// vetting, export of what is served.
+	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
+	s.mux.HandleFunc("POST /api/tls/import", s.requireAuth(s.handleTLSImport))
+	s.mux.HandleFunc("GET /api/tls/export", s.requireAuth(s.handleTLSExport))
 	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
 	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
 	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
@@ -1132,6 +1137,44 @@ func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleTLSGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeTLSCerts())
+}
+
+type tlsImportRequest struct {
+	Cert string `json:"cert"`
+	Key  string `json:"key"`
+}
+
+func (s *Server) handleTLSImport(w http.ResponseWriter, r *http.Request) {
+	// A certificate chain plus a key is a few kilobytes; anything much
+	// bigger is a paste accident or an attempt to make the router hold it.
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req tlsImportRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	info, err := modules.ImportTLSCertificate(req.Cert, req.Key)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]any{"status": "failed", "error": err.Error(), "state": info})
+		return
+	}
+	s.auditWrite(r, "certificate-import", http.StatusOK)
+	writeJSON(w, map[string]any{"status": "applied", "state": info})
+}
+
+func (s *Server) handleTLSExport(w http.ResponseWriter, _ *http.Request) {
+	certPEM, keyPEM, err := modules.ExportTLSCertificate()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"cert": certPEM, "key": keyPEM})
 }
 
 func (s *Server) handleTerminalGet(w http.ResponseWriter, _ *http.Request) {
