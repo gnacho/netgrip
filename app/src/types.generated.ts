@@ -506,6 +506,17 @@ export interface WebDAVProbe {
   url: string;
 }
 
+export interface WifiChanMove {
+  radio: string;
+  from_channel?: number;
+  from_width?: number;
+  to_channel: number;
+  to_width?: number;
+  reason: string;
+  rolled_back: boolean;
+  at: number;
+}
+
 export interface WifiChanNeighbor {
   bssid: string;
   ssid: string;
@@ -519,6 +530,7 @@ export interface WifiChanNeighbor {
 export interface WifiChanProbe {
   radios: WifiChanRadio[];
   down_radios: string[];
+  history?: WifiChanMove[];
 }
 
 export interface WifiChanRadio {
