@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -51,7 +50,7 @@ func ubusRadios() ([]ubus.WirelessRadio, error) {
 }
 
 func iotSections() []string {
-	out, err := exec.Command("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1 | grep '^"+iotSection+"'").Output()
+	out, err := deadlineOutput("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1 | grep '^"+iotSection+"'")
 	if err != nil {
 		return []string{}
 	}

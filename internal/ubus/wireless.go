@@ -2,8 +2,9 @@ package ubus
 
 import (
 	"encoding/json"
-	"os/exec"
 	"strings"
+
+	"github.com/gnacho/netgrip/internal/execx"
 )
 
 // WirelessInterface is one AP interface on a radio, with its clients.
@@ -113,7 +114,7 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 
 // wifiHiddenBySection reads the hidden option for every wifi-iface section.
 func wifiHiddenBySection() map[string]bool {
-	out, err := exec.Command("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1").Output()
+	out, err := execx.Output(execx.Probe, "sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return map[string]bool{}
 	}
@@ -125,7 +126,7 @@ func wifiHiddenBySection() map[string]bool {
 }
 
 func uciOpt(key string) string {
-	out, err := exec.Command("uci", "-q", "get", key).Output()
+	out, err := execx.Output(execx.Probe, "uci", "-q", "get", key)
 	if err != nil {
 		return ""
 	}
@@ -134,7 +135,7 @@ func uciOpt(key string) string {
 
 // ifaceAddr returns the MAC/BSSID of an interface via `iw dev <iface> info`.
 func ifaceAddr(iface string) string {
-	out, err := exec.Command("iw", "dev", iface, "info").Output()
+	out, err := execx.Output(execx.Probe, "iw", "dev", iface, "info")
 	if err != nil {
 		return ""
 	}

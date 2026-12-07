@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -261,7 +260,7 @@ func hostapdServing(radio *ubus.WirelessRadio) (serving bool, verified bool) {
 		if iface.Ifname == "" {
 			continue
 		}
-		out, err := exec.Command("iwinfo", iface.Ifname, "info").Output()
+		out, err := deadlineOutput("iwinfo", iface.Ifname, "info")
 		if err != nil {
 			// The interface exists per ubus but iwinfo cannot see it:
 			// hostapd never created it.

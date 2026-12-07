@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -36,7 +35,7 @@ type WANConfig struct {
 }
 
 func wanUCI(key string) string {
-	out, err := exec.Command("uci", "-q", "get", "network."+ubus.ActiveWANInterfaceName()+"."+key).Output()
+	out, err := deadlineOutput("uci", "-q", "get", "network."+ubus.ActiveWANInterfaceName()+"."+key)
 	if err != nil {
 		return ""
 	}

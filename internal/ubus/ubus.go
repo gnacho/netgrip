@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netgrip/internal/execx"
 	"github.com/gnacho/netgrip/internal/ubusconn"
 )
 
@@ -25,7 +26,7 @@ func Call(object, method string) (json.RawMessage, error) {
 			return out, nil
 		}
 	}
-	out, err := exec.Command("ubus", "call", object, method).Output()
+	out, err := execx.Output(execx.Probe, "ubus", "call", object, method)
 	if err != nil {
 		return nil, fmt.Errorf("ubus call %s %s: %w", object, method, err)
 	}
@@ -72,7 +73,7 @@ func callNative(object, method string) (json.RawMessage, error) {
 
 // ListObjects returns all ubus objects with the given prefix (e.g. "hostapd.").
 func ListObjects(prefix string) ([]string, error) {
-	out, err := exec.Command("ubus", "list").Output()
+	out, err := execx.Output(execx.Probe, "ubus", "list")
 	if err != nil {
 		return nil, fmt.Errorf("ubus list: %w", err)
 	}

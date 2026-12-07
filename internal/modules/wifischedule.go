@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,9 +142,7 @@ func ensureWifiSchedSection(section string) {
 	_ = EnsureNetgripSection("wifischedule", "wifischedule")
 	secName := "wifisec_" + sanitizeUCIKey(section)
 	if !uciSectionExists("netgrip." + secName) {
-		cmd := exec.Command("uci", "-m", "import", "netgrip")
-		cmd.Stdin = strings.NewReader("config wifisched '" + secName + "'\n")
-		_ = cmd.Run()
+		_, _ = deadlineStdin(deadlineAction, "config wifisched '"+secName+"'\n", "uci", "-m", "import", "netgrip")
 	}
 }
 

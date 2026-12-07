@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -128,7 +127,7 @@ func sqmCakePresent(dev string) bool {
 	if dev == "" {
 		return false
 	}
-	out, err := exec.Command("tc", "qdisc", "show", "dev", dev).Output()
+	out, err := deadlineOutput("tc", "qdisc", "show", "dev", dev)
 	return err == nil && strings.Contains(string(out), "cake")
 }
 

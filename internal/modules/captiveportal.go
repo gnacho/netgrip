@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -363,7 +362,7 @@ func captiveOps(cfg CaptivePortalConfig, dev string) ([]executor.Op, error) {
 // nodogsplashSections returns the section keys currently present in
 // /etc/config/nodogsplash (both anonymous and named).
 func nodogsplashSections() []string {
-	out, err := exec.Command("sh", "-c", "uci show nodogsplash 2>/dev/null | cut -d. -f1,2 | grep -v '=' | sort -u").Output()
+	out, err := deadlineOutput("sh", "-c", "uci show nodogsplash 2>/dev/null | cut -d. -f1,2 | grep -v '=' | sort -u")
 	if err != nil {
 		return []string{}
 	}

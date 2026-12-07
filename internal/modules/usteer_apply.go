@@ -114,7 +114,7 @@ func usteerConfigOps(s UsteerSettings) []executor.Op {
 // usteerHealthy reports whether usteer answers on ubus. It forks ubus, so it
 // is only used around a restart.
 func usteerHealthy() bool {
-	out, err := exec.Command("ubus", "call", "usteer", "local_info").Output()
+	out, err := deadlineOutput("ubus", "call", "usteer", "local_info")
 	return err == nil && len(strings.TrimSpace(string(out))) > 0
 }
 

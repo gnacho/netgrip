@@ -2,7 +2,6 @@ package modules
 
 import (
 	"bufio"
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -91,7 +90,7 @@ func ProbeDeviceLogs(lines int, filter string) *DeviceLogs {
 	if lines > 1000 {
 		lines = 1000
 	}
-	out, err := exec.Command("logread").Output()
+	out, err := deadlineOutput("logread")
 	if err != nil {
 		return &DeviceLogs{Entries: []DeviceLogEntry{}, Error: "logread failed: " + err.Error()}
 	}

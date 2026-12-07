@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -183,7 +182,7 @@ func applySegmentedHome(uplink string) error {
 }
 
 func parseBridgeVlanSections() []string {
-	out, err := exec.Command("uci", "show", "network").Output()
+	out, err := deadlineOutput("uci", "show", "network")
 	if err != nil {
 		return nil
 	}

@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
 
@@ -30,8 +29,7 @@ func ensureVpnSection() error {
 	if uciSectionExists("netgrip.vpn") {
 		return nil
 	}
-	cmd := exec.Command("uci", "set", "netgrip.vpn=vpn")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "uci", "set", "netgrip.vpn=vpn"); err != nil {
 		return fmt.Errorf("create netgrip.vpn section: %s", strings.TrimSpace(string(out)))
 	}
 	return nil

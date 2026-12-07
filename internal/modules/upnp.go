@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -82,7 +81,7 @@ func upnpInstalled() bool {
 
 // upnpSections parses `uci show upnpd` once into its sections.
 func upnpSections() map[string]uciSection {
-	out, err := exec.Command("uci", "show", "upnpd").Output()
+	out, err := deadlineOutput("uci", "show", "upnpd")
 	if err != nil {
 		return nil
 	}
