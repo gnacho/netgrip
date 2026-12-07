@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -29,7 +28,7 @@ func tcHasClsact(port string) bool {
 // tcQdiscShow devuelve la salida de `tc qdisc show dev <port>` ("" si tc
 // falla, p. ej. binario ausente).
 func tcQdiscShow(port string) string {
-	out, err := exec.Command("tc", "qdisc", "show", "dev", port).CombinedOutput()
+	out, err := tcRun("qdisc", "show", "dev", port)
 	if err != nil {
 		return ""
 	}
@@ -38,7 +37,7 @@ func tcQdiscShow(port string) string {
 
 // tcFilterShow devuelve la salida de `tc filter show dev <port> <dir>`.
 func tcFilterShow(port, direction string) string {
-	out, err := exec.Command("tc", "filter", "show", "dev", port, direction).CombinedOutput()
+	out, err := tcRun("filter", "show", "dev", port, direction)
 	if err != nil {
 		return ""
 	}
@@ -49,12 +48,12 @@ func tcFilterShow(port, direction string) string {
 // existe = exito). Borrar por prioridad, no el qdisc entero, es lo que
 // permite que storm, espejo y banda ancha coexistan en la misma boca.
 func tcDelPrio(port, direction string, prio int) {
-	exec.Command("tc", "filter", "del", "dev", port, direction, "prio", strconv.Itoa(prio)).Run()
+	_, _ = tcRun("filter", "del", "dev", port, direction, "prio", strconv.Itoa(prio))
 }
 
 // addClsactRaw intenta crear el qdisc clsact tal cual.
 func addClsactRaw(port string) (string, error) {
-	out, err := exec.Command("tc", "qdisc", "add", "dev", port, "clsact").CombinedOutput()
+	out, err := tcRun("qdisc", "add", "dev", port, "clsact")
 	return string(out), err
 }
 
@@ -75,7 +74,7 @@ func ensureClsact(port string) error {
 			return fmt.Errorf("add clsact on %s: %v (%s)", port, err, strings.TrimSpace(out))
 		}
 		// Exclusividad: hay un qdisc ingress plano. Lo migro.
-		exec.Command("tc", "qdisc", "del", "dev", port, "ingress").Run()
+		_, _ = tcRun("qdisc", "del", "dev", port, "ingress")
 		if out2, err2 := addClsactRaw(port); err2 != nil {
 			return fmt.Errorf("migrate ingress qdisc to clsact on %s: %v (%s)", port, err2, strings.TrimSpace(out2))
 		}
@@ -122,7 +121,7 @@ func maybeDropClsact(port string) {
 	if portTcInUse(port) {
 		return
 	}
-	exec.Command("tc", "qdisc", "del", "dev", port, "clsact").Run()
+	_, _ = tcRun("qdisc", "del", "dev", port, "clsact")
 }
 
 // linkSpeedMbps lee la velocidad de enlace de una boca (1000 por defecto,
