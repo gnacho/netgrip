@@ -44,13 +44,13 @@ const (
 type BanipFeed struct {
 	Name      string `json:"name"`
 	Enabled   bool   `json:"enabled"`
-	Direction string `json:"direction"`
+	Direction string `json:"direction" tsenum:"|in|out|inout"`
 	// InCatalog is true when the feed exists in the local catalog
 	// (/etc/banip/banip.feeds or banip.custom.feeds).
 	InCatalog bool `json:"in_catalog"`
 	// Chain and IPv6 are the catalog defaults, attached to configured
 	// feeds too so the UI can explain them without a second lookup.
-	Chain string `json:"chain,omitempty"`
+	Chain string `json:"chain,omitempty" tsenum:"|in|out|inout"`
 	IPv6  bool   `json:"ipv6,omitempty"`
 	// LastDownloadFailed is true when the most recent download attempt of
 	// this feed failed and its sets are still empty in the report. banIP
@@ -66,7 +66,7 @@ type BanipFeed struct {
 type BanipCatalogFeed struct {
 	Name   string `json:"name"`
 	Descr  string `json:"descr"`
-	Chain  string `json:"chain"` // default direction: "in", "out" or "inout"; "" = unspecified
+	Chain  string `json:"chain" tsenum:"|in|out|inout"` // "" = unspecified
 	IPv6   bool   `json:"ipv6"`  // has a url_6 source
 	Custom bool   `json:"custom"`
 }
