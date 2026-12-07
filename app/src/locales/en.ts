@@ -365,6 +365,10 @@ export default {
     wifiChan: {
       title: "Recommended channel",
       body: "The {{machine}} measures airtime usage and neighboring networks on each band and suggests the clearest channel. Applying it restarts the band for a few seconds and devices reconnect on their own.",
+    wifiRadar: {
+      title: "Radar (DFS)",
+      body: "DFS channels share spectrum with weather and military radar. When the driver hears a pulse the radio stops transmitting and moves to another channel. This lists when that happened and where it went.",
+    },
     },
     poeWatchdog: {
       title: "Watchdog",
@@ -689,6 +693,11 @@ export default {
       medium: "medium confidence",
       low: "low confidence",
     },
+    radarCardTitle: "Radar (DFS)",
+    radarEmpty: "No radar detections since the last boot.",
+    radarUnavailable: "The system log could not be read.",
+    radarChannel: "channel {{channel}}",
+    radarFreq: "{{freq}} MHz",
     chanPartial: "Partial suggestion (no full scan)",
     chanApply: "Apply",
     chanApplied: "Done. Channel changed.",

@@ -11,6 +11,8 @@ import (
 //
 // Used by POST /api/reboot (#399) and by the MQTT "reboot" command (#398).
 func RebootRouter() error {
+	// Deliberately no deadline: this shell sleeps and then reboots, and a
+	// CommandContext would kill it before the reboot (#1046).
 	cmd := exec.Command("sh", "-c", "sleep 1; reboot")
 	if err := cmd.Start(); err != nil {
 		return err
