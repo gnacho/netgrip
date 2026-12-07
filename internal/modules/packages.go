@@ -207,6 +207,9 @@ func InstallOptionalPackages(ids []string) ([]string, error) {
 		}
 		installed = append(installed, id)
 	}
+	if len(installed) > 0 {
+		restartNetworkIfProtoStale()
+	}
 	return installed, nil
 }
 

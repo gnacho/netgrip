@@ -87,6 +87,7 @@ func StartInstallPackages(pkgs []string) InstallProgress {
 			}
 		}
 
+		restartNetworkIfProtoStale()
 		setInstallJob(InstallProgress{Phase: InstallPhaseDone, Total: total, Done: total, Installed: installedSnapshot()})
 	}()
 
