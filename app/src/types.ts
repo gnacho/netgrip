@@ -13,14 +13,6 @@ export interface SystemInfo {
   root: { total: number; free: number };
 }
 
-export interface WanStatus {
-  present: boolean;
-  up: boolean;
-  uptime: number;
-  ipv4: string[];
-  gateway?: string;
-  dns: string[];
-}
 
 export interface WirelessClient {
   mac: string;
@@ -2075,6 +2067,7 @@ export type {
   TraceHop,
   TracerouteResult,
   WANConfig,
+  WanStatus,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
