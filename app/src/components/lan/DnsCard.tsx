@@ -149,6 +149,14 @@ export function DnsCard({ index = 1 }: { index?: number }) {
             </Banner>
           )}
 
+          {cfg.adguard_fallback?.engaged && (
+            <Banner tone="warn" className="mb-1">
+              {t("dns.fallbackNote", {
+                servers: (cfg.adguard_fallback.servers ?? []).join(", ") || "—",
+              })}
+            </Banner>
+          )}
+
           {/* Con AdGuard Home al mando, estos ajustes no se aplican: se
               ocultan en vez de mostrarlos desactivados (#623). */}
           {!cfg.adguard_active && (
