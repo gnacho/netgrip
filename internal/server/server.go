@@ -156,6 +156,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughGet))
 	// Web terminal (#1106): ttyd on loopback, proxied behind the panel's
 	// session. Never bound to the LAN.
+	// Travel repeater (#1101): travelmate, the OpenWrt uplink manager.
+	s.mux.HandleFunc("GET /api/repeater", s.requireAuth(s.handleRepeaterGet))
+	s.mux.HandleFunc("POST /api/repeater/uplink", s.requireAuth(s.handleRepeaterUplink))
+	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
 	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
 	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
 	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
@@ -1077,6 +1081,41 @@ func (s *Server) handleIPv6Get(w http.ResponseWriter, _ *http.Request) {
 
 type ipv6SetRequest struct {
 	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeRepeater())
+}
+
+type repeaterUplinkRequest struct {
+	SSID    string `json:"ssid"`
+	Key     string `json:"key"`
+	Radio   string `json:"radio"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterUplink(w http.ResponseWriter, r *http.Request) {
+	var req repeaterUplinkRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetRepeaterUplink(req.SSID, req.Key, req.Radio, req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+type repeaterEnabledRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
+	var req repeaterEnabledRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
 }
 
 func (s *Server) handleTerminalGet(w http.ResponseWriter, _ *http.Request) {
