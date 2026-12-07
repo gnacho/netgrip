@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestOpkgListsMissingDir(t *testing.T) {
@@ -146,5 +147,34 @@ func TestDecodeOpArgsMQTTConfigureTLS(t *testing.T) {
 	}
 	if len(args) != 7 {
 		t.Fatalf("args = %v, want 7 without tls", args)
+	}
+}
+
+// A command that never returns must cost its deadline, not the request that
+// triggered it (#1046).
+func TestRunEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "uci"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	old, had := kindDeadlines["uci_commit"]
+	kindDeadlines["uci_commit"] = 200 * time.Millisecond
+	t.Cleanup(func() {
+		if had {
+			kindDeadlines["uci_commit"] = old
+			return
+		}
+		delete(kindDeadlines, "uci_commit")
+	})
+
+	start := time.Now()
+	err := Run(Op{Kind: "uci_commit", Args: []string{"network"}})
+	if err == nil {
+		t.Fatal("a hung command must return an error")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("Run took %s, the deadline did not cut the child", elapsed)
 	}
 }
