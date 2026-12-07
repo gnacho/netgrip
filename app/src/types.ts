@@ -618,19 +618,12 @@ export interface WifiScheduleState {
 export type {
   ChannelPlan,
   ChannelScore,
+  OffloadProbe,
   WifiChanNeighbor,
   WifiChanProbe,
   WifiChanRadio,
   WifiChanSuggestion,
 } from "./types.generated";
-
-export interface OffloadProbe {
-  applicable: boolean;
-  software: boolean;
-  hardware: boolean;
-  hardware_known: boolean;
-  hardware_active: boolean;
-}
 
 // usteer mesh AP/client types.
 export interface UsteerClient {
