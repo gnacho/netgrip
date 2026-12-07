@@ -27,7 +27,12 @@ import (
 // renewal, so the panel writes the UCI and reads the files.
 var (
 	acmeInitPath = "/etc/init.d/acme"
-	acmeCertDir  = "/etc/ssl/acme"
+	// acmeRenew is the seam: the renewal forks into procd and returns.
+	acmeRenew = func() error {
+		_, err := deadlineStdout(30*time.Second, acmeInitPath, "renew")
+		return err
+	}
+	acmeCertDir = "/etc/ssl/acme"
 	// acmeWebroot is where the HTTP-01 challenge is written. uhttpd serves
 	// /www on port 80, so the tokens are reachable without touching its
 	// configuration; the alternative (the package's default challenge dir)
@@ -197,7 +202,7 @@ func StartPanelCertificate(domain, email string, staging bool) (*AcmeProbe, erro
 	if err := executor.Apply(acmeIssueOps(domain, email, staging), nil); err != nil {
 		return &probe, fmt.Errorf("write the acme configuration: %w", err)
 	}
-	if _, err := deadlineStdout(30*time.Second, acmeInitPath, "renew"); err != nil {
+	if err := acmeRenew(); err != nil {
 		return &probe, fmt.Errorf("start the issuance: %w", err)
 	}
 	after := ProbeACME()
@@ -218,6 +223,22 @@ func AdoptACME(domain string) (*AcmeProbe, error) {
 	}
 	if err := EnableHTTPSWithPaths(certPath, keyPath); err != nil {
 		return nil, fmt.Errorf("serve %s: %w", domain, err)
+	}
+	after := ProbeACME()
+	return &after, nil
+}
+
+// RenewACME asks the package to renew every enabled certificate now. The
+// nightly cron does this on its own; the button exists for the case where
+// somebody is looking at an expiring certificate and does not want to wait
+// for 00:00.
+func RenewACME() (*AcmeProbe, error) {
+	probe := ProbeACME()
+	if !probe.Installed {
+		return &probe, fmt.Errorf("the acme package is not installed (acme-common and acme-acmesh)")
+	}
+	if err := acmeRenew(); err != nil {
+		return &probe, fmt.Errorf("start the renewal: %w", err)
 	}
 	after := ProbeACME()
 	return &after, nil

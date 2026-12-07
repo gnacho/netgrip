@@ -173,6 +173,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/acme", s.requireAuth(s.handleACMEGet))
 	s.mux.HandleFunc("POST /api/acme/issue", s.requireAuth(s.handleACMEIssue))
 	s.mux.HandleFunc("POST /api/acme/adopt", s.requireAuth(s.handleACMEAdopt))
+	s.mux.HandleFunc("POST /api/acme/renew", s.requireAuth(s.handleACMERenew))
 	// WAN over USB (#1102): phone tethering and USB Ethernet as a DHCP WAN.
 	// Thermal and fan state (#1138): read-only sysfs view.
 	s.mux.HandleFunc("GET /api/thermal", s.requireAuth(s.handleThermalGet))
@@ -1262,6 +1263,16 @@ func (s *Server) handleACMEIssue(w http.ResponseWriter, r *http.Request) {
 
 type acmeAdoptRequest struct {
 	Domain string `json:"domain"`
+}
+
+func (s *Server) handleACMERenew(w http.ResponseWriter, r *http.Request) {
+	probe, err := modules.RenewACME()
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, "acme-renew", http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
 }
 
 func (s *Server) handleACMEAdopt(w http.ResponseWriter, r *http.Request) {

@@ -203,6 +203,8 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ domain, email, staging }),
     }),
+  acmeRenew: () =>
+    request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/renew", { method: "POST" }),
   acmeAdopt: (domain: string) =>
     request<import("./types").ModuleResult<import("./types").AcmeProbe>>("/api/acme/adopt", {
       method: "POST",

@@ -136,3 +136,34 @@ func TestAdoptWithoutCertificate(t *testing.T) {
 		t.Fatal("adopting an invalid domain must fail")
 	}
 }
+
+func TestRenewWithoutACMEInstalled(t *testing.T) {
+	old := acmeInitPath
+	acmeInitPath = filepath.Join(t.TempDir(), "missing")
+	t.Cleanup(func() { acmeInitPath = old })
+
+	if _, err := RenewACME(); err == nil {
+		t.Fatal("renewing without the acme package must fail")
+	}
+}
+
+func TestRenewStartsThePackage(t *testing.T) {
+	dir := t.TempDir()
+	init := filepath.Join(dir, "acme")
+	if err := os.WriteFile(init, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldInit, oldRenew := acmeInitPath, acmeRenew
+	acmeInitPath = init
+	called := 0
+	acmeRenew = func() error { called++; return nil }
+	t.Cleanup(func() { acmeInitPath, acmeRenew = oldInit, oldRenew })
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) { return nil, os.ErrNotExist })
+
+	if _, err := RenewACME(); err != nil {
+		t.Fatalf("renew: %v", err)
+	}
+	if called != 1 {
+		t.Fatalf("renew called %d times, want 1", called)
+	}
+}
