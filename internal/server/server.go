@@ -233,6 +233,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/mdns", s.requireAuth(s.handleMDNSGet))
 	s.mux.HandleFunc("POST /api/mdns", s.requireAuth(s.handleMDNSSet))
 	s.mux.HandleFunc("GET /api/wifi", s.requireAuth(s.handleWifiGet))
+	// Processes and startup (#1084): read from /proc and /etc/rc.d.
+	s.mux.HandleFunc("GET /api/processes", s.requireAuth(s.handleProcessesGet))
+	s.mux.HandleFunc("GET /api/startup", s.requireAuth(s.handleStartupGet))
+	s.mux.HandleFunc("POST /api/startup", s.requireAuth(s.handleStartupSet))
 	s.mux.HandleFunc("GET /api/wifi/key", s.requireAuth(s.handleWifiKey))
 	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.handleWifiSet))
 	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.handleWifiRadioSet))
@@ -2251,6 +2255,36 @@ func (s *Server) handleWifiScheduleSet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWifiChanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeWifiChanReport())
+}
+
+// handleProcessesGet lists the live processes, already sorted and capped.
+func (s *Server) handleProcessesGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeProcesses(200))
+}
+
+func (s *Server) handleStartupGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeStartup())
+}
+
+type startupSetRequest struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (s *Server) handleStartupSet(w http.ResponseWriter, r *http.Request) {
+	var req startupSetRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetStartupEnabled(req.Name, req.Enabled)
+	if err != nil && !rolledBack {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]any{"status": "failed", "error": err.Error()})
+		return
+	}
+	writeModuleResult(w, probe, rolledBack, err)
 }
 
 type wifiChanSetRequest struct {
