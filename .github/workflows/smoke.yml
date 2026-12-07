@@ -1,0 +1,88 @@
+name: smoke
+
+# Installs the built package on a real OpenWrt in QEMU before anything ships
+# (#1107). The Go tests and the frontend build never touch the artefact we
+# publish: a file missing from the package or an init script that is not
+# executable is found here instead of by a user.
+#
+# Only runs when something that goes into the package changes, because the
+# SDK download is the expensive part.
+
+on:
+  pull_request:
+    paths:
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - "install.sh"
+      - "deploy/openwrt/**"
+      - "app/**"
+      - "ci/smoke.py"
+      - ".github/workflows/smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "**/*.go"
+      - "deploy/openwrt/**"
+      - "app/**"
+      - "ci/smoke.py"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install on OpenWrt (QEMU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build frontend
+        working-directory: app
+        run: npm ci && npm run build
+
+      - name: Build a static linux/amd64 binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -o /tmp/netgrip-linux-amd64 ./cmd/netgrip
+          file /tmp/netgrip-linux-amd64
+
+      - name: Tools for the guest and the image patch
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 e2fsprogs openssh-client
+
+      - name: Cache the OpenWrt SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/openwrt-sdk
+          key: openwrt-sdk-25.12.5-x86/64
+
+      - name: Package the apk
+        env:
+          PKG_VERSION: "0.0.0"
+          PKG_RELEASE: "1"
+          PKG_ARCH: x86_64
+          SDK_CACHE_DIR: ~/.cache/openwrt-sdk
+        run: |
+          bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
+          ls -l dist/packages/*.apk
+
+      - name: Install it on OpenWrt and check it runs
+        run: python3 ci/smoke.py --package dist/packages/*.apk
+
+      - name: Console and kernel log on failure
+        if: failure()
+        run: sudo dmesg | tail -50 || true
