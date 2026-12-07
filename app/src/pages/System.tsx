@@ -13,6 +13,7 @@ import { NetPulseCard } from "../components/system/NetPulseCard";
 import { ConfigBackupCard } from "../components/ConfigBackupCard";
 import { UpdateCard } from "../components/system/UpdateCard";
 import { SelfUpdateCard } from "../components/system/SelfUpdateCard";
+import { ApkTrustCard } from "../components/system/ApkTrustCard";
 import { WhatsNewCard } from "../components/system/WhatsNewCard";
 import { WizardRelaunchCard } from "../components/system/WizardRelaunchCard";
 import { OptionsCard } from "../components/system/OptionsCard";
@@ -91,6 +92,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         <GroupLabel>{t("system.groupUpdates")}</GroupLabel>
         <WhatsNewCard index={0} />
         <SelfUpdateCard index={1} />
+        <ApkTrustCard index={2} />
         <UpdateCard
           board={board}
           update={update}

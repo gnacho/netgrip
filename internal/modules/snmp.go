@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -135,7 +134,7 @@ func firstNonEmpty(values ...string) string {
 // config does not exist at all. Keys are section names: named sections by
 // their name, anonymous ones by their cfg id.
 func snmpdSections() map[string]uciSection {
-	out, err := exec.Command("uci", "-q", "show", "snmpd").Output()
+	out, err := deadlineOutput("uci", "-q", "show", "snmpd")
 	if err != nil || len(out) == 0 {
 		return nil
 	}

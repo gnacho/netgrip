@@ -747,6 +747,18 @@ export const demoApi: typeof api = {
     state.dns.adguard_credentials = enable ? "managed" : state.dns.adguard_credentials;
     return { status: "applied" as const, rolled_back: false, state: { ...state.dns } };
   },
+  adguardJail: () => get({
+    installed: true,
+    user: "adguardhome",
+    group: "adguardhome",
+    work_dir: "/var/lib/adguardhome",
+    config: "/etc/adguardhome/adguardhome.yaml",
+    no_update_check: true,
+    jail: true,
+    capabilities: true,
+    run_user: "adguardhome",
+    warnings: [],
+  }),
   adguardCredentials: async () => {
     await wait(200, 400);
     return { state: "managed", username: "admin", password: "demo-adguard-pass-42" };
@@ -971,9 +983,8 @@ export const demoApi: typeof api = {
     processes: [
       { pid: 1, ppid: 0, name: "procd", state: "S", rss_kb: 1400, cpu_ticks: 120, cmdline: "/sbin/procd", kernel: false },
       { pid: 812, ppid: 1, name: "netgrip", state: "S", rss_kb: 9800, cpu_ticks: 540, cmdline: "/usr/sbin/netgrip -listen 0.0.0.0 -port 8090", kernel: false },
-      { pid: 44, ppid: 2, name: "kworker/0:1", state: "S", rss_kb: 0, cpu_ticks: 33, kernel: true },
     ],
-    total: 3,
+    total: 2,
     truncated: false,
   }),
   startup: () => get({ services: demoStartup }),
@@ -981,6 +992,15 @@ export const demoApi: typeof api = {
     const svc = demoStartup.find((s) => s.name === name);
     if (svc) svc.enabled = enabled;
     return { status: "applied", rolled_back: false, state: { services: demoStartup } };
+  },
+  apkTrust: () => get(demoApkTrust()),
+  setApkPin: async ({ name, version }: { name: string; version: string }) => {
+    const entry = demoApkWorld.find((e) => e.name === name);
+    if (entry) {
+      entry.pinned = version !== "";
+      entry.version = version || undefined;
+    }
+    return { status: "applied", rolled_back: false, state: demoApkTrust() };
   },
   setOffload: async (enabled) => { state.offload.software = enabled; return write(state.offload); },
   igmp: () => get(state.igmp),
@@ -1341,6 +1361,10 @@ export const demoApi: typeof api = {
   },
   wifiKey: async () => { await wait(80, 200); return { key: "demo-passkey-1234" }; },
   wifiChan: () => get({ radios: state.wifichan, down_radios: [] }),
+  wifiRadar: () => get({
+    events: [{ time: "Sat Dec  5 21:14:02 2026", device: "wlan1", channel: 52, freq_mhz: 5260, line: "wlan1: DFS-RADAR-DETECTED freq=5260 chan=52" }],
+    log_read: true,
+  }),
   setWifiChan: async (edit) => {
     const r = state.wifichan.find((x) => x.radio === edit.radio);
     if (r && r.suggestion) {
@@ -1584,9 +1608,22 @@ function demoUsteerProfile() {
   };
 }
 
+const demoApkWorld: import("../types").ApkWorldEntry[] = [
+  { name: "netgrip", pinned: true, version: "0.88.0-r1" },
+  { name: "busybox", pinned: false },
+  { name: "dnsmasq", tag: "netgrip", pinned: false },
+];
+
+function demoApkTrust(): import("../types").ApkTrustProbe {
+  return {
+    applicable: true,
+    keys: [{ file: "netgrip-feed.pem", sha256: "9f2c41a8d3b6c0e5a7f1d2c3b4a5968778695a4b3c2d1e0f", type: "PUBLIC KEY" }],
+    world: demoApkWorld.map((e) => ({ ...e })),
+  };
+}
+
 const demoStartup: import("../types").StartupService[] = [
   { name: "dnsmasq", enabled: true, s_link: "S19dnsmasq", script: true },
   { name: "dropbear", enabled: true, s_link: "S19dropbear", script: true },
   { name: "netgrip", enabled: true, s_link: "S95netgrip", script: true },
-  { name: "adguardhome", enabled: false, k_link: "K10adguardhome", script: true },
 ];

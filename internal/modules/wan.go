@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +22,7 @@ type WANConfig struct {
 	// a form that silently follows it is a form that edits the wrong link.
 	// Read-only: the server decides, the panel shows it.
 	Iface    string `json:"iface,omitempty"`
-	Proto    string `json:"proto"` // dhcp | static | pppoe
+	Proto    string `json:"proto" tsenum:"dhcp|static|pppoe"` // wan.go validates these three
 	Device   string `json:"device,omitempty"`
 	IPAddr   string `json:"ipaddr,omitempty"`
 	Netmask  string `json:"netmask,omitempty"`
@@ -36,7 +35,7 @@ type WANConfig struct {
 }
 
 func wanUCI(key string) string {
-	out, err := exec.Command("uci", "-q", "get", "network."+ubus.ActiveWANInterfaceName()+"."+key).Output()
+	out, err := deadlineOutput("uci", "-q", "get", "network."+ubus.ActiveWANInterfaceName()+"."+key)
 	if err != nil {
 		return ""
 	}

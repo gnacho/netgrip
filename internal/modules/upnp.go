@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -32,7 +31,7 @@ const (
 
 // UpnpLease is one active port mapping read from the miniupnpd lease file.
 type UpnpLease struct {
-	Proto     string `json:"proto"` // "TCP" or "UDP"
+	Proto     string `json:"proto" tsenum:"TCP|UDP"`
 	ExtPort   int    `json:"ext_port"`
 	IntAddr   string `json:"int_addr"`
 	IntPort   int    `json:"int_port"`
@@ -44,7 +43,7 @@ type UpnpLease struct {
 // mapping is accepted: an allow rule permits, a deny rule rejects.
 type UpnpRule struct {
 	Section  string `json:"section"`
-	Action   string `json:"action"` // "allow" or "deny"
+	Action   string `json:"action" tsenum:"allow|deny"`
 	IntAddr  string `json:"int_addr"`
 	IntPorts string `json:"int_ports"`
 	ExtPorts string `json:"ext_ports"`
@@ -82,7 +81,7 @@ func upnpInstalled() bool {
 
 // upnpSections parses `uci show upnpd` once into its sections.
 func upnpSections() map[string]uciSection {
-	out, err := exec.Command("uci", "show", "upnpd").Output()
+	out, err := deadlineOutput("uci", "show", "upnpd")
 	if err != nil {
 		return nil
 	}

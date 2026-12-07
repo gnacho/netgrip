@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -162,7 +161,7 @@ func maxLinkModeSpeed(max int, modes []LinkMode) int {
 // ethtoolOutputFn aisla la ejecucion de ethtool para que los tests puedan
 // forzar el fallo del binario ausente (#534).
 var ethtoolOutputFn = func(dev string) ([]byte, error) {
-	return exec.Command("ethtool", dev).Output()
+	return deadlineOutput("ethtool", dev)
 }
 
 func parseEtoolOutput(output string) (autoneg bool, speedMbps int, duplex string, supported []LinkMode) {
@@ -270,7 +269,7 @@ var eeeWritableFn = sync.OnceValue(detectEeeWritable)
 // hardware no tiene EEE aunque el comando exista; es el criterio que usa la
 // UI para mostrar u ocultar el toggle.
 func ethtoolEEE(dev string) (supported bool, enabled bool) {
-	out, err := exec.Command("ethtool", "--show-eee", dev).Output()
+	out, err := deadlineOutput("ethtool", "--show-eee", dev)
 	if err != nil {
 		return false, false
 	}
@@ -325,7 +324,7 @@ func ethtoolModule(dev string) *SFPInfo {
 // fuercen los tres escenarios (#535): sin binario, puerto de cobre y jaula
 // con modulo.
 var ethtoolModuleOutputFn = func(dev string) ([]byte, error) {
-	return exec.Command("ethtool", "-m", dev).CombinedOutput()
+	return deadlineCombined(deadlineProbe, "ethtool", "-m", dev)
 }
 
 var eepromKVRe = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*(.*)$`)
@@ -467,7 +466,7 @@ func setPhysPortMTU(dev string, mtu int) error {
 			return fmt.Errorf("MTU above 1500 is not supported by this device")
 		}
 	}
-	out, err := exec.Command("ip", "link", "set", "dev", dev, "mtu", strconv.Itoa(mtu)).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "ip", "link", "set", "dev", dev, "mtu", strconv.Itoa(mtu))
 	if err != nil {
 		return fmt.Errorf("MTU %d rejected by the driver on %s: %s", mtu, dev, execErrDetail(out, err))
 	}
@@ -492,7 +491,7 @@ func setPhysPortEEE(dev string, enabled bool) error {
 	if enabled {
 		state = "on"
 	}
-	out, err := exec.Command("ethtool", "--set-eee", dev, "eee", state).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "ethtool", "--set-eee", dev, "eee", state)
 	if err != nil {
 		return fmt.Errorf("EEE %s rejected on %s: %s", state, dev, execErrDetail(out, err))
 	}
@@ -517,7 +516,7 @@ func setPhysPortAutoneg(dev string, autoneg bool, speedMbps *int, duplex string)
 		}
 		args = []string{"-s", dev, "autoneg", "off", "speed", strconv.Itoa(speed), "duplex", d}
 	}
-	out, err := exec.Command("ethtool", args...).CombinedOutput()
+	out, err := deadlineCombined(deadlineAction, "ethtool", args...)
 	if err != nil {
 		return fmt.Errorf("link settings rejected on %s: %s", dev, execErrDetail(out, err))
 	}
