@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/modules"
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 type entry struct {
@@ -56,6 +57,7 @@ var registry = []entry{
 	{Value: modules.BanipStatus{}, Endpoint: "GET /api/banip/status"},
 	{Value: modules.WANConfig{}, Endpoint: "GET /api/wan/config"},
 	{Value: modules.PublicIP{}, Endpoint: "GET /api/wan/public-ip"},
+	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
 }
 
 func main() {
