@@ -52,6 +52,7 @@ var registry = []entry{
 	{Value: modules.DNSResult{}, Endpoint: "POST /api/diagnostics (dns)"},
 	{Value: modules.TCPResult{}, Endpoint: "POST /api/diagnostics (tcp)"},
 	{Value: modules.Client{}, Endpoint: "GET /api/clients"},
+	{Value: modules.BanipProbe{}, Endpoint: "GET /api/banip"},
 }
 
 func main() {

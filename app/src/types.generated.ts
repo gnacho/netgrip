@@ -12,6 +12,15 @@
 //   DNSResult                POST /api/diagnostics (dns)
 //   TCPResult                POST /api/diagnostics (tcp)
 //   Client                   GET /api/clients
+//   BanipProbe               GET /api/banip
+
+export interface BanipCatalogFeed {
+  name: string;
+  descr: string;
+  chain: "" | "in" | "out" | "inout";
+  ipv6: boolean;
+  custom: boolean;
+}
 
 export interface BanipDos {
   syn_packets: number;
@@ -22,6 +31,39 @@ export interface BanipDos {
   syn_limit: number;
   udp_limit: number;
   icmp_limit: number;
+}
+
+export interface BanipFeed {
+  name: string;
+  enabled: boolean;
+  direction: "" | "in" | "out" | "inout";
+  in_catalog: boolean;
+  chain?: "" | "in" | "out" | "inout";
+  ipv6?: boolean;
+  last_download_failed?: boolean;
+}
+
+/** GET /api/banip */
+export interface BanipProbe {
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  nft_count: boolean;
+  applicable: boolean;
+  version: string;
+  mem_available_mb: number;
+  ram_warning?: BanipRamWarning;
+  feeds: BanipFeed[];
+  catalog: BanipCatalogFeed[];
+  report?: BanipReport;
+  allowlist: string[];
+  blocklist: string[];
+}
+
+export interface BanipRamWarning {
+  free_mb: number;
+  last_run: string;
+  dismissed: boolean;
 }
 
 /** GET /api/banip (report field) */

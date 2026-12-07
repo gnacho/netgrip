@@ -1,4 +1,4 @@
-import type { BanipReport, DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
+import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult } from "./types.generated";
 export interface Board {
   model: string;
   hostname: string;
@@ -903,58 +903,15 @@ export interface NlbwmonConfig {
 }
 
 // banIP (#351). banIP owns its nft table; NetGrip reads UCI + init.d only.
-export interface BanipFeed {
-  name: string;
-  enabled: boolean;
-  /** "in" | "out" | "inout" override; "" = feed default */
-  direction: "" | "in" | "out" | "inout";
-  /** true when the feed exists in the local catalog (banip.feeds / custom) */
-  in_catalog: boolean;
-  /** catalog defaults, attached by the backend for configured feeds too */
-  chain?: "" | "in" | "out" | "inout";
-  ipv6?: boolean;
-  /** true when the last download failed and the feed's sets are still empty */
-  last_download_failed?: boolean;
-}
 
 /** One feed available in the local catalog, not yet configured in UCI. */
-export interface BanipCatalogFeed {
-  name: string;
-  descr: string;
-  /** default direction from the catalog: "in" | "out" | "inout"; "" = unspecified */
-  chain: "" | "in" | "out" | "inout";
-  ipv6: boolean;
-  custom: boolean;
-}
 
 
 
 
 /** Low-RAM-after-last-run warning. Dismissible per run: `last_run` is the
  * dismiss identifier, so a new banIP run shows the warning again. */
-export interface BanipRamWarning {
-  free_mb: number;
-  last_run: string;
-  dismissed: boolean;
-}
 
-export interface BanipProbe {
-  installed: boolean;
-  enabled: boolean;
-  running: boolean;
-  nft_count: boolean;
-  applicable: boolean;
-  version: string;
-  mem_available_mb: number;
-  /** set when the last run left little free RAM (server-side threshold) */
-  ram_warning?: BanipRamWarning;
-  feeds: BanipFeed[];
-  /** available feeds not configured in UCI (from banip.feeds / custom.feeds) */
-  catalog: BanipCatalogFeed[];
-  report?: BanipReport;
-  allowlist: string[];
-  blocklist: string[];
-}
 
 export interface BanipFeedsConfig {
   feeds: BanipFeed[];
@@ -2102,7 +2059,11 @@ export interface SNMPVLANProbe {
 
 /** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
 export type {
+  BanipCatalogFeed,
   BanipDos,
+  BanipFeed,
+  BanipProbe,
+  BanipRamWarning,
   BanipReport,
   BanipSetStat,
   ChannelPlan,
