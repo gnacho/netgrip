@@ -618,6 +618,7 @@ export interface WifiScheduleState {
 export type {
   ChannelPlan,
   ChannelScore,
+  NlbwmonProbe,
   OffloadProbe,
   WifiChanNeighbor,
   WifiChanProbe,
@@ -903,15 +904,6 @@ export interface NlbwUsage {
 export interface NlbwmonTop {
   devices: NlbwUsage[];
   apps: NlbwUsage[];
-}
-
-export interface NlbwmonProbe {
-  installed: boolean;
-  running: boolean;
-  generations: number;
-  commit_interval: number;
-  prealloc_days: number;
-  protocol_database: boolean;
 }
 
 export interface NlbwmonConfig {
