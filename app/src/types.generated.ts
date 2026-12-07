@@ -562,6 +562,7 @@ export interface WifiChanMove {
   to_channel: number;
   to_width?: number;
   reason: string;
+  actual_channel?: number;
   rolled_back: boolean;
   at: number;
 }

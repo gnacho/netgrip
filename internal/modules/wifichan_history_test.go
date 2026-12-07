@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 func useTempChanHistory(t *testing.T) {
@@ -92,5 +94,40 @@ func TestWifiChanHistorySurvivesGarbage(t *testing.T) {
 	}
 	if got := RecentWifiChanMoves(); len(got) != 1 {
 		t.Fatalf("history = %+v, want one entry", got)
+	}
+}
+
+func TestRecordWifiChanMoveKeepsActualChannel(t *testing.T) {
+	useTempChanHistory(t)
+	// Requested 100 (DFS), hostapd came up on 36: the history must say both,
+	// otherwise "we moved to 100" is a lie.
+	if err := recordWifiChanMove(WifiChanMove{Radio: "radio0", ToChannel: 100, ActualChannel: 36, Reason: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	moves := RecentWifiChanMoves()
+	if len(moves) != 1 {
+		t.Fatalf("history = %d entries, want 1", len(moves))
+	}
+	if moves[0].ToChannel != 100 || moves[0].ActualChannel != 36 {
+		t.Fatalf("move = %+v, want to 100 landed on 36", moves[0])
+	}
+}
+
+func TestLandedChannel(t *testing.T) {
+	cases := []struct {
+		name string
+		in   *ubus.WirelessRadio
+		want int
+	}{
+		{"nil radio", nil, 0},
+		{"empty channel", &ubus.WirelessRadio{Channel: ""}, 0},
+		{"auto", &ubus.WirelessRadio{Channel: "auto"}, 0},
+		{"zero", &ubus.WirelessRadio{Channel: "0"}, 0},
+		{"channel", &ubus.WirelessRadio{Channel: "40"}, 40},
+	}
+	for _, c := range cases {
+		if got := landedChannel(c.in); got != c.want {
+			t.Errorf("%s: landedChannel = %d, want %d", c.name, got, c.want)
+		}
 	}
 }
