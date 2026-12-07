@@ -79,7 +79,10 @@ var (
 	// stormTcCheck verifica que tc no solo este en PATH sino que ejecute:
 	// tras desinstalar tc-tiny puede quedar un stub de busybox (symlink
 	// /sbin/tc -> /bin/busybox que imprime "applet not found" y sale 1).
-	stormTcCheck = func() error { return exec.Command("tc", "-V").Run() }
+	stormTcCheck = func() error {
+		_, err := deadlineCombined(deadlineProbe, "tc", "-V")
+		return err
+	}
 )
 
 // tcInstalled reporta si el binario tc esta en el PATH y realmente
@@ -138,7 +141,7 @@ func readStormPort(port string) StormPort {
 		}
 	}
 
-	out, err := exec.Command("tc", "filter", "show", "dev", port, "ingress").CombinedOutput()
+	out, err := deadlineCombined(deadlineProbe, "tc", "filter", "show", "dev", port, "ingress")
 	if err != nil {
 		return sp
 	}
@@ -291,17 +294,17 @@ func applyStormFilters(port string, percent int) error {
 	// negativos en este kernel (verificado en el LGS352C, rtl931x, #489).
 	// Difusion: 6 primeros bytes del dst = ff. Multidifusion: bit de grupo
 	// (LSB del primer byte) activado (cubre 01:00:5e IPv4 y 33:33 IPv6).
-	if out, err := exec.Command("tc", "filter", "add", "dev", port, "ingress",
+	if out, err := deadlineCombined(deadlineAction, "tc", "filter", "add", "dev", port, "ingress",
 		"protocol", "all", "prio", strconv.Itoa(prioStormBroadcast),
 		"basic", "match", stormMatchBroadcast,
-		"police", "rate", bcRate, "burst", "32k", "drop").CombinedOutput(); err != nil {
+		"police", "rate", bcRate, "burst", "32k", "drop"); err != nil {
 		return fmt.Errorf("add broadcast filter on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 	}
 
-	if out, err := exec.Command("tc", "filter", "add", "dev", port, "ingress",
+	if out, err := deadlineCombined(deadlineAction, "tc", "filter", "add", "dev", port, "ingress",
 		"protocol", "all", "prio", strconv.Itoa(prioStormMulticast),
 		"basic", "match", stormMatchMulticast,
-		"police", "rate", bcRate, "burst", "32k", "drop").CombinedOutput(); err != nil {
+		"police", "rate", bcRate, "burst", "32k", "drop"); err != nil {
 		return fmt.Errorf("add multicast filter on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 	}
 

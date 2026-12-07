@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -187,7 +186,7 @@ func findRuleIndex(name string) string {
 }
 
 func allFirewallRules() []fwRule {
-	raw, err := exec.Command("sh", "-c", "uci show firewall | grep '=rule' | cut -d. -f2 | cut -d= -f1").Output()
+	raw, err := deadlineOutput("sh", "-c", "uci show firewall | grep '=rule' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return nil
 	}

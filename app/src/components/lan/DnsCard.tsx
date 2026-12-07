@@ -9,7 +9,16 @@ import {
 import { useActionCycle } from "../wifi/action";
 import { isValidIp } from "./LanConfigCard";
 
-type DnsKey = "rebind_protection" | "override_dns" | "dns_vpn" | "force_dns";
+// La lectura devuelve el nombre real de la opción de dnsmasq
+// (`dns_vpn_local`); el POST usa `dns_vpn` porque es lo que acepta el handler.
+type DnsKey = "rebind_protection" | "override_dns" | "dns_vpn_local" | "force_dns";
+
+const WRITE_KEY: Record<DnsKey, string> = {
+  rebind_protection: "rebind_protection",
+  override_dns: "override_dns",
+  dns_vpn_local: "dns_vpn",
+  force_dns: "force_dns",
+};
 
 /** Card "DNS: la agenda de nombres" (lan.md §3). */
 export function DnsCard({ index = 1 }: { index?: number }) {
@@ -73,7 +82,7 @@ export function DnsCard({ index = 1 }: { index?: number }) {
   }, [load]);
 
   const toggle = (key: DnsKey, value: boolean) => {
-    void run(() => api.setDns({ [key]: value })).then((res) => {
+    void run(() => api.setDns({ [WRITE_KEY[key]]: value })).then((res) => {
       if (res?.status === "applied") setCfg(res.state);
     });
   };
@@ -106,7 +115,7 @@ export function DnsCard({ index = 1 }: { index?: number }) {
     { key: "rebind_protection", icon: ShieldCheck, title: t("dns.rebindShort"), desc: t("dns.rebindDesc") },
     { key: "override_dns", icon: Server, title: t("dns.overrideShort"), desc: t("dns.overrideDesc") },
     {
-      key: "dns_vpn", icon: Lock, title: t("dns.dnsVpnShort"), desc: t("dns.dnsVpnDesc"),
+      key: "dns_vpn_local", icon: Lock, title: t("dns.dnsVpnShort"), desc: t("dns.dnsVpnDesc"),
       disabled: vpnActive === false, reason: t("dns.vpnInactive"),
     },
     {
@@ -137,6 +146,14 @@ export function DnsCard({ index = 1 }: { index?: number }) {
                 </a>
               }>
               {t("dns.adguardNote")}
+            </Banner>
+          )}
+
+          {cfg.adguard_fallback?.engaged && (
+            <Banner tone="warn" className="mb-1">
+              {t("dns.fallbackNote", {
+                servers: (cfg.adguard_fallback.servers ?? []).join(", ") || "—",
+              })}
             </Banner>
           )}
 
