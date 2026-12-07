@@ -979,6 +979,20 @@ export const demoApi: typeof api = {
     return undefined;
   },
   offload: () => get(state.offload),
+  processes: () => get({
+    processes: [
+      { pid: 1, ppid: 0, name: "procd", state: "S", rss_kb: 1400, cpu_ticks: 120, cmdline: "/sbin/procd", kernel: false },
+      { pid: 812, ppid: 1, name: "netgrip", state: "S", rss_kb: 9800, cpu_ticks: 540, cmdline: "/usr/sbin/netgrip -listen 0.0.0.0 -port 8090", kernel: false },
+    ],
+    total: 2,
+    truncated: false,
+  }),
+  startup: () => get({ services: demoStartup }),
+  setStartup: async ({ name, enabled }: { name: string; enabled: boolean }) => {
+    const svc = demoStartup.find((s) => s.name === name);
+    if (svc) svc.enabled = enabled;
+    return { status: "applied", rolled_back: false, state: { services: demoStartup } };
+  },
   apkTrust: () => get(demoApkTrust()),
   setApkPin: async ({ name, version }: { name: string; version: string }) => {
     const entry = demoApkWorld.find((e) => e.name === name);
@@ -1607,3 +1621,9 @@ function demoApkTrust(): import("../types").ApkTrustProbe {
     world: demoApkWorld.map((e) => ({ ...e })),
   };
 }
+
+const demoStartup: import("../types").StartupService[] = [
+  { name: "dnsmasq", enabled: true, s_link: "S19dnsmasq", script: true },
+  { name: "dropbear", enabled: true, s_link: "S19dropbear", script: true },
+  { name: "netgrip", enabled: true, s_link: "S95netgrip", script: true },
+];
