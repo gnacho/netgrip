@@ -139,3 +139,25 @@ func TestRepeaterUplinkOps(t *testing.T) {
 }
 
 var _ = executor.Op{}
+
+func TestParseRepeaterScan(t *testing.T) {
+	raw := []byte(`[{"quality":72,"channel":6,"bssid":"aa:bb:cc:dd:ee:ff","ssid":"Hotel Guest","hidden":false,"encrypted":true,"wpa":[2],"ciphers":["CCMP"],"auth":["PSK"]},
+{"quality":40,"channel":36,"bssid":"11:22:33:44:55:66","ssid":"","hidden":true,"encrypted":false}]`)
+	got := parseRepeaterScan(raw)
+	if len(got) != 2 {
+		t.Fatalf("scan = %+v, want two", got)
+	}
+	// Order is travelmate's ranking; the parser keeps it.
+	if got[0].SSID != "Hotel Guest" || got[0].Channel != 6 || got[0].Quality != 72 || !got[0].Encrypted {
+		t.Fatalf("first = %+v", got[0])
+	}
+	if !got[1].Hidden || got[1].Encrypted || got[1].SSID != "" {
+		t.Fatalf("second = %+v, want a hidden open network", got[1])
+	}
+	if got := parseRepeaterScan([]byte("not json")); len(got) != 0 {
+		t.Fatalf("garbage = %+v, want empty", got)
+	}
+	if got := parseRepeaterScan(nil); len(got) != 0 {
+		t.Fatalf("nil = %+v, want empty", got)
+	}
+}
