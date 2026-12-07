@@ -260,16 +260,34 @@ func applyWifiChan(radio string, channel, width int, reason string) (*ubus.Wirel
 		Channel: strconv.Itoa(channel),
 		Htmode:  fmt.Sprintf("%s%d", prefix, width),
 	})
+	// What the radio actually landed on (#1110). SetWifiRadio waits for
+	// hostapd to serve a channel, but a DFS request can be refused and come
+	// up elsewhere; recording only ToChannel hid that.
+	actualChannel := landedChannel(updated)
 	_ = recordWifiChanMove(WifiChanMove{
-		Radio:       radio,
-		FromChannel: fromChannel,
-		FromWidth:   fromWidth,
-		ToChannel:   channel,
-		ToWidth:     width,
-		Reason:      reason,
-		RolledBack:  rolledBack || err != nil,
+		Radio:         radio,
+		FromChannel:   fromChannel,
+		FromWidth:     fromWidth,
+		ToChannel:     channel,
+		ToWidth:       width,
+		ActualChannel: actualChannel,
+		Reason:        reason,
+		RolledBack:    rolledBack || err != nil,
 	})
 	return updated, rolledBack, err
+}
+
+// landedChannel reads the channel a radio reports after a change, or 0 when
+// ubus gave nothing usable (the radio came down, an empty channel field).
+func landedChannel(radio *ubus.WirelessRadio) int {
+	if radio == nil {
+		return 0
+	}
+	ch, err := strconv.Atoi(radio.Channel)
+	if err != nil || ch <= 0 {
+		return 0
+	}
+	return ch
 }
 
 // htmodeWidth extracts the channel width in MHz from an htmode like HE80.

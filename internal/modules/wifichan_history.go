@@ -38,6 +38,11 @@ type WifiChanMove struct {
 	// Reason is "manual" (the user pressed apply) or "auto" (a scheduled or
 	// suggested change).
 	Reason string `json:"reason"`
+	// ActualChannel is the channel the radio reports once the healthcheck
+	// passed. It differs from ToChannel when the driver refused the request
+	// (a DFS channel radar blocked, a regulatory limit) and hostapd came up
+	// somewhere else: the change "worked" but not where we asked.
+	ActualChannel int `json:"actual_channel,omitempty"`
 	// RolledBack is true when the healthcheck failed and the previous config
 	// was restored: the move that did not stick is the interesting one.
 	RolledBack bool  `json:"rolled_back"`

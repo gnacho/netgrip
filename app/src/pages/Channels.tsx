@@ -241,6 +241,9 @@ function HistoryCard({ moves, index }: { moves: WifiChanMove[]; index: number })
             </span>
             {m.to_width ? <span className="text-muted">{m.to_width} MHz</span> : null}
             {m.reason ? <span className="text-muted">{t(`channels.historyReason_${m.reason}`, { defaultValue: m.reason })}</span> : null}
+            {!m.rolled_back && m.actual_channel && m.to_channel && m.actual_channel !== m.to_channel && (
+              <Pill tone="warn">{t("channels.historyLandedElsewhere", { ch: m.actual_channel })}</Pill>
+            )}
             {m.rolled_back && <Pill tone="warn">{t("channels.historyRolledBack")}</Pill>}
             <span className="ml-auto text-muted">{new Date(m.at * 1000).toLocaleString()}</span>
           </li>
