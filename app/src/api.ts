@@ -323,6 +323,9 @@ const realApi = {
       body: JSON.stringify(opts),
     }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
+  adguardJail: (signal?: AbortSignal) =>
+    request<import("./types").AdGuardJailProbe>("/api/dns/adguard/jail", { signal }),
+
   setOffload: (enabled: boolean) =>
     request<import("./types").ModuleResult<import("./types").OffloadProbe>>("/api/offload", {
       method: "POST",

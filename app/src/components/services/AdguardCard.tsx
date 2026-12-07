@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, ExternalLink, Eye, EyeOff, RefreshCw, Shield, Square, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
-import type { AdGuardCredentials, DNSConfig } from "../../types";
+import type { AdGuardCredentials, AdGuardJailProbe, DNSConfig } from "../../types";
 import { Button, Card, ConfirmDialog, Field, HelpTip, Input, Pill, SkeletonRows, Toggle, useToast } from "../ui";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 import { CopyButton, TechName } from "./shared";
@@ -25,6 +25,7 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
   const { push } = useToast();
   const { begin, running: installing, job } = useInstallJob();
   const [cfg, setCfg] = useState<DNSConfig>();
+  const [jail, setJail] = useState<AdGuardJailProbe>();
   const [busyWith, setBusyWith] = useState<"enable" | "disable" | null>(null);
   const busy = busyWith !== null;
   const [confirmEnable, setConfirmEnable] = useState(false);
@@ -46,6 +47,9 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
 
   const load = () => api.dns().then(setCfg).catch(() => {});
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    api.adguardJail().then(setJail).catch(() => setJail(undefined));
+  }, []);
 
   const credState = cfg?.adguard_credentials;
   useEffect(() => {
@@ -247,6 +251,24 @@ export function AdguardCard({ index = 0 }: { index?: number }) {
       ) : undefined}
     >
       <TechName>AdGuard Home</TechName>
+
+      {jail?.installed && (
+        <div className="mt-3 rounded-[10px] border border-border/60 p-3">
+          <p className="text-small font-medium">{t("adguard.jailTitle")}</p>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">
+            <span>{t("adguard.jailUser", { user: jail.user, group: jail.group })}</span>
+            {jail.run_user && <span>{t("adguard.jailRunUser", { user: jail.run_user })}</span>}
+            <span>{jail.no_update_check ? t("adguard.jailNoUpdate") : t("adguard.jailUpdateCheck")}</span>
+            <span>{jail.jail ? t("adguard.jailOn") : t("adguard.jailOff")}</span>
+            {jail.capabilities && <span>{t("adguard.jailCaps")}</span>}
+          </div>
+          {jail.warnings?.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1 text-small text-danger">
+              {jail.warnings.map((w) => <li key={w}>{w}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
 
       {!cfg.adguard_installed ? (
         <div className="mt-3 flex flex-col gap-2">

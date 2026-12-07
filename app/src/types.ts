@@ -1,4 +1,18 @@
 import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
+/** Cómo confina el paquete a AdGuard Home (#1085). */
+export interface AdGuardJailProbe {
+  installed: boolean;
+  user: string;
+  group: string;
+  work_dir: string;
+  config: string;
+  no_update_check: boolean;
+  jail: boolean;
+  capabilities: boolean;
+  run_user?: string;
+  warnings: string[];
+}
+
 export interface Board {
   model: string;
   hostname: string;
