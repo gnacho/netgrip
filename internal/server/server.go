@@ -174,6 +174,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// WAN over USB (#1102): phone tethering and USB Ethernet as a DHCP WAN.
 	// Thermal and fan state (#1138): read-only sysfs view.
 	s.mux.HandleFunc("GET /api/thermal", s.requireAuth(s.handleThermalGet))
+	// Fan control (#1138): mode and curve, written to the hwmon PWM.
+	s.mux.HandleFunc("GET /api/fan", s.requireAuth(s.handleFanGet))
+	s.mux.HandleFunc("POST /api/fan", s.requireAuth(s.handleFanSet))
 	s.mux.HandleFunc("GET /api/wan/usb", s.requireAuth(s.handleWwanGet))
 	s.mux.HandleFunc("POST /api/wan/usb", s.requireAuth(s.handleWwanCreate))
 	s.mux.HandleFunc("DELETE /api/wan/usb", s.requireAuth(s.handleWwanDelete))
@@ -1147,6 +1150,30 @@ func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleFanGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeFan())
+}
+
+type fanSetRequest struct {
+	Mode  string         `json:"mode"`
+	Curve modules.FanCurve `json:"curve"`
+}
+
+func (s *Server) handleFanSet(w http.ResponseWriter, r *http.Request) {
+	var req fanSetRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.SetFan(req.Mode, req.Curve)
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, "fan-mode "+req.Mode, http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
 }
 
 func (s *Server) handleThermalGet(w http.ResponseWriter, _ *http.Request) {

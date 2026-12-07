@@ -240,6 +240,22 @@ export default {
     pwmManual: "manual",
     pwmAuto: "automatic",
     pwmDriver: "driver-specific",
+    fanTitle: "Fan control",
+    fanNoChip: "This device exposes no PWM fan, so there is nothing to control.",
+    fanAuto: "Automatic",
+    fanQuiet: "Quiet",
+    fanPerformance: "Performance",
+    fanCustom: "Custom curve",
+    fanNow: "now: PWM {{pwm}}, control {{enable}}",
+    fanLow: "Low from (°C)",
+    fanHigh: "High from (°C)",
+    fanLowPwm: "Low PWM",
+    fanMidPwm: "Mid PWM",
+    fanHighPwm: "High PWM",
+    fanCrit: "Critical (°C)",
+    fanSave: "Apply",
+    fanSaved: "Mode applied and saved.",
+    fanSafety: "Above the critical temperature it always goes full speed, whatever the curve says. If the panel stops, the fan keeps the last duty until it starts again.",
     coolingState: "level {{state}} of {{max}}",
   },
   certificate: {
@@ -304,6 +320,10 @@ export default {
     repeater: {
       title: "Travel repeater",
       body: "Turns the router into a client of another Wi-Fi and shares that connection: what a hotel calls a repeater. travelmate handles the captive portal and falls back to the good link if the new one fails.",
+    },
+    thermalFan: {
+      title: "Fan control",
+      body: "Automatic hands the fan back to the kernel, which is what it does without the panel. Quiet and performance pin a duty. The curve moves the PWM in three steps with 3 °C of hysteresis, so it does not oscillate, and always goes full speed above the critical temperature.",
     },
     thermal: {
       title: "Temperature and fan",

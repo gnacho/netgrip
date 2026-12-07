@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Thermometer } from "lucide-react";
 import { api } from "../api";
-import type { ThermalProbe } from "../types";
-import { Banner, Card, Pill, SkeletonRows, Sparkline } from "../components/ui";
+import type { FanCurve, FanProbe, ThermalProbe } from "../types";
+import { Banner, Button, Card, Field, Input, Pill, SegmentedControl, SkeletonRows, Sparkline, useToast } from "../components/ui";
 
 const SAMPLE_MS = 5000;
 const MAX_SAMPLES = 120; // diez minutos a 5 s
@@ -14,10 +14,12 @@ const MAX_SAMPLES = 120; // diez minutos a 5 s
 export function ThermalPage() {
   const { t } = useTranslation();
   const [probe, setProbe] = useState<ThermalProbe>();
+  const [fan, setFan] = useState<FanProbe>();
   const [samples, setSamples] = useState<number[]>([]);
   const samplesRef = useRef<number[]>([]);
 
   const load = useCallback(() => {
+    api.fan().then(setFan).catch(() => setFan(undefined));
     api
       .thermal()
       .then((p) => {
@@ -39,6 +41,7 @@ export function ThermalPage() {
   }, [load]);
 
   if (!probe) return <Card title={t("thermal.title")} icon={Thermometer}><SkeletonRows rows={4} /></Card>;
+  
 
   const current = samples.length ? samples[samples.length - 1] : undefined;
   const fanChips = probe.chips.filter((c) => c.fan);
@@ -134,6 +137,7 @@ export function ThermalPage() {
           </div>
         )}
       </Card>
+      <FanCard fan={fan} onChanged={setFan} />
     </div>
   );
 }
@@ -145,4 +149,84 @@ function pwmLabel(t: (key: string) => string, value: number): string {
   if (value === 1) return t("thermal.pwmManual");
   if (value === 2) return t("thermal.pwmAuto");
   return t("thermal.pwmDriver");
+}
+
+/** Control del ventilador (#1138). Los modos fijos escriben una consigna y el
+ *  modo automático devuelve el ventilador al kernel; la curva la mueve un
+ *  bucle del panel cada 10 s, con tope a la temperatura crítica. */
+function FanCard({ fan, onChanged }: { fan?: FanProbe; onChanged: (f: FanProbe) => void }) {
+  const { t } = useTranslation();
+  const { push } = useToast();
+  const [mode, setMode] = useState<string>("auto");
+  const [busy, setBusy] = useState(false);
+  const [curve, setCurve] = useState<FanCurve>({ low: 55, high: 70, low_pwm: 64, mid_pwm: 160, high_pwm: 255, crit: 85 });
+
+  useEffect(() => {
+    if (!fan) return;
+    setMode(fan.mode || "auto");
+    if (fan.curve) setCurve(fan.curve);
+  }, [fan]);
+
+  if (!fan) return null;
+  if (!fan.available) return <Card title={t("thermal.fanTitle")} icon={Thermometer}><Banner tone="info">{t("thermal.fanNoChip")}</Banner></Card>;
+
+  const num = (key: keyof FanCurve) => ({
+    value: String(curve[key]),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const v = Number.parseInt(e.target.value, 10);
+      setCurve((c) => ({ ...c, [key]: Number.isNaN(v) ? 0 : v }));
+    },
+  });
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await api.setFan(mode, curve);
+      if (res.error) push({ tone: "danger", text: res.error });
+      else {
+        push({ tone: "ok", text: t("thermal.fanSaved") });
+        if (res.state) onChanged(res.state);
+      }
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title={t("thermal.fanTitle")} icon={Thermometer} iconTone="muted" help="thermalFan">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedControl
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "auto", label: t("thermal.fanAuto") },
+              { value: "quiet", label: t("thermal.fanQuiet") },
+              { value: "performance", label: t("thermal.fanPerformance") },
+              { value: "custom", label: t("thermal.fanCustom") },
+            ]}
+          />
+          {fan.pwm !== undefined && <span className="text-small text-muted">{t("thermal.fanNow", { pwm: fan.pwm, enable: fan.enable ?? 0 })}</span>}
+        </div>
+
+        {mode === "custom" && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+            <Field label={t("thermal.fanLow")}><Input type="number" {...num("low")} /></Field>
+            <Field label={t("thermal.fanHigh")}><Input type="number" {...num("high")} /></Field>
+            <Field label={t("thermal.fanLowPwm")}><Input type="number" {...num("low_pwm")} /></Field>
+            <Field label={t("thermal.fanMidPwm")}><Input type="number" {...num("mid_pwm")} /></Field>
+            <Field label={t("thermal.fanHighPwm")}><Input type="number" {...num("high_pwm")} /></Field>
+            <Field label={t("thermal.fanCrit")}><Input type="number" {...num("crit")} /></Field>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={busy} loading={busy} onClick={() => void save()}>{t("thermal.fanSave")}</Button>
+          <span className="text-small text-muted">{t("thermal.fanSafety")}</span>
+        </div>
+      </div>
+    </Card>
+  );
 }

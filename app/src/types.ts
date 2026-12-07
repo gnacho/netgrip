@@ -56,6 +56,8 @@ export type {
   AcmeCert,
   AcmeProbe,
   TerminalProbe,
+  FanCurve,
+  FanProbe,
   ThermalProbe,
   TLSCertInfo,
   TLSCertsProbe,
