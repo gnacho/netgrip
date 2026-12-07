@@ -87,6 +87,22 @@ export function RepeaterPage() {
       <div className="flex flex-col gap-4">
         <Banner tone="info">{t("repeater.travelmateNote")}</Banner>
 
+        {!probe.setup_done && (
+          <Banner tone="warn">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{t("repeater.setupNeeded")}</span>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                loading={busy}
+                onClick={() => void run(() => api.repeaterSetup())}
+              >
+                {t("repeater.setupRun")}
+              </Button>
+            </div>
+          </Banner>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <Pill tone={probe.running ? "ok" : "muted"} live={probe.running}>
             {probe.running ? t("repeater.running") : t("repeater.stopped")}

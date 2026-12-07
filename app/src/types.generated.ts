@@ -389,6 +389,8 @@ export interface RepeaterProbe {
   captive: boolean;
   proactive: boolean;
   radio?: string;
+  iface?: string;
+  setup_done: boolean;
   uplinks: RepeaterUplink[];
 }
 

@@ -3,6 +3,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -159,5 +160,69 @@ func TestParseRepeaterScan(t *testing.T) {
 	}
 	if got := parseRepeaterScan(nil); len(got) != 0 {
 		t.Fatalf("nil = %+v, want empty", got)
+	}
+}
+
+func TestProbeRepeaterReportsSetup(t *testing.T) {
+	dir := t.TempDir()
+	init := filepath.Join(dir, "travelmate")
+	if err := os.WriteFile(init, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := travelmateInit
+	travelmateInit = init
+	t.Cleanup(func() { travelmateInit = old })
+
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 2 && args[0] == "show" && args[1] == "travelmate" {
+			return []byte(travelmateShow), nil
+		}
+		if args[len(args)-1] == "travelmate.global.trm_iface" {
+			return []byte("trm_wwan\n"), nil
+		}
+		return nil, os.ErrNotExist
+	})
+
+	probe := ProbeRepeater()
+	if !probe.SetupDone || probe.Iface != "trm_wwan" {
+		t.Fatalf("setup = %v iface = %q, want done on trm_wwan", probe.SetupDone, probe.Iface)
+	}
+}
+
+func TestRunRepeaterSetupRunsTheWizard(t *testing.T) {
+	dir := t.TempDir()
+	init := filepath.Join(dir, "travelmate")
+	logPath := filepath.Join(dir, "args")
+	body := "#!/bin/sh\nprintf '%s' \"$*\" > " + logPath + "\n"
+	if err := os.WriteFile(init, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := travelmateInit
+	travelmateInit = init
+	t.Cleanup(func() { travelmateInit = old })
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) { return nil, os.ErrNotExist })
+
+	if _, err := RunRepeaterSetup(); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No arguments beyond the subcommand: travelmate's own defaults are the
+	// contract, and hardcoding them here would drift.
+	if strings.TrimSpace(string(data)) != "setup" {
+		t.Fatalf("wizard called with %q, want setup", data)
+	}
+}
+
+func TestRunRepeaterSetupWithoutTravelmate(t *testing.T) {
+	dir := t.TempDir()
+	old := travelmateInit
+	travelmateInit = filepath.Join(dir, "missing")
+	t.Cleanup(func() { travelmateInit = old })
+
+	if _, err := RunRepeaterSetup(); err == nil {
+		t.Fatal("setup without travelmate must fail")
 	}
 }

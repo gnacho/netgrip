@@ -143,6 +143,8 @@ const realApi = {
       body: JSON.stringify({ mac, name, device_type }),
     }),
   ipv6: () => request<import("./types").IPv6Probe>("/api/ipv6"),
+  repeaterSetup: () =>
+    request<import("./types").ModuleResult<import("./types").RepeaterProbe>>("/api/repeater/setup", { method: "POST" }),
   repeaterScan: () =>
     request<{ scan?: import("./types").RepeaterScan[] }>("/api/repeater/scan", { method: "POST" }),
   repeater: (signal?: AbortSignal) =>

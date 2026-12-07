@@ -197,6 +197,8 @@ export default {
     radio: "Radio",
     add: "Añadir red",
     saved: "Red guardada. travelmate la probará en el siguiente ciclo.",
+    setupNeeded: "Falta preparar la interfaz de uplink: sin ella travelmate no puede conectar ninguna de las redes guardadas. Crea trm_wwan en la zona wan con métrica 100, que es lo que hace su asistente.",
+    setupRun: "Preparar uplink",
     scan: "Buscar redes",
     scanHint: "Tarda unos segundos: travelmate escanea la radio del uplink.",
     scanEmpty: "No ha encontrado ninguna red.",
