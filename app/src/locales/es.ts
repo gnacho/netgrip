@@ -180,6 +180,10 @@ export default {
     },
   },
   help: {
+    terminal: {
+      title: "Terminal",
+      body: "Una shell de root servida por ttyd en 127.0.0.1 y proxada por el panel: solo entra quien tenga sesión aquí. Al cerrar el terminal o reiniciar el panel, el proceso muere.",
+    },
     dpiSites: {
       title: "Qué sitios se visitan",
       body: "El dominio, no la página: el HTTPS cifra la ruta, así que el router solo ve el nombre del servidor (SNI) y las consultas DNS. Las apps conocidas salen con su icono y el resto con el favicon del propio sitio. Lo que viaje cifrado de extremo a extremo, o por QUIC sin nombre visible, no aparece.",

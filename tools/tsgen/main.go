@@ -83,6 +83,7 @@ var registry = []entry{
 	{Value: modules.AdGuardJailProbe{}, Endpoint: "GET /api/dns/adguard/jail"},
 	{Value: modules.AdGuardFallbackStatus{}, Endpoint: "GET /api/dns/adguard/fallback"},
 	{Value: modules.IPv6PassthroughProbe{}, Endpoint: "GET /api/ipv6/passthrough"},
+	{Value: modules.TerminalProbe{}, Endpoint: "GET /api/terminal"},
 }
 
 func main() {

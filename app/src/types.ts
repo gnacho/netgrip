@@ -50,6 +50,7 @@ export type {
   StorageProbe,
   StorageService,
   TCPResult,
+  TerminalProbe,
   TraceHop,
   TracerouteResult,
   UpnpLease,
