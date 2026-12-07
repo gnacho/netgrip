@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +15,16 @@ import (
 )
 
 const (
-	wgIface        = "wg0"
 	wgDefaultPort  = "51820"
 	wgDefaultAddr  = "10.66.0.1/24"
 	wgFirewallRule = "allow_netgrip_wg"
 )
+
+// wgIface is the WireGuard server the panel manages. It used to be a hardcoded
+// "wg0", which made NetGrip create a second VPN next to an existing server
+// with another name. Resolved once at startup: the interface with more peers,
+// wg0 on a tie, and wg0 when there is none yet.
+var wgIface = resolveWGIface()
 
 // WGPeer is one WireGuard peer as stored in UCI. The preshared key itself
 // is never exposed through the API, only its presence.
@@ -63,6 +69,19 @@ type WGProbe struct {
 	SuggestedEndpoint string       `json:"suggested_endpoint,omitempty"`
 	ManagedBy         string       `json:"managed_by,omitempty"` // "gl_firmware" when GL.iNet tunnels exist
 	GLTunnels         []WGGLTunnel `json:"gl_tunnels"`
+	// Unmanaged lists WireGuard interfaces that exist on the router but are
+	// not the one NetGrip manages. Read-only: the panel flags them so a
+	// second VPN is not created on top of one that already works.
+	Unmanaged []WGUnmanaged `json:"unmanaged"`
+}
+
+// WGUnmanaged is a WireGuard interface running outside NetGrip's control.
+type WGUnmanaged struct {
+	Iface   string `json:"iface"`
+	Address string `json:"address"`
+	Port    string `json:"port"`
+	Peers   int    `json:"peers"`
+	Running bool   `json:"running"`
 }
 
 // wgEndpointFile guarda el nombre externo elegido (una linea, sin adorno).
@@ -142,6 +161,89 @@ func wgShowIface(iface string) bool {
 	return err == nil && strings.Contains(string(out), "interface: "+iface)
 }
 
+// resolveWGIface picks the WireGuard interface the panel should manage.
+func resolveWGIface() string {
+	out, err := exec.Command("uci", "show", "network").Output()
+	if err != nil {
+		return "wg0"
+	}
+	return pickWGIface(string(out))
+}
+
+// pickWGIface returns the interface with more peers, wg0 on a tie, and wg0
+// when there is none yet.
+func pickWGIface(show string) string {
+	best, bestPeers := "", -1
+	for name, s := range parseUCIShow(show, "network") {
+		if s.Option("proto") != "wireguard" {
+			continue
+		}
+		peers := 0
+		for _, line := range strings.Split(show, "\n") {
+			if strings.HasSuffix(strings.TrimSpace(line), "=wireguard_"+name) {
+				peers++
+			}
+		}
+		if peers > bestPeers || (peers == bestPeers && name == "wg0") {
+			best, bestPeers = name, peers
+		}
+	}
+	if best == "" {
+		return "wg0"
+	}
+	return best
+}
+
+// wgEffectivePort is the port the server will listen on, even before the
+// config is committed. Reading listen_port alone returns empty on a fresh or
+// just-deleted interface, which wrote the WAN rule without a port and opened
+// all UDP (#1040).
+func wgEffectivePort() string {
+	if p := uciGet("network." + wgIface + ".listen_port"); p != "" {
+		return p
+	}
+	return wgDefaultPort
+}
+
+// wgRestartIfaceOps restarts the managed interface so peer changes reach the
+// kernel. `network reload` commits them to UCI but leaves a running interface
+// with the old peer set (verified on 25.12.6: the new peer never appeared in
+// `wg show` and the client could not connect).
+func wgRestartIfaceOps() []executor.Op {
+	return []executor.Op{
+		{Kind: "ifdown", Args: []string{wgIface}},
+		{Kind: "ifup", Args: []string{wgIface}},
+	}
+}
+
+// wgRuntimePeerKeys reads the peer keys the kernel currently has.
+func wgRuntimePeerKeys() []string {
+	out, err := exec.Command("wg", "show", wgIface, "peers").Output()
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(out))
+}
+
+// wgRuntimePeerCheck waits for a peer to appear (want=true) or disappear
+// (want=false) in the running interface.
+func wgRuntimePeerCheck(pub string, want bool) bool {
+	for range 10 {
+		found := false
+		for _, k := range wgRuntimePeerKeys() {
+			if k == pub {
+				found = true
+				break
+			}
+		}
+		if found == want {
+			return true
+		}
+		time.Sleep(time.Second)
+	}
+	return false
+}
+
 func wgPublicKey(priv string) string {
 	cmd := exec.Command("wg", "pubkey")
 	cmd.Stdin = strings.NewReader(priv + "\n")
@@ -154,7 +256,7 @@ func wgPublicKey(priv string) string {
 
 // ProbeWG reads the current WireGuard state from UCI and the kernel.
 func ProbeWG() *WGProbe {
-	p := &WGProbe{Peers: []WGPeer{}, GLTunnels: []WGGLTunnel{}}
+	p := &WGProbe{Peers: []WGPeer{}, GLTunnels: []WGGLTunnel{}, Unmanaged: []WGUnmanaged{}}
 	p.Installed = wgInstalled()
 	if uciSectionExists("network." + wgIface) {
 		p.Active = true
@@ -171,11 +273,53 @@ func ProbeWG() *WGProbe {
 	if len(p.GLTunnels) > 0 {
 		p.ManagedBy = wgManagedGL
 	}
+	p.Unmanaged = unmanagedWGInterfaces()
 	p.Endpoint = storedWGEndpoint()
 	if p.Endpoint == "" {
 		p.SuggestedEndpoint = suggestedWGEndpoint()
 	}
 	return p
+}
+
+// unmanagedFromSections lists the WireGuard interfaces in `uci show network`
+// that are not the one NetGrip manages.
+func unmanagedFromSections(sections map[string]uciSection, managed string) []WGUnmanaged {
+	out := []WGUnmanaged{}
+	for name, s := range sections {
+		if name == managed || s.Option("proto") != "wireguard" {
+			continue
+		}
+		out = append(out, WGUnmanaged{
+			Iface:   name,
+			Address: s.Option("addresses"),
+			Port:    s.Option("listen_port"),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Iface < out[j].Iface })
+	return out
+}
+
+// unmanagedWGInterfaces reads the live router and fills the running state and
+// peer count of the interfaces above.
+func unmanagedWGInterfaces() []WGUnmanaged {
+	show, err := uciShowNetwork()
+	if err != nil {
+		return []WGUnmanaged{}
+	}
+	out := unmanagedFromSections(parseUCIShow(show, "network"), wgIface)
+	for i := range out {
+		if out[i].Port == "" {
+			out[i].Port = wgDefaultPort
+		}
+		out[i].Running = wgInstalled() && wgShowIface(out[i].Iface)
+		if !out[i].Running {
+			continue
+		}
+		if peers, err := exec.Command("wg", "show", out[i].Iface, "peers").Output(); err == nil {
+			out[i].Peers = len(strings.Fields(string(peers)))
+		}
+	}
+	return out
 }
 
 var (
@@ -453,8 +597,9 @@ func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 	set("network."+wgIface, "interface")
 	set("network."+wgIface+".proto", "wireguard")
 	set("network."+wgIface+".private_key", priv)
+	port := wgEffectivePort()
 	if uciGet("network."+wgIface+".listen_port") == "" {
-		set("network."+wgIface+".listen_port", wgDefaultPort)
+		set("network."+wgIface+".listen_port", port)
 	}
 	if uciGet("network."+wgIface+".addresses") == "" {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + wgIface + ".addresses", wgDefaultAddr}})
@@ -475,18 +620,20 @@ func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 		set("firewall."+wgFirewallRule, "rule")
 		set("firewall."+wgFirewallRule+".name", "Allow-netgrip-WireGuard")
 		set("firewall."+wgFirewallRule+".src", src)
-		set("firewall."+wgFirewallRule+".dest_port", uciGet("network."+wgIface+".listen_port"))
+		set("firewall."+wgFirewallRule+".dest_port", port)
 		set("firewall."+wgFirewallRule+".proto", "udp")
 		set("firewall."+wgFirewallRule+".target", "ACCEPT")
-		if zone := wgLanZoneSection(); zone != "" {
-			member := false
-			for _, n := range strings.Fields(uciGet("firewall." + zone + ".network")) {
-				if n == wgIface {
-					member = true
+		if wgZoneSection() == "" {
+			if zone := wgLanZoneSection(); zone != "" {
+				member := false
+				for _, n := range strings.Fields(uciGet("firewall." + zone + ".network")) {
+					if n == wgIface {
+						member = true
+					}
 				}
-			}
-			if !member {
-				ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", wgIface}})
+				if !member {
+					ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", wgIface}})
+				}
 			}
 		}
 		ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"firewall"}})
@@ -605,17 +752,10 @@ func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, 
 	for _, ip := range allowedIPs {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{base + ".allowed_ips", ip}})
 	}
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
-	)
+	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == pubkey {
-				return true
-			}
-		}
-		return false
+		return wgRuntimePeerCheck(pubkey, true)
 	})
 	return ProbeWG(), rolledBack, err
 }
@@ -643,15 +783,10 @@ func RemoveWGPeer(pubkey string) (*WGProbe, bool, error) {
 	ops := []executor.Op{
 		{Kind: "uci_delete", Args: []string{"network." + target.Section}},
 		{Kind: "uci_commit", Args: []string{"network"}},
-		{Kind: "initd", Args: []string{"network", "reload"}},
 	}
+	ops = append(ops, wgRestartIfaceOps()...)
 	rolledBack, err := wgApply(ops, snapNetwork, "", func() bool {
-		for _, p := range wgPeers() {
-			if p.PublicKey == pubkey {
-				return false
-			}
-		}
-		return true
+		return wgRuntimePeerCheck(pubkey, false)
 	})
 	if err == nil && !rolledBack {
 		ForgetWGClient(pubkey)

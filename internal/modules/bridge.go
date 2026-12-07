@@ -2,7 +2,6 @@ package modules
 
 import (
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 )
@@ -42,6 +41,11 @@ func parseUCIShow(show, pkg string) map[string]uciSection {
 			continue
 		}
 		name, attr, isAttr := strings.Cut(key, ".")
+		// "network.=0" has no section and "network.lan.=0" has no option:
+		// both are malformed lines, not data (#1050).
+		if name == "" || (isAttr && attr == "") {
+			continue
+		}
 		if !isAttr {
 			s := sections[name]
 			s.Type = strings.Trim(val, "'")
@@ -92,7 +96,7 @@ func parseUCIValues(val string) []string {
 }
 
 func uciShowNetwork() (string, error) {
-	out, err := exec.Command("uci", "show", "network").Output()
+	out, err := deadlineOutput("uci", "show", "network")
 	if err != nil {
 		return "", err
 	}

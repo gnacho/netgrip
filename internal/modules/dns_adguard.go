@@ -111,7 +111,7 @@ func parseDnsmasqShow(out string) dnsmasqState {
 }
 
 func dnsmasqStateNow() dnsmasqState {
-	out, err := exec.Command("uci", "show", "dhcp.@dnsmasq[0]").Output()
+	out, err := deadlineOutput("uci", "show", "dhcp.@dnsmasq[0]")
 	if err != nil {
 		return dnsmasqState{servers: []string{}}
 	}
