@@ -14,6 +14,8 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -152,6 +154,11 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/ipv6", s.requireAuth(s.handleIPv6Get))
 	s.mux.HandleFunc("POST /api/ipv6", s.requireAuth(s.handleIPv6Set))
 	s.mux.HandleFunc("GET /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughGet))
+	// Web terminal (#1106): ttyd on loopback, proxied behind the panel's
+	// session. Never bound to the LAN.
+	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
+	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
+	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
 	s.mux.HandleFunc("POST /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughSet))
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(s.handlePasswordSet))
 	s.mux.HandleFunc("GET /api/update", s.requireAuth(s.handleUpdateCheck))
@@ -1070,6 +1077,51 @@ func (s *Server) handleIPv6Get(w http.ResponseWriter, _ *http.Request) {
 
 type ipv6SetRequest struct {
 	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleTerminalGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeTerminal())
+}
+
+type terminalSetRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleTerminalSet(w http.ResponseWriter, r *http.Request) {
+	var req terminalSetRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.SetTerminal(req.Enabled)
+	result := map[string]any{"state": probe, "rolled_back": false, "status": "applied"}
+	if err != nil {
+		result["status"] = "failed"
+		result["error"] = err.Error()
+		writeJSON(w, result)
+		return
+	}
+	writeJSON(w, result)
+}
+
+// handleTerminalProxy forwards /terminal/ to the loopback ttyd, injecting the
+// random credentials the browser never sees. WebSocket upgrades pass through
+// because the request is handled by httputil.ReverseProxy untouched.
+func (s *Server) handleTerminalProxy(w http.ResponseWriter, r *http.Request) {
+	host, user, pass := modules.TerminalProxyTarget()
+	if host == "" {
+		writeError(w, http.StatusNotFound, "terminal is not running")
+		return
+	}
+	target := &url.URL{Scheme: "http", Host: host}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	director := proxy.Director
+	proxy.Director = func(req *http.Request) {
+		director(req)
+		req.Host = host
+		req.SetBasicAuth(user, pass)
+	}
+	proxy.ServeHTTP(w, r)
 }
 
 func (s *Server) handleIPv6PassthroughGet(w http.ResponseWriter, _ *http.Request) {
