@@ -135,6 +135,9 @@ type BanipProbe struct {
 	Report         *BanipReport       `json:"report,omitempty"`
 	Allowlist      []string           `json:"allowlist"`
 	Blocklist      []string           `json:"blocklist"`
+	// Countries is the banIP country block list (#1105), upper-case ISO
+	// codes.
+	Countries []string `json:"countries"`
 }
 
 // banipCache is the in-memory cache for GET /api/banip. The full probe
@@ -819,6 +822,7 @@ func ProbeBanIP() *BanipProbe {
 		Catalog:    []BanipCatalogFeed{},
 		Allowlist:  []string{},
 		Blocklist:  []string{},
+		Countries:  []string{},
 	}
 	if !p.Installed {
 		return p
@@ -886,6 +890,7 @@ func ProbeBanIP() *BanipProbe {
 		p.Report = parseBanipReportText(reportOut)
 	}
 
+	p.Countries = banipCountries()
 	p.Allowlist = allowlist
 	p.Blocklist = blocklist
 	banipMarkDownloadFailures(p.Feeds, parseBanipDownloadFailures(downloadLog), p.Report)

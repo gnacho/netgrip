@@ -173,6 +173,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/banip", s.requireAuth(s.handleBanipGet))
 	s.mux.HandleFunc("POST /api/banip/action", s.requireAuth(s.handleBanipAction))
 	s.mux.HandleFunc("POST /api/banip/feeds", s.requireAuth(s.handleBanipFeeds))
+	s.mux.HandleFunc("POST /api/banip/countries", s.requireAuth(s.handleBanipCountries))
 	s.mux.HandleFunc("POST /api/banip/install", s.requireAuth(s.handleBanipInstall))
 	s.mux.HandleFunc("POST /api/banip/uninstall", s.requireAuth(s.handleBanipUninstall))
 	s.mux.HandleFunc("GET /api/banip/status", s.requireAuth(s.handleBanipStatus))
@@ -1396,6 +1397,20 @@ func (s *Server) handleBanipFeeds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.SetBanipFeeds(cfg)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+type banipCountriesRequest struct {
+	Countries []string `json:"countries"`
+}
+
+func (s *Server) handleBanipCountries(w http.ResponseWriter, r *http.Request) {
+	var req banipCountriesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetBanipCountries(req.Countries)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
