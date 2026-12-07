@@ -116,15 +116,6 @@ export interface WGProbe {
   gl_tunnels: GLTunnel[];
 }
 
-export interface ModuleResult<T> {
-  status: "applied" | "rolled_back" | "failed";
-  rolled_back: boolean;
-  state: T;
-  error?: string;
-  /** Set when the change arms a revert timer (connectivity-risky saves). */
-  confirm?: { id: string; expires: number };
-}
-
 export interface DDNSEntry {
   section: string;
   enabled: boolean;
@@ -629,6 +620,8 @@ export type {
   PublicIP,
   TCPResult,
   TraceHop,
+  ModuleConfirm,
+  ModuleResult,
   TracerouteResult,
   WANConfig,
   WanStatus,

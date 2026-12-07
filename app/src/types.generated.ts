@@ -17,6 +17,7 @@
 //   WANConfig                GET /api/wan/config
 //   PublicIP                 GET /api/wan/public-ip
 //   WanStatus                WAN status (ubus)
+//   ModuleResult             every mutating endpoint
 
 export interface BanipCatalogFeed {
   name: string;
@@ -171,6 +172,20 @@ export interface DNSResult {
   raw?: string;
   parsed: boolean;
   missing_tool?: string;
+}
+
+export interface ModuleConfirm {
+  id: string;
+  expires: number;
+}
+
+/** every mutating endpoint */
+export interface ModuleResult<T> {
+  status: "applied" | "rolled_back" | "failed";
+  rolled_back: boolean;
+  state: T;
+  error?: string;
+  confirm?: ModuleConfirm;
 }
 
 /** GET /api/nlbwmon */

@@ -16,6 +16,9 @@
 //   - a pointer field, or a field tagged omitempty, becomes optional (`?`);
 //   - `tsenum:"a|b|c"` turns a string field into a union of literals, which is
 //     how the panel keeps its closed sets typed;
+//   - a registry entry with Generic and Raw emits a generic interface: the
+//     field named in Raw is the parameter (envelopes whose payload is whatever
+//     the endpoint returned);
 //   - an unexported field, or one tagged `json:"-"`, is skipped;
 //   - anything the tool cannot express (chan, func, anonymous struct) aborts
 //     generation instead of emitting a wrong type.
@@ -29,6 +32,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gnacho/netgrip/internal/apiview"
 	"github.com/gnacho/netgrip/internal/modules"
 	"github.com/gnacho/netgrip/internal/ubus"
 )
@@ -41,12 +45,20 @@ type entry struct {
 	Name string
 	// Endpoint records where the panel receives it, emitted as a comment.
 	Endpoint string
+	// Generic, when set, is the type parameter name: the interface is
+	// emitted as `interface Name<T>` and the JSON fields listed in Raw use
+	// T instead of their Go type. It covers envelopes whose payload is
+	// whatever the endpoint returned (json.RawMessage on the Go side).
+	Generic string
+	// Raw maps a JSON field name to the TypeScript type to emit for it, used
+	// with Generic.
+	Raw map[string]string
 }
 
 var registry = []entry{
 	{Value: modules.WifiChanReport{}, Name: "WifiChanProbe", Endpoint: "GET /api/wifichan"},
-	{Value: modules.OffloadProbe{}, Endpoint: "GET /api/offload"}, // card: OffloadCard
-	{Value: modules.NlbwmonProbe{}, Endpoint: "GET /api/nlbwmon"}, // card: NlbwmonCard
+	{Value: modules.OffloadProbe{}, Endpoint: "GET /api/offload"},             // card: OffloadCard
+	{Value: modules.NlbwmonProbe{}, Endpoint: "GET /api/nlbwmon"},             // card: NlbwmonCard
 	{Value: modules.BanipReport{}, Endpoint: "GET /api/banip (report field)"}, // cards: Banip*
 	{Value: modules.PingResult{}, Endpoint: "POST /api/diagnostics (ping)"},
 	{Value: modules.TracerouteResult{}, Endpoint: "POST /api/diagnostics (traceroute)"},
@@ -58,6 +70,7 @@ var registry = []entry{
 	{Value: modules.WANConfig{}, Endpoint: "GET /api/wan/config"},
 	{Value: modules.PublicIP{}, Endpoint: "GET /api/wan/public-ip"},
 	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
+	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
 }
 
 func main() {
@@ -102,7 +115,7 @@ func render(entries []entry) (string, error) {
 		if name == "" {
 			name = reflect.TypeOf(e.Value).Name()
 		}
-		if err := g.add(name, reflect.TypeOf(e.Value), e.Endpoint); err != nil {
+		if err := g.add(name, reflect.TypeOf(e.Value), e.Endpoint, e.Generic, e.Raw); err != nil {
 			return "", err
 		}
 		roots = append(roots, name)
@@ -116,9 +129,10 @@ type generator struct {
 }
 
 type structOut struct {
-	name   string
-	doc    string
-	fields []fieldOut
+	name    string
+	doc     string
+	generic string
+	fields  []fieldOut
 }
 
 type fieldOut struct {
@@ -128,7 +142,7 @@ type fieldOut struct {
 	opt  bool
 }
 
-func (g *generator) add(name string, t reflect.Type, doc string) error {
+func (g *generator) add(name string, t reflect.Type, doc, generic string, raw map[string]string) error {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -141,11 +155,14 @@ func (g *generator) add(name string, t reflect.Type, doc string) error {
 		}
 		return nil
 	}
+	if generic != "" && strings.Contains(generic, "<") {
+		return fmt.Errorf("generic parameter %q must be a bare name", generic)
+	}
 	g.seen[name] = t
 	if g.structs == nil {
 		g.structs = map[string]*structOut{}
 	}
-	out := &structOut{name: name, doc: doc}
+	out := &structOut{name: name, doc: doc, generic: generic}
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		if f.PkgPath != "" { // unexported
@@ -160,6 +177,9 @@ func (g *generator) add(name string, t reflect.Type, doc string) error {
 			jsonName = f.Name
 		}
 		tsType, err := g.fieldType(f.Type)
+		if override, ok := raw[jsonName]; ok {
+			tsType, err = override, nil
+		}
 		if err != nil {
 			return fmt.Errorf("%s.%s: %w", name, f.Name, err)
 		}
@@ -215,7 +235,7 @@ func (g *generator) fieldType(t reflect.Type) (string, error) {
 		if name == "" {
 			return "", fmt.Errorf("anonymous structs are not supported; name the type")
 		}
-		if err := g.add(name, t, ""); err != nil {
+		if err := g.add(name, t, "", "", nil); err != nil {
 			return "", err
 		}
 		return name, nil
@@ -249,7 +269,11 @@ func (g *generator) file(roots []string, entries []entry) string {
 		if s.doc != "" {
 			fmt.Fprintf(&b, "/** %s */\n", s.doc)
 		}
-		fmt.Fprintf(&b, "export interface %s {\n", s.name)
+		if s.generic != "" {
+			fmt.Fprintf(&b, "export interface %s<%s> {\n", s.name, s.generic)
+		} else {
+			fmt.Fprintf(&b, "export interface %s {\n", s.name)
+		}
 		for _, f := range s.fields {
 			q := ""
 			if f.opt {
