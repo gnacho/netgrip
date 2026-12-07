@@ -151,6 +151,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/leases", s.requireAuth(s.handleLeases))
 	s.mux.HandleFunc("GET /api/ipv6", s.requireAuth(s.handleIPv6Get))
 	s.mux.HandleFunc("POST /api/ipv6", s.requireAuth(s.handleIPv6Set))
+	s.mux.HandleFunc("GET /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughGet))
+	s.mux.HandleFunc("POST /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughSet))
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(s.handlePasswordSet))
 	s.mux.HandleFunc("GET /api/update", s.requireAuth(s.handleUpdateCheck))
 	s.mux.HandleFunc("POST /api/update", s.requireAuth(s.handleUpdateStart))
@@ -1068,6 +1070,24 @@ func (s *Server) handleIPv6Get(w http.ResponseWriter, _ *http.Request) {
 
 type ipv6SetRequest struct {
 	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleIPv6PassthroughGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeIPv6Passthrough())
+}
+
+type ipv6PassthroughRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) handleIPv6PassthroughSet(w http.ResponseWriter, r *http.Request) {
+	var req ipv6PassthroughRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetIPv6Passthrough(req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
 }
 
 func (s *Server) handleIPv6Set(w http.ResponseWriter, r *http.Request) {
