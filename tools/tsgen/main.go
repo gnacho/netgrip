@@ -47,6 +47,10 @@ var registry = []entry{
 	{Value: modules.OffloadProbe{}, Endpoint: "GET /api/offload"}, // card: OffloadCard
 	{Value: modules.NlbwmonProbe{}, Endpoint: "GET /api/nlbwmon"}, // card: NlbwmonCard
 	{Value: modules.BanipReport{}, Endpoint: "GET /api/banip (report field)"}, // cards: Banip*
+	{Value: modules.PingResult{}, Endpoint: "POST /api/diagnostics (ping)"},
+	{Value: modules.TracerouteResult{}, Endpoint: "POST /api/diagnostics (traceroute)"},
+	{Value: modules.DNSResult{}, Endpoint: "POST /api/diagnostics (dns)"},
+	{Value: modules.TCPResult{}, Endpoint: "POST /api/diagnostics (tcp)"},
 }
 
 func main() {
