@@ -73,7 +73,7 @@ jobs:
       - name: Package the apk
         env:
           PKG_VERSION: "0.0.0"
-          PKG_RELEASE: "smoke"
+          PKG_RELEASE: "1"
           PKG_ARCH: x86_64
           SDK_CACHE_DIR: ~/.cache/openwrt-sdk
         run: |
