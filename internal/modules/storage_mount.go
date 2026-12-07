@@ -3,7 +3,6 @@ package modules
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"syscall"
@@ -65,7 +64,7 @@ func ParseBlockInfo(out, device string) (uuid, fstype string) {
 }
 
 func blockInfoFor(device string) (uuid, fstype string, err error) {
-	out, err := exec.Command("/sbin/block", "info").Output()
+	out, err := deadlineOutput("/sbin/block", "info")
 	if err != nil {
 		return "", "", fmt.Errorf("block info: %w", err)
 	}
@@ -104,7 +103,7 @@ func storageUnmountOps(target string) []executor.Op {
 // storageMountManaged reports whether the fstab entry for target is one this
 // panel created, so it never deletes a mount configured by hand.
 func storageMountManaged(target string) bool {
-	out, err := exec.Command("uci", "-q", "show", "fstab").Output()
+	out, err := deadlineOutput("uci", "-q", "show", "fstab")
 	if err != nil {
 		return false
 	}

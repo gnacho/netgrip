@@ -12,7 +12,6 @@ import (
 	"log"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"regexp"
 	"strconv"
@@ -437,10 +436,10 @@ func removeNetPulseCronLine(path string) bool {
 // dejó copiado a /etc/netgrip).
 func cleanupNetPulseStandalone(p netpulsePaths, withEnv bool) {
 	if fileExists(p.initScript) {
-		if out, err := exec.Command(p.initScript, "stop").CombinedOutput(); err != nil {
+		if out, err := deadlineCombined(deadlineAction, p.initScript, "stop"); err != nil {
 			log.Printf("netpulse: init stop: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
-		if out, err := exec.Command(p.initScript, "disable").CombinedOutput(); err != nil {
+		if out, err := deadlineCombined(deadlineAction, p.initScript, "disable"); err != nil {
 			log.Printf("netpulse: init disable: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		if err := os.Remove(p.initScript); err != nil {

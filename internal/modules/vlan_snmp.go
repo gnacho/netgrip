@@ -23,9 +23,9 @@ import (
 
 var snmpSwitchPath = "/etc/netgrip/snmp-switch.json"
 
-// snmpWalk is exec.Command("snmpwalk", ...).Output, replaceable in tests.
+// snmpWalk runs snmpwalk under the probe deadline, replaceable in tests.
 var snmpWalk = func(args ...string) (string, error) {
-	out, err := exec.Command("snmpwalk", args...).Output()
+	out, err := deadlineOutput("snmpwalk", args...)
 	if err != nil {
 		return "", err
 	}

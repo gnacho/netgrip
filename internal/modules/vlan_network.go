@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,7 +38,7 @@ const (
 )
 
 func uciShowPkg(pkg string) string {
-	out, err := exec.Command("uci", "show", pkg).Output()
+	out, err := deadlineOutput("uci", "show", pkg)
 	if err != nil {
 		return ""
 	}
@@ -588,7 +587,7 @@ func reloadNetworkStack() {
 // vlanNetworkUp asks ubus whether the interface came up.
 func vlanNetworkUp(iface string) bool {
 	for i := 0; i < 16; i++ {
-		out, err := exec.Command("ubus", "call", "network.interface."+iface, "status").Output()
+		out, err := deadlineOutput("ubus", "call", "network.interface."+iface, "status")
 		if err == nil {
 			var st struct {
 				Up bool `json:"up"`

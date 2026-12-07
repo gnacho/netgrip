@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -127,7 +126,7 @@ func removeMACACL(acls []MACACLPort, port string) []MACACLPort {
 }
 
 func applyMACACLRules(acls []MACACLPort) error {
-	exec.Command("nft", "delete", "table", "bridge", "netgrip_acl").Run()
+	_, _ = deadlineCombined(deadlineAction, "nft", "delete", "table", "bridge", "netgrip_acl")
 
 	var active []MACACLPort
 	for _, a := range acls {
@@ -168,7 +167,6 @@ func applyMACACLRules(acls []MACACLPort) error {
 
 	rules.WriteString("}\n")
 
-	cmd := exec.Command("nft", "-f", "-")
-	cmd.Stdin = strings.NewReader(rules.String())
-	return cmd.Run()
+	_, err := deadlineStdin(deadlineAction, rules.String(), "nft", "-f", "-")
+	return err
 }

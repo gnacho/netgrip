@@ -6,7 +6,6 @@ import (
 	"log"
 	"math/rand"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,7 +80,7 @@ func (c SysUpdateConfig) inWindow(hour int) bool {
 }
 
 func sysUpdateUCIGet(opt string) string {
-	out, err := exec.Command("uci", "-q", "get", "netgrip.sysupdate."+opt).Output()
+	out, err := deadlineOutput("uci", "-q", "get", "netgrip.sysupdate."+opt)
 	if err != nil {
 		return ""
 	}
@@ -118,11 +117,11 @@ func WriteSysUpdateConfig(c SysUpdateConfig) (SysUpdateConfig, error) {
 		"netgrip.sysupdate.window_end=" + strconv.Itoa(c.WindowEnd),
 	}
 	for _, s := range sets {
-		if out, err := exec.Command("uci", "set", s).CombinedOutput(); err != nil {
+		if out, err := deadlineCombined(deadlineAction, "uci", "set", s); err != nil {
 			return c, errors.New("uci set " + s + ": " + strings.TrimSpace(string(out)))
 		}
 	}
-	if out, err := exec.Command("uci", "commit", "netgrip").CombinedOutput(); err != nil {
+	if out, err := deadlineCombined(deadlineAction, "uci", "commit", "netgrip"); err != nil {
 		return c, errors.New("uci commit netgrip: " + strings.TrimSpace(string(out)))
 	}
 	return c, nil

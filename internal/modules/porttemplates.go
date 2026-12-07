@@ -3,7 +3,6 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -23,7 +22,7 @@ type PortTemplate struct {
 }
 
 func ListPortTemplates() []PortTemplate {
-	out, err := exec.Command("uci", "show", "netgrip").Output()
+	out, err := deadlineOutput("uci", "show", "netgrip")
 	if err != nil {
 		return []PortTemplate{}
 	}
@@ -100,9 +99,7 @@ func SavePortTemplate(tpl PortTemplateSave) error {
 	secName := sanitizeUCIKey(tpl.Name)
 	_ = EnsureNetgripSection("port_templates", "port_templates")
 	if !uciSectionExists("netgrip." + secName) {
-		cmd := exec.Command("uci", "-m", "import", "netgrip")
-		cmd.Stdin = strings.NewReader("config port_template '" + secName + "'\n")
-		_ = cmd.Run()
+		_, _ = deadlineStdin(deadlineAction, "config port_template '"+secName+"'\n", "uci", "-m", "import", "netgrip")
 	}
 
 	vlansJSON, _ := json.Marshal(tpl.VLANs)
@@ -166,8 +163,7 @@ func ApplyPortTemplate(req PortTemplateApply) error {
 				executor.Run(executor.Op{Kind: "uci_add_list", Args: []string{"network." + section + ".ports", portVal}})
 			} else {
 				// Create new bridge-vlan section
-				cmd := exec.Command("uci", "add", "network", "bridge-vlan")
-				out, err := cmd.Output()
+				out, err := deadlineStdout(deadlineAction, "uci", "add", "network", "bridge-vlan")
 				if err == nil {
 					newSec := strings.TrimSpace(string(out))
 					executor.Apply([]executor.Op{
