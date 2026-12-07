@@ -1,68 +1,69 @@
 import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
-/** Cómo confina el paquete a AdGuard Home (#1085). */
 /** apk trust (#1083): claves aceptadas y world con pins. */
-export interface ProcessEntry {
-  pid: number;
-  ppid: number;
-  name: string;
-  state: string;
-  rss_kb: number;
-  cpu_ticks: number;
-  cmdline?: string;
-  kernel: boolean;
-}
 
-export interface ProcessesProbe {
-  processes: ProcessEntry[];
-  total: number;
-  truncated: boolean;
-  load1?: string;
-}
 
-export interface StartupService {
-  name: string;
-  enabled: boolean;
-  s_link?: string;
-  k_link?: string;
-  script: boolean;
-}
 
-export interface StartupProbe {
-  services: StartupService[];
-}
 
-export interface ApkKey {
-  file: string;
-  sha256: string;
-  type?: string;
-}
 
-export interface ApkWorldEntry {
-  name: string;
-  tag?: string;
-  version?: string;
-  pinned: boolean;
-}
 
-export interface ApkTrustProbe {
-  applicable: boolean;
-  keys: ApkKey[];
-  world: ApkWorldEntry[];
-  world_error?: string;
-}
 
-export interface AdGuardJailProbe {
-  installed: boolean;
-  user: string;
-  group: string;
-  work_dir: string;
-  config: string;
-  no_update_check: boolean;
-  jail: boolean;
-  capabilities: boolean;
-  run_user?: string;
-  warnings: string[];
-}
+
+/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
+export type {
+  AdGuardCredentials,
+  AdGuardFallbackStatus,
+  AdGuardJailProbe,
+  ApkKey,
+  ApkTrustProbe,
+  ApkWorldEntry,
+  BanipCatalogFeed,
+  BanipDos,
+  BanipFeed,
+  BanipProbe,
+  BanipRamWarning,
+  BanipReport,
+  BanipSetStat,
+  BanipStatus,
+  ChannelPlan,
+  ChannelScore,
+  Client,
+  DNSAnswer,
+  DNSConfig,
+  DNSResult,
+  DohProvider,
+  HostEntry,
+  MACACLPort,
+  MACACLProbe,
+  ModuleConfirm,
+  ModuleResult,
+  NlbwmonProbe,
+  OffloadProbe,
+  PingResult,
+  PingSample,
+  ProcessEntry,
+  ProcessesProbe,
+  PublicIP,
+  StartupProbe,
+  StartupService,
+  StorageDevice,
+  StorageProbe,
+  StorageService,
+  TCPResult,
+  TraceHop,
+  TracerouteResult,
+  UpnpLease,
+  UpnpProbe,
+  UpnpRule,
+  WANConfig,
+  WanStatus,
+  WebDAVProbe,
+  WifiChanNeighbor,
+  WifiChanProbe,
+  WifiChanRadio,
+  WifiChanSuggestion,
+  WifiUI,
+  WirelessClient,
+} from "./types.generated";
 
 export interface Board {
   model: string;
@@ -123,7 +124,6 @@ export interface IPv6SetResult {
   error?: string;
 }
 
-/** Programación de la actualización de firmware (owut). */
 export interface SysUpdateSchedule {
   config: { enabled: boolean; intervalHours: number; windowStart: number; windowEnd: number };
   state: { lastCheck: number; lastResult: string; lastApply: number; lastVersion: string };
@@ -150,7 +150,6 @@ export interface WGPeer {
   admin: boolean;
 }
 
-/** WireGuard tunnel run by the GL.iNet firmware (read-only for NetGrip). */
 export interface GLTunnel {
   iface: string;
   address: string;
@@ -350,7 +349,6 @@ export interface WanCandidate {
 
 /** What the panel asks for. Weights and balance only mean anything while
  *  balancing; primary only in failover. */
-/** DMZ (#828): un equipo de la LAN recibe todo el tráfico entrante. */
 export interface DMZProbe {
   applicable: boolean;
   enabled: boolean;
@@ -461,7 +459,6 @@ export interface ModeProbe {
   async_apply?: boolean;
 }
 
-/** State of an asynchronous mode change, polled after POST /api/mode/apply. */
 export interface ModeApplyState {
   running: boolean;
   target?: "router" | "ap";
@@ -510,13 +507,11 @@ export interface SSHAccess {
   port: string;
 }
 
-/** Un acceso web de administración que aún responde en claro. */
 export interface PlainAccess {
   service: "panel" | "web";
   port: number;
 }
 
-/** El interruptor único de acceso seguro: NetGrip en 443 y LuCI en 4443. */
 export interface SecureAccess {
   enabled: boolean;
   /** La disposición recomendada: NetGrip 443 sin puerto y LuCI 4443 con redirect. */
@@ -779,7 +774,6 @@ export interface VLANProbe {
   ports: string[];
 }
 
-/** One learned MAC in a switch's bridge FDB (#520). */
 export interface L2Client {
   mac: string;
   vendor?: string;
@@ -790,7 +784,6 @@ export interface L2Client {
   static?: boolean;
 }
 
-/** GET /api/l2clients payload (#520). */
 export interface L2Probe {
   applicable: boolean;
   bridge?: string;
@@ -1131,7 +1124,6 @@ export interface PhysPortsProbe {
   ports: PhysPort[];
 }
 
-/** Rol de una boca ethernet (#662). Derivado de la config, no guardado. */
 export interface PortRoleEntry {
   name: string;
   role: "lan" | "wan" | "unused";
@@ -1492,7 +1484,6 @@ export interface StormProbe {
   tc_installed?: boolean;
 }
 
-/** Espejo de puertos (#443): una boca monitor recibe copia del trafico de las bocas origen. */
 export interface MirrorPort {
   port: string;
   link_speed_mbps: number;
@@ -1521,7 +1512,6 @@ export interface ManagementPortProbe {
   port: string;
 }
 
-/** Banda ancha por boca (#443): limites in/out en % del ancho de enlace. */
 export interface RatePort {
   port: string;
   link_speed_mbps: number;
@@ -1540,7 +1530,6 @@ export interface RateProbe {
   egress_supported?: boolean;
 }
 
-/** Aislamiento de bocas (#449): las bocas aisladas solo hablan con las no aisladas. */
 export interface PortIsolationPort {
   port: string;
   /** Flag real del kernel (sysfs brport/isolated). */
@@ -1556,7 +1545,6 @@ export interface PortIsolationProbe {
   isolated_supported?: boolean;
 }
 
-/** Seguridad de boca (#449): aprendizaje, FDB estatica y limite de MACs. */
 export interface PortSecurityPort {
   port: string;
   /** Flag real del kernel (sysfs brport/learning). */
@@ -1757,14 +1745,12 @@ export interface MCPSet {
   rate_per_min: number;
 }
 
-/** GET /api/tokens: un token por movil, con su rol. */
 export interface TokenInfo {
   name: string;
   role: string;
   created: number;
 }
 
-/** POST /api/pair: enlace de emparejamiento, con el token dentro. */
 export interface PairLink {
   name: string;
   role: string;
@@ -1774,7 +1760,6 @@ export interface PairLink {
   link: string;
 }
 
-/** VLAN gestionada como red (interfaz + DHCP + firewall, #956). */
 export interface VLANNetwork {
   vid: number;
   name: string;
@@ -1790,7 +1775,6 @@ export interface VLANNetwork {
   problem?: string;
 }
 
-/** Qué puede hacer este equipo con las redes VLAN (#956). */
 export interface VLANCapabilities {
   kind: string;
   routing: boolean;
@@ -1798,7 +1782,6 @@ export interface VLANCapabilities {
   reason?: string;
 }
 
-/** Perfil de steering de un nodo (preflight y ajustes de usteer, #935). */
 export interface UsteerProfileIface {
   section: string;
   device: string;
@@ -1878,14 +1861,12 @@ export interface UsteerApplyReport {
   results: UsteerApplyResult[];
 }
 
-/** Puerto que concentra los vecinos, para preseleccionar el enlace (#956). */
 export interface TrunkSuggestion {
   port: string;
   neighbors: number;
   reason?: string;
 }
 
-/** Una fila de una accion de flota (reboot, SQM, WiFi). */
 export interface FleetActionRow {
   id: string;
   name: string;
@@ -1894,7 +1875,6 @@ export interface FleetActionRow {
   detail?: string;
 }
 
-/** Plantilla WiFi de flota: estandariza el SSID que ya emiten los nodos. */
 export interface FleetWifiConfig {
   from_ssid: string;
   ssid?: string;
@@ -1903,7 +1883,6 @@ export interface FleetWifiConfig {
   hidden?: boolean;
 }
 
-/** GET /api/fleet/monitor. */
 export interface FleetMonitorNode {
   id: string;
   name: string;
@@ -1918,7 +1897,6 @@ export interface FleetMonitorState {
   nodes: FleetMonitorNode[];
 }
 
-/** GET /api/audit. */
 export interface AuditEntry {
   time: number;
   subject: string;
@@ -1928,7 +1906,6 @@ export interface AuditEntry {
   ip?: string;
 }
 
-/** GET/POST /api/email: la contrasena nunca vuelve. */
 export interface EmailSettings {
   enabled: boolean;
   host: string;
@@ -1941,7 +1918,6 @@ export interface EmailSettings {
   has_password?: boolean;
 }
 
-/** Switch de terceros leido por SNMP (#956). Solo lectura. */
 export interface SNMPVLAN {
   vid: number;
   name: string;
@@ -1958,52 +1934,4 @@ export interface SNMPVLANProbe {
   host?: string;
   vlans?: SNMPVLAN[];
 }
-
-/** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
-export type {
-  AdGuardCredentials,
-  BanipCatalogFeed,
-  BanipDos,
-  BanipFeed,
-  BanipProbe,
-  BanipRamWarning,
-  BanipReport,
-  BanipSetStat,
-  BanipStatus,
-  ChannelPlan,
-  ChannelScore,
-  Client,
-  DNSAnswer,
-  DNSConfig,
-  DNSResult,
-  DohProvider,
-  HostEntry,
-  MACACLPort,
-  MACACLProbe,
-  ModuleConfirm,
-  ModuleResult,
-  NlbwmonProbe,
-  OffloadProbe,
-  PingResult,
-  PingSample,
-  PublicIP,
-  StorageDevice,
-  StorageProbe,
-  StorageService,
-  TCPResult,
-  TraceHop,
-  TracerouteResult,
-  UpnpLease,
-  UpnpProbe,
-  UpnpRule,
-  WANConfig,
-  WanStatus,
-  WebDAVProbe,
-  WifiChanNeighbor,
-  WifiChanProbe,
-  WifiChanRadio,
-  WifiChanSuggestion,
-  WifiUI,
-  WirelessClient,
-} from "./types.generated";
 
