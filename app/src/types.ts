@@ -1,5 +1,26 @@
 import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
 /** Cómo confina el paquete a AdGuard Home (#1085). */
+/** apk trust (#1083): claves aceptadas y world con pins. */
+export interface ApkKey {
+  file: string;
+  sha256: string;
+  type?: string;
+}
+
+export interface ApkWorldEntry {
+  name: string;
+  tag?: string;
+  version?: string;
+  pinned: boolean;
+}
+
+export interface ApkTrustProbe {
+  applicable: boolean;
+  keys: ApkKey[];
+  world: ApkWorldEntry[];
+  world_error?: string;
+}
+
 export interface AdGuardJailProbe {
   installed: boolean;
   user: string;

@@ -979,6 +979,15 @@ export const demoApi: typeof api = {
     return undefined;
   },
   offload: () => get(state.offload),
+  apkTrust: () => get(demoApkTrust()),
+  setApkPin: async ({ name, version }: { name: string; version: string }) => {
+    const entry = demoApkWorld.find((e) => e.name === name);
+    if (entry) {
+      entry.pinned = version !== "";
+      entry.version = version || undefined;
+    }
+    return { status: "applied", rolled_back: false, state: demoApkTrust() };
+  },
   setOffload: async (enabled) => { state.offload.software = enabled; return write(state.offload); },
   igmp: () => get(state.igmp),
   setIgmp: async (enabled) => { await wait(800, 1500); state.igmp.enabled = enabled; return { ...state.igmp }; },
@@ -1582,5 +1591,19 @@ function demoUsteerProfile() {
       encryption: "sae-mixed", k: true, v: true, r: true, mobility_domain: "2025",
       random_bssid: false,
     }],
+  };
+}
+
+const demoApkWorld: import("../types").ApkWorldEntry[] = [
+  { name: "netgrip", pinned: true, version: "0.88.0-r1" },
+  { name: "busybox", pinned: false },
+  { name: "dnsmasq", tag: "netgrip", pinned: false },
+];
+
+function demoApkTrust(): import("../types").ApkTrustProbe {
+  return {
+    applicable: true,
+    keys: [{ file: "netgrip-feed.pem", sha256: "9f2c41a8d3b6c0e5a7f1d2c3b4a5968778695a4b3c2d1e0f", type: "PUBLIC KEY" }],
+    world: demoApkWorld.map((e) => ({ ...e })),
   };
 }
