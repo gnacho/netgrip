@@ -18,6 +18,7 @@
 //   PublicIP                 GET /api/wan/public-ip
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
+//   UpnpProbe                GET /api/upnp
 
 export interface BanipCatalogFeed {
   name: string;
@@ -256,6 +257,39 @@ export interface TracerouteResult {
   host: string;
   hops: TraceHop[];
   missing_tool?: string;
+}
+
+export interface UpnpLease {
+  proto: "TCP" | "UDP";
+  ext_port: number;
+  int_addr: string;
+  int_port: number;
+  lease_time: number;
+  desc: string;
+}
+
+/** GET /api/upnp */
+export interface UpnpProbe {
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  applicable: boolean;
+  secure_mode: boolean;
+  natpmp: boolean;
+  upnp: boolean;
+  lease_file: string;
+  leases: UpnpLease[];
+  rules: UpnpRule[];
+}
+
+export interface UpnpRule {
+  section: string;
+  action: "allow" | "deny";
+  int_addr: string;
+  int_ports: string;
+  ext_ports: string;
+  comment: string;
+  managed: boolean;
 }
 
 /** GET /api/wan/config */
