@@ -141,6 +141,7 @@ func main() {
 	modules.StartPoEWatchdog()
 	modules.StartWifiScheduleScheduler()
 	modules.StartBanipWarmup()
+	modules.StartAdGuardDNSGuard()
 	modules.StartAnnouncements()
 	// The login form posts the router's root password, so how the panel
 	// listens is a security decision, not a preference. With -https it
