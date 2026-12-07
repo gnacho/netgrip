@@ -2,7 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -104,14 +103,15 @@ func ApplyRoleProfile(req RoleApply) error {
 func addVLANSection(vid int) {
 	vidStr := fmt.Sprintf("%d", vid)
 	cmd := fmt.Sprintf("config bridge-vlan 'vlan_%s'\n\toption device '%s'\n\toption vlan '%s'\n", vidStr, LANBridge(), vidStr)
-	importCmd := exec.Command("sh", "-c", "echo '"+cmd+"' | uci import -m network")
-	_ = importCmd.Run()
+	// Stdin instead of a shell pipeline: no quoting games with the config
+	// text, and the import runs under a deadline (#1046).
+	_, _ = deadlineStdin(deadlineAction, cmd, "uci", "import", "-m", "network")
 }
 
 func removePortFromAllVLANs(port string) {
 	// This is a best-effort removal; the full UCI show + parse approach
 	// would be more robust but this covers the common case
-	out, err := exec.Command("uci", "show", "network").Output()
+	out, err := deadlineOutput("uci", "show", "network")
 	if err != nil {
 		return
 	}
