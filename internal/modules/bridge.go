@@ -2,7 +2,6 @@ package modules
 
 import (
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 )
@@ -92,7 +91,7 @@ func parseUCIValues(val string) []string {
 }
 
 func uciShowNetwork() (string, error) {
-	out, err := exec.Command("uci", "show", "network").Output()
+	out, err := deadlineOutput("uci", "show", "network")
 	if err != nil {
 		return "", err
 	}

@@ -61,7 +61,7 @@ func StartInstallPackages(pkgs []string) InstallProgress {
 		// opkg needs fresh feed indexes; apk does not.
 		if _, err := exec.LookPath("apk"); err != nil {
 			setInstallJob(InstallProgress{Phase: InstallPhaseUpdating, Total: total, Current: "opkg update", Installed: []string{}})
-			if out, err := exec.Command("opkg", "update").CombinedOutput(); err != nil {
+			if out, err := deadlineCombined(deadlineAction, "opkg", "update"); err != nil {
 				failInstall(fmt.Sprintf("opkg update: %s", strings.TrimSpace(string(out))))
 				return
 			}

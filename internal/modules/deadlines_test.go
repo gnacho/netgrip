@@ -362,3 +362,38 @@ printf "dhcp.@host[0].name='tv'\n"
 		t.Fatalf("reservation = %+v", got[0])
 	}
 }
+
+// SQM presence is probed while rendering Internet: a wedged tc must cost the
+// deadline, not the page (#1046).
+func TestSqmCakePresentEnforcesDeadline(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "tc"), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	old := deadlineProbe
+	deadlineProbe = 200 * time.Millisecond
+	t.Cleanup(func() { deadlineProbe = old })
+
+	start := time.Now()
+	if sqmCakePresent("wan") {
+		t.Fatal("a hung tc must not report cake present")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("sqmCakePresent took %s, the deadline did not cut the child", elapsed)
+	}
+}
+
+func TestSqmCakePresentParses(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf 'qdisc cake 8001: root refcnt 2 bandwidth 500Mbit\\n'; echo warning >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "tc"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	if !sqmCakePresent("wan") {
+		t.Fatal("a cake qdisc must be reported as present")
+	}
+}
