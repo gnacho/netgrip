@@ -146,3 +146,78 @@ func TestWwanDeleteOpsOrder(t *testing.T) {
 		t.Fatalf("ifdown must run before uci_delete: %s", got)
 	}
 }
+
+func TestValidateModemRequest(t *testing.T) {
+	controls := []string{"/dev/cdc-wdm0"}
+	good := ModemRequest{Iface: "wwan0", APN: "internet.provider", Auth: "pap", PDNType: "ipv4v6", Control: "/dev/cdc-wdm0"}
+	if err := ValidateModemRequest(good, controls); err != nil {
+		t.Fatalf("valid request rejected: %v", err)
+	}
+	bad := []ModemRequest{
+		{Iface: "wwan0"},                                            // no APN
+		{Iface: "", APN: "internet"},                                // no iface
+		{Iface: "wwan0", APN: "in ternet"},                          // space
+		{Iface: "wwan0", APN: "internet", Auth: "mschap"},           // bad auth
+		{Iface: "wwan0", APN: "internet", PDNType: "5g"},            // bad pdntype
+		{Iface: "wwan0", APN: "internet", Control: "/dev/cdc-wdm9"}, // unknown control
+	}
+	for _, req := range bad {
+		if err := ValidateModemRequest(req, controls); err == nil {
+			t.Errorf("request accepted: %+v", req)
+		}
+	}
+	if err := ValidateModemRequest(good, nil); err == nil {
+		t.Fatal("a request without control devices must fail")
+	}
+}
+
+func TestModemCreateOps(t *testing.T) {
+	full := modemCreateOps(ModemRequest{
+		Iface: "wwan0", APN: "internet", Username: "u", Password: "p", Auth: "chap", PDNType: "ipv4",
+	}, "wwanqmi", "/dev/cdc-wdm0", "wan")
+	sets := map[string]string{}
+	for _, op := range full {
+		if op.Kind == "uci_set" && len(op.Args) == 2 {
+			sets[op.Args[0]] = op.Args[1]
+		}
+	}
+	want := map[string]string{
+		"network.wwanqmi.proto":    "qmi",
+		"network.wwanqmi.device":   "/dev/cdc-wdm0",
+		"network.wwanqmi.apn":      "internet",
+		"network.wwanqmi.username": "u",
+		"network.wwanqmi.password": "p",
+		"network.wwanqmi.auth":     "chap",
+		"network.wwanqmi.pdptype":  "ipv4",
+		"network.wwanqmi.metric":   "20",
+	}
+	for k, v := range want {
+		if sets[k] != v {
+			t.Errorf("%s = %q, want %q", k, sets[k], v)
+		}
+	}
+	if !hasOpArg(full, "uci_add_list", "firewall.wan.network") || !hasOpArg(full, "ifup", "wwanqmi") {
+		t.Fatalf("ops = %+v", full)
+	}
+
+	// The optional options are absent when the page sends nothing.
+	minimal := modemCreateOps(ModemRequest{Iface: "wwan0", APN: "internet"}, "wwanqmi", "/dev/cdc-wdm0", "wan")
+	for _, op := range minimal {
+		if op.Kind != "uci_set" || len(op.Args) != 2 {
+			continue
+		}
+		switch op.Args[0] {
+		case "network.wwanqmi.username", "network.wwanqmi.password", "network.wwanqmi.auth", "network.wwanqmi.pdptype":
+			t.Fatalf("empty option written: %s", op.Args[0])
+		}
+	}
+}
+
+func TestCreateModemWithoutUqmi(t *testing.T) {
+	old := qmiClientAvailable
+	qmiClientAvailable = func() bool { return false }
+	t.Cleanup(func() { qmiClientAvailable = old })
+	if _, _, err := CreateModem(ModemRequest{Iface: "wwan0", APN: "internet"}); err == nil {
+		t.Fatal("creating a modem without uqmi must fail")
+	}
+}

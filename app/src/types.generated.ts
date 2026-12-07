@@ -765,4 +765,6 @@ export interface WwanInterface {
 /** GET /api/wan/usb */
 export interface WwanProbe {
   interfaces: WwanInterface[];
+  control_devices?: string[];
+  qmi: boolean;
 }

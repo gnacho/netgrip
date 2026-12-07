@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -64,6 +65,11 @@ type WwanInterface struct {
 // WwanProbe is the whole view.
 type WwanProbe struct {
 	Interfaces []WwanInterface `json:"interfaces"`
+	// ControlDevices are the QMI control nodes (/dev/cdc-wdmN) present, and
+	// QMI is whether uqmi is installed: a modem row is a dead end without
+	// both, so the page says which one is missing.
+	ControlDevices []string `json:"control_devices,omitempty"`
+	QMI            bool     `json:"qmi"`
 }
 
 // usbDevicePath returns the resolved device directory and whether it is on
@@ -160,10 +166,42 @@ func findSectionName(sections map[string]uciSection, want uciSection) string {
 	return ""
 }
 
+// qmiControls lists the QMI control devices. A modem exposes one cdc-wdm
+// node next to its network interface; without it no qmi protocol can run.
+func qmiControls() []string {
+	matches, _ := filepath.Glob("/dev/cdc-wdm*")
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if fi, err := os.Stat(m); err == nil && !fi.IsDir() {
+			out = append(out, m)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// qmiClientAvailable is a var so a test can answer it without the binary.
+var qmiClientAvailable = uqmiAvailable
+
+// uqmiAvailable reports whether the client the qmi protocol shells out to is
+// installed. The protocol fails with a bare "not found" without it.
+func uqmiAvailable() bool {
+	for _, p := range []string{"/usr/bin/uqmi", "/usr/sbin/uqmi"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // ProbeWwan reads the interfaces and the network config.
 func ProbeWwan() WwanProbe {
 	networkShow, _ := uciShowCached("network")
-	return WwanProbe{Interfaces: wwanInterfaces(sysClassNet, networkShow)}
+	return WwanProbe{
+		Interfaces:     wwanInterfaces(sysClassNet, networkShow),
+		ControlDevices: qmiControls(),
+		QMI:            qmiClientAvailable(),
+	}
 }
 
 // wanZoneSection finds the firewall zone section facing the internet, which
@@ -266,4 +304,145 @@ func DeleteWwan(section string) (*WwanProbe, error) {
 	}
 	after := ProbeWwan()
 	return &after, nil
+}
+
+// ModemRequest is what the page sends to bring up a cellular modem. The
+// options are the ones the qmi protocol reads (verified in
+// package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh): device, apn,
+// username, password, auth, pdptype.
+type ModemRequest struct {
+	Iface    string `json:"iface"`
+	APN      string `json:"apn"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+	Auth     string `json:"auth,omitempty"`
+	PDNType  string `json:"pdntype,omitempty"`
+	Control  string `json:"control,omitempty"`
+}
+
+var reAPN = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`)
+
+// ValidateModemRequest refuses what the modem would reject minutes later, or
+// what would end up as an unexpected shell argument.
+func ValidateModemRequest(req ModemRequest, controls []string) error {
+	if req.Iface == "" {
+		return fmt.Errorf("an interface is required")
+	}
+	if req.APN == "" {
+		return fmt.Errorf("an APN is required (the operator's data APN)")
+	}
+	if !reAPN.MatchString(req.APN) {
+		return fmt.Errorf("%q does not look like an APN: letters, digits, dots, dashes and underscores", req.APN)
+	}
+	switch req.Auth {
+	case "", "none", "pap", "chap", "both":
+	default:
+		return fmt.Errorf("auth must be pap, chap, both or none (got %q)", req.Auth)
+	}
+	switch req.PDNType {
+	case "", "ipv4", "ipv6", "ipv4v6":
+	default:
+		return fmt.Errorf("pdntype must be ipv4, ipv6 or ipv4v6 (got %q)", req.PDNType)
+	}
+	if len(controls) == 0 {
+		return fmt.Errorf("there is no /dev/cdc-wdmN control device: the modem is not in QMI mode")
+	}
+	if req.Control != "" {
+		found := false
+		for _, c := range controls {
+			if c == req.Control {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("%s is not a control device on this router", req.Control)
+		}
+	}
+	return nil
+}
+
+// modemCreateOps writes a qmi interface bound to the control device.
+func modemCreateOps(req ModemRequest, section, control, zone string) []executor.Op {
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{"network." + section, "interface"}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".proto", "qmi"}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".device", control}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".apn", req.APN}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".metric", "20"}},
+	}
+	if req.Username != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".username", req.Username}})
+	}
+	if req.Password != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".password", req.Password}})
+	}
+	if req.Auth != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".auth", req.Auth}})
+	}
+	if req.PDNType != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".pdptype", req.PDNType}})
+	}
+	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
+	if zone != "" {
+		ops = append(ops,
+			executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", section}},
+			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
+		)
+	}
+	ops = append(ops, executor.Op{Kind: "ifup", Args: []string{section}})
+	return ops
+}
+
+// CreateModem brings a QMI modem up as WAN, with the snapshot/rollback the
+// rest of the network writes use: an interface that never connects is
+// restored instead of left half-configured.
+func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
+	probe := ProbeWwan()
+	if !probe.QMI {
+		return &probe, false, fmt.Errorf("uqmi is not installed (install uqmi and kmod-usb-net-qmi-wwan)")
+	}
+	if err := ValidateModemRequest(req, probe.ControlDevices); err != nil {
+		return &probe, false, err
+	}
+	var target *WwanInterface
+	for i := range probe.Interfaces {
+		if probe.Interfaces[i].Name == req.Iface {
+			target = &probe.Interfaces[i]
+			break
+		}
+	}
+	if target == nil {
+		return &probe, false, fmt.Errorf("%s is not a USB network interface", req.Iface)
+	}
+	if target.Section != "" {
+		return &probe, false, fmt.Errorf("%s is already used by the %s interface", req.Iface, target.Section)
+	}
+	control := req.Control
+	if control == "" {
+		control = probe.ControlDevices[0]
+	}
+	section := "wwanqmi"
+	snapNetwork, err := executor.Snapshot("network")
+	if err != nil {
+		return &probe, false, err
+	}
+	snapFirewall, err := executor.Snapshot("firewall")
+	if err != nil {
+		return &probe, false, err
+	}
+	restore := func() {
+		_ = executor.Restore("network", snapNetwork)
+		_ = executor.Restore("firewall", snapFirewall)
+		reloadNetworkStack()
+	}
+	if err := executor.Apply(modemCreateOps(req, section, control, wanZoneSection()), nil); err != nil {
+		restore()
+		return &probe, true, err
+	}
+	if !vlanNetworkUp(section) {
+		restore()
+		return &probe, true, fmt.Errorf("the modem did not connect: check the APN, the SIM PIN and the signal; previous configuration restored")
+	}
+	after := ProbeWwan()
+	return &after, false, nil
 }
