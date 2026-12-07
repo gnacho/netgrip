@@ -343,6 +343,15 @@ const realApi = {
       body: JSON.stringify(opts),
     }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
+  apkTrust: (signal?: AbortSignal) =>
+    request<import("./types").ApkTrustProbe>("/api/apk/trust", { signal }),
+  setApkPin: (pin: { name: string; version: string }) =>
+    request<import("./types").ModuleResult<import("./types").ApkTrustProbe>>("/api/apk/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pin),
+    }),
+
   setOffload: (enabled: boolean) =>
     request<import("./types").ModuleResult<import("./types").OffloadProbe>>("/api/offload", {
       method: "POST",

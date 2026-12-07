@@ -683,6 +683,28 @@ export interface ChannelPlan {
   confidence: string;
 }
 
+/** apk trust (#1083): las claves que apk acepta y el world con sus pins.
+ *  Escrito a mano de momento; pasa al generador en la siguiente iteración. */
+export interface ApkKey {
+  file: string;
+  sha256: string;
+  type?: string;
+}
+
+export interface ApkWorldEntry {
+  name: string;
+  tag?: string;
+  version?: string;
+  pinned: boolean;
+}
+
+export interface ApkTrustProbe {
+  applicable: boolean;
+  keys: ApkKey[];
+  world: ApkWorldEntry[];
+  world_error?: string;
+}
+
 export interface OffloadProbe {
   applicable: boolean;
   software: boolean;
