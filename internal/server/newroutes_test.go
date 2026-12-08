@@ -46,6 +46,28 @@ func TestNewReadRoutesAnswer(t *testing.T) {
 	}
 }
 
+// The risk assessment (#1158) informs the confirmation dialog, so the route
+// has to answer with the shape the dialog reads.
+func TestLANAssessAnswers(t *testing.T) {
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+	body := `{"prev_ip":"192.168.1.1","prev_mask":"24","next_ip":"192.168.1.10","next_mask":"24","next_dhcp":true,"start":100,"end":200}`
+	rec := authedRequest(t, s, http.MethodPost, "/api/lan/assess", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Warnings []string `json:"warnings"`
+		Both     bool     `json:"both_reachable"`
+		NewURL   string   `json:"new_url"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if len(got.Warnings) == 0 || !got.Both || got.NewURL == "" {
+		t.Fatalf("unexpected assessment: %s", rec.Body.String())
+	}
+}
+
 func TestFanSetRejectsAnUnknownMode(t *testing.T) {
 	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
 	rec := authedRequest(t, s, http.MethodPost, "/api/fan", `{"mode":"turbo","curve":{"low":55,"high":70,"low_pwm":64,"mid_pwm":160,"high_pwm":255,"crit":85}}`)

@@ -32,6 +32,19 @@ func saveLanState(ipaddr, netmask string) error {
 	return nil
 }
 
+// SavedLANAddress exposes the remembered static LAN address and falls back to
+// the one in effect, for the risk assessment of a mode switch (#1158).
+func SavedLANAddress() (ip, mask string, ok bool) {
+	if st, found := loadLanState(); found {
+		return st.IPAddr, st.Netmask, true
+	}
+	ip = uciGet("network.lan.ipaddr")
+	if ip == "" {
+		return "", "", false
+	}
+	return ip, uciGet("network.lan.netmask"), true
+}
+
 func loadLanState() (lanState, bool) {
 	data, err := os.ReadFile(lanStateFile)
 	if err != nil {

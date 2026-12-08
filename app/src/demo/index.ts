@@ -734,6 +734,18 @@ export const demoApi: typeof api = {
 
   // red local
   lan: () => get(state.lan),
+  assessLan: async (req) => {
+    const same = req.prev_ip.split(".").slice(0, 3).join(".") === req.next_ip.split(".").slice(0, 3).join(".");
+    const moved = req.prev_ip !== req.next_ip;
+    const warnings: string[] = [];
+    if (moved) warnings.push(same ? "same_subnet" : "leaves_subnet", "address_moves");
+    if (req.prev_mask !== req.next_mask) warnings.push("mask_change");
+    return { address_changed: moved, mask_changed: req.prev_mask !== req.next_mask, both_reachable: same, dhcp_outside_subnet: false, dhcp_disabled: !req.next_dhcp, new_url: moved ? `http://${req.next_ip}:8080` : undefined, warnings };
+  },
+  assessMode: async (req) => ({
+    new_url: req.to === "router" ? "http://192.168.1.1:8080" : undefined,
+    warnings: req.to === "ap" ? ["ap_dhcp", "dnsmasq_off", "firewall_off", "wan_becomes_lan"] : ["lan_static_restored"],
+  }),
   setLan: async (opts) => { Object.assign(state.lan, opts); return write(state.lan); },
   setDhcp: async (cfg) => { state.lan.dhcp = { ...cfg }; return write(state.lan); },
   updateReservation: async (old_mac, mac, ip, name) => {
