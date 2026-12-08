@@ -257,8 +257,13 @@ def main():
 
         step("network", "uci set network.lan.proto=dhcp && uci commit network && "
                         "/etc/init.d/network restart")
-        step("internet", "apk update >/dev/null 2>&1" if args.format == "apk"
-             else "opkg update >/dev/null 2>&1", timeout=240)
+        # The guest has just brought its DHCP lease up; the first package
+        # index fetch can land before DNS or the route is ready and fail with
+        # no output at all. Three tries, five seconds apart.
+        update = ("for i in 1 2 3; do apk update && exit 0; sleep 5; done; exit 1"
+                  if args.format == "apk" else
+                  "for i in 1 2 3; do opkg update && exit 0; sleep 5; done; exit 1")
+        step("internet", update, timeout=300)
 
         name = os.path.basename(package)
         if step("fetch package", "wget -qO /tmp/%s http://10.0.2.2:%d/%s"
