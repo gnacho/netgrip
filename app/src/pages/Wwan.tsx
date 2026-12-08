@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Usb } from "lucide-react";
 import { api } from "../api";
 import type { WwanProbe } from "../types";
-import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, useToast } from "../components/ui";
+import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** WAN por USB (#1102). Un móvil compartiendo datos o un adaptador USB
  *  Ethernet: la interfaz ya existe en el sistema, aquí solo se le da una
@@ -18,6 +18,7 @@ export function WwanPage() {
   const [apn, setApn] = useState("");
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
+  const [roaming, setRoaming] = useState(false);
 
   const load = useCallback(() => {
     api.wwan().then(setProbe).catch(() => setProbe(undefined));
@@ -27,7 +28,15 @@ export function WwanPage() {
   const saveModem = async (iface: string) => {
     setBusy(`modem-${iface}`);
     try {
-      const res = await api.wwanModem({ iface, apn: apn.trim(), username: user.trim(), password: pass });
+      const proto = probe?.interfaces.find((x) => x.name === iface)?.proto ?? "qmi";
+      const res = await api.wwanModem({
+        iface,
+        apn: apn.trim(),
+        username: user.trim(),
+        password: pass,
+        protocol: proto,
+        allow_roaming: proto === "mbim" ? roaming : undefined,
+      });
       if (res.error) push({ tone: "danger", text: res.error });
       else {
         push({ tone: "ok", text: t("wwan.modemSaved") });
@@ -35,6 +44,7 @@ export function WwanPage() {
         setApn("");
         setUser("");
         setPass("");
+        setRoaming(false);
       }
       if (res.state) setProbe(res.state);
       else load();
@@ -104,7 +114,7 @@ export function WwanPage() {
                       {t("wwan.use")}
                     </Button>
                   )}
-                  {!i.section && i.modem && i.proto === "qmi" && probe.qmi && probe.control_devices?.length ? (
+                  {!i.section && i.modem && ((i.proto === "qmi" && probe.qmi) || (i.proto === "mbim" && probe.mbim)) && probe.control_devices?.length ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -114,13 +124,14 @@ export function WwanPage() {
                       {t("wwan.modemConfigure")}
                     </Button>
                   ) : null}
-                  {!i.section && i.modem && (i.proto !== "qmi" || !probe.qmi || !probe.control_devices?.length) && (
+                  {!i.section && i.modem && ((i.proto === "qmi" && (!probe.qmi || !probe.control_devices?.length)) || (i.proto === "mbim" && (!probe.mbim || !probe.control_devices?.length)) || (i.proto !== "qmi" && i.proto !== "mbim")) && (
                     <span className="text-muted">
                       {i.proto === "qmi"
-                        ? probe.qmi
-                          ? t("wwan.modemNoControl")
-                          : t("wwan.modemNeedsUqmi")
-                        : t("wwan.modemNeeds", { proto: i.proto })}
+                        ? t("wwan.modemNeedsUqmi")
+                        : i.proto === "mbim"
+                          ? t("wwan.modemNeedsUmbim")
+                          : t("wwan.modemNeeds", { proto: i.proto })}
+                      {!probe.control_devices?.length && (i.proto === "qmi" || i.proto === "mbim") && ` - ${t("wwan.modemNoControl")}`}
                     </span>
                   )}
                 </span>
@@ -138,7 +149,13 @@ export function WwanPage() {
                     <Field label={t("wwan.apnPass")}>
                       <Input type="password" value={pass} onChange={(e) => setPass(e.target.value)} />
                     </Field>
-                    <div className="flex items-end">
+                    <div className="flex items-end gap-3">
+                      {i.proto === "mbim" && (
+                        <label className="flex items-center gap-2 text-small text-muted">
+                          <Toggle checked={roaming} onChange={setRoaming} label={t("wwan.roaming")} />
+                          {t("wwan.roaming")}
+                        </label>
+                      )}
                       <Button type="submit" disabled={busy !== undefined || !apn.trim()} loading={busy === `modem-${i.name}`}>
                         {t("wwan.modemSave")}
                       </Button>

@@ -198,6 +198,8 @@ export default {
     apnPass: "Password (optional)",
     modemNeedsUqmi: "needs uqmi installed (Services)",
     modemNoControl: "no /dev/cdc-wdm: the modem is not in QMI mode",
+    modemNeedsUmbim: "needs umbim installed (Services)",
+    roaming: "allow roaming",
     noneTitle: "No USB interface",
     noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: the telephony ones are in Services.",
   },
