@@ -131,21 +131,25 @@ func stopTerminal() {
 }
 
 // SetTerminal starts or stops the shell and returns the new probe.
+//
+// Stopping never depends on the binary being installed: a shell started
+// before the package was removed must still be killable, and that is exactly
+// when it matters.
 func SetTerminal(enable bool) (TerminalProbe, error) {
+	if !enable {
+		stopTerminal()
+		return ProbeTerminal(), nil
+	}
 	if !terminalAvailable() {
 		return ProbeTerminal(), fmt.Errorf("ttyd is not installed (opkg install ttyd)")
 	}
 	probe := ProbeTerminal()
-	if enable {
-		if probe.Running {
-			return probe, nil
-		}
-		if err := startTerminal(); err != nil {
-			return ProbeTerminal(), err
-		}
-		return ProbeTerminal(), nil
+	if probe.Running {
+		return probe, nil
 	}
-	stopTerminal()
+	if err := startTerminal(); err != nil {
+		return ProbeTerminal(), err
+	}
 	return ProbeTerminal(), nil
 }
 
