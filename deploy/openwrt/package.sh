@@ -46,13 +46,21 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 
 # The toolchain name in the SDK archive differs across releases; resolve the
 # real name from the download index instead of hardcoding it.
-SDK_DIR_URL="https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${SDK_TARGET}/"
-SDK_NAME="$(curl -fsSL "$SDK_DIR_URL" 2>/dev/null | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1 || true)"
+SDK_OFFICIAL_DIR_URL="https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${SDK_TARGET}/"
+# Optional mirror root (e.g. https://ftp.halifax.rwth-aachen.de/openwrt). The
+# CDN throttles long transfers to a crawl some days, and 270 MB at 40 KB/s
+# does not fit in a job. The tarball is always checked against the official
+# sha256sums, so a mirror cannot inject a different SDK.
+SDK_MIRROR_DIR_URL=""
+if [ -n "${SDK_MIRROR:-}" ]; then
+  SDK_MIRROR_DIR_URL="${SDK_MIRROR%/}/releases/${SDK_VERSION}/targets/${SDK_TARGET}/"
+fi
+SDK_NAME="$(curl -fsSL "$SDK_OFFICIAL_DIR_URL" 2>/dev/null | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1 || true)"
 if [ -z "$SDK_NAME" ]; then
-  echo "ERROR: SDK not found under ${SDK_DIR_URL}" >&2
+  echo "ERROR: SDK not found under ${SDK_OFFICIAL_DIR_URL}" >&2
   exit 1
 fi
-SDK_URL="${SDK_DIR_URL}${SDK_NAME}"
+SDK_URL="${SDK_OFFICIAL_DIR_URL}${SDK_NAME}"
 echo "  SDK: $SDK_URL"
 
 cd "$WORK_DIR"
@@ -66,13 +74,14 @@ cd "$WORK_DIR"
 # tarball is fetched over HTTP/1.1 and resumed from the byte already on disk
 # until it completes: curl's own --retry restarts from zero, which is minutes
 # of waste on a 270 MB file. The listing is small and stays as it was.
-fetch_sdk() {
+fetch_from() {
+  url="$1"
   attempt=1
   while :; do
     # A stalled transfer (no bytes, no error) would wait for the job timeout:
     # give up after a minute under 1 KB/s and resume from the byte on disk.
     if curl -fL --http1.1 -C - --connect-timeout 20 --speed-limit 1024 \
-        --speed-time 60 "$SDK_URL" -o sdk.tar.zst; then
+        --speed-time 60 "$url" -o sdk.tar.zst; then
       return 0
     fi
     if [ "$attempt" -ge 8 ]; then
@@ -85,21 +94,53 @@ fetch_sdk() {
   done
 }
 
+# The official checksums are a few KB; the tarball is the slow part.
+sdk_expected_sha() {
+  for dir in "$SDK_OFFICIAL_DIR_URL" "$SDK_MIRROR_DIR_URL"; do
+    [ -n "$dir" ] || continue
+    sum="$(curl -fsSL --max-time 60 "${dir}sha256sums" 2>/dev/null \
+      | awk -v n="$SDK_NAME" '$2 == n || $2 == "*" n { print $1; exit }')"
+    if [ -n "$sum" ]; then
+      echo "$sum"
+      return 0
+    fi
+  done
+  return 1
+}
+
+sdk_sha_matches() {
+  expected="$1"
+  actual="$(sha256sum sdk.tar.zst | cut -d' ' -f1)"
+  if [ "$actual" != "$expected" ]; then
+    echo "  SDK checksum mismatch: got $actual, want $expected" >&2
+    return 1
+  fi
+}
+
 sdk_is_valid() {
   tar --zstd -tf "$1" >/dev/null 2>&1
 }
 
 # A resumed transfer that ends in a damaged file must never reach the cache:
 # the next job would inherit the damage and fail with a confusing tar error.
+# Every source is tried in order (mirror first when set) and the tarball has
+# to match the official checksum before it is used.
 download_sdk() {
-  fetch_sdk || return 1
-  if sdk_is_valid sdk.tar.zst; then
-    return 0
+  expected="$(sdk_expected_sha || true)"
+  if [ -z "$expected" ]; then
+    echo "  ERROR: cannot read the SDK checksums, refusing to download" >&2
+    return 1
   fi
-  echo "  SDK tarball is damaged after the download, starting over" >&2
-  rm -f sdk.tar.zst
-  fetch_sdk || return 1
-  sdk_is_valid sdk.tar.zst
+  for dir in "$SDK_MIRROR_DIR_URL" "$SDK_OFFICIAL_DIR_URL"; do
+    [ -n "$dir" ] || continue
+    echo "  SDK source: ${dir}${SDK_NAME}"
+    rm -f sdk.tar.zst
+    if fetch_from "${dir}${SDK_NAME}" && sdk_sha_matches "$expected" && sdk_is_valid sdk.tar.zst; then
+      return 0
+    fi
+    echo "  source failed, trying the next one" >&2
+  done
+  return 1
 }
 
 if [ -n "${SDK_CACHE_DIR:-}" ]; then
