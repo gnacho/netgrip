@@ -192,6 +192,42 @@ func untaggedBits(v SNMPVLAN, ifToBridge map[string]int) map[int]bool {
 	return bits
 }
 
+// SNMPSetPlan is one SET the panel would apply, with the value that is there
+// now. The card shows it before writing: on a path with no hardware to test
+// against, seeing the exact OIDs and octets is the cheapest safety net there
+// is.
+type SNMPSetPlan struct {
+	OID   string `json:"oid"`
+	Value string `json:"value"`
+	Prev  string `json:"prev,omitempty"`
+}
+
+// PlanSNMPMembership returns the SETs a membership change would make,
+// without writing anything.
+func PlanSNMPMembership(vid int, untagged, tagged []string) ([]SNMPSetPlan, error) {
+	cfg := LoadSNMPSwitchConfig()
+	if cfg.Host == "" {
+		return nil, fmt.Errorf("no managed switch configured")
+	}
+	snap, reason := snmpReadSwitch(cfg)
+	if reason != "" {
+		return nil, fmt.Errorf("%s", reason)
+	}
+	cur := snap.vlan(vid)
+	if cur == nil {
+		return nil, fmt.Errorf("VLAN %d does not exist on the switch (the panel does not create VLANs over SNMP)", vid)
+	}
+	ops, err := planSNMPMembership(*cur, untagged, tagged, snap.vlan(1), snap)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SNMPSetPlan, 0, len(ops))
+	for _, op := range ops {
+		out = append(out, SNMPSetPlan{OID: op.OID, Value: op.Value, Prev: op.Prev})
+	}
+	return out, nil
+}
+
 // snmpSetOp is one SET with the value that was there before, for rollback.
 type snmpSetOp struct {
 	OID     string

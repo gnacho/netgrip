@@ -854,6 +854,12 @@ const realApi = {
     request<import("./types").SNMPVLANProbe>("/api/vlans/snmp"),
   confirmVlansSnmpWrites: () =>
     request<import("./types").ModuleResult<import("./types").SNMPVLANProbe>>("/api/vlans/snmp/confirm", { method: "POST" }),
+  planVlansSnmpMembership: (vid: number, untagged: string[], tagged: string[]) =>
+    request<{ status?: string; plan?: { oid: string; value: string; prev?: string }[]; error?: string }>("/api/vlans/snmp/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vid, untagged, tagged }),
+    }),
   setVlansSnmpMembership: (vid: number, untagged: string[], tagged: string[]) =>
     request<import("./types").ModuleResult<import("./types").SNMPVLANProbe>>("/api/vlans/snmp/membership", {
       method: "POST",
