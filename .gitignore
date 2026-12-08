@@ -5,3 +5,6 @@
 *.test
 /app/tsconfig.tsbuildinfo
 /netgrip
+
+# OpenWrt SDK tarball restored by the QEMU job (#1161)
+/.cache/
