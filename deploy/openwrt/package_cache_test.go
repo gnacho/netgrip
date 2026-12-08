@@ -1,6 +1,8 @@
 package openwrt
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +34,9 @@ func runPackageWithStubs(t *testing.T, cacheDir string) (output, downloads strin
 	t.Helper()
 	bin := t.TempDir()
 	curlLog := filepath.Join(bin, "curl.log")
+	// The script refuses to use a tarball that does not match the official
+	// checksum, so the stub index has to serve the hash of the fake file.
+	fakeSum := fmt.Sprintf("%x", sha256.Sum256([]byte("fake-sdk")))
 
 	// curl: the directory URL prints an index (the script greps the SDK
 	// name out of it), a request with -o downloads and records the URL.
@@ -44,7 +49,10 @@ if [ -n "$out" ]; then
   echo "curl $*" >> "`+curlLog+`"
   printf 'fake-sdk' > "$out"
 else
-  echo '<a href="`+sdkName+`">sdk</a>'
+  case "$*" in
+    *sha256sums) echo "`+fakeSum+` *`+sdkName+`" ;;
+    *) echo '<a href="`+sdkName+`">sdk</a>' ;;
+  esac
 fi
 `)
 
