@@ -10,6 +10,8 @@ import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, Wir
 
 /** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
 export type {
+  LANRiskReport,
+  ModeRiskReport,
   AdGuardCredentials,
   AdGuardFallbackStatus,
   AdGuardJailProbe,

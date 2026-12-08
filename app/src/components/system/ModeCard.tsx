@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Radio, Router } from "lucide-react";
 import { api } from "../../api";
-import type { ModeProbe, UsteerAP } from "../../types";
+import type { ModeProbe, ModeRiskReport, UsteerAP } from "../../types";
+import { RiskNotice } from "../risk/RiskNotice";
 import { ActionBanner, Card, ConfirmDialog, Pill, SegmentedControl, SkeletonRows, useToast } from "../ui";
 import { useActionCycle } from "../wifi/action";
 import { useRollbackConfirm } from "../rollback";
@@ -14,6 +15,7 @@ export function ModeCard({ index = 0 }: { index?: number }) {
   const { push } = useToast();
   const [mode, setMode] = useState<ModeProbe>();
   const [confirmTarget, setConfirmTarget] = useState<Mode>();
+  const [risk, setRisk] = useState<ModeRiskReport>();
   const [usteerAps, setUsteerAps] = useState<UsteerAP[]>();
   const [usteerError, setUsteerError] = useState(false);
   const { phase, detail, busy, run, clear } = useActionCycle();
@@ -26,6 +28,16 @@ export function ModeCard({ index = 0 }: { index?: number }) {
   useEffect(() => {
     api.usteer().then((r) => { setUsteerAps(r.aps); setUsteerError(false); }).catch(() => setUsteerError(true));
   }, []);
+
+  // El riesgo se calcula al abrir la confirmación (#1158): en AP la dirección
+  // pasa a ser la que dé el router de arriba, y eso se dice antes de aplicar.
+  const askRisk = (target: Mode) => {
+    setRisk(undefined);
+    setConfirmTarget(target);
+    void api.assessMode({ from: mode?.mode ?? "router", to: target })
+      .then(setRisk)
+      .catch(() => setRisk(undefined));
+  };
 
   const switchMode = (target: Mode) => {
     setConfirmTarget(undefined);
@@ -63,7 +75,7 @@ export function ModeCard({ index = 0 }: { index?: number }) {
           <SegmentedControl<Mode>
             ariaLabel={t("mode.title")}
             value={mode.mode}
-            onChange={(v) => { if (v !== mode.mode && !busy) setConfirmTarget(v); }}
+            onChange={(v) => { if (v !== mode.mode && !busy) askRisk(v); }}
             size="lg"
             options={[
               { value: "router", label: <span className="inline-flex items-center gap-1.5"><Router size={16} aria-hidden="true" />{t("mode.router")}</span> },
@@ -105,6 +117,7 @@ export function ModeCard({ index = 0 }: { index?: number }) {
         title={t("mode.confirmTitle")}
         consequence={t(confirmTarget === "ap" ? "mode.confirmToAp" : "mode.confirmToRouter")}
         confirmLabel={t("mode.confirmBtn")}
+        details={risk ? <RiskNotice warnings={risk.warnings} newUrl={risk.new_url} /> : undefined}
       />
     </Card>
     </>

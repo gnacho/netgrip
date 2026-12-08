@@ -4,7 +4,8 @@ import type { TFunction } from "i18next";
 import { Globe, Network, Pencil } from "lucide-react";
 import { api } from "../../api";
 import { useRollbackConfirm } from "../rollback";
-import type { IPv6Probe, LANConfig } from "../../types";
+import type { IPv6Probe, LANConfig, LANRiskReport } from "../../types";
+import { RiskNotice } from "../risk/RiskNotice";
 import {
   ActionBanner, Button, Card, ConfirmDialog,
   Field, Input, SegmentedControl, SettingRow, Toggle,
@@ -69,6 +70,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
   const [dns1, setDns1] = useState(cfg.dhcp.dns1 ?? "");
   const [dns2, setDns2] = useState(cfg.dhcp.dns2 ?? "");
   const [confirmIp, setConfirmIp] = useState(false);
+  const [risk, setRisk] = useState<LANRiskReport>();
   const [ipv6Busy, setIpv6Busy] = useState(false);
   const [ipv6Pass, setIpv6Pass] = useState<import("../../types").IPv6PassthroughProbe>();
   const [passBusy, setPassBusy] = useState(false);
@@ -160,6 +162,23 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
         onChange(res.state);
       }
     });
+  };
+
+  // Al abrir el diálogo, el servidor calcula qué pasa con este cambio exacto
+  // (#1158): subred, URL nueva y reparto DHCP. No aplica nada.
+  const askRisk = () => {
+    setRisk(undefined);
+    setConfirmIp(true);
+    void api.assessLan({
+      prev_ip: cfg.ipaddr,
+      prev_mask: cfg.netmask,
+      next_ip: ipaddr.trim(),
+      next_mask: netmask,
+      prev_dhcp: cfg.dhcp.enabled,
+      next_dhcp: dhcpOn,
+      start: startN,
+      end: endN,
+    }).then(setRisk).catch(() => setRisk(undefined));
   };
 
   const leaseKnown = LEASES.some((l) => l.value === lease);
@@ -321,7 +340,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
             )}
             <Button
               className="ml-auto shrink-0"
-              onClick={() => (ipChanged ? setConfirmIp(true) : save())}
+              onClick={() => (ipChanged ? askRisk() : save())}
               disabled={!dirty || hasErrors}
               loading={busy}
             >
@@ -349,6 +368,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
         title={t("lan.ipConfirmTitle")}
         consequence={t("lan.ipConfirmConsequence")}
         confirmLabel={t("lan.ipConfirmLabel")}
+        details={risk ? <RiskNotice warnings={risk.warnings} newUrl={risk.new_url} /> : undefined}
       />
 
     </Card>

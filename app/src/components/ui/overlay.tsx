@@ -113,7 +113,7 @@ export function Drawer({ open, onClose, title, children }: {
 }
 
 /** ConfirmDialog §6.17: destructivas con consecuencia explicada. */
-export function ConfirmDialog({ open, onClose, onConfirm, title, consequence, confirmLabel, busy = false }: {
+export function ConfirmDialog({ open, onClose, onConfirm, title, consequence, confirmLabel, busy = false, details }: {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -123,6 +123,8 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, consequence, co
   /** verbo concreto: "Cambiar contraseña" */
   confirmLabel: string;
   busy?: boolean;
+  /** detalle calculado que acompaña a la consecuencia (avisos, dirección nueva) */
+  details?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -132,6 +134,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, consequence, co
         <div className="min-w-0">
           <h2 className="text-h2">{title}</h2>
           <p className="text-small text-muted mt-1">{consequence}</p>
+          {details}
         </div>
       </div>
       <div className="mt-5 flex justify-end gap-2">

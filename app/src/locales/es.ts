@@ -119,6 +119,18 @@ export default {
     link: "Saber más",
     dismiss: "Descartar aviso",
   },
+  risk: {
+    address_moves: "El panel cambia de dirección.",
+    leaves_subnet: "Tu navegador no queda en la subred nueva: esta página dejará de responder al aplicar el cambio.",
+    same_subnet: "Sigues en la misma subred: el panel responderá en la dirección nueva.",
+    mask_change: "La máscara de red cambia.",
+    dhcp_outside: "El reparto DHCP se sale de la subred nueva: un equipo que reciba una dirección de la otra mitad no alcanzará al router.",
+    ap_dhcp: "En modo punto de acceso la LAN pasa a pedir dirección al router de arriba: no se puede saber antes cuál será.",
+    dnsmasq_off: "Se apagan el servidor DHCP y el DNS: los equipos nuevos no recibirán dirección.",
+    firewall_off: "Se apagan el cortafuegos y el NAT: el router de arriba tendrá que encargarse.",
+    wan_becomes_lan: "El puerto WAN pasa a ser un puerto LAN más.",
+    lan_static_restored: "Vuelve la dirección fija de LAN que quedó guardada.",
+  },
   common: {
     edit: "Editar",
     movedTitle: "El panel se ha movido de dirección",
