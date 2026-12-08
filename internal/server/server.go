@@ -1186,7 +1186,7 @@ func (s *Server) handleFanGet(w http.ResponseWriter, _ *http.Request) {
 }
 
 type fanSetRequest struct {
-	Mode  string         `json:"mode"`
+	Mode  string           `json:"mode"`
 	Curve modules.FanCurve `json:"curve"`
 }
 
@@ -1348,14 +1348,10 @@ func (s *Server) handleTerminalSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, err := modules.SetTerminal(req.Enabled)
-	result := map[string]any{"state": probe, "rolled_back": false, "status": "applied"}
-	if err != nil {
-		result["status"] = "failed"
-		result["error"] = err.Error()
-		writeJSON(w, result)
-		return
-	}
-	writeJSON(w, result)
+	// Same shape as every other mutation: an attempt that fails is a 500.
+	// Returning 200 with a "failed" body made the automatic audit row say
+	// 200 for a shell that never opened.
+	writeModuleResult(w, probe, false, err)
 }
 
 // handleTerminalProxy forwards /terminal/ to the loopback ttyd, injecting the
