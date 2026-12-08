@@ -349,6 +349,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
 	s.mux.HandleFunc("GET /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPGet))
 	s.mux.HandleFunc("POST /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPSet))
+	// Q-BRIDGE writes for a third-party switch (#956): confirm the switch
+	// accepts SETs, then change membership of one existing VLAN.
+	s.mux.HandleFunc("POST /api/vlans/snmp/confirm", s.requireAuth(s.handleVLANSNMPConfirm))
+	s.mux.HandleFunc("POST /api/vlans/snmp/membership", s.requireAuth(s.handleVLANSNMPMembership))
 	s.mux.HandleFunc("GET /api/stp", s.requireAuth(s.handleSTPGet))
 	s.mux.HandleFunc("POST /api/stp/bridge", s.requireAuth(s.handleSTPBridgeSet))
 	s.mux.HandleFunc("POST /api/stp/port", s.requireAuth(s.handleSTPPortSet))
@@ -3531,6 +3535,37 @@ func (s *Server) handleVLANCapabilitiesGet(w http.ResponseWriter, _ *http.Reques
 // handleVLANSNMPGet reads a third-party switch over SNMP, read only (#956).
 func (s *Server) handleVLANSNMPGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeSNMPVLANs())
+}
+
+func (s *Server) handleVLANSNMPConfirm(w http.ResponseWriter, r *http.Request) {
+	probe, err := modules.ConfirmSNMPWrites()
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, "snmp-write-confirm", http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
+}
+
+type snmpMembershipRequest struct {
+	VID      int      `json:"vid"`
+	Untagged []string `json:"untagged"`
+	Tagged   []string `json:"tagged"`
+}
+
+func (s *Server) handleVLANSNMPMembership(w http.ResponseWriter, r *http.Request) {
+	var req snmpMembershipRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.SetSNMPVLANMembership(req.VID, req.Untagged, req.Tagged)
+	if err != nil {
+		writeModuleResult(w, probe, false, err)
+		return
+	}
+	s.auditWrite(r, fmt.Sprintf("snmp-vlan-%d", req.VID), http.StatusOK)
+	writeModuleResult(w, probe, false, nil)
 }
 
 func (s *Server) handleVLANSNMPSet(w http.ResponseWriter, r *http.Request) {

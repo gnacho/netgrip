@@ -1908,7 +1908,7 @@ export default {
   ports: {
     snmp: {
       title: "Third-party switch (SNMP)",
-      help: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Read only: NetGrip does not write another vendor's VLAN table.",
+      help: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, and never creates or removes VLANs over SNMP.",
       host: "Switch address",
       community: "SNMP community",
       communityStored: "Stored: leave it empty to keep it",
@@ -1917,6 +1917,13 @@ export default {
       untitled: "Unnamed",
       untagged: "untagged",
       tagged: "tagged",
+      confirmWrites: "Check writes",
+      editable: "Editable",
+      edit: "Edit",
+      untaggedList: "Untagged ports",
+      taggedList: "Tagged ports",
+      listHint: "lan1, lan2",
+      saveEdit: "Apply",
     },
     title: "Ethernet ports",
     tabsAria: "Ports and VLANs sections",

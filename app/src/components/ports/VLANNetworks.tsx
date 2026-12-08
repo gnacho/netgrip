@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Network, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import type { SNMPVLANProbe, TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
+import type { SNMPVLAN, SNMPVLANProbe, TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
 import { VLANTable } from "./VLANTable";
 
@@ -336,9 +336,10 @@ function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, 
 }
 
 /**
- * Switch de terceros por SNMP (#956). Solo lectura a proposito: escribir la
- * tabla de VLAN de otro fabricante es un cambio aparte, con su propio riesgo
- * (un PVID mal puesto corta un puerto).
+ * Switch de terceros por SNMP (#956). Lee siempre; escribe solo tras una
+ * comprobacion que no cambia nada (SET del valor que ya hay) y solo la
+ * membresia de VLANs existentes, con lectura de verificacion y vuelta atras.
+ * No crea ni borra VLANs: un PVID mal puesto corta un puerto.
  */
 function SNMPSwitchCard() {
   const { t } = useTranslation();
@@ -347,6 +348,9 @@ function SNMPSwitchCard() {
   const [community, setCommunity] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [editVID, setEditVID] = useState<number>();
+  const [editUntagged, setEditUntagged] = useState("");
+  const [editTagged, setEditTagged] = useState("");
 
   const load = useCallback(() => {
     api.vlansSnmp().then((p) => {
@@ -355,6 +359,45 @@ function SNMPSwitchCard() {
     }).catch(() => setProbe(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const confirmWrites = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const res = await api.confirmVlansSnmpWrites();
+      if (res.error) setError(res.error);
+      if (res.state) setProbe(res.state);
+      else load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.loadError"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (v: SNMPVLAN) => {
+    setEditVID(v.vid);
+    setEditUntagged((v.untagged ?? []).join(", "));
+    setEditTagged((v.tagged ?? []).join(", "));
+    setError(undefined);
+  };
+
+  const saveMembership = async (vid: number) => {
+    setBusy(true);
+    setError(undefined);
+    const list = (raw: string) => raw.split(",").map((x) => x.trim()).filter(Boolean);
+    try {
+      const res = await api.setVlansSnmpMembership(vid, list(editUntagged), list(editTagged));
+      if (res.error) setError(res.error);
+      else setEditVID(undefined);
+      if (res.state) setProbe(res.state);
+      else load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.loadError"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -400,9 +443,16 @@ function SNMPSwitchCard() {
 
       {probe?.vlans && probe.vlans.length > 0 ? (
         <div className="mt-3 flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <Pill tone="muted">{t("ports.snmp.readOnly")}</Pill>
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone={probe.writable ? "ok" : "muted"}>
+              {probe.writable ? t("ports.snmp.editable") : t("ports.snmp.readOnly")}
+            </Pill>
             <span className="text-small text-muted">{probe.host}</span>
+            {!probe.writable && probe.write_available && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void confirmWrites()}>
+                {t("ports.snmp.confirmWrites")}
+              </Button>
+            )}
           </div>
           <ul className="flex flex-col divide-y divide-border">
             {probe.vlans.map((v) => (
@@ -419,6 +469,27 @@ function SNMPSwitchCard() {
                     {t("ports.snmp.tagged")}: <span className="font-mono">{v.tagged.join(", ")}</span>
                   </span>
                 ) : null}
+                {probe.writable && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEdit(v)}>
+                    {t("ports.snmp.edit")}
+                  </Button>
+                )}
+                {editVID === v.vid && (
+                  <form
+                    className="mt-2 grid w-full grid-cols-1 gap-2 border-t border-border/60 pt-2 md:grid-cols-3"
+                    onSubmit={(e) => { e.preventDefault(); void saveMembership(v.vid); }}
+                  >
+                    <Field label={t("ports.snmp.untaggedList")}>
+                      <Input value={editUntagged} onChange={(e) => setEditUntagged(e.target.value)} placeholder={t("ports.snmp.listHint")} />
+                    </Field>
+                    <Field label={t("ports.snmp.taggedList")}>
+                      <Input value={editTagged} onChange={(e) => setEditTagged(e.target.value)} placeholder={t("ports.snmp.listHint")} />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button type="submit" disabled={busy}>{t("ports.snmp.saveEdit")}</Button>
+                    </div>
+                  </form>
+                )}
               </li>
             ))}
           </ul>

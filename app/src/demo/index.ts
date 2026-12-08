@@ -831,6 +831,8 @@ export const demoApi: typeof api = {
       configured: false,
       reachable: false,
       writable: false,
+      write_available: true,
+      writes_confirmed: false,
       community_set: false,
       reason: "no managed switch configured",
     }),
@@ -840,9 +842,11 @@ export const demoApi: typeof api = {
       configured: Boolean(cfg.host),
       reachable: Boolean(cfg.host),
       writable: false,
+      write_available: true,
+      writes_confirmed: false,
       community_set: Boolean(cfg.community),
       host: cfg.host,
-      reason: cfg.host ? "read only: writing another vendor's VLAN table over SNMP is a separate change" : "no managed switch configured",
+      reason: cfg.host ? "read only until a write is confirmed: check it on this card first" : "no managed switch configured",
       vlans: cfg.host
         ? [
             { vid: 10, name: "Oficina", untagged: ["lan1", "lan2"], tagged: ["lan9"] },
@@ -856,6 +860,8 @@ export const demoApi: typeof api = {
   deleteVlan: async () => write(state.vlans),
   vlanNetworks: async () => structuredClone(state.vlanNetworks),
   vlanCapabilities: async () => ({ kind: "router", routing: true, writable: true }),
+  confirmVlansSnmpWrites: async () => ({ status: "applied", rolled_back: false, state: { configured: true, reachable: true, writable: true, write_available: true, writes_confirmed: true, community_set: true, host: "192.0.2.10", vlans: [{ vid: 10, name: "Oficina", untagged: ["lan1"], tagged: ["lan2"] }] } }),
+  setVlansSnmpMembership: async () => ({ status: "applied", rolled_back: false, state: { configured: true, reachable: true, writable: true, write_available: true, writes_confirmed: true, community_set: true, host: "192.0.2.10", vlans: [{ vid: 10, name: "Oficina", untagged: ["lan1"], tagged: ["lan2"] }] } }),
   vlanTrunkSuggestion: async () => ({ port: "lan3", neighbors: 14, reason: "most learned neighbours" }),
   saveVlanNetwork: async (n: any) => {
     await wait(700, 1100);
