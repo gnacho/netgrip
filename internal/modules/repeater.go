@@ -144,6 +144,7 @@ func SetRepeaterUplink(ssid, key, radio string, enabled bool) (*RepeaterProbe, b
 	if err := executor.Apply(repeaterUplinkOps(strings.TrimSpace(ssid), key, radio, enabled), nil); err != nil {
 		return &probe, true, err
 	}
+	InvalidateKey("ucishow|travelmate")
 	after := ProbeRepeater()
 	return &after, false, nil
 }
@@ -174,6 +175,7 @@ func SetRepeaterEnabled(enable bool) (*RepeaterProbe, bool, error) {
 	if err := executor.Apply(ops, nil); err != nil {
 		return &probe, true, err
 	}
+	InvalidateKey("ucishow|travelmate")
 	after := ProbeRepeater()
 	return &after, false, nil
 }
@@ -249,6 +251,9 @@ func RunRepeaterSetup() (*RepeaterProbe, error) {
 		probe := ProbeRepeater()
 		return &probe, fmt.Errorf("travelmate setup: %w", err)
 	}
+	// The wizard writes network and firewall, not only travelmate.
+	InvalidateKey("ucishow|network")
+	InvalidateKey("ucishow|firewall")
 	probe := ProbeRepeater()
 	return &probe, nil
 }
@@ -275,6 +280,7 @@ func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
 	if err := executor.Apply(repeaterUplinkDeleteOps(section), nil); err != nil {
 		return &probe, err
 	}
+	InvalidateKey("ucishow|travelmate")
 	after := ProbeRepeater()
 	return &after, nil
 }
@@ -315,6 +321,7 @@ func SetRepeaterUplinkEnabled(section string, enabled bool) (*RepeaterProbe, err
 	if err := executor.Apply(repeaterUplinkEnabledOps(section, enabled), nil); err != nil {
 		return &probe, err
 	}
+	InvalidateKey("ucishow|travelmate")
 	after := ProbeRepeater()
 	return &after, nil
 }
