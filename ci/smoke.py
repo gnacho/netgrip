@@ -9,7 +9,9 @@ service and asserts:
 
   - the process is running and the init script is enabled,
   - the panel answers 401 from the host (up, auth on),
-  - logread has no netgrip errors.
+  - logread has no netgrip errors,
+  - with --e2e, a headless browser logs in, opens Overview and checks that the
+    LAN card refuses an invalid address (ci/e2e/panel.mjs, #1159).
 
 How it gets in: the image is an MBR disk with an ext4 rootfs. The script
 extracts that partition, injects two files with debugfs (an uci-defaults that
@@ -17,7 +19,7 @@ puts the LAN on DHCP and an authorized key for root), writes it back, boots
 and drives the guest over SSH. No root on the host, no serial console.
 
 Usage:
-  ci/smoke.py --package dist/packages/netgrip-0.99.0-r1.apk
+  ci/smoke.py --package dist/packages/netgrip-0.99.0-r1.apk [--e2e]
 
 Exit 0 means the package installed and started. Anything else prints the test
 log and exits 1.
@@ -40,6 +42,14 @@ import urllib.request
 OPENWRT_VERSION = "25.12.5"
 IMAGE_NAME = "openwrt-{v}-x86-64-generic-ext4-combined.img.gz"
 PANEL_PORT_IN_VM = 8090
+
+# Login needs the router's root password (the panel validates it through
+# rpcd). The hash is SHA-512 crypt for PANEL_PASSWORD; a throwaway VM, not a
+# secret. Injected into /etc/shadow by the uci-defaults so the browser can
+# sign in.
+PANEL_PASSWORD = "netgrip-smoke"
+PANEL_PASSWORD_HASH = ("$6$netgripsmoke$X52SsxzTeefm./eMRJX31PJmyPVZ8/A8Ic.szNV7XZFKgFYkY"
+                       "s0eFQh5Smwxt7.2sVaSb2fg5DoOkc1uan2t6/")
 
 
 def log(msg):
@@ -85,15 +95,36 @@ def inject(img_path, work):
     run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key])
     uci = os.path.join(work, "99-smoke")
     with open(uci, "w") as f:
-        f.write("""#!/bin/sh
-# Injected by ci/smoke.py (#1107): reachable LAN and key-only root login.
-uci set network.lan.proto=dhcp
+        f.write(r"""#!/bin/sh
+# Injected by ci/smoke.py (#1107): reachable LAN, root key for ssh and a
+# known panel password for --e2e (#1159). Only the root line of /etc/shadow
+# is replaced, the other accounts keep theirs.
+# The role probe calls the device a router when a wan interface exists
+# outside the LAN bridge. The only NIC is the LAN (DHCP from the host, which
+# is how ssh and the panel are reached), so the wan section points at a
+# device that is not there: proto none never touches the network and
+# "ip link show eth1" answers nothing, which is exactly the outside-bridge
+# answer the probe needs (#1159).
+# The panel hides the LAN card when the LAN is a DHCP client (nothing to
+# manage), so the LAN is static here: 192.168.1.1 as a router would have it,
+# plus 10.0.2.15 so ssh and the panel stay reachable through QEMU's user
+# network (gateway and DNS from the same slirp subnet).
+uci set network.lan.proto='static'
+uci set network.lan.ipaddr='192.168.1.1/24'
+uci add_list network.lan.ipaddr='10.0.2.15/24'
+uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.gateway='10.0.2.2'
+uci add_list network.lan.dns='10.0.2.3'
+uci set network.wan='interface'
+uci set network.wan.proto='none'
+uci set network.wan.device='eth1'
 uci commit network
+sed -i 's|^root:[^:]*:|root:HASH:|' /etc/shadow
 mkdir -p /etc/dropbear
 cp /etc/smoke-authorized-keys /etc/dropbear/authorized_keys
 chmod 600 /etc/dropbear/authorized_keys
 exit 0
-""")
+""".replace("HASH", PANEL_PASSWORD_HASH))
     os.chmod(uci, 0o755)
 
     for local, guest, mode in [
@@ -195,6 +226,8 @@ def main():
     ap.add_argument("--image", help="local .img or .img.gz; skips the download")
     ap.add_argument("--boot-timeout", type=int, default=240)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--e2e", action="store_true",
+                    help="drive the panel with headless Chromium (ci/e2e/panel.mjs)")
     args = ap.parse_args()
 
     package = os.path.abspath(args.package)
@@ -255,11 +288,13 @@ def main():
                 failures.append("%s: %s" % (name, out.strip()[-300:]))
             return code == 0
 
-        step("network", "uci set network.lan.proto=dhcp && uci commit network && "
-                        "/etc/init.d/network restart")
-        # The guest has just brought its DHCP lease up; the first package
-        # index fetch can land before DNS or the route is ready and fail with
-        # no output at all. Three tries, five seconds apart.
+        # The injected defaults leave the LAN static with a second address on
+        # the slirp subnet, so ssh and the panel stay reachable; only the
+        # restart is left.
+        step("network", "/etc/init.d/network restart")
+        # The guest has just brought its address up; the first package index
+        # fetch can land before DNS or the route is ready and fail with no
+        # output at all. Three tries, five seconds apart.
         update = ("for i in 1 2 3; do apk update && exit 0; sleep 5; done; exit 1"
                   if args.format == "apk" else
                   "for i in 1 2 3; do opkg update && exit 0; sleep 5; done; exit 1")
@@ -278,6 +313,13 @@ def main():
         time.sleep(5)
         step("running", "pgrep -f /usr/sbin/netgrip >/dev/null", timeout=30)
         step("enabled", "/etc/init.d/netgrip enabled", timeout=30)
+        # First boot shows the setup wizard instead of the shell; the browser
+        # check needs the shell, and this is the same flag the wizard writes.
+        # The section has to exist before its option can be set, otherwise
+        # uci answers "Entry not found".
+        step("wizard done", "uci set netgrip.wizard=wizard && "
+                            "uci set netgrip.wizard.completed=1 && uci commit netgrip",
+             timeout=30)
 
         code = 0
         try:
@@ -290,6 +332,27 @@ def main():
             failures.append("panel answered 200 without a session")
         if code and code != 401:
             failures.append("panel answered %d, want 401" % code)
+
+        if args.e2e:
+            script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "e2e", "panel.mjs")
+            log("driving the panel with a headless browser")
+            try:
+                res = subprocess.run(
+                    ["node", script, "--url", "http://127.0.0.1:%d" % panel_port,
+                     "--password", PANEL_PASSWORD],
+                    capture_output=True, text=True, timeout=180)
+            except FileNotFoundError:
+                failures.append("browser check: node not found (install Node and ci/e2e deps)")
+            except subprocess.TimeoutExpired:
+                failures.append("browser check: did not finish in 180 s")
+            else:
+                for line in res.stdout.splitlines():
+                    if line.startswith("e2e: "):
+                        log(line[5:])
+                if res.returncode != 0:
+                    tail = (res.stdout.strip() or res.stderr.strip()).splitlines()[-6:]
+                    failures.append("browser check failed: %s" % " | ".join(tail))
 
         _, logs = vm.ssh("logread | grep -i netgrip | grep -Ei 'panic|error' "
                          "| grep -v audit.json | head -5", key, timeout=60)
@@ -310,7 +373,8 @@ def main():
         for f in failures:
             print("smoke: FAIL: %s" % f)
         return 1
-    log("OK: installed, enabled, running, panel 401, logread clean")
+    log("OK: installed, enabled, running, panel 401, logread clean%s"
+        % (", browser check" if args.e2e else ""))
     return 0
 
 

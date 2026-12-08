@@ -162,10 +162,12 @@ SDK_DIR="$WORK_DIR/${SDK_NAME%.tar.zst}"
 
 # Stage the binary and package files
 PKG_DIR="$WORK_DIR/netgrip-pkg"
-mkdir -p "$PKG_DIR/CONTROL" "$PKG_DIR/usr/sbin" "$PKG_DIR/etc/init.d" "$PKG_DIR/usr/libexec"
+mkdir -p "$PKG_DIR/CONTROL" "$PKG_DIR/usr/sbin" "$PKG_DIR/etc/init.d" \
+  "$PKG_DIR/usr/libexec" "$PKG_DIR/etc/config"
 cp "$BINARY" "$PKG_DIR/usr/sbin/netgrip"
 chmod 755 "$PKG_DIR/usr/sbin/netgrip"
 cp "$REPO_ROOT/deploy/openwrt/netgrip/files/netgrip.init" "$PKG_DIR/etc/init.d/netgrip"
+cp "$REPO_ROOT/deploy/openwrt/netgrip/files/etc/config/netgrip" "$PKG_DIR/etc/config/netgrip"
 chmod 755 "$PKG_DIR/etc/init.d/netgrip"
 cp "$REPO_ROOT/deploy/openwrt/netgrip/files/netgrip-restore-rules" "$PKG_DIR/usr/libexec/netgrip-restore-rules"
 chmod 755 "$PKG_DIR/usr/libexec/netgrip-restore-rules"
@@ -177,6 +179,7 @@ cp "$REPO_ROOT/deploy/openwrt/netgrip/files/etc/init.d/webdav" "$PKG_DIR/etc/ini
 chmod 755 "$PKG_DIR/etc/init.d/webdav"
 
 # CONTROL files
+printf "/etc/config/netgrip\n" > "$PKG_DIR/CONTROL/conffiles"
 cat > "$PKG_DIR/CONTROL/control" << CTRL
 Package: netgrip
 Version: ${PKG_VERSION:-0.0.0}-${PKG_RELEASE:-1}

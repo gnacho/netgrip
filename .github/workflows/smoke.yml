@@ -18,6 +18,7 @@ on:
       - "deploy/openwrt/**"
       - "app/**"
       - "ci/smoke.py"
+      - "ci/e2e/**"
       - ".github/workflows/smoke.yml"
   push:
     branches: [main]
@@ -26,6 +27,7 @@ on:
       - "deploy/openwrt/**"
       - "app/**"
       - "ci/smoke.py"
+      - "ci/e2e/**"
 
 permissions:
   contents: read
@@ -56,6 +58,21 @@ jobs:
       - name: Build frontend
         working-directory: app
         run: npm ci && npm run build
+
+      # The headless browser check (#1159) needs Chromium and its libs. The
+      # browser download is cached: it only changes when the pinned Playwright
+      # version does.
+      - name: Cache Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.65.2
+
+      - name: Install the browser for the UI check
+        working-directory: ci/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
 
       - name: Build a static linux/amd64 binary
         run: |
@@ -95,8 +112,8 @@ jobs:
           bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
           ls -l dist/packages/*.apk
 
-      - name: Install it on OpenWrt and check it runs
-        run: python3 ci/smoke.py --package dist/packages/*.apk
+      - name: Install it on OpenWrt, check it runs and drive the panel
+        run: python3 ci/smoke.py --package dist/packages/*.apk --e2e
 
       - name: Console and kernel log on failure
         if: failure()

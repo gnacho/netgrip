@@ -30,6 +30,8 @@ define Package/netgrip/install
 	$(INSTALL_BIN) ./files/usr/sbin/netgrip $(1)/usr/sbin/netgrip
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/netgrip $(1)/etc/init.d/netgrip
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/etc/config/netgrip $(1)/etc/config/netgrip
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/usr/libexec/netgrip-restore-rules $(1)/usr/libexec/netgrip-restore-rules
 	$(INSTALL_BIN) ./files/usr/libexec/netgrip-heal-register $(1)/usr/libexec/netgrip-heal-register
@@ -37,6 +39,10 @@ define Package/netgrip/install
 	# dormant until webdav.main.enabled=1 and an htpasswd file exist.
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/webdav $(1)/etc/init.d/webdav
+endef
+
+define Package/netgrip/conffiles
+/etc/config/netgrip
 endef
 
 define Package/netgrip/postinst
