@@ -240,6 +240,15 @@ func umbimAvailable() bool {
 // mbimClientAvailable is a var so a test can answer it without the binary.
 var mbimClientAvailable = umbimAvailable
 
+// invalidateNetworkCache drops the cached `uci show network`/`firewall`.
+// Without it the probe that answers a write reads the state from before the
+// write for up to two seconds, and the page shows the change as if it had
+// not happened.
+func invalidateNetworkCache() {
+	InvalidateKey("ucishow|network")
+	InvalidateKey("ucishow|firewall")
+}
+
 // modemUpWithin waits longer than the VLAN post-check: a cellular interface
 // has to register on the network and negotiate a PDP/PDN context, which
 // routinely takes more than the 8 seconds a VLAN needs. Rolling back a modem
@@ -385,6 +394,7 @@ func CreateWwan(ifname string) (*WwanProbe, error) {
 	if err := executor.Apply(wwanCreateOps(ifname, zone), nil); err != nil {
 		return &probe, err
 	}
+	invalidateNetworkCache()
 	after := ProbeWwan()
 	return &after, nil
 }
@@ -416,6 +426,7 @@ func DeleteWwan(section string) (*WwanProbe, error) {
 		probe := ProbeWwan()
 		return &probe, err
 	}
+	invalidateNetworkCache()
 	after := ProbeWwan()
 	return &after, nil
 }
@@ -661,6 +672,7 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		restore()
 		return &probe, true, err
 	}
+	invalidateNetworkCache()
 	if !modemUpWithin(section) {
 		restore()
 		return &probe, true, fmt.Errorf("the modem did not connect: check the APN, the SIM PIN and the signal; previous configuration restored")
