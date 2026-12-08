@@ -119,6 +119,30 @@ def run(cmd, quiet=False, **kw):
     return res.stdout
 
 
+def fetch(url, dest):
+    """Download url to dest, retrying when it is shorter than advertised."""
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(url, timeout=180) as r:
+                expected = r.headers.get("Content-Length")
+                written = 0
+                with open(dest, "wb") as f:
+                    while True:
+                        chunk = r.read(1 << 20)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        written += len(chunk)
+            if expected and written != int(expected):
+                raise IOError("%d of %s bytes" % (written, expected))
+            return
+        except Exception as exc:  # noqa: BLE001 - network stack, any error retries
+            if attempt == 3:
+                raise SystemExit("cannot download %s: %s" % (url, exc))
+            log("download interrupted (%s), retrying" % exc)
+            time.sleep(5)
+
+
 class VM:
     def __init__(self, image, ssh_port, panel_port):
         qemu = shutil.which("qemu-system-x86_64")
@@ -194,10 +218,21 @@ def main():
                    % (args.version, IMAGE_NAME.format(v=args.version)))
             log("downloading %s" % url)
             gz = os.path.join(work, "openwrt.img.gz")
-            with urllib.request.urlopen(url, timeout=180) as r, open(gz, "wb") as f:
-                shutil.copyfileobj(r, f)
-            with gzip.open(gz, "rb") as fin, open(image, "wb") as fout:
-                shutil.copyfileobj(fin, fout)
+            # downloads.openwrt.org truncates long transfers, and urllib has no
+            # retry of its own: a short image fails later as a confusing gzip
+            # EOF. Size is checked against Content-Length and the gzip stream
+            # is validated before it is used, starting over if either fails.
+            for attempt in range(1, 4):
+                fetch(url, gz)
+                try:
+                    with gzip.open(gz, "rb") as fin, open(image, "wb") as fout:
+                        shutil.copyfileobj(fin, fout)
+                    break
+                except (EOFError, OSError) as exc:
+                    if attempt == 3:
+                        raise SystemExit("image download is incomplete: %s" % exc)
+                    log("image is truncated (%s), downloading it again" % exc)
+                    os.remove(gz)
 
         log("injecting the smoke defaults into the image")
         key = inject(image, work)
@@ -222,8 +257,13 @@ def main():
 
         step("network", "uci set network.lan.proto=dhcp && uci commit network && "
                         "/etc/init.d/network restart")
-        step("internet", "apk update >/dev/null 2>&1" if args.format == "apk"
-             else "opkg update >/dev/null 2>&1", timeout=240)
+        # The guest has just brought its DHCP lease up; the first package
+        # index fetch can land before DNS or the route is ready and fail with
+        # no output at all. Three tries, five seconds apart.
+        update = ("for i in 1 2 3; do apk update && exit 0; sleep 5; done; exit 1"
+                  if args.format == "apk" else
+                  "for i in 1 2 3; do opkg update && exit 0; sleep 5; done; exit 1")
+        step("internet", update, timeout=300)
 
         name = os.path.basename(package)
         if step("fetch package", "wget -qO /tmp/%s http://10.0.2.2:%d/%s"

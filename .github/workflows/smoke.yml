@@ -34,7 +34,11 @@ jobs:
   install:
     name: Install on OpenWrt (QEMU)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The SDK tarball is 270 MB and downloads.openwrt.org truncates long
+    # transfers, so the first run resumes it for a while. Once that run saves
+    # the cache, later runs skip the download; this ceiling is for the first
+    # one, which also builds the package inside the SDK.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
 
