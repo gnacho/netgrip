@@ -61,22 +61,40 @@ cd "$WORK_DIR"
 # again per leg is minutes of nothing. When the variable is unset (a local
 # run), it just downloads as before.
 #
-# downloads.openwrt.org closes HTTP/2 streams mid-transfer from some runners
-# (curl 92, twice in a row at the same offset), so the tarball is fetched over
-# HTTP/1.1 with retries. The listing is small and stays as it was.
+# downloads.openwrt.org closes HTTP/2 streams mid-transfer and truncates long
+# transfers (curl 92 and curl 18, seen on runners and on a home line), so the
+# tarball is fetched over HTTP/1.1 and resumed from the byte already on disk
+# until it completes: curl's own --retry restarts from zero, which is minutes
+# of waste on a 270 MB file. The listing is small and stays as it was.
+fetch_sdk() {
+  attempt=1
+  while :; do
+    if curl -fL --http1.1 -C - --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst; then
+      return 0
+    fi
+    if [ "$attempt" -ge 8 ]; then
+      echo "  SDK download failed after $attempt attempts" >&2
+      return 1
+    fi
+    echo "  SDK download interrupted, resuming (attempt $((attempt + 1)))"
+    attempt=$((attempt + 1))
+    sleep 5
+  done
+}
+
 if [ -n "${SDK_CACHE_DIR:-}" ]; then
   mkdir -p "$SDK_CACHE_DIR"
   if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ]; then
     echo "  SDK from cache: $SDK_CACHE_DIR/$SDK_NAME"
     cp "$SDK_CACHE_DIR/$SDK_NAME" sdk.tar.zst
   else
-    curl -fL --http1.1 --retry 4 --retry-delay 5 --retry-all-errors \
-      --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst
+    rm -f sdk.tar.zst
+    fetch_sdk
     cp sdk.tar.zst "$SDK_CACHE_DIR/$SDK_NAME"
   fi
 else
-  curl -fL --http1.1 --retry 4 --retry-delay 5 --retry-all-errors \
-      --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst
+  # A stale partial file from a previous local run is resumed, not restarted.
+  fetch_sdk
 fi
 tar --zstd -xf sdk.tar.zst
 SDK_DIR="$WORK_DIR/${SDK_NAME%.tar.zst}"
