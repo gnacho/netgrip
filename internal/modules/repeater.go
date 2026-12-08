@@ -249,6 +249,9 @@ func RunRepeaterSetup() (*RepeaterProbe, error) {
 		probe := ProbeRepeater()
 		return &probe, fmt.Errorf("travelmate setup: %w", err)
 	}
+	// The wizard writes network and firewall, not only travelmate.
+	InvalidateKey("ucishow|network")
+	InvalidateKey("ucishow|firewall")
 	probe := ProbeRepeater()
 	return &probe, nil
 }

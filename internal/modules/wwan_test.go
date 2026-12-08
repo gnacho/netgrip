@@ -401,3 +401,27 @@ network.mine.device='/dev/ttyUSB1'
 		t.Fatalf("no 3g interface expected: %+v", got)
 	}
 }
+
+func TestInvalidateNetworkCache(t *testing.T) {
+	show := "network.lan=interface\nnetwork.lan.proto='static'\n"
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		return []byte(show), nil
+	})
+	oldRoot := sysClassNet
+	sysClassNet = t.TempDir() // no interfaces; only the uci view matters
+	t.Cleanup(func() { sysClassNet = oldRoot })
+
+	if probe := ProbeWwan(); probe.SerialInterface != nil {
+		t.Fatal("there is no 3g section yet")
+	}
+	// The config changes, but the probe still answers from the cache.
+	show = "network.wwan3g=interface\nnetwork.wwan3g.proto='3g'\nnetwork.wwan3g.device='/dev/ttyUSB0'\n"
+	if probe := ProbeWwan(); probe.SerialInterface != nil {
+		t.Fatal("the probe should still be reading the cached show")
+	}
+	invalidateNetworkCache()
+	probe := ProbeWwan()
+	if probe.SerialInterface == nil || probe.SerialInterface.Section != "wwan3g" {
+		t.Fatalf("after invalidation the new section must appear: %+v", probe.SerialInterface)
+	}
+}
