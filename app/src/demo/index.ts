@@ -861,6 +861,7 @@ export const demoApi: typeof api = {
   vlanNetworks: async () => structuredClone(state.vlanNetworks),
   vlanCapabilities: async () => ({ kind: "router", routing: true, writable: true }),
   confirmVlansSnmpWrites: async () => ({ status: "applied", rolled_back: false, state: { configured: true, reachable: true, writable: true, write_available: true, writes_confirmed: true, community_set: true, host: "192.0.2.10", vlans: [{ vid: 10, name: "Oficina", untagged: ["lan1"], tagged: ["lan2"] }] } }),
+  planVlansSnmpMembership: async () => ({ status: "ok", plan: [{ oid: "1.3.6.1.2.1.17.7.1.4.3.1.2.10", value: "E0 00", prev: "C0 00" }] }),
   setVlansSnmpMembership: async () => ({ status: "applied", rolled_back: false, state: { configured: true, reachable: true, writable: true, write_available: true, writes_confirmed: true, community_set: true, host: "192.0.2.10", vlans: [{ vid: 10, name: "Oficina", untagged: ["lan1"], tagged: ["lan2"] }] } }),
   vlanTrunkSuggestion: async () => ({ port: "lan3", neighbors: 14, reason: "most learned neighbours" }),
   saveVlanNetwork: async (n: any) => {

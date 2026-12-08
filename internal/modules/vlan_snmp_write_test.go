@@ -335,3 +335,28 @@ func TestSetMembershipUnknownVLAN(t *testing.T) {
 		t.Fatal("creating a VLAN over SNMP is not offered and must fail")
 	}
 }
+
+func TestPlanEndpointShape(t *testing.T) {
+	f := newFakeSwitch()
+	useFakeSwitch(t, f)
+	plan, err := PlanSNMPMembership(20, []string{"lan1", "lan2", "lan3"}, nil)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	// The plan writes nothing.
+	if len(f.writes) != 0 {
+		t.Fatalf("planning wrote to the switch: %v", f.writes)
+	}
+	if len(plan) != 3 {
+		t.Fatalf("plan = %+v, want egress + untagged + one PVID", plan)
+	}
+	if plan[0].OID != oidEgress+".20" || plan[0].Prev == "" || plan[0].Value == plan[0].Prev {
+		t.Fatalf("egress op = %+v", plan[0])
+	}
+	if plan[2].OID != oidPvid+".3" || plan[2].Value != "20" {
+		t.Fatalf("pvid op = %+v", plan[2])
+	}
+	if _, err := PlanSNMPMembership(99, nil, []string{"lan1"}); err == nil {
+		t.Fatal("planning on an unknown VLAN must fail")
+	}
+}

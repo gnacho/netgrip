@@ -353,6 +353,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// accepts SETs, then change membership of one existing VLAN.
 	s.mux.HandleFunc("POST /api/vlans/snmp/confirm", s.requireAuth(s.handleVLANSNMPConfirm))
 	s.mux.HandleFunc("POST /api/vlans/snmp/membership", s.requireAuth(s.handleVLANSNMPMembership))
+	s.mux.HandleFunc("POST /api/vlans/snmp/plan", s.requireAuth(s.handleVLANSNMPPlan))
 	s.mux.HandleFunc("GET /api/stp", s.requireAuth(s.handleSTPGet))
 	s.mux.HandleFunc("POST /api/stp/bridge", s.requireAuth(s.handleSTPBridgeSet))
 	s.mux.HandleFunc("POST /api/stp/port", s.requireAuth(s.handleSTPPortSet))
@@ -3551,6 +3552,22 @@ type snmpMembershipRequest struct {
 	VID      int      `json:"vid"`
 	Untagged []string `json:"untagged"`
 	Tagged   []string `json:"tagged"`
+}
+
+func (s *Server) handleVLANSNMPPlan(w http.ResponseWriter, r *http.Request) {
+	var req snmpMembershipRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	plan, err := modules.PlanSNMPMembership(req.VID, req.Untagged, req.Tagged)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]any{"status": "failed", "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"status": "ok", "plan": plan})
 }
 
 func (s *Server) handleVLANSNMPMembership(w http.ResponseWriter, r *http.Request) {

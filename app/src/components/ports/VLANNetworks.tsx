@@ -351,6 +351,7 @@ function SNMPSwitchCard() {
   const [editVID, setEditVID] = useState<number>();
   const [editUntagged, setEditUntagged] = useState("");
   const [editTagged, setEditTagged] = useState("");
+  const [plan, setPlan] = useState<{ oid: string; value: string; prev?: string }[]>();
 
   const load = useCallback(() => {
     api.vlansSnmp().then((p) => {
@@ -375,7 +376,21 @@ function SNMPSwitchCard() {
     }
   };
 
+  const preview = async (vid: number) => {
+    setError(undefined);
+    setPlan(undefined);
+    const list = (raw: string) => raw.split(",").map((x) => x.trim()).filter(Boolean);
+    try {
+      const res = await api.planVlansSnmpMembership(vid, list(editUntagged), list(editTagged));
+      if (res.error) setError(res.error);
+      else setPlan(res.plan ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.loadError"));
+    }
+  };
+
   const startEdit = (v: SNMPVLAN) => {
+    setPlan(undefined);
     setEditVID(v.vid);
     setEditUntagged((v.untagged ?? []).join(", "));
     setEditTagged((v.tagged ?? []).join(", "));
@@ -485,9 +500,29 @@ function SNMPSwitchCard() {
                     <Field label={t("ports.snmp.taggedList")}>
                       <Input value={editTagged} onChange={(e) => setEditTagged(e.target.value)} placeholder={t("ports.snmp.listHint")} />
                     </Field>
-                    <div className="flex items-end">
+                    <div className="flex items-end gap-2">
+                      <Button type="button" variant="secondary" disabled={busy} onClick={() => void preview(v.vid)}>
+                        {t("ports.snmp.preview")}
+                      </Button>
                       <Button type="submit" disabled={busy}>{t("ports.snmp.saveEdit")}</Button>
                     </div>
+                    {plan && (
+                      <div className="w-full md:col-span-3">
+                        <p className="text-caption text-muted">{t("ports.snmp.previewHint")}</p>
+                        {plan.length === 0 ? (
+                          <p className="text-small text-muted">{t("ports.snmp.noChanges")}</p>
+                        ) : (
+                          <ul className="mt-1 flex flex-col gap-1 font-mono text-xs">
+                            {plan.map((op) => (
+                              <li key={op.oid} className="break-all">
+                                {op.oid} = {op.value}
+                                {op.prev ? ` (antes ${op.prev})` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                   </form>
                 )}
               </li>
