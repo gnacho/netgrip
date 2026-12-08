@@ -489,6 +489,21 @@ const realApi = {
       body: JSON.stringify(edit),
     }),
   lan: () => request<import("./types").LANConfig>("/api/lan"),
+  assessLan: (req: {
+    prev_ip: string; prev_mask: string; next_ip: string; next_mask: string;
+    prev_dhcp: boolean; next_dhcp: boolean; start: number; end: number;
+  }) =>
+    request<import("./types").LANRiskReport>("/api/lan/assess", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
+  assessMode: (req: { from: string; to: string; lan_ip?: string; lan_mask?: string }) =>
+    request<import("./types").ModeRiskReport>("/api/mode/assess", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
   setLan: (opts: { ipaddr?: string; netmask?: string; ap_isolation?: boolean; confirm?: boolean }) =>
     request<import("./types").ModuleResult<import("./types").LANConfig>>("/api/lan", {
       method: "POST",

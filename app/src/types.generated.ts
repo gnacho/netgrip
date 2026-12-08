@@ -35,6 +35,8 @@
 //   AcmeProbe                GET /api/acme
 //   WwanProbe                GET /api/wan/usb
 //   ThermalProbe             GET /api/thermal
+//   LANRiskReport            POST /api/lan/assess
+//   ModeRiskReport           POST /api/mode/assess
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
@@ -368,6 +370,17 @@ export interface IPv6PassthroughProbe {
   prefix?: string;
 }
 
+/** POST /api/lan/assess */
+export interface LANRiskReport {
+  address_changed: boolean;
+  mask_changed: boolean;
+  both_reachable: boolean;
+  dhcp_outside_subnet: boolean;
+  dhcp_disabled: boolean;
+  new_url?: string;
+  warnings: string[];
+}
+
 export interface MACACLPort {
   port: string;
   mode: string;
@@ -378,6 +391,12 @@ export interface MACACLPort {
 export interface MACACLProbe {
   applicable: boolean;
   ports: MACACLPort[];
+}
+
+/** POST /api/mode/assess */
+export interface ModeRiskReport {
+  new_url?: string;
+  warnings: string[];
 }
 
 export interface ModuleConfirm {

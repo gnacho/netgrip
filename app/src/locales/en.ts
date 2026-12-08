@@ -120,6 +120,18 @@ export default {
     link: "Learn more",
     dismiss: "Dismiss announcement",
   },
+  risk: {
+    address_moves: "The panel changes address.",
+    leaves_subnet: "Your browser is not in the new subnet: this page will stop answering once the change is applied.",
+    same_subnet: "You stay in the same subnet: the panel will answer at the new address.",
+    mask_change: "The subnet mask changes.",
+    dhcp_outside: "The DHCP pool spills out of the new subnet: a device that gets an address from the other half will not reach the router.",
+    ap_dhcp: "In access point mode the LAN asks the upstream router for an address: it cannot be known in advance.",
+    dnsmasq_off: "The DHCP and DNS servers turn off: new devices will not get an address.",
+    firewall_off: "The firewall and NAT turn off: the upstream router has to take over.",
+    wan_becomes_lan: "The WAN port becomes one more LAN port.",
+    lan_static_restored: "The saved static LAN address comes back.",
+  },
   common: {
     edit: "Edit",
     movedTitle: "The panel has moved",

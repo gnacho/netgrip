@@ -293,6 +293,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/wifichan", s.requireAuth(s.handleWifiChanSet))
 	s.mux.HandleFunc("GET /api/lan", s.requireAuth(s.handleLANGet))
 	s.mux.HandleFunc("POST /api/lan", s.requireAuth(s.handleLANSet))
+	// Risk of the change, before applying it (#1158): what the confirmation
+	// dialog needs to say in concrete terms.
+	s.mux.HandleFunc("POST /api/lan/assess", s.requireAuth(s.handleLANAssess))
+	s.mux.HandleFunc("POST /api/mode/assess", s.requireAuth(s.handleModeAssess))
 	s.mux.HandleFunc("POST /api/lan/dhcp", s.requireAuth(s.handleDHCPSet))
 	s.mux.HandleFunc("POST /api/lan/reservation", s.requireAuth(s.handleReservationSet))
 	s.mux.HandleFunc("POST /api/lan/reservation/update", s.requireAuth(s.handleReservationUpdate))
@@ -3527,6 +3531,68 @@ func (s *Server) handleVLANsDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleVLANNetworksGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeVLANNetworks())
+}
+
+// assessContext fills the browser side of a risk assessment from the request
+// when the client did not send it: the Host header and the scheme, also
+// behind the reverse proxy.
+func assessContext(r *http.Request) (host, scheme, port string) {
+	host = r.Host
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if v := r.Header.Get("X-Forwarded-Proto"); v != "" && scheme == "" {
+		scheme, _, _ = strings.Cut(v, ",")
+		scheme = strings.TrimSpace(scheme)
+	}
+	if scheme == "" {
+		scheme = "http"
+	}
+	if _, p, err := net.SplitHostPort(host); err == nil {
+		port = p
+	}
+	return host, scheme, port
+}
+
+func (s *Server) handleLANAssess(w http.ResponseWriter, r *http.Request) {
+	var req modules.LANRiskRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	host, scheme, port := assessContext(r)
+	if req.BrowserHost == "" {
+		req.BrowserHost = host
+	}
+	if req.Scheme == "" {
+		req.Scheme = scheme
+	}
+	if req.Port == "" {
+		req.Port = port
+	}
+	writeJSON(w, modules.AssessLANRisk(req))
+}
+
+func (s *Server) handleModeAssess(w http.ResponseWriter, r *http.Request) {
+	var req modules.ModeRiskRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.To == "router" && req.LanIP == "" {
+		ip, mask, ok := modules.SavedLANAddress()
+		if ok {
+			req.LanIP, req.LanMask = ip, mask
+		}
+	}
+	_, scheme, port := assessContext(r)
+	if req.Scheme == "" {
+		req.Scheme = scheme
+	}
+	if req.Port == "" {
+		req.Port = port
+	}
+	writeJSON(w, modules.AssessModeRisk(req))
 }
 
 func (s *Server) handleVLANCapabilitiesGet(w http.ResponseWriter, _ *http.Request) {
