@@ -66,6 +66,37 @@ type AcmeProbe struct {
 	ServiceEnabled bool       `json:"service_enabled"`
 	Email          string     `json:"email,omitempty"`
 	Certificates   []AcmeCert `json:"certificates"`
+	// Log is the last few lines the package logged, so a failed issuance
+	// says why (the challenge could not be fetched, the DNS API rejected
+	// the token) instead of only "no certificate".
+	Log []string `json:"log,omitempty"`
+}
+
+// acmeLogLines keeps the last few lines that mention acme, oldest first.
+// The package logs through logger with tag "acme" (LOG_TAG in
+// me-common/files/acme.init), so the tag is what identifies them.
+func acmeLogLines(raw string) []string {
+	out := []string{}
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.Contains(strings.ToLower(line), "acme") {
+			continue
+		}
+		out = append(out, line)
+	}
+	if len(out) > 8 {
+		out = out[len(out)-8:]
+	}
+	return out
+}
+
+// acmeLog is a seam: logread does not exist off-router.
+var acmeLog = func() string {
+	out, err := deadlineOutput("logread")
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 // acmeCerts reads the `cert` sections from `uci show acme` and pairs them
@@ -123,6 +154,7 @@ func ProbeACME() AcmeProbe {
 		panelCert, panelKey := certPathsInUse()
 		probe.Certificates = acmeCerts(show, panelCert, panelKey)
 	}
+	probe.Log = acmeLogLines(acmeLog())
 	return probe
 }
 
