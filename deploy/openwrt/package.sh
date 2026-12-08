@@ -60,17 +60,23 @@ cd "$WORK_DIR"
 # the same for every job on the same version and target, and downloading it
 # again per leg is minutes of nothing. When the variable is unset (a local
 # run), it just downloads as before.
+#
+# downloads.openwrt.org closes HTTP/2 streams mid-transfer from some runners
+# (curl 92, twice in a row at the same offset), so the tarball is fetched over
+# HTTP/1.1 with retries. The listing is small and stays as it was.
 if [ -n "${SDK_CACHE_DIR:-}" ]; then
   mkdir -p "$SDK_CACHE_DIR"
   if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ]; then
     echo "  SDK from cache: $SDK_CACHE_DIR/$SDK_NAME"
     cp "$SDK_CACHE_DIR/$SDK_NAME" sdk.tar.zst
   else
-    curl -fsSL "$SDK_URL" -o sdk.tar.zst
+    curl -fL --http1.1 --retry 4 --retry-delay 5 --retry-all-errors \
+      --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst
     cp sdk.tar.zst "$SDK_CACHE_DIR/$SDK_NAME"
   fi
 else
-  curl -fsSL "$SDK_URL" -o sdk.tar.zst
+  curl -fL --http1.1 --retry 4 --retry-delay 5 --retry-all-errors \
+      --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst
 fi
 tar --zstd -xf sdk.tar.zst
 SDK_DIR="$WORK_DIR/${SDK_NAME%.tar.zst}"
