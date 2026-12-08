@@ -45,11 +45,16 @@ type SNMPVLAN struct {
 }
 
 type SNMPVLANProbe struct {
-	Configured bool   `json:"configured"`
-	Reachable  bool   `json:"reachable"`
-	Writable   bool   `json:"writable"`
-	Reason     string `json:"reason,omitempty"`
-	Host       string `json:"host,omitempty"`
+	Configured bool `json:"configured"`
+	Reachable  bool `json:"reachable"`
+	// Writable is true only after a successful no-op write check; see
+	// ConfirmSNMPWrites. "snmpset exists" is not the same as "the switch
+	// accepts writes".
+	Writable        bool   `json:"writable"`
+	WriteAvailable  bool   `json:"write_available"`
+	WritesConfirmed bool   `json:"writes_confirmed"`
+	Reason          string `json:"reason,omitempty"`
+	Host            string `json:"host,omitempty"`
 	// CommunitySet says whether a community is stored, never its value.
 	CommunitySet bool       `json:"community_set"`
 	VLANs        []SNMPVLAN `json:"vlans,omitempty"`
@@ -83,10 +88,120 @@ func SaveSNMPSwitchConfig(cfg SNMPSwitchConfig) error {
 	return os.WriteFile(snmpSwitchPath, data, 0600)
 }
 
+// snmpPortMaps joins dot1dBasePortIfIndex with ifName, in both directions.
+func snmpPortMaps(portIfIndex, ifNames string) (bridgeToIf map[int]string, ifToBridge map[string]int) {
+	ifToName := map[int]string{}
+	for _, line := range strings.Split(ifNames, "\n") {
+		oid, raw, ok := snmpValue(line)
+		if !ok {
+			continue
+		}
+		idx, ok := oidSuffix(oid)
+		if !ok {
+			continue
+		}
+		ifToName[idx] = strings.Trim(raw, "\"")
+	}
+	bridgeToIf = map[int]string{}
+	ifToBridge = map[string]int{}
+	for _, line := range strings.Split(portIfIndex, "\n") {
+		oid, raw, ok := snmpValue(line)
+		if !ok {
+			continue
+		}
+		bridgePort, ok := oidSuffix(oid)
+		if !ok {
+			continue
+		}
+		ifIndex, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil {
+			continue
+		}
+		if name := ifToName[ifIndex]; name != "" {
+			bridgeToIf[bridgePort] = name
+			ifToBridge[name] = bridgePort
+		}
+	}
+	return bridgeToIf, ifToBridge
+}
+
+// snmpSnapshot is one read of the switch: VLANs, port maps, PVIDs and the
+// PortList width. The writer needs the maps and the PVIDs, which the probe
+// throws away.
+type snmpSnapshot struct {
+	VLANs      []SNMPVLAN
+	BridgeToIf map[int]string
+	IfToBridge map[string]int
+	PVIDs      map[string]int // interface name -> PVID
+	Octets     int
+}
+
+func (snap snmpSnapshot) vlan(vid int) *SNMPVLAN {
+	for i := range snap.VLANs {
+		if snap.VLANs[i].VID == vid {
+			return &snap.VLANs[i]
+		}
+	}
+	return nil
+}
+
+// snmpReadSwitch walks the tables. ok=false when the switch does not answer.
+func snmpReadSwitch(cfg SNMPSwitchConfig) (snmpSnapshot, string) {
+	snap := snmpSnapshot{PVIDs: map[string]int{}, Octets: 1}
+	base := []string{"-v2c", "-c", cfg.Community, "-t", "3", "-r", "1", cfg.Host}
+	names, err := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.1")...)
+	if err != nil {
+		return snap, "the switch does not answer Q-BRIDGE (dot1qVlanStaticTable)"
+	}
+	egress, err := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.2")...)
+	if err != nil {
+		return snap, "the switch answers names but not the port lists"
+	}
+	untagged, _ := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.4")...)
+	portIfIndex, _ := snmpWalk(append(base, "1.3.6.1.2.1.17.1.4.1.2")...)
+	ifNames, _ := snmpWalk(append(base, "1.3.6.1.2.1.2.2.1.2")...)
+	pvidRaw, _ := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.5.1.1")...)
+
+	snap.BridgeToIf, snap.IfToBridge = snmpPortMaps(portIfIndex, ifNames)
+	snap.VLANs = parseSNMPVLANs(names, egress, untagged, portIfIndex, ifNames)
+	maxPort := 0
+	for bp := range snap.BridgeToIf {
+		if bp > maxPort {
+			maxPort = bp
+		}
+	}
+	if maxPort > 0 {
+		snap.Octets = (maxPort + 7) / 8
+	}
+	for _, line := range strings.Split(pvidRaw, "\n") {
+		oid, raw, ok := snmpValue(line)
+		if !ok {
+			continue
+		}
+		bp, ok := oidSuffix(oid)
+		if !ok {
+			continue
+		}
+		vid, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil {
+			continue
+		}
+		if name := snap.BridgeToIf[bp]; name != "" {
+			snap.PVIDs[name] = vid
+		}
+	}
+	return snap, ""
+}
+
 // ProbeSNMPVLANs reads the switch's VLANs, if one is configured and answers.
 func ProbeSNMPVLANs() SNMPVLANProbe {
 	cfg := LoadSNMPSwitchConfig()
-	probe := SNMPVLANProbe{Host: cfg.Host, Writable: false, CommunitySet: cfg.Community != ""}
+	probe := SNMPVLANProbe{
+		Host:            cfg.Host,
+		CommunitySet:    cfg.Community != "",
+		WriteAvailable:  snmpSetAvailable(),
+		WritesConfirmed: snmpWritesConfirmed(cfg.Host),
+	}
 	if cfg.Host == "" {
 		probe.Reason = "no managed switch configured"
 		return probe
@@ -96,28 +211,24 @@ func ProbeSNMPVLANs() SNMPVLANProbe {
 		probe.Reason = "snmpwalk is not installed (net-snmp-utils)"
 		return probe
 	}
-	base := []string{"-v2c", "-c", cfg.Community, "-t", "3", "-r", "1", cfg.Host}
-
-	names, err := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.1")...)
-	if err != nil {
-		probe.Reason = "the switch does not answer Q-BRIDGE (dot1qVlanStaticTable)"
+	snap, reason := snmpReadSwitch(cfg)
+	if reason != "" {
+		probe.Reason = reason
 		return probe
 	}
-	egress, err := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.2")...)
-	if err != nil {
-		probe.Reason = "the switch answers names but not the port lists"
-		return probe
-	}
-	untagged, _ := snmpWalk(append(base, "1.3.6.1.2.1.17.7.1.4.3.1.4")...)
-	portIfIndex, _ := snmpWalk(append(base, "1.3.6.1.2.1.17.1.4.1.2")...)
-	ifNames, _ := snmpWalk(append(base, "1.3.6.1.2.1.2.2.1.2")...)
-
 	probe.Reachable = true
-	probe.VLANs = parseSNMPVLANs(names, egress, untagged, portIfIndex, ifNames)
+	probe.VLANs = snap.VLANs
+	probe.Writable = probe.WritesConfirmed
 	if len(probe.VLANs) == 0 {
 		probe.Reason = "the switch answers but reports no VLANs"
+		return probe
+	}
+	if probe.Writable {
+		probe.Reason = ""
+	} else if !probe.WriteAvailable {
+		probe.Reason = "read only: snmpset is not installed (net-snmp-utils)"
 	} else {
-		probe.Reason = "read only: writing another vendor's VLAN table over SNMP is a separate change"
+		probe.Reason = "read only until a write is confirmed: check it on this card first"
 	}
 	return probe
 }
@@ -188,36 +299,7 @@ func portList(raw string, bridgeToIf map[int]string) []string {
 // parseSNMPVLANs joins the four walks. It is pure so the fixtures in the tests
 // are the contract.
 func parseSNMPVLANs(names, egress, untagged, portIfIndex, ifNames string) []SNMPVLAN {
-	ifToName := map[int]string{}
-	for _, line := range strings.Split(ifNames, "\n") {
-		oid, raw, ok := snmpValue(line)
-		if !ok {
-			continue
-		}
-		idx, ok := oidSuffix(oid)
-		if !ok {
-			continue
-		}
-		ifToName[idx] = strings.Trim(raw, "\"")
-	}
-	bridgeToIf := map[int]string{}
-	for _, line := range strings.Split(portIfIndex, "\n") {
-		oid, raw, ok := snmpValue(line)
-		if !ok {
-			continue
-		}
-		bridgePort, ok := oidSuffix(oid)
-		if !ok {
-			continue
-		}
-		ifIndex, err := strconv.Atoi(strings.TrimSpace(raw))
-		if err != nil {
-			continue
-		}
-		if name := ifToName[ifIndex]; name != "" {
-			bridgeToIf[bridgePort] = name
-		}
-	}
+	bridgeToIf, _ := snmpPortMaps(portIfIndex, ifNames)
 
 	found := map[int]*SNMPVLAN{}
 	get := func(vid int) *SNMPVLAN {

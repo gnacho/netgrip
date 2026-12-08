@@ -1944,6 +1944,8 @@ export interface SNMPVLANProbe {
   configured: boolean;
   reachable: boolean;
   writable: boolean;
+  write_available: boolean;
+  writes_confirmed: boolean;
   community_set: boolean;
   reason?: string;
   host?: string;
