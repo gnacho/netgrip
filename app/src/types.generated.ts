@@ -490,6 +490,13 @@ export interface RepeaterUplink {
   has_key: boolean;
 }
 
+export interface SerialModem {
+  section: string;
+  device?: string;
+  apn?: string;
+  managed: boolean;
+}
+
 /** GET /api/startup */
 export interface StartupProbe {
   services: StartupService[];
@@ -768,4 +775,7 @@ export interface WwanProbe {
   control_devices?: string[];
   qmi: boolean;
   mbim: boolean;
+  ppp: boolean;
+  serials?: string[];
+  serial_interface?: SerialModem;
 }
