@@ -19,6 +19,9 @@ export function WwanPage() {
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [roaming, setRoaming] = useState(false);
+  const [serial, setSerial] = useState<string>();
+  const [serialApn, setSerialApn] = useState("");
+  const [serialPin, setSerialPin] = useState("");
 
   const load = useCallback(() => {
     api.wwan().then(setProbe).catch(() => setProbe(undefined));
@@ -45,6 +48,26 @@ export function WwanPage() {
         setUser("");
         setPass("");
         setRoaming(false);
+      }
+      if (res.state) setProbe(res.state);
+      else load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const saveSerial = async (device: string) => {
+    setBusy(`serial-${device}`);
+    try {
+      const res = await api.wwanModem({ iface: "", apn: serialApn.trim(), serial: device, protocol: "3g", pincode: serialPin.trim() });
+      if (res.error) push({ tone: "danger", text: res.error });
+      else {
+        push({ tone: "ok", text: t("wwan.serialSaved") });
+        setSerial(undefined);
+        setSerialApn("");
+        setSerialPin("");
       }
       if (res.state) setProbe(res.state);
       else load();
@@ -167,6 +190,61 @@ export function WwanPage() {
           </ul>
         </div>
       )}
+
+      <div className="mt-4 border-t border-border/60 pt-4">
+        <p className="text-small font-medium">{t("wwan.serialTitle")}</p>
+        {probe.serial_interface ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-small">
+            <span className="font-mono">{probe.serial_interface.section}</span>
+            <span className="text-muted">{probe.serial_interface.device}</span>
+            <span className="text-muted">APN {probe.serial_interface.apn}</span>
+            {probe.serial_interface.managed && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy !== undefined}
+                onClick={() => void run(`serial-del`, () => api.wwanDelete(probe.serial_interface!.section))}
+              >
+                {t("wwan.remove")}
+              </Button>
+            )}
+          </div>
+        ) : !probe.ppp ? (
+          <p className="mt-1 text-small text-muted">{t("wwan.serialNeedsComgt")}</p>
+        ) : (probe.serials?.length ?? 0) === 0 ? (
+          <p className="mt-1 text-small text-muted">{t("wwan.serialNone")}</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-border/60">
+            {probe.serials!.map((dev) => (
+              <li key={dev} className="py-2 text-small">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono">{dev}</span>
+                  <Button size="sm" variant="secondary" disabled={busy !== undefined}
+                    onClick={() => setSerial(serial === dev ? undefined : dev)}>
+                    {t("wwan.serialConfigure")}
+                  </Button>
+                </div>
+                {serial === dev && (
+                  <form className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3"
+                    onSubmit={(e) => { e.preventDefault(); void saveSerial(dev); }}>
+                    <Field label={t("wwan.apn")}>
+                      <Input value={serialApn} onChange={(e) => setSerialApn(e.target.value)} placeholder="internet.provider" />
+                    </Field>
+                    <Field label={t("wwan.serialPin")}>
+                      <Input value={serialPin} onChange={(e) => setSerialPin(e.target.value)} placeholder="1234" />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button type="submit" disabled={busy !== undefined || !serialApn.trim()} loading={busy === `serial-${dev}`}>
+                        {t("wwan.modemSave")}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }
