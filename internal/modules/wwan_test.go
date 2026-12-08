@@ -305,3 +305,99 @@ func TestManagedMBIMSection(t *testing.T) {
 		t.Fatal("wwanmbim should count as managed")
 	}
 }
+
+func TestValidateModemRequest3G(t *testing.T) {
+	good := ModemRequest{Serial: "/dev/ttyUSB0", APN: "internet", Service: "umts", Pincode: "1234"}
+	if err := ValidateModemRequest(good, nil); err != nil {
+		t.Fatalf("valid 3g request rejected: %v", err)
+	}
+	bad := []ModemRequest{
+		{Serial: "/dev/ttyUSB0", Iface: "usb0", APN: "internet"},   // both paths at once
+		{Protocol: "3g", APN: "internet"},                          // 3g without a serial
+		{Serial: "/dev/ttyUSB0", APN: "internet", Pincode: "12"},   // short PIN
+		{Serial: "/dev/ttyUSB0", APN: "internet", Pincode: "12a4"}, // non-numeric PIN
+		{Serial: "/dev/ttyUSB0", APN: "internet", Service: "lte"},  // unknown service
+	}
+	for _, req := range bad {
+		if err := ValidateModemRequest(req, nil); err == nil {
+			t.Errorf("request accepted: %+v", req)
+		}
+	}
+}
+
+func TestModemCreateOps3G(t *testing.T) {
+	ops := modemCreateOps(ModemRequest{
+		Serial: "/dev/ttyUSB0", APN: "internet", Service: "umts", Pincode: "1234",
+	}, "3g", pppSection, "/dev/ttyUSB0", "wan")
+	sets := map[string]string{}
+	for _, op := range ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 {
+			sets[op.Args[0]] = op.Args[1]
+		}
+	}
+	want := map[string]string{
+		"network.wwan3g.proto":   "3g",
+		"network.wwan3g.device":  "/dev/ttyUSB0",
+		"network.wwan3g.apn":     "internet",
+		"network.wwan3g.service": "umts",
+		"network.wwan3g.pincode": "1234",
+	}
+	for k, v := range want {
+		if sets[k] != v {
+			t.Errorf("%s = %q, want %q", k, sets[k], v)
+		}
+	}
+	if !hasOpArg(ops, "ifup", pppSection) || !hasOpArg(ops, "uci_add_list", "firewall.wan.network") {
+		t.Fatalf("ops = %+v", ops)
+	}
+}
+
+func TestCreate3GWithoutComgt(t *testing.T) {
+	old := comgtInstalled
+	comgtInstalled = func() bool { return false }
+	t.Cleanup(func() { comgtInstalled = old })
+
+	if _, _, err := CreateModem(ModemRequest{Serial: "/dev/ttyUSB0", APN: "internet"}); err == nil {
+		t.Fatal("creating a 3g modem without comgt must fail")
+	}
+}
+
+func TestCreate3GWithMissingSerial(t *testing.T) {
+	old := comgtInstalled
+	comgtInstalled = func() bool { return true }
+	t.Cleanup(func() { comgtInstalled = old })
+
+	if _, _, err := CreateModem(ModemRequest{Serial: filepath.Join(t.TempDir(), "nope"), APN: "internet"}); err == nil {
+		t.Fatal("creating a 3g modem on a missing device must fail")
+	}
+}
+
+func TestManagedPPP_Section(t *testing.T) {
+	if !wwanManaged(pppSection) {
+		t.Fatalf("%s should count as managed", pppSection)
+	}
+}
+
+func TestSerialModemFrom(t *testing.T) {
+	show := `network.wwan3g=interface
+network.wwan3g.proto='3g'
+network.wwan3g.device='/dev/ttyUSB0'
+network.wwan3g.apn='internet'
+network.lan=interface
+network.lan.proto='static'
+`
+	got := serialModemFrom(parseUCIShow(show, "network"))
+	if got == nil || got.Section != "wwan3g" || got.Device != "/dev/ttyUSB0" || !got.Managed {
+		t.Fatalf("serial modem = %+v", got)
+	}
+	other := `network.mine=interface
+network.mine.proto='3g'
+network.mine.device='/dev/ttyUSB1'
+`
+	if got := serialModemFrom(parseUCIShow(other, "network")); got == nil || got.Managed {
+		t.Fatalf("a hand-made 3g section must not be managed: %+v", got)
+	}
+	if got := serialModemFrom(parseUCIShow("network.lan=interface\nnetwork.lan.proto='static'\n", "network")); got != nil {
+		t.Fatalf("no 3g interface expected: %+v", got)
+	}
+}

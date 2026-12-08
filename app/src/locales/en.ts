@@ -200,6 +200,12 @@ export default {
     modemNoControl: "no /dev/cdc-wdm: the modem is not in QMI mode",
     modemNeedsUmbim: "needs umbim installed (Services)",
     roaming: "allow roaming",
+    serialTitle: "Serial modems (PPP)",
+    serialConfigure: "Set up",
+    serialPin: "PIN (optional)",
+    serialSaved: "Serial modem connected.",
+    serialNone: "No serial devices plugged in (/dev/ttyUSB*, /dev/ttyACM*).",
+    serialNeedsComgt: "A serial modem needs comgt installed (Services).",
     noneTitle: "No USB interface",
     noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: the telephony ones are in Services.",
   },
@@ -334,7 +340,7 @@ export default {
   help: {
     wwan: {
       title: "WAN over USB",
-      body: "A phone tethering over USB behaves like a normal WAN: DHCP, NAT and its default route. Metric 20 puts it behind the main WAN, so unplugging it loses nothing. LTE modems speaking qmi or mbim need their own protocol and are not configured here.",
+      body: "A phone tethering over USB behaves like a normal WAN: DHCP, NAT and its default route. Metric 20 puts it behind the main WAN, so unplugging it loses nothing. LTE modems with qmi (uqmi) or mbim (umbim) are configured with their APN; serial ones with comgt over /dev/ttyUSB*.",
     },
     repeater: {
       title: "Travel repeater",

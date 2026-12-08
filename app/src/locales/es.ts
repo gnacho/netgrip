@@ -199,6 +199,12 @@ export default {
     modemNoControl: "sin /dev/cdc-wdm: el módem no está en modo QMI",
     modemNeedsUmbim: "necesita umbim instalado (Servicios)",
     roaming: "permitir roaming",
+    serialTitle: "Módems serie (PPP)",
+    serialConfigure: "Configurar",
+    serialPin: "PIN (opcional)",
+    serialSaved: "Módem serie conectado.",
+    serialNone: "No hay dispositivos serie conectados (/dev/ttyUSB*, /dev/ttyACM*).",
+    serialNeedsComgt: "Para un módem serie hace falta comgt instalado (Servicios).",
     noneTitle: "Ningún interfaz USB",
     noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, el módulo del kernel para ese dispositivo no está instalado: los de telefonía están en Servicios.",
   },
@@ -334,7 +340,7 @@ export default {
   help: {
     wwan: {
       title: "WAN por USB",
-      body: "Un móvil compartiendo datos por USB se comporta como un WAN normal: DHCP, NAT y su ruta por defecto. La métrica 20 lo deja por detrás del WAN principal, así que al desenchufar no se pierde nada. Los módems LTE con qmi o mbim necesitan su protocolo y no se configuran aquí.",
+      body: "Un móvil compartiendo datos por USB se comporta como un WAN normal: DHCP, NAT y su ruta por defecto. La métrica 20 lo deja por detrás del WAN principal, así que al desenchufar no se pierde nada. Los módems LTE con qmi (uqmi) o mbim (umbim) se configuran con su APN; los serie, con comgt sobre /dev/ttyUSB*.",
     },
     repeater: {
       title: "Repetidor de viaje",

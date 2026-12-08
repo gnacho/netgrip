@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -71,6 +72,22 @@ type WwanProbe struct {
 	ControlDevices []string `json:"control_devices,omitempty"`
 	QMI            bool     `json:"qmi"`
 	MBIM           bool     `json:"mbim"`
+	// PPP is whether comgt is installed, and Serials the tty devices a
+	// serial modem exposes. A 3g interface dials over one of those.
+	PPP     bool     `json:"ppp"`
+	Serials []string `json:"serials,omitempty"`
+	// SerialInterface is the 3g interface in the configuration, if any: it
+	// does not show up in the interface list because PPP creates pppN, not a
+	// USB net device.
+	SerialInterface *SerialModem `json:"serial_interface,omitempty"`
+}
+
+// SerialModem is the PPP interface written by the panel (or found in UCI).
+type SerialModem struct {
+	Section string `json:"section"`
+	Device  string `json:"device,omitempty"`
+	APN     string `json:"apn,omitempty"`
+	Managed bool   `json:"managed"`
 }
 
 // usbDevicePath returns the resolved device directory and whether it is on
@@ -107,12 +124,13 @@ const wwanSectionPrefix = "wanusb"
 const (
 	qmiSection  = "wwanqmi"
 	mbimSection = "wwanmbim"
+	pppSection  = "wwan3g"
 )
 
 // wwanManaged says whether the panel created this section, which is what
 // decides if removing it is ours to offer.
 func wwanManaged(section string) bool {
-	return strings.HasPrefix(section, wwanSectionPrefix) || section == qmiSection || section == mbimSection
+	return strings.HasPrefix(section, wwanSectionPrefix) || section == qmiSection || section == mbimSection || section == pppSection
 }
 
 // wwanInterfaces scans sysfs and pairs each USB interface with the network
@@ -222,14 +240,81 @@ func umbimAvailable() bool {
 // mbimClientAvailable is a var so a test can answer it without the binary.
 var mbimClientAvailable = umbimAvailable
 
+// modemUpWithin waits longer than the VLAN post-check: a cellular interface
+// has to register on the network and negotiate a PDP/PDN context, which
+// routinely takes more than the 8 seconds a VLAN needs. Rolling back a modem
+// that would have connected in fifteen seconds is the failure to avoid.
+func modemUpWithin(iface string) bool {
+	deadline := time.Now().Add(45 * time.Second)
+	for time.Now().Before(deadline) {
+		if vlanNetworkUp(iface) {
+			return true
+		}
+		// vlanNetworkUp already sleeps between its own attempts; one extra
+		// pause here keeps the whole wait bounded without busy looping.
+		time.Sleep(500 * time.Millisecond)
+	}
+	return false
+}
+
+// serialDevices lists the tty nodes a serial modem can appear on.
+func serialDevices() []string {
+	out := []string{}
+	for _, pattern := range []string{"/dev/ttyUSB*", "/dev/ttyACM*"} {
+		matches, _ := filepath.Glob(pattern)
+		for _, m := range matches {
+			if fi, err := os.Stat(m); err == nil && !fi.IsDir() {
+				out = append(out, m)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// comgtAvailable reports whether the 3g chat client is installed.
+func comgtAvailable() bool {
+	for _, p := range []string{"/usr/bin/comgt", "/usr/bin/gcom", "/bin/comgt"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// comgtInstalled and serialNodes are seams for the tests.
+var (
+	comgtInstalled = comgtAvailable
+	serialNodes    = serialDevices
+)
+
+// serialModemFrom finds a 3g interface section.
+func serialModemFrom(sections map[string]uciSection) *SerialModem {
+	for name, s := range sections {
+		if s.Type != "interface" || s.Option("proto") != "3g" {
+			continue
+		}
+		return &SerialModem{
+			Section: name,
+			Device:  s.Option("device"),
+			APN:     s.Option("apn"),
+			Managed: wwanManaged(name),
+		}
+	}
+	return nil
+}
+
 // ProbeWwan reads the interfaces and the network config.
 func ProbeWwan() WwanProbe {
 	networkShow, _ := uciShowCached("network")
 	return WwanProbe{
-		Interfaces:     wwanInterfaces(sysClassNet, networkShow),
-		ControlDevices: qmiControls(),
-		QMI:            qmiClientAvailable(),
-		MBIM:           mbimClientAvailable(),
+		SerialInterface: serialModemFrom(parseUCIShow(networkShow, "network")),
+		Interfaces:      wwanInterfaces(sysClassNet, networkShow),
+		ControlDevices:  qmiControls(),
+		QMI:             qmiClientAvailable(),
+		MBIM:            mbimClientAvailable(),
+		PPP:             comgtInstalled(),
+		Serials:         serialNodes(),
 	}
 }
 
@@ -352,11 +437,20 @@ type ModemRequest struct {
 	// AllowRoaming is MBIM-only; qmi handles it through modes.
 	AllowRoaming bool   `json:"allow_roaming,omitempty"`
 	Control      string `json:"control,omitempty"`
+	// Serial is the tty device of a PPP modem (/dev/ttyUSB0). Setting it
+	// selects the 3g protocol, where Iface is not used: PPP creates its own
+	// interface.
+	Serial  string `json:"serial,omitempty"`
+	Pincode string `json:"pincode,omitempty"`
+	Service string `json:"service,omitempty"`
 }
 
 // modemProtocol normalises the request's protocol: driver based when empty,
 // and only the two the panel actually configures.
 func modemProtocol(req ModemRequest, driver string) (string, error) {
+	if req.Serial != "" && (req.Protocol == "" || req.Protocol == "3g") {
+		return "3g", nil
+	}
 	proto := req.Protocol
 	if proto == "" {
 		switch driver {
@@ -367,22 +461,38 @@ func modemProtocol(req ModemRequest, driver string) (string, error) {
 		}
 	}
 	switch proto {
-	case "qmi", "mbim":
+	case "qmi", "mbim", "3g":
 		return proto, nil
 	}
-	return "", fmt.Errorf("unknown modem protocol %q: qmi or mbim", proto)
+	return "", fmt.Errorf("unknown modem protocol %q: qmi, mbim or 3g", proto)
 }
+
+// rePincode is the SIM PIN the chat script would send: 4 to 8 digits.
+var rePincode = regexp.MustCompile(`^[0-9]{4,8}$`)
 
 var reAPN = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`)
 
 // ValidateModemRequest refuses what the modem would reject minutes later, or
 // what would end up as an unexpected shell argument.
 func ValidateModemRequest(req ModemRequest, controls []string) error {
-	if req.Iface == "" {
-		return fmt.Errorf("an interface is required")
-	}
-	if _, err := modemProtocol(req, ""); err != nil {
+	proto, err := modemProtocol(req, "")
+	if err != nil {
 		return err
+	}
+	if proto == "3g" {
+		if req.Iface != "" {
+			return fmt.Errorf("a 3g modem is dialled over its serial device; leave iface empty")
+		}
+		if req.Serial == "" {
+			return fmt.Errorf("a serial device is required")
+		}
+		if len(controls) > 0 {
+			// Not an error: the device may also expose a cdc-wdm node. The
+			// serial path ignores it, and saying so would only confuse.
+			_ = controls
+		}
+	} else if req.Iface == "" {
+		return fmt.Errorf("an interface is required")
 	}
 	if req.APN == "" {
 		return fmt.Errorf("an APN is required (the operator's data APN)")
@@ -399,6 +509,17 @@ func ValidateModemRequest(req ModemRequest, controls []string) error {
 	case "", "ipv4", "ipv6", "ipv4v6":
 	default:
 		return fmt.Errorf("pdntype must be ipv4, ipv6 or ipv4v6 (got %q)", req.PDNType)
+	}
+	if req.Pincode != "" && !rePincode.MatchString(req.Pincode) {
+		return fmt.Errorf("a PIN is 4 to 8 digits")
+	}
+	if proto == "3g" {
+		switch req.Service {
+		case "", "umts", "gprs", "cdma", "evdo", "umts_only", "gprs_only":
+		default:
+			return fmt.Errorf("service must be umts, gprs, cdma, evdo, umts_only or gprs_only (got %q)", req.Service)
+		}
+		return nil
 	}
 	if len(controls) == 0 {
 		return fmt.Errorf("there is no /dev/cdc-wdmN control device: the modem is not in QMI mode")
@@ -419,12 +540,24 @@ func ValidateModemRequest(req ModemRequest, controls []string) error {
 
 // modemCreateOps writes a qmi or mbim interface bound to the control device.
 func modemCreateOps(req ModemRequest, proto, section, control, zone string) []executor.Op {
+	device := control
+	if proto == "3g" {
+		device = req.Serial
+	}
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{"network." + section, "interface"}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".proto", proto}},
-		{Kind: "uci_set", Args: []string{"network." + section + ".device", control}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".device", device}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".apn", req.APN}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".metric", "20"}},
+	}
+	if proto == "3g" {
+		if req.Service != "" {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".service", req.Service}})
+		}
+		if req.Pincode != "" {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".pincode", req.Pincode}})
+		}
 	}
 	if req.Username != "" {
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".username", req.Username}})
@@ -460,41 +593,57 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 	if err := ValidateModemRequest(req, probe.ControlDevices); err != nil {
 		return &probe, false, err
 	}
-	var target *WwanInterface
-	for i := range probe.Interfaces {
-		if probe.Interfaces[i].Name == req.Iface {
-			target = &probe.Interfaces[i]
-			break
+
+	var proto, section, control string
+	if req.Serial != "" {
+		// Serial (3g) path: no USB network interface involved, PPP creates
+		// its own. The device just has to exist.
+		proto = "3g"
+		section = pppSection
+		control = req.Serial
+		if !probe.PPP {
+			return &probe, false, fmt.Errorf("comgt is not installed (install comgt and kmod-usb-serial)")
+		}
+		if _, err := os.Stat(req.Serial); err != nil {
+			return &probe, false, fmt.Errorf("%s does not exist", req.Serial)
+		}
+	} else {
+		var target *WwanInterface
+		for i := range probe.Interfaces {
+			if probe.Interfaces[i].Name == req.Iface {
+				target = &probe.Interfaces[i]
+				break
+			}
+		}
+		if target == nil {
+			return &probe, false, fmt.Errorf("%s is not a USB network interface", req.Iface)
+		}
+		inferred, err := modemProtocol(req, target.Driver)
+		if err != nil {
+			return &probe, false, err
+		}
+		proto = inferred
+		switch proto {
+		case "qmi":
+			if !probe.QMI {
+				return &probe, false, fmt.Errorf("uqmi is not installed (install uqmi and kmod-usb-net-qmi-wwan)")
+			}
+			section = qmiSection
+		case "mbim":
+			if !probe.MBIM {
+				return &probe, false, fmt.Errorf("umbim is not installed (install umbim and kmod-usb-net-cdc-mbim)")
+			}
+			section = mbimSection
+		}
+		if target.Section != "" {
+			return &probe, false, fmt.Errorf("%s is already used by the %s interface", req.Iface, target.Section)
+		}
+		control = req.Control
+		if control == "" {
+			control = probe.ControlDevices[0]
 		}
 	}
-	if target == nil {
-		return &probe, false, fmt.Errorf("%s is not a USB network interface", req.Iface)
-	}
-	proto, err := modemProtocol(req, target.Driver)
-	if err != nil {
-		return &probe, false, err
-	}
-	switch proto {
-	case "qmi":
-		if !probe.QMI {
-			return &probe, false, fmt.Errorf("uqmi is not installed (install uqmi and kmod-usb-net-qmi-wwan)")
-		}
-	case "mbim":
-		if !probe.MBIM {
-			return &probe, false, fmt.Errorf("umbim is not installed (install umbim and kmod-usb-net-cdc-mbim)")
-		}
-	}
-	if target.Section != "" {
-		return &probe, false, fmt.Errorf("%s is already used by the %s interface", req.Iface, target.Section)
-	}
-	control := req.Control
-	if control == "" {
-		control = probe.ControlDevices[0]
-	}
-	section := qmiSection
-	if proto == "mbim" {
-		section = mbimSection
-	}
+
 	snapNetwork, err := executor.Snapshot("network")
 	if err != nil {
 		return &probe, false, err
@@ -512,7 +661,7 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		restore()
 		return &probe, true, err
 	}
-	if !vlanNetworkUp(section) {
+	if !modemUpWithin(section) {
 		restore()
 		return &probe, true, fmt.Errorf("the modem did not connect: check the APN, the SIM PIN and the signal; previous configuration restored")
 	}
