@@ -101,6 +101,16 @@ func readDriver(devicePath string) string {
 // depends on guessing from the device name.
 const wwanSectionPrefix = "wanusb"
 
+// qmiSection is the one the modem path writes. Kept apart from the prefix
+// because it is a single interface, not one per adapter.
+const qmiSection = "wwanqmi"
+
+// wwanManaged says whether the panel created this section, which is what
+// decides if removing it is ours to offer.
+func wwanManaged(section string) bool {
+	return strings.HasPrefix(section, wwanSectionPrefix) || section == qmiSection
+}
+
 // wwanInterfaces scans sysfs and pairs each USB interface with the network
 // section that uses it, if any.
 func wwanInterfaces(root string, networkShow string) []WwanInterface {
@@ -148,7 +158,7 @@ func wwanInterfaces(root string, networkShow string) []WwanInterface {
 		}
 		if s, ok := usedBy[name]; ok {
 			iface.Section = findSectionName(sections, s)
-			iface.Managed = strings.HasPrefix(iface.Section, wwanSectionPrefix)
+			iface.Managed = wwanManaged(iface.Section)
 		}
 		out = append(out, iface)
 	}
@@ -295,7 +305,7 @@ func wwanDeleteOps(section, zoneSection string) []executor.Op {
 // DeleteWwan removes the interface the panel created. Anything else is left
 // alone: a hand-made section is not ours to delete.
 func DeleteWwan(section string) (*WwanProbe, error) {
-	if !strings.HasPrefix(section, wwanSectionPrefix) {
+	if !wwanManaged(section) {
 		return nil, fmt.Errorf("%s was not created by the panel", section)
 	}
 	if err := executor.Apply(wwanDeleteOps(section, wanZoneSection()), nil); err != nil {
@@ -421,7 +431,7 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 	if control == "" {
 		control = probe.ControlDevices[0]
 	}
-	section := "wwanqmi"
+	section := qmiSection
 	snapNetwork, err := executor.Snapshot("network")
 	if err != nil {
 		return &probe, false, err
