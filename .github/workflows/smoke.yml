@@ -83,6 +83,11 @@ jobs:
           PKG_RELEASE: "1"
           PKG_ARCH: x86_64
           SDK_CACHE_DIR: ${{ github.workspace }}/.cache/openwrt-sdk
+          # The CDN throttled the 270 MB SDK to ~40 KB/s and the job died
+          # waiting. A university mirror of the same tree is fast; package.sh
+          # verifies the tarball against the official sha256sums before using
+          # it, so the mirror cannot change what is built.
+          SDK_MIRROR: https://ftp.halifax.rwth-aachen.de/openwrt
         run: |
           bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
           ls -l dist/packages/*.apk
