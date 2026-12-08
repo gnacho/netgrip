@@ -177,14 +177,19 @@ func TestFanWithoutChip(t *testing.T) {
 	}
 }
 
-func TestFanTemperaturePrefersZones(t *testing.T) {
-	zones := []ThermalZone{{Name: "cpu", TempC: 58}}
-	chips := []HwmonChip{{Name: "x", Temps: []HwmonTemp{{TempC: 70}}}}
-	if got := fanTemperature(zones, chips); got != 58 {
-		t.Fatalf("temp = %v, want the zone's 58", got)
+func TestFanTemperatureUsesTheHottest(t *testing.T) {
+	// The shape seen on a real desktop: a cold acpitz zone first, the CPU
+	// hot in a chip. The curve must see 69, not 20.
+	zones := []ThermalZone{{Name: "acpitz", TempC: 20}, {Name: "iwlwifi", TempC: 51}}
+	chips := []HwmonChip{
+		{Name: "acpitz", Temps: []HwmonTemp{{TempC: 20}}},
+		{Name: "k10temp", Temps: []HwmonTemp{{TempC: 69.5}}},
 	}
-	if got := fanTemperature(nil, chips); got != 70 {
-		t.Fatalf("temp = %v, want the chip's 70", got)
+	if got := fanTemperature(zones, chips); got != 69.5 {
+		t.Fatalf("temp = %v, want the hottest 69.5", got)
+	}
+	if got := fanTemperature(nil, chips); got != 69.5 {
+		t.Fatalf("temp = %v, want the chip's 69.5", got)
 	}
 	if got := fanTemperature(nil, nil); got != 0 {
 		t.Fatalf("temp = %v, want 0", got)
