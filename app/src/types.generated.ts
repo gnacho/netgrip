@@ -37,6 +37,7 @@
 //   ThermalProbe             GET /api/thermal
 //   LANRiskReport            POST /api/lan/assess
 //   ModeRiskReport           POST /api/mode/assess
+//   Capabilities             GET /api/capabilities
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
@@ -197,6 +198,14 @@ export interface BanipStatus {
   enabled: boolean;
   running: boolean;
   applicable: boolean;
+}
+
+/** GET /api/capabilities */
+export interface Capabilities {
+  pm?: string;
+  binaries: Record<string, boolean>;
+  files: Record<string, boolean>;
+  features: Record<string, boolean>;
 }
 
 export interface ChannelPlan {
