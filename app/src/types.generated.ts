@@ -767,4 +767,5 @@ export interface WwanProbe {
   interfaces: WwanInterface[];
   control_devices?: string[];
   qmi: boolean;
+  mbim: boolean;
 }

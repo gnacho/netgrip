@@ -70,6 +70,7 @@ type WwanProbe struct {
 	// both, so the page says which one is missing.
 	ControlDevices []string `json:"control_devices,omitempty"`
 	QMI            bool     `json:"qmi"`
+	MBIM           bool     `json:"mbim"`
 }
 
 // usbDevicePath returns the resolved device directory and whether it is on
@@ -101,14 +102,17 @@ func readDriver(devicePath string) string {
 // depends on guessing from the device name.
 const wwanSectionPrefix = "wanusb"
 
-// qmiSection is the one the modem path writes. Kept apart from the prefix
-// because it is a single interface, not one per adapter.
-const qmiSection = "wwanqmi"
+// qmiSection and mbimSection are the ones the modem path writes. Kept apart
+// from the prefix because each is a single interface, not one per adapter.
+const (
+	qmiSection  = "wwanqmi"
+	mbimSection = "wwanmbim"
+)
 
 // wwanManaged says whether the panel created this section, which is what
 // decides if removing it is ours to offer.
 func wwanManaged(section string) bool {
-	return strings.HasPrefix(section, wwanSectionPrefix) || section == qmiSection
+	return strings.HasPrefix(section, wwanSectionPrefix) || section == qmiSection || section == mbimSection
 }
 
 // wwanInterfaces scans sysfs and pairs each USB interface with the network
@@ -204,6 +208,20 @@ func uqmiAvailable() bool {
 	return false
 }
 
+// umbimAvailable reports whether the MBIM client is installed. The package
+// installs it in /sbin, not /usr/bin.
+func umbimAvailable() bool {
+	for _, p := range []string{"/sbin/umbim", "/usr/sbin/umbim", "/usr/bin/umbim"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// mbimClientAvailable is a var so a test can answer it without the binary.
+var mbimClientAvailable = umbimAvailable
+
 // ProbeWwan reads the interfaces and the network config.
 func ProbeWwan() WwanProbe {
 	networkShow, _ := uciShowCached("network")
@@ -211,6 +229,7 @@ func ProbeWwan() WwanProbe {
 		Interfaces:     wwanInterfaces(sysClassNet, networkShow),
 		ControlDevices: qmiControls(),
 		QMI:            qmiClientAvailable(),
+		MBIM:           mbimClientAvailable(),
 	}
 }
 
@@ -321,13 +340,37 @@ func DeleteWwan(section string) (*WwanProbe, error) {
 // package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh): device, apn,
 // username, password, auth, pdptype.
 type ModemRequest struct {
-	Iface    string `json:"iface"`
+	Iface string `json:"iface"`
+	// Protocol selects the client and the proto: "qmi" (uqmi) or "mbim"
+	// (umbim). Empty infers it from the interface driver.
+	Protocol string `json:"protocol,omitempty"`
 	APN      string `json:"apn"`
 	Username string `json:"username,omitempty"`
 	Password string `json:"password,omitempty"`
 	Auth     string `json:"auth,omitempty"`
 	PDNType  string `json:"pdntype,omitempty"`
-	Control  string `json:"control,omitempty"`
+	// AllowRoaming is MBIM-only; qmi handles it through modes.
+	AllowRoaming bool   `json:"allow_roaming,omitempty"`
+	Control      string `json:"control,omitempty"`
+}
+
+// modemProtocol normalises the request's protocol: driver based when empty,
+// and only the two the panel actually configures.
+func modemProtocol(req ModemRequest, driver string) (string, error) {
+	proto := req.Protocol
+	if proto == "" {
+		switch driver {
+		case "cdc_mbim":
+			proto = "mbim"
+		default:
+			proto = "qmi"
+		}
+	}
+	switch proto {
+	case "qmi", "mbim":
+		return proto, nil
+	}
+	return "", fmt.Errorf("unknown modem protocol %q: qmi or mbim", proto)
 }
 
 var reAPN = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`)
@@ -337,6 +380,9 @@ var reAPN = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`
 func ValidateModemRequest(req ModemRequest, controls []string) error {
 	if req.Iface == "" {
 		return fmt.Errorf("an interface is required")
+	}
+	if _, err := modemProtocol(req, ""); err != nil {
+		return err
 	}
 	if req.APN == "" {
 		return fmt.Errorf("an APN is required (the operator's data APN)")
@@ -371,11 +417,11 @@ func ValidateModemRequest(req ModemRequest, controls []string) error {
 	return nil
 }
 
-// modemCreateOps writes a qmi interface bound to the control device.
-func modemCreateOps(req ModemRequest, section, control, zone string) []executor.Op {
+// modemCreateOps writes a qmi or mbim interface bound to the control device.
+func modemCreateOps(req ModemRequest, proto, section, control, zone string) []executor.Op {
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{"network." + section, "interface"}},
-		{Kind: "uci_set", Args: []string{"network." + section + ".proto", "qmi"}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".proto", proto}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".device", control}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".apn", req.APN}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".metric", "20"}},
@@ -391,6 +437,9 @@ func modemCreateOps(req ModemRequest, section, control, zone string) []executor.
 	}
 	if req.PDNType != "" {
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".pdptype", req.PDNType}})
+	}
+	if proto == "mbim" && req.AllowRoaming {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + section + ".allow_roaming", "1"}})
 	}
 	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
 	if zone != "" {
@@ -408,9 +457,6 @@ func modemCreateOps(req ModemRequest, section, control, zone string) []executor.
 // restored instead of left half-configured.
 func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 	probe := ProbeWwan()
-	if !probe.QMI {
-		return &probe, false, fmt.Errorf("uqmi is not installed (install uqmi and kmod-usb-net-qmi-wwan)")
-	}
 	if err := ValidateModemRequest(req, probe.ControlDevices); err != nil {
 		return &probe, false, err
 	}
@@ -424,6 +470,20 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 	if target == nil {
 		return &probe, false, fmt.Errorf("%s is not a USB network interface", req.Iface)
 	}
+	proto, err := modemProtocol(req, target.Driver)
+	if err != nil {
+		return &probe, false, err
+	}
+	switch proto {
+	case "qmi":
+		if !probe.QMI {
+			return &probe, false, fmt.Errorf("uqmi is not installed (install uqmi and kmod-usb-net-qmi-wwan)")
+		}
+	case "mbim":
+		if !probe.MBIM {
+			return &probe, false, fmt.Errorf("umbim is not installed (install umbim and kmod-usb-net-cdc-mbim)")
+		}
+	}
 	if target.Section != "" {
 		return &probe, false, fmt.Errorf("%s is already used by the %s interface", req.Iface, target.Section)
 	}
@@ -432,6 +492,9 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		control = probe.ControlDevices[0]
 	}
 	section := qmiSection
+	if proto == "mbim" {
+		section = mbimSection
+	}
 	snapNetwork, err := executor.Snapshot("network")
 	if err != nil {
 		return &probe, false, err
@@ -445,7 +508,7 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		_ = executor.Restore("firewall", snapFirewall)
 		reloadNetworkStack()
 	}
-	if err := executor.Apply(modemCreateOps(req, section, control, wanZoneSection()), nil); err != nil {
+	if err := executor.Apply(modemCreateOps(req, proto, section, control, wanZoneSection()), nil); err != nil {
 		restore()
 		return &probe, true, err
 	}

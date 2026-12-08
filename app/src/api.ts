@@ -189,7 +189,7 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ iface }),
     }),
-  wwanModem: (req: { iface: string; apn: string; username?: string; password?: string; auth?: string; pdntype?: string; control?: string }) =>
+  wwanModem: (req: { iface: string; apn: string; username?: string; password?: string; auth?: string; pdntype?: string; control?: string; protocol?: string; allow_roaming?: boolean }) =>
     request<import("./types").ModuleResult<import("./types").WwanProbe>>("/api/wan/modem", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
