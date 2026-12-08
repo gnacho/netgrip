@@ -93,3 +93,21 @@ func TestTerminalStartAndStop(t *testing.T) {
 		t.Fatalf("proxy target after stop = %q", host)
 	}
 }
+
+// Stopping must work even when ttyd is gone: that is when a running shell is
+// hardest to get rid of otherwise.
+func TestTerminalStopWithoutTtyd(t *testing.T) {
+	useFakeTerminal(t, "exec /bin/sleep 30\n")
+	if _, err := SetTerminal(true); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	// The package disappears while the shell runs.
+	terminalBin = filepath.Join(t.TempDir(), "missing")
+	probe, err := SetTerminal(false)
+	if err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if probe.Running {
+		t.Fatalf("probe after stop = %+v", probe)
+	}
+}

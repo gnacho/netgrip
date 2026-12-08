@@ -38,7 +38,7 @@ export function TerminalPage() {
 
   return (
     <Card title={t("terminal.title")} icon={SquareTerminal} iconTone="danger" help="terminal">
-      {!probe.available ? (
+      {!probe.available && !probe.running ? (
         <EmptyState
           small
           illustration={<SquareTerminal size={40} />}
