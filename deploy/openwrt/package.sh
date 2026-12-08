@@ -69,7 +69,10 @@ cd "$WORK_DIR"
 fetch_sdk() {
   attempt=1
   while :; do
-    if curl -fL --http1.1 -C - --connect-timeout 20 "$SDK_URL" -o sdk.tar.zst; then
+    # A stalled transfer (no bytes, no error) would wait for the job timeout:
+    # give up after a minute under 1 KB/s and resume from the byte on disk.
+    if curl -fL --http1.1 -C - --connect-timeout 20 --speed-limit 1024 \
+        --speed-time 60 "$SDK_URL" -o sdk.tar.zst; then
       return 0
     fi
     if [ "$attempt" -ge 8 ]; then

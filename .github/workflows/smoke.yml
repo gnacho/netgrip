@@ -68,10 +68,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 e2fsprogs openssh-client
 
+      # An env value is not a shell word: "~" in it is a literal directory
+      # name, so package.sh used to write the tarball into ./~/.cache and this
+      # step found nothing to save. The absolute path is explicit.
       - name: Cache the OpenWrt SDK
         uses: actions/cache@v4
         with:
-          path: ~/.cache/openwrt-sdk
+          path: ${{ github.workspace }}/.cache/openwrt-sdk
           key: openwrt-sdk-25.12.5-x86/64
 
       - name: Package the apk
@@ -79,7 +82,7 @@ jobs:
           PKG_VERSION: "0.0.0"
           PKG_RELEASE: "1"
           PKG_ARCH: x86_64
-          SDK_CACHE_DIR: ~/.cache/openwrt-sdk
+          SDK_CACHE_DIR: ${{ github.workspace }}/.cache/openwrt-sdk
         run: |
           bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
           ls -l dist/packages/*.apk
