@@ -3,6 +3,8 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -221,5 +223,50 @@ func TestAcmeIssueOpsDNS(t *testing.T) {
 	web := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org"})
 	if !hasOpArg(web, "uci_delete", "acme.netgrip.credentials") || !hasOpArg(web, "uci_delete", "acme.netgrip.dns") {
 		t.Fatalf("webroot leaves stale dns config: %+v", web)
+	}
+}
+
+func TestAcmeLogLines(t *testing.T) {
+	raw := `Thu Dec  8 00:00:00 2026 daemon.notice acme: Starting certificate issuance/renewal
+Thu Dec  8 00:00:01 2026 daemon.info acme-acmesh: using port 80
+Thu Dec  8 00:00:05 2026 kern.warn kernel: [1.0] unrelated
+Thu Dec  8 00:00:07 2026 daemon.err acme-acmesh: Fetching http://panel.example.org/.well-known/acme-challenge/xyz: Connection refused
+`
+	lines := acmeLogLines(raw)
+	if len(lines) != 3 {
+		t.Fatalf("lines = %#v, want the three acme ones", lines)
+	}
+	if !strings.Contains(lines[2], "Connection refused") {
+		t.Fatalf("last line = %q", lines[2])
+	}
+
+	// Only the last few: the log is for what just happened.
+	raw = ""
+	for i := 0; i < 20; i++ {
+		raw += "daemon.notice acme: line " + strconv.Itoa(i) + "\n"
+	}
+	lines = acmeLogLines(raw)
+	if len(lines) != 8 || !strings.Contains(lines[7], "line 19") {
+		t.Fatalf("cap = %#v", lines)
+	}
+	if len(acmeLogLines("")) != 0 {
+		t.Fatal("empty log must stay empty")
+	}
+}
+
+func TestProbeCarriesTheLog(t *testing.T) {
+	dir := t.TempDir()
+	oldInit, oldLog := acmeInitPath, acmeLog
+	acmeInitPath = filepath.Join(dir, "acme")
+	if err := os.WriteFile(acmeInitPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	acmeLog = func() string { return "daemon.err acme-acmesh: could not reach the challenge\n" }
+	t.Cleanup(func() { acmeInitPath, acmeLog = oldInit, oldLog })
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) { return nil, os.ErrNotExist })
+
+	probe := ProbeACME()
+	if !probe.Installed || len(probe.Log) != 1 {
+		t.Fatalf("probe = %+v", probe)
 	}
 }

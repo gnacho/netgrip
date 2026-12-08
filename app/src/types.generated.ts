@@ -61,6 +61,7 @@ export interface AcmeProbe {
   service_enabled: boolean;
   email?: string;
   certificates: AcmeCert[];
+  log?: string[];
 }
 
 /** GET /api/dns/adguard/credentials */

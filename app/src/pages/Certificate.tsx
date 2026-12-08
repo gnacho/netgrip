@@ -279,6 +279,14 @@ export function CertificatePage() {
               )}
             </form>
             <p className="text-small text-muted">{t("certificate.acmeHint")}</p>
+            {(acme.log?.length ?? 0) > 0 && (
+              <details className="mt-1">
+                <summary className="cursor-pointer text-small text-muted">{t("certificate.acmeLogTitle")}</summary>
+                <pre className="mt-2 max-h-48 overflow-auto rounded-md border border-border bg-background p-2 text-xs">
+                  {acme.log!.join("\n")}
+                </pre>
+              </details>
+            )}
           </div>
         )}
       </Card>

@@ -318,6 +318,7 @@ export default {
     acmeMethodDns: "DNS (DNS-01)",
     acmeProvider: "Proveedor dnsapi",
     acmeCredentials: "Credenciales",
+    acmeLogTitle: "Últimas líneas del log de acme",
     acmeTitle: "Let's Encrypt (ACME)",
     acmeInstalled: "Hay un cliente ACME instalado en el router. La emisión y renovación desde el panel llegan en la siguiente entrega; mientras tanto, el cliente se configura por su cuenta y el certificado resultante se importa arriba.",
     acmeMissing: "No está el paquete acme. Para un certificado de una CA pública, instala acme-common y acme-acmesh desde Servicios: esta página lo configura y renueva sola.",
