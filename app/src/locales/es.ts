@@ -367,6 +367,10 @@ export default {
       title: "Temperatura y ventilador",
       body: "Los sensores son los del kernel: zonas térmicas con sus umbrales, chips hwmon con su etiqueta, y el ventilador con sus rpm y su PWM. Un ventilador parado a 0 rpm es una lectura válida, no un error. La gráfica vive en la pestaña, no en disco.",
     },
+    capabilities: {
+      title: "Lo que puede este router",
+      body: "Una sola sonda reúne lo que las tarjetas comprueban por su cuenta: gestor de paquetes, herramientas instaladas, rutas y funciones del kernel. Si algo aparece deshabilitado en otra página, aquí se ve qué falta. Se cachea unos segundos; instalar un paquete se nota al recargar.",
+    },
     certificate: {
       title: "Certificado del panel",
       body: "Lo que importa no es tener un certificado sino que un navegador lo abra sin aviso: eso exige una CA que el sistema ya conozca y un nombre que coincida con la URL. Un par autofirmado sirve para cifrar, no para evitar el aviso. Al importar se valida antes de pisar el que funciona, y el anterior queda en .bak.",
@@ -720,6 +724,19 @@ export default {
     ntpSuggestionHint: "El pool público de voluntarios de ntp.org para esta zona. Cámbialo si quieres, o déjalo vacío para usar el servidor del sistema.",
   },
   system: {
+  capabilities: {
+    title: "Lo que puede este router",
+    show: "Ver dependencias",
+    pmValue: "Paquetes con {{pm}}",
+    pmUnknown: "Sin gestor de paquetes",
+    binariesPresent: "{{present}} de {{total}} herramientas",
+    binaries: "Herramientas",
+    files: "Rutas",
+    features: "Funciones del kernel",
+    present: "sí",
+    absent: "no",
+    missing: "falta",
+  },
     title: "Ajustes",
     model: "Modelo",
     firmware: "Firmware",

@@ -863,6 +863,8 @@ const realApi = {
     request<import("./types").VLANProbe>("/api/vlans"),
   vlanNetworks: () =>
     request<import("./types").VLANNetwork[]>("/api/vlans/networks"),
+  capabilities: (signal?: AbortSignal) =>
+    request<import("./types").Capabilities>("/api/capabilities", { signal }),
   vlanCapabilities: () =>
     request<import("./types").VLANCapabilities>("/api/vlans/capabilities"),
   vlansSnmp: () =>

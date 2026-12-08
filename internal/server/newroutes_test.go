@@ -26,6 +26,7 @@ func TestNewReadRoutesAnswer(t *testing.T) {
 		{"/api/acme", []string{"installed", "certificates"}},
 		{"/api/wan/usb", []string{"interfaces"}},
 		{"/api/repeater", []string{"installed", "uplinks"}},
+		{"/api/capabilities", []string{"binaries", "files", "features"}},
 	}
 	for _, c := range cases {
 		rec := authedRequest(t, s, http.MethodGet, c.target, "")

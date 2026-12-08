@@ -12,6 +12,7 @@ import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, Wir
 export type {
   LANRiskReport,
   ModeRiskReport,
+  Capabilities,
   AdGuardCredentials,
   AdGuardFallbackStatus,
   AdGuardJailProbe,
