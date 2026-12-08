@@ -82,19 +82,36 @@ fetch_sdk() {
   done
 }
 
+sdk_is_valid() {
+  tar --zstd -tf "$1" >/dev/null 2>&1
+}
+
+# A resumed transfer that ends in a damaged file must never reach the cache:
+# the next job would inherit the damage and fail with a confusing tar error.
+download_sdk() {
+  fetch_sdk || return 1
+  if sdk_is_valid sdk.tar.zst; then
+    return 0
+  fi
+  echo "  SDK tarball is damaged after the download, starting over" >&2
+  rm -f sdk.tar.zst
+  fetch_sdk || return 1
+  sdk_is_valid sdk.tar.zst
+}
+
 if [ -n "${SDK_CACHE_DIR:-}" ]; then
   mkdir -p "$SDK_CACHE_DIR"
-  if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ]; then
+  if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ] && sdk_is_valid "$SDK_CACHE_DIR/$SDK_NAME"; then
     echo "  SDK from cache: $SDK_CACHE_DIR/$SDK_NAME"
     cp "$SDK_CACHE_DIR/$SDK_NAME" sdk.tar.zst
   else
-    rm -f sdk.tar.zst
-    fetch_sdk
+    rm -f "$SDK_CACHE_DIR/$SDK_NAME"
+    download_sdk
     cp sdk.tar.zst "$SDK_CACHE_DIR/$SDK_NAME"
   fi
 else
   # A stale partial file from a previous local run is resumed, not restarted.
-  fetch_sdk
+  download_sdk
 fi
 tar --zstd -xf sdk.tar.zst
 SDK_DIR="$WORK_DIR/${SDK_NAME%.tar.zst}"
