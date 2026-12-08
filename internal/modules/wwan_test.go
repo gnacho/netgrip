@@ -174,7 +174,7 @@ func TestValidateModemRequest(t *testing.T) {
 func TestModemCreateOps(t *testing.T) {
 	full := modemCreateOps(ModemRequest{
 		Iface: "wwan0", APN: "internet", Username: "u", Password: "p", Auth: "chap", PDNType: "ipv4",
-	}, "wwanqmi", "/dev/cdc-wdm0", "wan")
+	}, "qmi", "wwanqmi", "/dev/cdc-wdm0", "wan")
 	sets := map[string]string{}
 	for _, op := range full {
 		if op.Kind == "uci_set" && len(op.Args) == 2 {
@@ -201,7 +201,7 @@ func TestModemCreateOps(t *testing.T) {
 	}
 
 	// The optional options are absent when the page sends nothing.
-	minimal := modemCreateOps(ModemRequest{Iface: "wwan0", APN: "internet"}, "wwanqmi", "/dev/cdc-wdm0", "wan")
+	minimal := modemCreateOps(ModemRequest{Iface: "wwan0", APN: "internet"}, "qmi", "wwanqmi", "/dev/cdc-wdm0", "wan")
 	for _, op := range minimal {
 		if op.Kind != "uci_set" || len(op.Args) != 2 {
 			continue
@@ -244,5 +244,64 @@ func TestQmiInterfaceIsOfferedForRemoval(t *testing.T) {
 	}
 	if ifaces[0].Section != "wwanqmi" || !ifaces[0].Managed {
 		t.Fatalf("modem interface = %+v, want it managed", ifaces[0])
+	}
+}
+
+func TestModemCreateOpsMBIM(t *testing.T) {
+	ops := modemCreateOps(ModemRequest{
+		Iface: "wwan0", APN: "internet", AllowRoaming: true,
+	}, "mbim", "wwanmbim", "/dev/cdc-wdm0", "wan")
+	sets := map[string]string{}
+	for _, op := range ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 {
+			sets[op.Args[0]] = op.Args[1]
+		}
+	}
+	if sets["network.wwanmbim.proto"] != "mbim" || sets["network.wwanmbim.allow_roaming"] != "1" {
+		t.Fatalf("mbim sets = %+v", sets)
+	}
+	// allow_roaming is MBIM-only: a qmi write with the same request must not
+	// carry an option the qmi protocol does not read.
+	qmi := modemCreateOps(ModemRequest{Iface: "wwan0", APN: "internet", AllowRoaming: true}, "qmi", "wwanqmi", "/dev/cdc-wdm0", "wan")
+	for _, op := range qmi {
+		if op.Kind == "uci_set" && len(op.Args) == 2 && op.Args[0] == "network.wwanqmi.allow_roaming" {
+			t.Fatal("allow_roaming written for qmi")
+		}
+	}
+}
+
+func TestModemProtocol(t *testing.T) {
+	cases := map[string]string{"cdc_mbim": "mbim", "qmi_wwan": "qmi", "option": "qmi"}
+	for driver, want := range cases {
+		if got, err := modemProtocol(ModemRequest{}, driver); err != nil || got != want {
+			t.Errorf("driver %s -> %q, %v; want %q", driver, got, err, want)
+		}
+	}
+	if _, err := modemProtocol(ModemRequest{Protocol: "ncm"}, "qmi_wwan"); err == nil {
+		t.Fatal("unknown protocol accepted")
+	}
+}
+
+func TestCreateModemWithoutUmbim(t *testing.T) {
+	old := mbimClientAvailable
+	mbimClientAvailable = func() bool { return false }
+	t.Cleanup(func() { mbimClientAvailable = old })
+	// The driver decides mbim; the gate must refuse before writing.
+	root := fakeSysNet(t, "cdc_mbim", true)
+	oldRoot := sysClassNet
+	sysClassNet = root
+	t.Cleanup(func() { sysClassNet = oldRoot })
+	oldQMI := qmiClientAvailable
+	qmiClientAvailable = func() bool { return true }
+	t.Cleanup(func() { qmiClientAvailable = oldQMI })
+
+	if _, _, err := CreateModem(ModemRequest{Iface: "usb0", APN: "internet"}); err == nil {
+		t.Fatal("creating an mbim modem without umbim must fail")
+	}
+}
+
+func TestManagedMBIMSection(t *testing.T) {
+	if !wwanManaged("wwanmbim") {
+		t.Fatal("wwanmbim should count as managed")
 	}
 }

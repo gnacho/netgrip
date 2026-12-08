@@ -197,6 +197,8 @@ export default {
     apnPass: "Contraseña (opcional)",
     modemNeedsUqmi: "necesita uqmi instalado (Servicios)",
     modemNoControl: "sin /dev/cdc-wdm: el módem no está en modo QMI",
+    modemNeedsUmbim: "necesita umbim instalado (Servicios)",
+    roaming: "permitir roaming",
     noneTitle: "Ningún interfaz USB",
     noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, el módulo del kernel para ese dispositivo no está instalado: los de telefonía están en Servicios.",
   },
