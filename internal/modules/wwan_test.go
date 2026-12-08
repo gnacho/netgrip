@@ -221,3 +221,28 @@ func TestCreateModemWithoutUqmi(t *testing.T) {
 		t.Fatal("creating a modem without uqmi must fail")
 	}
 }
+
+func TestWwanManagedSections(t *testing.T) {
+	for _, section := range []string{"wanusb", "wanusb2", "wwanqmi"} {
+		if !wwanManaged(section) {
+			t.Errorf("%s should count as managed", section)
+		}
+	}
+	for _, section := range []string{"wan", "wwan", "lan", "wwanusb_hand"} {
+		if wwanManaged(section) {
+			t.Errorf("%s should not count as managed", section)
+		}
+	}
+}
+
+func TestQmiInterfaceIsOfferedForRemoval(t *testing.T) {
+	root := fakeSysNet(t, "qmi_wwan", true)
+	show := "network.wwanqmi=interface\nnetwork.wwanqmi.proto='qmi'\nnetwork.wwanqmi.device='usb0'\n"
+	ifaces := wwanInterfaces(root, show)
+	if len(ifaces) != 1 {
+		t.Fatalf("interfaces = %+v", ifaces)
+	}
+	if ifaces[0].Section != "wwanqmi" || !ifaces[0].Managed {
+		t.Fatalf("modem interface = %+v, want it managed", ifaces[0])
+	}
+}
