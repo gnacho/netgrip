@@ -4,6 +4,7 @@ import { useMode } from "../hooks/useMode";
 import { SecurityCard } from "../components/system/SecurityCard";
 import { PhonesCard } from "../components/system/PhonesCard";
 import { AuditCard, EmailCard } from "../components/system/AuditEmailCards";
+import { CapabilitiesCard } from "../components/system/CapabilitiesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
@@ -64,6 +65,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         <PhonesCard index={3} />
         <EmailCard index={4} />
         <AuditCard index={5} />
+        <CapabilitiesCard index={6} />
       </section>
 
       {/* Este equipo: modo, avisos, copia de config y preferencias.

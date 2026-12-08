@@ -367,6 +367,10 @@ export default {
       title: "Temperature and fan",
       body: "The sensors are the kernel's: thermal zones with their trip points, hwmon chips with their labels, and the fan with its rpm and PWM. A stopped fan at 0 rpm is a valid reading, not an error. The graph lives in the tab, not on disk.",
     },
+    capabilities: {
+      title: "What this router can do",
+      body: "One probe gathers what each card checks on its own: package manager, installed tools, paths and kernel features. If something is disabled elsewhere, this is where you see what is missing. Cached for a few seconds; installing a package shows after a reload.",
+    },
     certificate: {
       title: "Panel certificate",
       body: "What matters is not having a certificate but a browser opening it without a warning: that needs a CA the system already trusts and a name matching the URL. A self-signed pair encrypts but does not avoid the warning. An import is vetted before replacing a working pair, and the previous one stays as .bak.",
@@ -720,6 +724,19 @@ export default {
     ntpSuggestionHint: "The public volunteer pool of ntp.org for this zone. Change it if you want, or leave it empty to use the system server.",
   },
   system: {
+  capabilities: {
+    title: "What this router can do",
+    show: "Show dependencies",
+    pmValue: "Packages with {{pm}}",
+    pmUnknown: "No package manager",
+    binariesPresent: "{{present}} of {{total}} tools",
+    binaries: "Tools",
+    files: "Paths",
+    features: "Kernel features",
+    present: "yes",
+    absent: "no",
+    missing: "missing",
+  },
     title: "Settings",
     model: "Model",
     firmware: "Firmware",

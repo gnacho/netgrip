@@ -348,6 +348,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.handleVLANsDelete))
 	s.mux.HandleFunc("GET /api/vlans/networks", s.requireAuth(s.handleVLANNetworksGet))
 	s.mux.HandleFunc("GET /api/vlans/capabilities", s.requireAuth(s.handleVLANCapabilitiesGet))
+	// What this router can do (#1157): one cached probe for every optional
+	// dependency, so a control can be disabled with the reason.
+	s.mux.HandleFunc("GET /api/capabilities", s.requireAuth(s.handleCapabilitiesGet))
 	s.mux.HandleFunc("GET /api/vlans/trunk-suggestion", s.requireAuth(s.handleVLANTrunkSuggestion))
 	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.handleVLANNetworkSet))
 	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
@@ -3593,6 +3596,10 @@ func (s *Server) handleModeAssess(w http.ResponseWriter, r *http.Request) {
 		req.Port = port
 	}
 	writeJSON(w, modules.AssessModeRisk(req))
+}
+
+func (s *Server) handleCapabilitiesGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeCapabilities())
 }
 
 func (s *Server) handleVLANCapabilitiesGet(w http.ResponseWriter, _ *http.Request) {
