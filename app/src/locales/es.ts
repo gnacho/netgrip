@@ -342,7 +342,7 @@ export default {
     },
     thermalFan: {
       title: "Control del ventilador",
-      body: "Automático devuelve el ventilador al kernel, que es lo que hace sin el panel. Silencioso y rendimiento fijan una consigna. La curva mueve el PWM en tres escalones con 3 °C de histéresis, para que no oscile, y siempre a tope por encima de la temperatura crítica.",
+      body: "Automático devuelve el ventilador al kernel, que es lo que hace sin el panel. Silencioso y rendimiento fijan una consigna. La curva mueve el PWM en tres escalones con 3 °C de histéresis, para que no oscile, y siempre a tope por encima de la temperatura crítica. Usa la lectura más alta de todos los sensores, no la primera zona: en algunos equipos la primera es un acpitz frío y la CPU está en otro chip.",
     },
     thermal: {
       title: "Temperatura y ventilador",

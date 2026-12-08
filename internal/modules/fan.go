@@ -163,23 +163,29 @@ var (
 	fanStopOnce sync.Once
 )
 
-// fanReadings returns the temperature the curve should use: the first
-// thermal zone, else the first hwmon temp. This is the same source cpuTemp
-// uses, so the page and the curve never disagree.
+// fanTemperature is the temperature the curve uses: the **highest** reading
+// across zones and chips, not the first.
+//
+// The first zone is not the hot one on every device. On the machine this was
+// written on, thermal_zone0 is "acpitz" at 20 C while the CPU sits at 69 C in
+// k10temp: a curve fed by the first zone would keep the fan at its lowest
+// step while the SoC cooks. The page graphs the same maximum, so the number
+// on screen and the number driving the fan are the same one.
 func fanTemperature(zones []ThermalZone, chips []HwmonChip) float64 {
+	hottest := 0.0
 	for _, z := range zones {
-		if z.TempC > 0 {
-			return z.TempC
+		if z.TempC > hottest {
+			hottest = z.TempC
 		}
 	}
 	for _, c := range chips {
 		for _, t := range c.Temps {
-			if t.TempC > 0 {
-				return t.TempC
+			if t.TempC > hottest {
+				hottest = t.TempC
 			}
 		}
 	}
-	return 0
+	return hottest
 }
 
 // applyFan writes the mode once: automatic hands the fan back to the kernel,

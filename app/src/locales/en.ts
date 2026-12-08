@@ -342,7 +342,7 @@ export default {
     },
     thermalFan: {
       title: "Fan control",
-      body: "Automatic hands the fan back to the kernel, which is what it does without the panel. Quiet and performance pin a duty. The curve moves the PWM in three steps with 3 °C of hysteresis, so it does not oscillate, and always goes full speed above the critical temperature.",
+      body: "Automatic hands the fan back to the kernel, which is what it does without the panel. Quiet and performance pin a duty. The curve moves the PWM in three steps with 3 °C of hysteresis, so it does not oscillate, and always goes full speed above the critical temperature. It uses the highest reading of every sensor, not the first zone: on some devices the first zone is a cold acpitz while the CPU sits in another chip.",
     },
     thermal: {
       title: "Temperature and fan",
