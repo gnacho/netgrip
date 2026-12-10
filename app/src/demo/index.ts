@@ -72,6 +72,7 @@ const state = {
   access: structuredClone(D.demoAccess),
   remote: { ...D.demoRemoteAccess },
   storage: structuredClone(D.demoStorage),
+  disk: structuredClone(D.demoDisk),
   // Línea declarada y última medida del test de velocidad (#919). Los números
   // son plausibles y llevan su hora: el escenario nunca enseña una cifra sin
   // fecha.
@@ -1514,6 +1515,19 @@ export const demoApi: typeof api = {
     const s = state.storage.services.find((x) => x.name === name);
     if (s) { s.installed = true; s.enabled = false; s.running = false; }
     return { status: "installed" };
+  },
+
+  // espacio en disco (#1169)
+  disk: () => get(state.disk),
+  cleanDisk: async (id) => {
+    await wait(900, 1600);
+    const c = state.disk.consumers.find((x) => x.id === id);
+    if (c) {
+      c.size_bytes = 0;
+      c.cleanable = false;
+      c.detail = undefined;
+    }
+    return state.disk;
   },
 
   // flota
