@@ -83,7 +83,10 @@ const NAV_GROUPS: { group: string | null; items: Page[] }[] = [
   { group: null, items: ["overview", "clients"] },
   { group: "nav.group.connection", items: ["internet", "repeater", "wanusb", "wifi", "coverage", "lan", "ports", "trafficrules"] },
   { group: "nav.group.services", items: ["protection", "vpn", "quality", "ddns", "lanservices"] },
-  { group: "nav.group.system", items: ["diagnostics", "processes", "startup", "terminal", "certificate", "thermal", "storage", "fleet", "system"] },
+  // "processes", "startup", "terminal", "certificate" y "thermal" siguen
+  // existiendo como páginas (código y rutas), pero se ocultan del menú hasta
+  // pulir su interfaz (#1174): quedaban farragosas y poco útiles.
+  { group: "nav.group.system", items: ["diagnostics", "storage", "fleet", "system"] },
 ];
 
 // Deep-linking (#508): cada página es direccionable por hash (`#/clients`).
