@@ -69,7 +69,10 @@ func CheckUpdate() *UpdateCheck {
 	// (owut -r netgrip) and reinstalled on first boot by the rc.local hook.
 	check.SafeWithReinstall = !check.SafeToProceed && len(check.MissingPackages) > 0 && onlyNetgrip(check.MissingPackages)
 	check.SameVersion = check.VersionFrom == "" || check.VersionTo == "" || coreVersion(check.VersionFrom) == coreVersion(check.VersionTo)
-	check.Available = !check.SameVersion || check.OutOfDatePkgs > 0
+	// #1177: solo una release nueva de OpenWrt cuenta como actualización. Los
+	// paquetes desactualizados se ignoran a propósito: el panel anuncia
+	// únicamente firmware oficial, no el churn de paquetes.
+	check.Available = !check.SameVersion
 	return check
 }
 
