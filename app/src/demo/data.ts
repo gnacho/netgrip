@@ -845,6 +845,14 @@ export const demoStorage: T.StorageProbe = {
   webdav: demoWebDAV,
 };
 
+export const demoDisk: T.DiskSpaceProbe = {
+  consumers: [
+    { id: "adguard_querylog", size_bytes: 318 * MIB, count: 0, cleanable: true, detail: "grows" },
+    { id: "netgrip_snapshots", size_bytes: Math.round(0.4 * MIB), count: 2, cleanable: false },
+    { id: "netgrip_preupdate", size_bytes: Math.round(5.7 * MIB), count: 1, cleanable: false },
+  ],
+};
+
 export const demoL2Clients: T.L2Probe = {
   applicable: true,
   bridge: "br-lan",
