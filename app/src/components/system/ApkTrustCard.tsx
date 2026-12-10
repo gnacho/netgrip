@@ -41,7 +41,7 @@ export function ApkTrustCard({ index = 2 }: { index?: number }) {
   if (!probe) return null;
 
   return (
-    <Card index={index} title={t("apkTrust.title")} icon={KeyRound} iconTone="accent" help="apkTrust">
+    <Card index={index} title={t("apkTrust.title")} icon={KeyRound} iconTone="accent" help="apkTrust" collapsible className="md:col-span-2">
       {!probe.applicable ? (
         <p className="text-small text-muted">{t("apkTrust.notApplicable")}</p>
       ) : (

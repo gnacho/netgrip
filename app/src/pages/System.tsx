@@ -57,7 +57,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
     <div className="flex flex-col gap-6">
       {/* Protección y acceso (#499/#500): la contraseña, al final de la
           sección; las tarjetas SIEMPRE al 100% del ancho. */}
-      <section className="flex flex-col gap-[var(--card-gap)]">
+      <section className="grid items-start gap-[var(--card-gap)] md:grid-cols-2">
         <GroupLabel>{t("system.groupProtection")}</GroupLabel>
         <AccessCard index={0} />
         {isRouter && <RemoteAccessCard index={1} />}
@@ -71,7 +71,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
       {/* Este equipo: modo, avisos, copia de config y preferencias.
           #499/#500: Telegram/ntfy/MQTT colapsados en una sola tarjeta;
           SNMP fuera de aquí (vive en Servicios). */}
-      <section className="flex flex-col gap-[var(--card-gap)]">
+      <section className="grid items-start gap-[var(--card-gap)] md:grid-cols-2">
         <GroupLabel>{t("system.groupDevice")}</GroupLabel>
         <NetPulseStandaloneBanner />
         {canSwitchMode && <ModeCard index={0} />}
@@ -90,7 +90,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
 
       {/* Actualizaciones (#499): última sección, con la identidad y el
           reinicio al final de todo (orden pedido por el usuario). */}
-      <section className="flex flex-col gap-[var(--card-gap)]">
+      <section className="grid items-start gap-[var(--card-gap)] md:grid-cols-2">
         <GroupLabel>{t("system.groupUpdates")}</GroupLabel>
         <WhatsNewCard index={0} />
         <SelfUpdateCard index={1} />
