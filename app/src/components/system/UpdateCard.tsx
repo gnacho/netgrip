@@ -97,14 +97,11 @@ export function UpdateCard({ board, update, onChange }: {
     : update ? `OpenWrt ${update.version_from}` : "…";
 
   const blocked = update ? !update.safe_to_proceed && !update.safe_with_reinstall : false;
-  // A new core version: the plain firmware upgrade.
+  // Una release nueva de OpenWrt: la actualización de firmware de siempre.
+  // #1177: los paquetes desactualizados ya no se anuncian aquí; solo se
+  // muestra la actualización oficial del firmware.
   const showUpgrade = update !== undefined && update.available && !update.same_version;
-  // Same release, packages out of date (#776). Hiding this (#155) left the
-  // attended sysupgrade unreachable from the panel in the most common state.
-  // owut rebuilds the image for the same version with the current package set
-  // and flashes it: same action, only the wording changes.
-  const showRebuild = update !== undefined && update.available && update.same_version;
-  const showAction = showUpgrade || showRebuild;
+  const showAction = showUpgrade;
 
   return (
     <Card index={0} title={t("update.title")} icon={Download}
@@ -112,7 +109,6 @@ export function UpdateCard({ board, update, onChange }: {
       status={update === undefined ? undefined
         : update.owut_present === false ? <Pill tone="warn">{t("update.pillNoOwut")}</Pill>
         : showUpgrade ? <Pill tone="warn">{t("update.pillNew")}</Pill>
-        : showRebuild ? <Pill tone="warn">{t("update.outOfDate", { count: update.out_of_date_packages })}</Pill>
         : <Pill tone="ok">{t("update.upToDate")}</Pill>}>
       {update === undefined ? (
         <SkeletonRows rows={1} />
@@ -139,7 +135,7 @@ export function UpdateCard({ board, update, onChange }: {
               ) : (
                 showAction && (
                   <Button onClick={() => setConfirm(true)} disabled={blocked || phase !== "idle"}>
-                    {showRebuild ? t("update.rebuildNow") : t("update.updateNow")}
+                    {t("update.updateNow")}
                   </Button>
                 )
               )}
@@ -202,10 +198,6 @@ export function UpdateCard({ board, update, onChange }: {
           {installing && <p className="mt-3 text-small text-muted">{t("update.installingOwut")}</p>}
           <InstallProgress job={installing ? job : null} />
 
-          {showRebuild && (
-            <p className="mt-3 text-small text-muted">{t("update.rebuildHint", { version: update.version_from })}</p>
-          )}
-
           {showAction && update.warnings.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1">
               {update.warnings.map((w) => (
@@ -233,10 +225,8 @@ export function UpdateCard({ board, update, onChange }: {
         onClose={() => setConfirm(false)}
         onConfirm={start}
         title={t("update.confirmTitle")}
-        consequence={showRebuild
-          ? t("update.confirmRebuild", { version: update?.version_from ?? "" })
-          : t("update.confirmConsequence")}
-        confirmLabel={showRebuild ? t("update.rebuildNow") : t("update.updateNow")}
+        consequence={t("update.confirmConsequence")}
+        confirmLabel={t("update.updateNow")}
       />
 
       <WaitOverlay
