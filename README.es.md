@@ -339,6 +339,39 @@ en todo lo que no sea GET. El endpoint MCP conserva su propio token Bearer.
 
 </details>
 
+## Actualizar y desinstalar
+
+### Actualizar
+
+El panel se actualiza solo. Entra en **Ajustes → Sistema**, tarjeta de actualización, y pulsa comprobar actualizaciones, o deja activada la programación automática (diaria o semanal, dentro de la franja que elijas). Descarga la última release y la instala en el sitio; en el router no hay que hacer nada.
+
+Para actualizar a mano, vuelve a lanzar el instalador; coge la última release y la instala encima de la actual:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/gnacho/netgrip/main/install.sh | sh
+```
+
+### Desinstalar
+
+En OpenWrt 25.12 o superior (`apk`):
+
+```sh
+apk del netgrip
+```
+
+En OpenWrt 24.10 (`opkg`):
+
+```sh
+opkg remove netgrip
+```
+
+El `prerm` del paquete para el servicio y lo deshabilita, y se borran los ficheros del paquete (binario, init script, enlace rc.d). Tu configuración en `/etc/netgrip/` y las líneas que el paquete añadió a `/etc/sysupgrade.conf` se conservan al desinstalar; para dejarlo limpio, bórralas también:
+
+```sh
+rm -rf /etc/netgrip
+sed -i '/netgrip/d' /etc/sysupgrade.conf
+```
+
 ## La app Android
 
 [NetGrip Mobile](https://github.com/gnacho/netgrip-mobile) es el cliente Android

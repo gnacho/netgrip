@@ -329,6 +329,39 @@ refused on every non-GET. The MCP endpoint keeps its own separate bearer token.
 
 </details>
 
+## Updating and removing
+
+### Updating
+
+The panel updates itself. Open **Settings → System**, the update card, and press check-for-updates, or leave the automatic schedule on (daily or weekly, inside the window you set). It downloads the latest release and installs it in place; nothing to do on the router.
+
+To update by hand, re-run the installer; it fetches the latest release and installs it over the current one:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/gnacho/netgrip/main/install.sh | sh
+```
+
+### Removing
+
+On OpenWrt 25.12+ (`apk`):
+
+```sh
+apk del netgrip
+```
+
+On OpenWrt 24.10 (`opkg`):
+
+```sh
+opkg remove netgrip
+```
+
+The package's `prerm` stops and disables the service, and the package files (binary, init script, rc.d link) are removed. Your configuration under `/etc/netgrip/` and the lines the package added to `/etc/sysupgrade.conf` survive removal; for a clean uninstall, remove them too:
+
+```sh
+rm -rf /etc/netgrip
+sed -i '/netgrip/d' /etc/sysupgrade.conf
+```
+
 ## The Android app
 
 [NetGrip Mobile](https://github.com/gnacho/netgrip-mobile) is the native
