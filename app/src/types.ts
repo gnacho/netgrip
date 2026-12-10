@@ -97,6 +97,21 @@ export interface SystemInfo {
   root: { total: number; free: number };
 }
 
+// Disk cleanup assistant (#1169): one category of overlay usage.
+export interface DiskConsumer {
+  id: string;
+  size_bytes: number;
+  count: number;
+  cleanable: boolean;
+  // Semantic hint the UI translates. "grows": the query log is still being
+  // written to disk without a cap.
+  detail?: string;
+}
+
+export interface DiskSpaceProbe {
+  consumers: DiskConsumer[];
+}
+
 
 
 export interface WirelessInterface {
