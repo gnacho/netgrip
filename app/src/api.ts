@@ -1311,6 +1311,14 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     }),
+  disk: () =>
+    request<import("./types").DiskSpaceProbe>("/api/disk"),
+  cleanDisk: (id: string) =>
+    request<import("./types").DiskSpaceProbe>("/api/disk/clean", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }),
   macAcl: () =>
     request<import("./types").MACACLProbe>("/api/mac-acl"),
   setMacAcl: (port: string, mode: string, macs: string[]) =>

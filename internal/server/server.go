@@ -474,6 +474,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/storage/paths", s.requireAuth(s.handleStoragePaths))
 	s.mux.HandleFunc("POST /api/storage/webdav", s.requireAuth(s.handleWebDAVSet))
 	s.mux.HandleFunc("POST /api/storage/webdav/password", s.requireAuth(s.handleWebDAVPassword))
+	s.mux.HandleFunc("GET /api/disk", s.requireAuth(s.handleDiskGet))
+	s.mux.HandleFunc("POST /api/disk/clean", s.requireAuth(s.handleDiskClean))
 	s.mux.HandleFunc("GET /api/mac-acl", s.requireAuth(s.handleMACACLGet))
 	s.mux.HandleFunc("POST /api/mac-acl", s.requireAuth(s.handleMACACLSet))
 	s.mux.HandleFunc("GET /api/netpulse", s.requireAuth(s.handleNetPulseGet))
@@ -4710,6 +4712,31 @@ func (s *Server) handleStorageGet(w http.ResponseWriter, _ *http.Request) {
 		return modules.ProbeStorage(), nil
 	})
 	writeJSON(w, probe)
+}
+
+// handleDiskGet (#1169): qué llena el overlay y cuánto ocupa cada consumidor.
+func (s *Server) handleDiskGet(w http.ResponseWriter, _ *http.Request) {
+	probe, _ := modules.CachedRead("disk", probeCacheTTL, func() (modules.DiskSpaceProbe, error) {
+		return modules.ProbeDiskSpace(), nil
+	})
+	writeJSON(w, probe)
+}
+
+// handleDiskClean (#1169): runs the safe cleanup for one consumer.
+func (s *Server) handleDiskClean(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
+		writeError(w, http.StatusBadRequest, "id required")
+		return
+	}
+	if err := modules.CleanDiskConsumer(req.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	modules.InvalidateKey("disk")
+	writeJSON(w, modules.ProbeDiskSpace())
 }
 
 func (s *Server) handleStorageSet(w http.ResponseWriter, r *http.Request) {

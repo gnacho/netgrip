@@ -1902,6 +1902,18 @@ export default {
     guestOn: "on",
     guestOff: "off",
   },
+  disk: {
+    title: "What is using the space",
+    adguard: "AdGuard Home query log",
+    snapshots: "Configuration snapshots",
+    preupdate: "Pre-update copies",
+    grows: "grows without a cap",
+    count: "{{count}} copies",
+    clean: "Clean",
+    empty: "There is nothing to clean up.",
+    confirmAdguard: "This stops writing the query log to disk and restarts AdGuard Home: DNS drops for a few seconds. The history is already kept by NetPulse. Continue?",
+    confirmGeneric: "Copies beyond the newest one will be removed. Continue?",
+  },
   channels: {
     title: "Channels",
     historyTitle: "Recent channel changes",

@@ -1901,6 +1901,18 @@ export default {
     guestOn: "activa",
     guestOff: "apagada",
   },
+  disk: {
+    title: "Qué ocupa el espacio",
+    adguard: "Registro de AdGuard Home",
+    snapshots: "Copias de configuración",
+    preupdate: "Copias previas a actualizar",
+    grows: "crece sin límite",
+    count: "{{count}} copias",
+    clean: "Limpiar",
+    empty: "No hay nada que limpiar.",
+    confirmAdguard: "Esto detiene la escritura del registro a disco y reinicia AdGuard Home: el DNS se corta unos segundos. El historial ya lo guarda NetPulse. ¿Continuar?",
+    confirmGeneric: "Se eliminarán las copias que sobran; la más reciente se conserva. ¿Continuar?",
+  },
   channels: {
     title: "Canales",
     historyTitle: "Últimos cambios de canal",
