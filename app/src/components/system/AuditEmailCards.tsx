@@ -33,7 +33,6 @@ export function AuditCard({ index = 0 }: { index?: number }) {
       icon={ShieldCheck}
       help={t("audit.help")}
       collapsible
-      className="md:col-span-2"
       action={<Button variant="secondary" size="sm" onClick={load}>{t("common.retry")}</Button>}
     >
       {error ? (
