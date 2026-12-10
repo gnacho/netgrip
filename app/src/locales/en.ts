@@ -63,7 +63,7 @@ export default {
     group: {
       connection: "Connection",
       services: "Services",
-      system: "Configuration",
+      system: "System",
     },
     desc: {
       overview: "How your {{machine}} is doing",
