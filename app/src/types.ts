@@ -73,6 +73,8 @@ export type {
   UpnpProbe,
   MeshProbe,
   LEDEditProbe,
+  PkgSearch,
+  PkgResult,
   DeviceLED,
   UpnpRule,
   WANConfig,

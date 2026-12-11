@@ -21,6 +21,7 @@
 //   UpnpProbe                GET /api/upnp
 //   MeshProbe                GET /api/mesh
 //   LEDEditProbe             GET /api/leds/edit
+//   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
@@ -523,6 +524,24 @@ export interface PingSample {
   seq: number;
   time_ms: number;
   error: boolean;
+}
+
+export interface PkgResult {
+  name: string;
+  version?: string;
+  installed: boolean;
+  installed_version?: string;
+  description?: string;
+  denied: boolean;
+}
+
+/** GET /api/packages/all */
+export interface PkgSearch {
+  query: string;
+  results: PkgResult[];
+  total: number;
+  truncated: boolean;
+  installed: number;
 }
 
 export interface ProcessEntry {

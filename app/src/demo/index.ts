@@ -1191,6 +1191,28 @@ export const demoApi: typeof api = {
   startUpdate: async () => { await wait(800, 1500); return { started: true, reboot_pending: true }; },
   packages: () => get({ upgradable: state.packages }),
   optionalPackages: () => get({ packages: state.optionalPkgs }),
+  searchPackages: async (q: string) => {
+    const all = [
+      { name: "nginx-full", installed: false, denied: false },
+      { name: "ariang-nginx", installed: false, denied: false },
+      { name: "luci-nginx", installed: false, denied: false },
+      { name: "haproxy", installed: false, denied: false },
+      { name: "busybox", installed: true, denied: true },
+      { name: "wireguard-tools", installed: true, denied: false },
+      { name: "tailscale", installed: false, denied: false },
+    ];
+    const term = q.trim().toLowerCase();
+    const results = term ? all.filter((p) => p.name.includes(term)) : all.filter((p) => p.installed);
+    return { query: q, results, total: results.length, truncated: false, installed: 2 };
+  },
+  installAnyPackage: async (name: string) => {
+    await wait(300, 700);
+    return { query: name, results: [{ name, installed: true, denied: false }], total: 1, truncated: false, installed: 3 };
+  },
+  removeAnyPackage: async (name: string) => {
+    await wait(300, 700);
+    return { query: name, results: [{ name, installed: false, denied: false }], total: 1, truncated: false, installed: 2 };
+  },
   wizardPackages: async (ids) => {
     await wait(800, 1500);
     for (const p of state.optionalPkgs) if (ids.includes(p.id)) p.installed = true;

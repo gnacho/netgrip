@@ -10,6 +10,7 @@ import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
 import { LedsPage } from "./Leds";
+import { AppsPage } from "./Apps";
 import { IdentityCard } from "../components/system/IdentityCard";
 import { IntegrationsCard } from "../components/system/IntegrationsCard";
 import { NetPulseCard } from "../components/system/NetPulseCard";
@@ -40,6 +41,7 @@ const SYSTEM_TABS = [
   { id: "access", labelKey: "system.tabAccess" },
   { id: "device", labelKey: "system.tabDevice" },
   { id: "updates", labelKey: "system.tabUpdates" },
+  { id: "apps", labelKey: "system.tabApps" },
 ] as const;
 
 type SystemTab = (typeof SYSTEM_TABS)[number]["id"];
@@ -136,6 +138,11 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             onChange={onUpdateChange}
           />
           <IdentityCard index={1} board={board} />
+        </section>
+
+        {/* Apps (#746): catálogo curado en un clic y el feed entero por nombre. */}
+        <section className={sectionClass("apps")}>
+          <AppsPage />
         </section>
       </div>
     </div>

@@ -677,6 +677,16 @@ const realApi = {
       body: JSON.stringify(cfg),
     }),
   packages: () => request<{ upgradable: import("./types").PkgUpgrade[] }>("/api/packages"),
+  searchPackages: (q: string) =>
+    request<import("./types").PkgSearch>(`/api/packages/all?q=${encodeURIComponent(q)}`),
+  installAnyPackage: (name: string) =>
+    request<import("./types").PkgSearch>("/api/packages/all/install", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    }),
+  removeAnyPackage: (name: string) =>
+    request<import("./types").PkgSearch>("/api/packages/all/remove", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    }),
   optionalPackages: () =>
     request<{ packages: import("./types").OptionalPackage[] }>("/api/packages/optional"),
   wizardPackages: (ids: string[]) =>

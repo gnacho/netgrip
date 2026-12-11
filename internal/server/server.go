@@ -242,6 +242,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/packages/optional", s.requireAuth(s.handleOptionalPackagesGet))
 	s.mux.HandleFunc("POST /api/packages/upgrade", s.requireAuth(s.handlePackageUpgrade))
 	s.mux.HandleFunc("POST /api/packages/remove", s.requireAuth(s.handlePackagesRemove))
+	s.mux.HandleFunc("GET /api/packages/all", s.requireAuth(s.handlePackagesAll))
+	s.mux.HandleFunc("POST /api/packages/all/install", s.requireAuth(s.handlePackagesAllInstall))
+	s.mux.HandleFunc("POST /api/packages/all/remove", s.requireAuth(s.handlePackagesAllRemove))
 	s.mux.HandleFunc("GET /api/iotwifi", s.requireAuth(s.handleIoTGet))
 	s.mux.HandleFunc("POST /api/iotwifi", s.requireAuth(s.handleIoTSet))
 	s.mux.HandleFunc("GET /api/portforward", s.requireAuth(s.handleFwdGet))
@@ -2049,6 +2052,40 @@ func (s *Server) handleOVPNHostSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, modules.ProbeOVPN())
+}
+
+func (s *Server) handlePackagesAll(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, modules.SearchPackages(r.URL.Query().Get("q")))
+}
+
+func (s *Server) handlePackagesAllInstall(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.InstallPackageAny(body.Name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.SearchPackages(body.Name))
+}
+
+func (s *Server) handlePackagesAllRemove(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.RemovePackageAny(body.Name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.SearchPackages(body.Name))
 }
 
 func (s *Server) handlePackagesGet(w http.ResponseWriter, _ *http.Request) {
