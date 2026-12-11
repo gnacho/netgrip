@@ -34,7 +34,7 @@ func TestOptionalCatalogCoversServices(t *testing.T) {
 	want := []string{
 		"wireguard-tools", "kmod-wireguard", "ddns-scripts",
 		"openvpn-openssl", "openvpn-easy-rsa", "sqm-scripts",
-		"nlbwmon", "tailscale", "adguardhome",
+		"nlbwmon", "tailscale", "adguardhome", "travelmate",
 	}
 	have := map[string]bool{}
 	for _, e := range optionalCatalog {

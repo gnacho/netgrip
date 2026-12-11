@@ -293,7 +293,11 @@ export default {
     hidden: "red oculta",
     pick: "Usar",
     notInstalledTitle: "Falta travelmate",
-    notInstalledBody: "El repetidor usa travelmate del feed de OpenWrt. Instálalo desde Servicios y vuelve a esta página.",
+    notInstalledBody: "El repetidor usa travelmate del feed de OpenWrt. Se instala desde aquí mismo, sin salir de esta página.",
+    install: "Instalar travelmate",
+    installDone: "travelmate instalado.",
+    installFailed: "No se pudo instalar travelmate.",
+    installUnavailable: "Tu firmware no publica travelmate en sus feeds, así que NetGrip no puede instalarlo en este router.",
   },
   thermal: {
     title: "Temperatura y ventilador",

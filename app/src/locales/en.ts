@@ -294,7 +294,11 @@ export default {
     hidden: "hidden network",
     pick: "Use",
     notInstalledTitle: "travelmate is missing",
-    notInstalledBody: "The repeater runs on travelmate from the OpenWrt feed. Install it from Services and come back.",
+    notInstalledBody: "The repeater runs on travelmate from the OpenWrt feed. It installs from here, without leaving this page.",
+    install: "Install travelmate",
+    installDone: "travelmate installed.",
+    installFailed: "travelmate could not be installed.",
+    installUnavailable: "Your firmware does not publish travelmate in its feeds, so NetGrip cannot install it on this router.",
   },
   thermal: {
     title: "Temperature and fan",
