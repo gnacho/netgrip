@@ -41,6 +41,7 @@
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
+//   UCIChangesProbe          GET /api/uci/changes
 
 export interface AcmeCert {
   section: string;
@@ -641,6 +642,23 @@ export interface TracerouteResult {
   host: string;
   hops: TraceHop[];
   missing_tool?: string;
+}
+
+export interface UCIChange {
+  config: string;
+  section?: string;
+  option?: string;
+  action: "set" | "delete" | "add" | "remove";
+  staged?: string;
+  current?: string;
+}
+
+/** GET /api/uci/changes */
+export interface UCIChangesProbe {
+  changes: UCIChange[];
+  configs: string[];
+  truncated?: boolean;
+  read_error?: string;
 }
 
 export interface UpnpLease {

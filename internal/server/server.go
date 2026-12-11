@@ -338,6 +338,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/config/confirm", s.requireAuth(s.handleConfirmStatus))
 	s.mux.HandleFunc("POST /api/config/confirm", s.requireAuth(s.handleConfirmKeep))
 	s.mux.HandleFunc("POST /api/config/confirm/rollback", s.requireAuth(s.handleConfirmRevert))
+	// Pending UCI changes left by another session, surfaced before NetGrip
+	// commits the same config and sweeps them along.
+	s.mux.HandleFunc("GET /api/uci/changes", s.requireAuth(s.handleUCIChanges))
 	s.mux.HandleFunc("POST /api/ports/bounce", s.requireAuth(s.handlePortBounce))
 	s.mux.HandleFunc("POST /api/ports/block", s.requireAuth(s.handlePortBlock))
 	s.mux.HandleFunc("GET /api/ports/roles", s.requireAuth(s.handlePortRolesGet))

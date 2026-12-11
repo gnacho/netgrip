@@ -66,6 +66,8 @@ export type {
   TLSCertsProbe,
   TraceHop,
   TracerouteResult,
+  UCIChange,
+  UCIChangesProbe,
   UpnpLease,
   UpnpProbe,
   UpnpRule,

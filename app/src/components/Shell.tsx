@@ -7,6 +7,7 @@ import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6P
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
 import { AnnouncementBanner } from "./AnnouncementBanner";
+import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
 import { Banner, Button, Drawer, Pill, ThemeToggle, ToastProvider } from "./ui";
 import { Logo } from "./ui/illustrations";
 import { Overview } from "../pages/Overview";
@@ -594,6 +595,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           {demoBanner}
           {updateBanner}
           <AnnouncementBanner />
+          <ExternalChangesBanner />
           {pageContent}
         </main>
       </div>

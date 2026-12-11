@@ -25,6 +25,27 @@ export default {
     demoDivider: "No {{machine}} at hand?",
     viewDemo: "View demo",
   },
+  uciChanges: {
+    banner: "Unapplied changes from another session: {{count}} in {{configs}}. They would ride along with the next NetGrip save in that section.",
+    review: "Review changes",
+    title: "Pending changes from another session",
+    hint: "These changes sit in UCI unapplied and are not NetGrip's: another session left them here. NetGrip only applies what it writes, but saving in the same section would commit them along with it.",
+    truncated: "There are more changes than the ones shown.",
+    willSet: "would become {{value}}",
+    willRemove: "would be removed (now {{value}})",
+    beforeAfter: "{{before}} → {{after}}",
+    action: {
+      set: "set",
+      delete: "delete",
+      add: "list add",
+      remove: "list remove",
+    },
+  },
+  unsaved: {
+    title: "Unsaved changes",
+    consequence: "Leaving now drops the edits in this form and nothing is applied to the router.",
+    discard: "Leave without saving",
+  },
   nav: {
     logout: "Log out",
     refresh: "Refresh",
@@ -62,6 +83,14 @@ export default {
     },
     group: {
       connection: "Connection",
+      services: "Services",
+      system: "System",
+    },
+    hub: {
+      wifi: "Wi-Fi",
+      internet: "Internet",
+      lan: "Local network",
+      security: "Security",
       services: "Services",
       system: "System",
     },

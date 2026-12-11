@@ -25,6 +25,27 @@ export default {
     demoDivider: "¿Sin {{machine}} a mano?",
     viewDemo: "Ver demo",
   },
+  uciChanges: {
+    banner: "Cambios sin aplicar de otra sesión: {{count}} en {{configs}}. Se irían con el próximo guardado de NetGrip en esa sección.",
+    review: "Ver cambios",
+    title: "Cambios pendientes de otra sesión",
+    hint: "Estos cambios están en UCI sin aplicar y no son de NetGrip: los dejó LuCI, una consola u otra sesión. NetGrip solo aplica lo que escribe, pero al guardar en la misma sección se los llevaría por delante.",
+    truncated: "Hay más cambios de los que se muestran.",
+    willSet: "quedaría en {{value}}",
+    willRemove: "se quitaría (ahora {{value}})",
+    beforeAfter: "{{before}} → {{after}}",
+    action: {
+      set: "asignar",
+      delete: "borrar",
+      add: "añadir a lista",
+      remove: "quitar de lista",
+    },
+  },
+  unsaved: {
+    title: "Cambios sin guardar",
+    consequence: "Si sales ahora, este formulario pierde lo que has cambiado y no se aplicará nada al router.",
+    discard: "Salir sin guardar",
+  },
   nav: {
     logout: "Salir",
     refresh: "Refrescar",
@@ -62,6 +83,14 @@ export default {
     },
     group: {
       connection: "Conexión",
+      services: "Servicios",
+      system: "Sistema",
+    },
+    hub: {
+      wifi: "Wi-Fi",
+      internet: "Internet",
+      lan: "Red local",
+      security: "Seguridad",
       services: "Servicios",
       system: "Sistema",
     },

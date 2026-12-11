@@ -775,6 +775,8 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     }),
+  uciChanges: () =>
+    request<import("./types").UCIChangesProbe>("/api/uci/changes"),
   bouncePort: (iface: string) =>
     request<{ iface: string; ok: boolean }>("/api/ports/bounce", {
       method: "POST",
