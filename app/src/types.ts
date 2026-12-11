@@ -95,6 +95,12 @@ export interface SystemInfo {
   load: number[];
   memory: { total: number; free: number; available: number; cached: number; buffered: number };
   root: { total: number; free: number };
+  // /tmp filesystem. On OpenWrt /tmp is tmpfs (RAM), so a full /tmp is a
+  // full-RAM situation; the panel must not report free memory while the
+  // kernel is OOM-killing processes (#1183).
+  tmpfs: { total: number; used: number; free: number; warning: boolean };
+  // tmpfs-backed shared memory (from /proc/meminfo "Shmem:"), in bytes.
+  shmem: number;
 }
 
 // Disk cleanup assistant (#1169): one category of overlay usage.

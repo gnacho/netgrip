@@ -44,6 +44,11 @@ export function MemoryDetailModal({ system, open, onClose }: {
     { key: "memFree", bytes: m.free, cls: "bg-faint" },
   ] : [];
 
+  const tmpfs = info?.tmpfs;
+  const tmpfsUsedPct = tmpfs && tmpfs.total > 0 ? Math.round((tmpfs.used / tmpfs.total) * 100) : 0;
+  const shmem = info?.shmem ?? 0;
+  const shmemSignificant = total > 0 && shmem > total / 20;
+
   return (
     <Modal open={open} onClose={onClose} wide title={t("overview.memDetailTitle")}>
       {!m ? <SkeletonRows rows={4} /> : (
@@ -70,6 +75,29 @@ export function MemoryDetailModal({ system, open, onClose }: {
           <p className="mt-2 text-caption text-faint">
             {t("overview.memTotal", { total: fmtBytes(total) })}
           </p>
+
+          {tmpfs && tmpfs.total > 0 && (
+            <div className="mt-3 border-t border-border/50 pt-3">
+              <div className="flex items-center gap-3 text-caption">
+                <span className="w-36 shrink-0 text-muted">{t("overview.tmpfs")}</span>
+                <div className="h-2.5 flex-1 rounded-full bg-surface-2 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${tmpfs.warning ? "bg-warn" : "bg-accent"}`}
+                    style={{ width: `${Math.min(100, tmpfsUsedPct)}%` }}
+                  />
+                </div>
+                <span className="w-20 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {fmtBytes(tmpfs.used)}
+                </span>
+                <span className="w-12 text-right text-faint" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {tmpfsUsedPct}%
+                </span>
+              </div>
+              {shmemSignificant && (
+                <p className="mt-2 text-caption text-muted">{t("overview.memTmpfsHint", { shmem: fmtBytes(shmem) })}</p>
+              )}
+            </div>
+          )}
 
           {memProcs.length > 0 && (
             <div className="mt-4 border-t border-border/50 pt-3">
