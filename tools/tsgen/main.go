@@ -73,6 +73,7 @@ var registry = []entry{
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
 	{Value: modules.UpnpProbe{}, Endpoint: "GET /api/upnp"},
 	{Value: modules.MeshProbe{}, Endpoint: "GET /api/mesh"},
+	{Value: modules.ReleaseSupportProbe{}, Endpoint: "GET /api/release-support"},
 	{Value: modules.LEDEditProbe{}, Endpoint: "GET /api/leds/edit"},
 	{Value: modules.PkgSearch{}, Endpoint: "GET /api/packages/all"},
 	{Value: modules.StorageProbe{}, Endpoint: "GET /api/storage"},

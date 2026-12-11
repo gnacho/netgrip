@@ -837,6 +837,7 @@ const realApi = {
   /** Version of the process answering right now (#891): an open tab compares
    *  it with the one it loaded with and reloads when the binary changed. */
   version: () => request<{ version: string }>("/api/version"),
+  releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
   selfUpdateCheck: () =>
     request<import("./types").SelfUpdateCheck>("/api/selfupdate"),
   selfUpdateApply: () =>
