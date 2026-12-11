@@ -12,6 +12,44 @@ import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 
+/** Quick filters above the list. Counts are totals, so the numbers do not
+ *  move while the search box narrows the table. */
+type ClientFilter = "all" | "wifi" | "cable" | "rules" | "blocked";
+
+function matchesFilter(c: Client, filter: ClientFilter): boolean {
+  switch (filter) {
+    case "wifi": return c.type !== "cable";
+    case "cable": return c.type === "cable";
+    // Any per-device rule: parental schedule, quota or a temporary block.
+    case "rules": return Boolean(c.parental_next || c.parental_blocked || c.quota_limit);
+    case "blocked": return Boolean(c.blocked || c.blocked_on?.length || c.parental_blocked);
+    default: return true;
+  }
+}
+
+function FilterChip({ active, label, count, onClick }: {
+  active: boolean;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-small ring-focus
+        transition-colors duration-[var(--dur-fast)]
+        ${active
+          ? "border-accent bg-accent text-white"
+          : "border-border bg-surface text-muted hover:text-text hover:bg-surface-2"}`}
+    >
+      <span>{label}</span>
+      <span className="tabular-nums opacity-80">{count}</span>
+    </button>
+  );
+}
+
 function fmtDateTime(ts: number): string {
   const d = new Date(ts * 1000);
   return d.toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -136,6 +174,7 @@ export function ClientsPage() {
   const [rates, setRates] = useState<Record<string, { rx: number; tx: number }>>({});
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ClientFilter>("all");
   // IP ascending is the default view (#1002): it is the order used to find a
   // device, and the name of a client that has no reservation is its MAC.
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "ip", dir: "asc" });
@@ -230,17 +269,32 @@ export function ClientsPage() {
     if (detailTarget) { void loadQos(); void loadQuota(); }
   }, [detailTarget, loadQos, loadQuota]);
 
+  const counts = useMemo(() => {
+    const out = { all: 0, wifi: 0, cable: 0, rules: 0, blocked: 0 };
+    for (const c of clients ?? []) {
+      out.all += 1;
+      if (c.type === "cable") out.cable += 1;
+      else out.wifi += 1;
+      if (matchesFilter(c, "rules")) out.rules += 1;
+      if (matchesFilter(c, "blocked")) out.blocked += 1;
+    }
+    return out;
+  }, [clients]);
+
+  const filtering = filter !== "all" || query.trim() !== "";
+
   const filtered = useMemo(() => {
     if (!clients) return undefined;
+    const byFilter = clients.filter((c) => matchesFilter(c, filter));
     const q = query.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) =>
+    if (!q) return byFilter;
+    return byFilter.filter((c) =>
       c.name.toLowerCase().includes(q) ||
       (c.ip ?? "").includes(q) ||
       c.mac.toLowerCase().includes(q) ||
       (c.device_type ?? "").includes(q)
     );
-  }, [clients, query]);
+  }, [clients, query, filter]);
 
   const sorted = useMemo(() => {
     if (!filtered) return undefined;
@@ -429,12 +483,27 @@ export function ClientsPage() {
               placeholder={t("clients.search")} className="pl-8" aria-label={t("clients.search")} />
           </div>
         </div>}>
+        {clients && clients.length > 0 && (
+          <div role="group" aria-label={t("clients.filtersLabel")}
+            className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <FilterChip active={filter === "all"} label={t("clients.filterAll")} count={counts.all} onClick={() => setFilter("all")} />
+            <FilterChip active={filter === "wifi"} label={t("clients.filterWifi")} count={counts.wifi} onClick={() => setFilter("wifi")} />
+            <FilterChip active={filter === "cable"} label={t("clients.filterCable")} count={counts.cable} onClick={() => setFilter("cable")} />
+            <FilterChip active={filter === "rules"} label={t("clients.filterRules")} count={counts.rules} onClick={() => setFilter("rules")} />
+            <FilterChip active={filter === "blocked"} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => setFilter("blocked")} />
+          </div>
+        )}
         {error ? (
           <EmptyState small title={t("common.loadError")} action={<Button variant="secondary" size="sm" onClick={load}>{t("common.retry")}</Button>} />
         ) : !sorted ? (
           <SkeletonRows rows={4} />
         ) : sorted.length === 0 ? (
-          <EmptyState illustration={<IlluDevices size={120} />} title={t("overview.devicesEmpty")} body={t("overview.devicesEmptyBody")} />
+          filtering ? (
+            <EmptyState small title={t("clients.filterEmpty")} body={t("clients.filterEmptyBody")}
+              action={<Button variant="secondary" size="sm" onClick={() => { setFilter("all"); setQuery(""); }}>{t("clients.filterClear")}</Button>} />
+          ) : (
+            <EmptyState illustration={<IlluDevices size={120} />} title={t("overview.devicesEmpty")} body={t("overview.devicesEmptyBody")} />
+          )
         ) : (
           <>
             {desktop ? (
