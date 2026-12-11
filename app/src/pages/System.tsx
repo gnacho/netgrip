@@ -9,6 +9,7 @@ import { CapabilitiesCard } from "../components/system/CapabilitiesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
+import { LedsPage } from "./Leds";
 import { IdentityCard } from "../components/system/IdentityCard";
 import { IntegrationsCard } from "../components/system/IntegrationsCard";
 import { NetPulseCard } from "../components/system/NetPulseCard";
@@ -128,6 +129,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
           <WhatsNewCard index={0} />
           <SelfUpdateCard index={1} />
           <ApkTrustCard index={2} />
+          <LedsPage />
           <UpdateCard
             board={board}
             update={update}

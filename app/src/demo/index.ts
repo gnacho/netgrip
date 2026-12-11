@@ -535,6 +535,32 @@ export const demoApi: typeof api = {
     return write(state.ts);
   },
   guestwifi: () => get(state.guest),
+  ledsEdit: () => get({
+    applicable: true,
+    leds: [
+      { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: 1, on: true },
+      { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: 1, on: true },
+      { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: 1, on: true },
+      { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", brightness: 0, on: false },
+    ],
+    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+    devices: ["lan1", "lan2", "wan", "br-lan"],
+  }),
+  setLeds: async (body: { patches: Array<Record<string, unknown>>; off?: boolean }) => {
+    await wait(300, 700);
+    const state = {
+      applicable: true,
+      leds: [
+        { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", brightness: body.off ? 0 : 0, on: false },
+      ],
+      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+      devices: ["lan1", "lan2", "wan", "br-lan"],
+    };
+    return { status: "applied" as const, rolled_back: false, state };
+  },
   mesh: () => get({
     applicable: true,
     supported: true,

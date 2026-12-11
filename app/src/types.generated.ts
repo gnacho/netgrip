@@ -20,6 +20,7 @@
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
 //   MeshProbe                GET /api/mesh
+//   LEDEditProbe             GET /api/leds/edit
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
@@ -321,6 +322,16 @@ export interface DNSResult {
   missing_tool?: string;
 }
 
+export interface DeviceLED {
+  section: string;
+  name: string;
+  sysfs: string;
+  trigger?: string;
+  dev?: string;
+  brightness: number;
+  on?: boolean;
+}
+
 export interface DohProvider {
   id: string;
   url: string;
@@ -407,6 +418,14 @@ export interface LANRiskReport {
   dhcp_disabled: boolean;
   new_url?: string;
   warnings: string[];
+}
+
+/** GET /api/leds/edit */
+export interface LEDEditProbe {
+  applicable: boolean;
+  leds: DeviceLED[];
+  triggers: Record<string, string[]>;
+  devices: string[];
 }
 
 export interface MACACLPort {

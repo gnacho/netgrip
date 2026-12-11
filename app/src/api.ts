@@ -603,6 +603,13 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
+  ledsEdit: () => request<import("./types").LEDEditProbe>("/api/leds/edit"),
+  setLeds: (body: { patches: Array<Record<string, unknown>>; off?: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").LEDEditProbe>>("/api/leds/edit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   captiveportal: () => request<import("./types").CaptivePortalProbe>("/api/captiveportal"),
   setCaptiveportal: (cfg: {
     enabled: boolean;

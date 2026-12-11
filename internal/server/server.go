@@ -455,6 +455,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
 	s.mux.HandleFunc("GET /api/leds", s.requireAuth(s.handleLEDs))
+	s.mux.HandleFunc("GET /api/leds/edit", s.requireAuth(s.handleLEDEditGet))
+	s.mux.HandleFunc("POST /api/leds/edit", s.requireAuth(s.handleLEDEditSet))
 	s.mux.HandleFunc("POST /api/diagnostics", s.requireAuth(s.handleDiagnosticsRun))
 	s.mux.HandleFunc("GET /api/speedtest", s.requireAuth(s.handleSpeedTestStatus))
 	s.mux.HandleFunc("POST /api/speedtest", s.requireAuth(s.handleSpeedTestStart))
@@ -5318,4 +5320,21 @@ func (s *Server) handleDeviceLogs(w http.ResponseWriter, r *http.Request) {
 // and the indication with it.
 func (s *Server) handleLEDs(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeLEDs())
+}
+
+func (s *Server) handleLEDEditGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeLEDEdit())
+}
+
+func (s *Server) handleLEDEditSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Patches []modules.LEDPatch `json:"patches"`
+		Off     *bool              `json:"off,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetLEDs(body.Patches, body.Off)
+	writeModuleResult(w, probe, rolledBack, err)
 }

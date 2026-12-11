@@ -72,6 +72,8 @@ export type {
   UpnpLease,
   UpnpProbe,
   MeshProbe,
+  LEDEditProbe,
+  DeviceLED,
   UpnpRule,
   WANConfig,
   WanStatus,
