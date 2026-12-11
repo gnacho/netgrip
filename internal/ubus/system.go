@@ -141,8 +141,8 @@ func statTmpfs() TmpfsInfo {
 	if err := syscall.Statfs(tmpfsPath, &st); err != nil {
 		return TmpfsInfo{}
 	}
-	total := safeBytes(st.Bsize, st.Blocks)
-	free := safeBytes(st.Bsize, st.Bfree)
+	total := safeBytes(int64(st.Bsize), st.Blocks)
+	free := safeBytes(int64(st.Bsize), st.Bfree)
 	used := total - free
 	if used < 0 {
 		used = 0
