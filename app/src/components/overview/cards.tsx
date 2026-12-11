@@ -462,6 +462,12 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
   const memPct = system ? Math.round((used / system.memory.total) * 100) : 0;
   const freePct = system ? Math.round((system.root.free / system.root.total) * 100) : 0;
   const flashTone = freePct <= 10 ? "danger" : freePct <= 20 ? "warn" : "ok";
+  // /tmp is tmpfs (RAM) on OpenWrt, so its usage is real memory pressure
+  // (#1183). The warning threshold belongs to the backend (`warning`); here we
+  // only mirror that boolean and compute the percentage for the bar.
+  const tmpfs = system?.tmpfs;
+  const tmpfsUsedPct = tmpfs && tmpfs.total > 0 ? Math.round((tmpfs.used / tmpfs.total) * 100) : 0;
+  const tmpfsWarn = Boolean(tmpfs?.warning);
   const panelClass = "min-w-0 border-t border-border pt-4 first:border-t-0 first:pt-0 md:border-l md:border-t-0 md:pl-5 md:pt-0 md:first:border-l-0 md:first:pl-0";
 
   return (
@@ -528,6 +534,25 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
                 <p className="stat-md">{fmtMB(used)} / {fmtMB(system.memory.total)}</p>
                 <p className="text-caption text-muted mt-1">{t("overview.memByProc")}</p>
               </div>
+            </div>
+          )}
+          {tmpfs && tmpfs.total > 0 && (
+            <div className="mt-3">
+              <div className="flex items-center gap-3 text-caption">
+                <span className="w-16 shrink-0 text-muted">{t("overview.tmpfs")}</span>
+                <div className="h-2 flex-1 rounded-full bg-surface-2 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${tmpfsWarn ? "bg-warn" : "bg-accent"}`}
+                    style={{ width: `${Math.min(100, tmpfsUsedPct)}%` }}
+                  />
+                </div>
+                <span className="w-9 text-right text-faint" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {tmpfsUsedPct}%
+                </span>
+              </div>
+              {tmpfsWarn && (
+                <Banner tone="warn" className="mt-2">{t("overview.tmpfsWarn", { pct: tmpfsUsedPct })}</Banner>
+              )}
             </div>
           )}
         </div>
