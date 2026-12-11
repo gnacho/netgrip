@@ -34,6 +34,7 @@ export type Page =
   | "dpi"
   | "protection"
   | "vpn"
+  | "dmz"
   | "quality"
   | "ddns"
   | "lanservices";
@@ -50,7 +51,7 @@ export interface Hub {
 export const HUBS: Hub[] = [
   { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "repeater"] },
   { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb"] },
-  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "vpn"] },
+  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "dmz", "upnp", "vpn"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },
 ];
 
@@ -77,7 +78,7 @@ export const OFF_MENU_PAGES: Page[] = ["processes", "startup", "terminal", "cert
 /** Pages no longer in the menu that live inside another one: opening their
  *  hash opens the container and scrolls to the block (#628). The mapping
  *  itself lives in Shell because it carries anchors. */
-export const COMPOSED_PAGES: Page[] = ["wan", "forwards", "upnp", "dpi", "banip"];
+export const COMPOSED_PAGES: Page[] = ["wan", "forwards", "dpi", "banip"];
 
 export function hubById(id: string): Hub | undefined {
   return HUBS.find((h) => h.id === id);

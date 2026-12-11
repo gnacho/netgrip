@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -20,6 +20,8 @@ import { L2ClientsPage } from "../pages/L2Clients";
 import { WifiPage } from "../pages/Wifi";
 import { InternetPage } from "../pages/Internet";
 import { TrafficRulesPage } from "../pages/TrafficRules";
+import { DmzPage } from "../pages/Dmz";
+import { UpnpPage } from "../pages/Upnp";
 import { Ports } from "../pages/Ports";
 import { System } from "../pages/System";
 import { LanPage } from "../pages/Lan";
@@ -46,6 +48,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   wifi: Wifi,
   lan: Network,
   trafficrules: ShieldAlert,
+  dmz: ShieldOff,
   banip: ShieldBan,
   upnp: ArrowLeftRight,
   ports: ArrowLeftRight,
@@ -102,7 +105,6 @@ const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: st
 const COMPOSED_PAGE: Partial<Record<Page, { page: Page; anchor?: string }>> = {
   wan: { page: "internet", anchor: "page-wan" },
   forwards: { page: "lanservices", anchor: "page-forwards" },
-  upnp: { page: "internet", anchor: "page-upnp" },
   dpi: { page: "internet", anchor: "page-dpi" },
   banip: { page: "protection", anchor: "page-banip" },
 };
@@ -601,6 +603,8 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       )}
       {activePage === "coverage" && <ChannelsPage aps={usteerAps} onOpenWifi={() => navigateTo("wifi")} />}
       {activePage === "trafficrules" && <TrafficRulesPage />}
+      {activePage === "dmz" && <DmzPage />}
+      {activePage === "upnp" && <UpnpPage />}
       {activePage === "wifi" && (
         <WifiPage iot={iot} onIotChange={setIot} guest={guest} onGuestChange={setGuest} />
       )}

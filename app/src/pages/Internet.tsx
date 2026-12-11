@@ -1,7 +1,6 @@
 import type { MultiWanProbe } from "../types";
 import { WanPage } from "./Wan";
 import { DpiPage } from "./Dpi";
-import { UpnpPage } from "./Upnp";
 
 /**
  * Internet (#487): la pantalla de salida a Internet para la puerta de enlace.
@@ -23,9 +22,6 @@ export function InternetPage({ mwan, onMwanChange }: {
           enlazar a su sección concreta (#628). */}
       <div id="page-wan"><WanPage mwan={mwan} onMwanChange={onMwanChange} hideMode /></div>
       <div id="page-dpi"><DpiPage /></div>
-      {/* UPnP goes last (#790): it is the least used block of the page and,
-          when miniupnpd is missing, all it shows is an install prompt. */}
-      <div id="page-upnp"><UpnpPage /></div>
     </div>
   );
 }
