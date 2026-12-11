@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Cable, Lock, Pencil, Zap } from "lucide-react";
 import { api } from "../../api";
@@ -76,6 +76,61 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
       // Sin datos de switch (router/AP) el chasis funciona igual, sin detalle.
     }
   }, []);
+
+  // Port LEDs follow traffic, like the ones on the RJ45: the router already
+  // polls /api/ethports, so two reads of the counters tell which ports moved
+  // bytes since the last one. Only activity lights the LED; a quiet port stays
+  // solid instead of blinking on a loop that meant nothing.
+  // Light traffic is a few hundred bytes, so a delta taken at a second's
+  // notice would miss almost everything and a busy router would look dead.
+  // The probe that feeds this card refreshes every few seconds, so the LED
+  // reports "moved since the last look": that is the window, and it needs no
+  // constant.
+  const lastCounters = useRef<Map<string, number>>(new Map());
+  // Frame handle that clears the blinking before the next look, so the LED
+  // only pulses while traffic is recent.
+  const ledsOff = useRef(0);
+  useEffect(() => {
+    if (!ports?.length) return;
+    const seen = new Map<string, number>();
+    for (const p of ports) {
+      if (!p.up) continue;
+      seen.set(p.name, p.rx_bytes + p.tx_bytes);
+    }
+    // The first read is the baseline, not traffic. A counter that went
+    // backwards means a reset or a new boot, and that is not traffic either.
+    const moving = new Set<string>();
+    for (const [name, total] of seen) {
+      const before = lastCounters.current.get(name);
+      if (before !== undefined && total > before) moving.add(name);
+    }
+    if (lastCounters.current.size === 0) {
+      lastCounters.current = seen;
+      return;
+    }
+    lastCounters.current = seen;
+    // No React state update: this card is on the overview, and re-rendering
+    // the whole dashboard every few seconds is not worth a blinking LED. The
+    // DOM write waits for the paint: inside this effect the nodes still carry
+    // the previous render, and toggling a brand new node would do nothing.
+    cancelAnimationFrame(ledsOff.current);
+    requestAnimationFrame(() => {
+      for (const el of document.querySelectorAll<HTMLElement>("[data-led-port]")) {
+        el.classList.toggle("is-active", moving.has(el.dataset.ledPort ?? ""));
+      }
+    });
+    // Without sampling, every window would have something moving and the LED
+    // would blink forever, which is exactly the decorative loop this replaces.
+    // It goes off on its own unless the next look says otherwise.
+    ledsOff.current = requestAnimationFrame(() => {
+      ledsOff.current = requestAnimationFrame(() => {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-led-port]")) {
+          el.classList.remove("is-active");
+        }
+      });
+    });
+    return () => {};
+  }, [ports]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -172,6 +227,8 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
     return { tone: "danger", bars: 2, label: `${p.speed_mbps}M` };
   };
   const tierBar = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", off: "bg-border" } as const;
+  // Same colours as the speed bars, read by the LED halo through --led.
+  const LED_COLOR = { ok: "var(--color-ok)", warn: "var(--color-warn)", danger: "var(--color-danger)", off: "var(--color-border-strong)" } as const;
 
   return (
     <Card index={index} id="puertos" className={className}
@@ -218,7 +275,12 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
                       El badge PoE va en la esquina del icono. */}
                   <span className="flex w-10 items-center justify-between px-1" aria-hidden="true">
                     <span className={`h-1.5 w-1.5 rounded-full ${led}`} />
-                    <span className={`h-1.5 w-1.5 rounded-full ${led} ${p.up ? "animate-pulse-dot" : ""}`} />
+                    {/* Activity LED: breathes while the port is up and blinks
+                        with traffic, like the physical one. The link LED on
+                        the left keeps its steady colour. */}
+                    <span data-led-port={p.name}
+                      style={{ "--led": LED_COLOR[tier.tone] } as CSSProperties}
+                      className={`h-1.5 w-1.5 rounded-full ${led} ${p.up ? "led-activity" : ""}`} />
                   </span>
                   <span className={`relative h-10 w-10 rounded-sm border-2 ${p.up ? "border-border-strong bg-surface" : "border-border bg-surface-2"}`} aria-hidden="true">
                     <span className="absolute inset-x-[6px] top-[4px] flex justify-between">

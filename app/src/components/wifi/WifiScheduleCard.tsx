@@ -74,9 +74,14 @@ export function WifiScheduleCard({ ifaces, index = 3 }: { ifaces: WifiUI[]; inde
               open={open === st.section}
               busy={busySec === st.section}
               onToggleOpen={() => setOpen(open === st.section ? undefined : st.section)}
-              onToggleEnabled={(v) =>
-                persist({ section: st.section, enabled: v, days: sched?.days ?? DAYS, start: sched?.start ?? "23:00", end: sched?.end ?? "07:00", paused: sched?.paused ?? false })
-              }
+              // Turning a schedule on opens its editor (there is nothing to
+              // set otherwise). Turning it off collapses it: a disabled
+              // schedule has no times to edit, and leaving the form open
+              // suggests it still applies.
+              onToggleEnabled={(v) => {
+                setOpen(v ? st.section : (open === st.section ? undefined : open));
+                void persist({ section: st.section, enabled: v, days: sched?.days ?? DAYS, start: sched?.start ?? "23:00", end: sched?.end ?? "07:00", paused: sched?.paused ?? false });
+              }}
               onSave={(days, start, end) =>
                 persist({ section: st.section, enabled: true, days, start, end, paused: sched?.paused ?? false })
               }
@@ -132,13 +137,17 @@ function ScheduleRow({ state, open, busy, onToggleOpen, onToggleEnabled, onSave,
         {!state.disabled && !state.off_by_schedule && <Pill tone="ok">{t("wifi.broadcasting")}</Pill>}
         {state.disabled && !state.off_by_schedule && <Pill tone="muted">{t("wifi.bandOff")}</Pill>}
         <Toggle checked={sched?.enabled ?? false} onChange={onToggleEnabled} label={t("wifi.scheduleToggle")} busy={busy} />
-        <button type="button" onClick={onToggleOpen} aria-expanded={open}
-          className="text-caption text-muted hover:text-text ring-focus rounded-sm">
-          {open ? t("common.close") : t("wifi.scheduleEdit")}
-        </button>
+        {/* Expand is only offered while the schedule is on: with it off there
+            is no franja to edit, and the toggle is the whole story. */}
+        {sched?.enabled && (
+          <button type="button" onClick={onToggleOpen} aria-expanded={open}
+            className="text-caption text-muted hover:text-text ring-focus rounded-sm">
+            {open ? t("common.close") : t("wifi.scheduleEdit")}
+          </button>
+        )}
       </div>
 
-      {open && (
+      {open && sched?.enabled && (
         <div className="mt-3 rounded-md border border-border/60 p-3">
           <div className="flex flex-wrap gap-1.5 mb-3">
             {DAYS.map((d) => (

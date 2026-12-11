@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Settings2, Split } from "lucide-react";
 import { api } from "../../api";
+import { useUnsavedWhen } from "../../lib/unsaved";
 import type { MultiWanProbe, MultiWanRequest, TrackSensitivity, WanCandidate } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Banner, Button, Card, ConfirmDialog,
@@ -157,6 +158,7 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
     [parsedTrack],
   );
 
+  useUnsavedWhen("wan-multiwan", !!probe && mode !== probe.mode);
   if (probe && !probe.applicable) return null;
 
   const install = () => {

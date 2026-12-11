@@ -25,6 +25,10 @@ const demoArm = <V,>(res: T.ModuleResult<V>, confirm?: boolean): T.ModuleResult<
 };
 
 // ── Estado mutable del escenario ──────────────────────────────────────────
+// One fake pending-confirm window on first load, so the rollback dialog has
+// something to show in the demo. Kept out of `state`, it is not real data.
+let demoConfirm: string | undefined;
+let demoConfirmShown = false;
 const state = {
   clients: structuredClone(D.demoClients),
   // Tokens del demo: uno de ejemplo, viewer, para que la tarjeta no abra vacia.
@@ -352,6 +356,9 @@ export const demoApi: typeof api = {
   wwanModem: async () => ({ status: "applied", rolled_back: false, state: { interfaces: [{ name: "wwan0", driver: "qmi_wwan", proto: "qmi", modem: true, up: true, section: "wwanqmi", managed: true }], qmi: true, mbim: true, ppp: true, control_devices: ["/dev/cdc-wdm0"], serials: ["/dev/ttyUSB0"] } }),
   wwanDelete: async () => ({ status: "applied", rolled_back: false, state: { interfaces: [], qmi: true, mbim: true, ppp: true } }),
   capabilities: () => get({ pm: "apk", binaries: { ttyd: true, uqmi: false, umbim: false, comgt: false, snmpwalk: true, snmpset: true, iw: true, iwinfo: true, wg: false, openvpn: false, tc: true, apk: true }, files: { "/etc/config/acme": false, "/sys/class/hwmon": true, "/sys/class/thermal": true }, features: { hwmon_pwm: false, thermal: true } }),
+  // The demo router has nothing staged by another session, so the banner
+  // stays out of the way.
+  uciChanges: async () => ({ changes: [], configs: [] }),
   tls: () => get({ active: { present: true, source: "panel", path: "/etc/netgrip/ssl/cert.pem", subject: "CN=netgrip", issuer: "CN=netgrip", dns_names: ["netgrip.lan"], not_after: Math.floor(Date.now() / 1000) + 365 * 86400, days_left: 365, self_signed: true, trusted: false, trust_error: "x509: certificate signed by unknown authority", fingerprint: "AA:BB:CC" }, panel: { present: true, source: "panel", self_signed: true, trusted: false }, acme_available: false }),
   acme: () => get({ installed: true, service_enabled: true, email: "ops@example.org", certificates: [{ section: "netgrip", domains: ["panel.example.org"], enabled: true, validation: "webroot", staging: false, present: false, trusted: false, panel_uses: false }], log: ["daemon.err acme-acmesh: Fetching http://panel.example.org/.well-known/acme-challenge/xyz: Connection refused"] }),
   acmeIssue: async () => ({ status: "applied", rolled_back: false, state: { installed: true, service_enabled: true, email: "ops@example.org", certificates: [] } }),
@@ -528,6 +535,65 @@ export const demoApi: typeof api = {
     return write(state.ts);
   },
   guestwifi: () => get(state.guest),
+  ledsEdit: () => get({
+    applicable: true,
+    leds: [
+      { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: 1, on: true },
+      { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: 1, on: true },
+      { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: 1, on: true },
+      { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", brightness: 0, on: false },
+    ],
+    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+    devices: ["lan1", "lan2", "wan", "br-lan"],
+  }),
+  setLeds: async (body: { patches: Array<Record<string, unknown>>; off?: boolean }) => {
+    await wait(300, 700);
+    const state = {
+      applicable: true,
+      leds: [
+        { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", brightness: body.off ? 0 : 0, on: false },
+      ],
+      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+      devices: ["lan1", "lan2", "wan", "br-lan"],
+    };
+    return { status: "applied" as const, rolled_back: false, state };
+  },
+  mesh: () => get({
+    applicable: true,
+    supported: true,
+    enabled: true,
+    mesh_id: "casa-mesh",
+    radios: ["radio0", "radio1", "radio2"],
+    interfaces: [
+      { ifname: "phy1-mesh0", mesh_id: "casa-mesh", links: [
+        { mac: "AA:BB:CC:00:11:22", inactive_ms: 0, signal: -52, rx_rate: 13000, tx_rate: 13000 },
+        { mac: "AA:BB:CC:00:33:44", inactive_ms: 0, signal: -67, rx_rate: 8660, tx_rate: 7800 },
+      ] },
+    ],
+    nodes: 2,
+    note: "",
+  }),
+  setMesh: async (cfg: { enabled: boolean; radio: string; mesh_id: string; key?: string; network?: string }) => {
+    await wait(300, 700);
+    return {
+      status: "applied" as const,
+      rolled_back: false,
+      state: {
+        applicable: true, supported: true, enabled: cfg.enabled, mesh_id: cfg.mesh_id,
+        radios: ["radio0", "radio1", "radio2"],
+        interfaces: cfg.enabled
+          ? [{ ifname: "phy1-mesh0", mesh_id: cfg.mesh_id, links: [
+              { mac: "AA:BB:CC:00:11:22", inactive_ms: 0, signal: -52, rx_rate: 13000, tx_rate: 13000 },
+            ] }]
+          : [],
+        nodes: cfg.enabled ? 1 : 0,
+        note: "",
+      },
+    };
+  },
   setGuestwifi: async (cfg) => {
     state.guest.active = cfg.enabled;
     if (cfg.ssid) state.guest.ssid = cfg.ssid;
@@ -917,7 +983,21 @@ export const demoApi: typeof api = {
   },
 
   // puertos
-  ethports: () => get({ ports: D.demoEthPorts }),
+  // Port counters grow on every read for the busy ports and stay put for the
+  // quiet ones, so the panel's LED (which compares two reads) blinks where
+  // there is traffic and stays solid where there is none. The clock starts at
+  // module load: a counter built from Date.now() jumps between reads and the
+  // panel correctly reads that as a reboot, not as traffic.
+  ethports: (() => {
+    let reads = 0;
+    return () => {
+      reads += 1;
+      return get({ ports: D.demoEthPorts.map((p) =>
+        p.name === "lan1" || p.name === "wan"
+          ? { ...p, rx_bytes: p.rx_bytes + reads * 948_213, tx_bytes: p.tx_bytes + reads * 27_011 }
+          : p) });
+    };
+  })(),
   l2clients: () => get(D.demoL2Clients),
   multiwan: () => get(state.mwan),
   setMultiwan: async (req) => {
@@ -1111,6 +1191,28 @@ export const demoApi: typeof api = {
   startUpdate: async () => { await wait(800, 1500); return { started: true, reboot_pending: true }; },
   packages: () => get({ upgradable: state.packages }),
   optionalPackages: () => get({ packages: state.optionalPkgs }),
+  searchPackages: async (q: string) => {
+    const all = [
+      { name: "nginx-full", installed: false, denied: false },
+      { name: "ariang-nginx", installed: false, denied: false },
+      { name: "luci-nginx", installed: false, denied: false },
+      { name: "haproxy", installed: false, denied: false },
+      { name: "busybox", installed: true, denied: true },
+      { name: "wireguard-tools", installed: true, denied: false },
+      { name: "tailscale", installed: false, denied: false },
+    ];
+    const term = q.trim().toLowerCase();
+    const results = term ? all.filter((p) => p.name.includes(term)) : all.filter((p) => p.installed);
+    return { query: q, results, total: results.length, truncated: false, installed: 2 };
+  },
+  installAnyPackage: async (name: string) => {
+    await wait(300, 700);
+    return { query: name, results: [{ name, installed: true, denied: false }], total: 1, truncated: false, installed: 3 };
+  },
+  removeAnyPackage: async (name: string) => {
+    await wait(300, 700);
+    return { query: name, results: [{ name, installed: false, denied: false }], total: 1, truncated: false, installed: 2 };
+  },
   wizardPackages: async (ids) => {
     await wait(800, 1500);
     for (const p of state.optionalPkgs) if (ids.includes(p.id)) p.installed = true;
@@ -1158,14 +1260,25 @@ export const demoApi: typeof api = {
   },
   snapshotDiff: () => get({ diffs: [] }),
   rollbackSnapshot: async () => { await wait(800, 1500); return { status: "ok" }; },
-  confirmStatus: async () => get({ pending: false }),
+  // A demo window on first ask, so the rollback dialog can be seen without
+  // touching a real router: it clears itself on keep/revert.
+  confirmStatus: async () => {
+    if (!demoConfirm && !demoConfirmShown) {
+      demoConfirm = "demo-rollback";
+      demoConfirmShown = true;
+    }
+    if (demoConfirm) return get({ pending: true, id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 90 });
+    return get({ pending: false });
+  },
   confirmKeep: async () => {
     await wait(300, 600);
+    demoConfirm = undefined;
     accessSnapshot = {};
     return { status: "kept" };
   },
   confirmRevert: async () => {
     await wait(300, 600);
+    demoConfirm = undefined;
     if (accessSnapshot.web) state.access.web = accessSnapshot.web;
     if (accessSnapshot.ssh) state.access.ssh = accessSnapshot.ssh;
     accessSnapshot = {};

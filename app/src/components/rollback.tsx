@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Clock } from "lucide-react";
+import { Clock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
-import { Button, IconTile, Modal } from "./ui";
+import { Button, IconTile, Modal, Pill } from "./ui";
 
 export interface PendingConfirm {
   id: string;
@@ -212,18 +212,30 @@ export function RollbackConfirmModal(_props: {
 export function GlobalConfirmRibbon() {
   const { t } = useTranslation();
   const { pending: current, seconds } = usePolledWindow();
+  // The dialog is not a one-off: it opens on a pending change even when the
+  // panel did not move, so the operator sees the countdown instead of only a
+  // narrow ribbon. It can be closed to go on working; the ribbon stays.
   const [dialogDismissed, setDialogDismissed] = useState<string | null>(null);
+  // Length of the window, captured once per pending change so the bar fills
+  // smoothly instead of recomputing its own maximum every tick.
+  const [windowSeconds, setWindowSeconds] = useState(0);
 
+  // Keyed on the id only: the length is latched on the first tick of a window
+  // and must not change while the countdown runs, hence the ignored deps.
   useEffect(() => {
-    // A new window deserves its dialog again.
     setDialogDismissed(null);
+    if (current) setWindowSeconds((prev) => (prev > 0 && prev >= seconds ? prev : Math.max(1, seconds)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
 
   if (!current) return null;
 
-  const showDialog = Boolean(current.address) && dialogDismissed !== current.id;
+  const showDialog = dialogDismissed !== current.id;
   const address = current.address;
   const isPort = current.kind === "port";
+  // The dev server origin is not a place the router moved to.
+  const realAddress = address && !/:(5199|5173)\b/.test(address) ? address : undefined;
+  const progress = windowSeconds > 0 ? Math.max(0, Math.min(100, (seconds / windowSeconds) * 100)) : 0;
 
   return (
     <>
@@ -249,35 +261,63 @@ export function GlobalConfirmRibbon() {
 
       <Modal open={showDialog} onClose={() => setDialogDismissed(current.id)}>
         <div className="flex items-start gap-3">
-          <IconTile icon={Clock} tone="accent" />
-          <div className="min-w-0">
-            <h2 className="text-h2">{t("common.movedTitle")}</h2>
-            <p className="text-small text-muted mt-1">
-              {t(isPort ? "common.movedBodyPort" : "common.movedBody", { seconds })}
+          <IconTile icon={Clock} tone="warn" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-h2">{isPort ? t("common.movedTitle") : t("common.rollbackKeepTitle")}</h2>
+              <Pill tone="warn">{t("common.rollbackPending")}</Pill>
+            </div>
+            <p className="text-small text-muted mt-1.5">
+              {isPort ? t("common.movedBodyPort", { seconds }) : t("common.rollbackKeepBody")}
             </p>
-            {address && !isPort && (
-              <a
-                href={address}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-block break-all font-mono text-accent underline"
-              >
-                {address}
-              </a>
-            )}
           </div>
         </div>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          {address && !isPort && (
-            <Button variant="secondary" onClick={() => { window.location.href = address; }}>
+
+        {realAddress && !isPort && (
+          <a
+            href={address}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 inline-block break-all font-mono text-accent underline"
+          >
+            {realAddress}
+          </a>
+        )}
+
+        {/* The countdown is the point of the window, so it gets a row of its
+            own: seconds on the left, the router's reachability on the right,
+            and the bar underneath showing how much time is left. */}
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-body font-semibold text-warn" style={{ fontVariantNumeric: "tabular-nums" }}>
+              {t("common.rollbackCountdown", { seconds })}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-small font-medium text-ok">
+              <ShieldCheck size={15} aria-hidden="true" />
+              {t("common.rollbackReachable")}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+            role="progressbar" aria-valuemin={0} aria-valuemax={windowSeconds} aria-valuenow={seconds}
+            aria-label={t("common.rollbackCountdown", { seconds })}>
+            <div
+              className="h-full rounded-full bg-warn transition-[width] duration-1000 ease-linear"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+          {realAddress && !isPort && (
+            <Button variant="secondary" onClick={() => { window.location.href = realAddress; }}>
               {t("common.openNew")}
             </Button>
           )}
-          <Button variant="danger" onClick={() => { void revertWindow(); }}>
-            {t("common.revert")}
+          <Button variant="secondary" onClick={() => { void revertWindow(); }}>
+            {t("common.revertNow")}
           </Button>
           <Button onClick={() => { void keepWindow(); }}>
-            {t("common.keep")}
+            {t("common.keepChanges")}
           </Button>
         </div>
       </Modal>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, GitBranch, ShieldAlert, X } from "lucide-react";
 import { api } from "../../api";
+import { useUnsavedWhen } from "../../lib/unsaved";
 import type { STPBridgeEdit, STPPort, STPProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, Input, SkeletonRows, Toggle } from "../ui";
 import { PortAddPicker, PortOverrides } from "./PortOverrides";
@@ -42,6 +43,12 @@ export function StpBridgeCard({ index = 0 }: { index?: number }) {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  useUnsavedWhen("ports-stp", !!probe && !!form && (
+    form.priority !== probe.bridge_info.priority ||
+    form.hello_time !== probe.bridge_info.hello_time ||
+    form.max_age !== probe.bridge_info.max_age ||
+    form.forward_delay !== probe.bridge_info.forward_delay
+  ));
   if (error || (probe && !probe.applicable)) return null;
   if (!probe || !form) {
     return (

@@ -206,7 +206,7 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
         <ServiceRow
           icon={<ShieldCheck size={18} />}
           title={t("wg.notInstalled")}
-          description={t("services.installHint")}
+          help={{ title: t("services.installHelpTitle"), body: t("services.installHint") }}
           action={<Button size="sm" onClick={install} loading={installing}>{t("services.installNow")}</Button>}
         />
       ) : (

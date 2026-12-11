@@ -596,6 +596,20 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
+  mesh: () => request<import("./types").MeshProbe>("/api/mesh"),
+  setMesh: (cfg: { enabled: boolean; radio: string; mesh_id: string; key?: string; network?: string }) =>
+    request<import("./types").ModuleResult<import("./types").MeshProbe>>("/api/mesh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
+  ledsEdit: () => request<import("./types").LEDEditProbe>("/api/leds/edit"),
+  setLeds: (body: { patches: Array<Record<string, unknown>>; off?: boolean }) =>
+    request<import("./types").ModuleResult<import("./types").LEDEditProbe>>("/api/leds/edit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   captiveportal: () => request<import("./types").CaptivePortalProbe>("/api/captiveportal"),
   setCaptiveportal: (cfg: {
     enabled: boolean;
@@ -663,6 +677,16 @@ const realApi = {
       body: JSON.stringify(cfg),
     }),
   packages: () => request<{ upgradable: import("./types").PkgUpgrade[] }>("/api/packages"),
+  searchPackages: (q: string) =>
+    request<import("./types").PkgSearch>(`/api/packages/all?q=${encodeURIComponent(q)}`),
+  installAnyPackage: (name: string) =>
+    request<import("./types").PkgSearch>("/api/packages/all/install", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    }),
+  removeAnyPackage: (name: string) =>
+    request<import("./types").PkgSearch>("/api/packages/all/remove", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    }),
   optionalPackages: () =>
     request<{ packages: import("./types").OptionalPackage[] }>("/api/packages/optional"),
   wizardPackages: (ids: string[]) =>
@@ -775,6 +799,8 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     }),
+  uciChanges: () =>
+    request<import("./types").UCIChangesProbe>("/api/uci/changes"),
   bouncePort: (iface: string) =>
     request<{ iface: string; ok: boolean }>("/api/ports/bounce", {
       method: "POST",

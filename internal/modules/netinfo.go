@@ -88,6 +88,12 @@ type EthPort struct {
 	Up        bool        `json:"up"`
 	SpeedMbps int         `json:"speed_mbps"`
 	Devices   []EthDevice `json:"devices"`
+	// RXBytes and TXBytes are the port counters read from /proc/net/dev in
+	// the same pass: the panel polls this endpoint, and comparing two reads
+	// is what lets the port LEDs blink with real traffic instead of looping
+	// a decorative animation.
+	RXBytes int64 `json:"rx_bytes"`
+	TXBytes int64 `json:"tx_bytes"`
 }
 
 // wanPortBase resolves the physical port name that carries the active WAN
@@ -207,6 +213,10 @@ func EthPorts() []EthPort {
 	fdb := bridgeFdb()
 	names := leaseNames()
 	wanBase := wanPortName()
+	netdev := map[string]IfaceCounters{}
+	for _, c := range NetDevCounters() {
+		netdev[c.Name] = c
+	}
 
 	masters := linkMasters(string(out), isPhysicalEthPort)
 
@@ -229,6 +239,10 @@ func EthPorts() []EthPort {
 		}
 		port := EthPort{Name: base, Devices: []EthDevice{}}
 		port.Wan = base == wanBase && WanPortActive()
+		if c, ok := netdev[base]; ok {
+			port.RXBytes = c.RxBytes
+			port.TXBytes = c.TxBytes
+		}
 		port.Up = strings.Contains(line, "LOWER_UP")
 		if speed, err := os.ReadFile("/sys/class/net/" + base + "/speed"); err == nil {
 			if mbps, err := strconv.Atoi(strings.TrimSpace(string(speed))); err == nil && mbps > 0 {

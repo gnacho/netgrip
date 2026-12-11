@@ -225,6 +225,16 @@ html[data-density="compact"] .text-h2 {
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(1.35); opacity: 0.65; }
 }
+/* Port activity LED, like the one on a real RJ45: a soft breath while the
+   port is up and quiet, and a dry on/off while bytes are moving. */
+@keyframes led-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+@keyframes led-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.22; }
+}
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
@@ -263,6 +273,21 @@ html[data-density="compact"] .text-h2 {
 }
 .animate-pulse-dot {
   animation: pulse-dot 1.6s var(--ease-soft) infinite;
+}
+/* Traffic LED. The colour and the halo come from the element (the link LED
+   has none), and the rhythm from these two classes. */
+/* The halo takes the LED's own colour: currentColor here is the text colour,
+   which is the dark body ink, and the glow came out grey. */
+.led-activity {
+  box-shadow: 0 0 5px color-mix(in srgb, var(--led) 62%, transparent);
+  animation: led-breathe 2.4s ease-in-out infinite;
+}
+.led-activity.is-active {
+  box-shadow: 0 0 7px 1px color-mix(in srgb, var(--led) 78%, transparent);
+  animation: led-blink 0.55s steps(2, start) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .led-activity, .led-activity.is-active { animation: none; }
 }
 .animate-shake {
   animation: shake 240ms var(--ease-soft);

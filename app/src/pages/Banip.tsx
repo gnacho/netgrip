@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine, Info, Play, Plus, RefreshCw, ShieldBan, Square, Trash2, TriangleAlert } from "lucide-react";
 import { api } from "../api";
+import { useUnsavedWhen } from "../lib/unsaved";
 import type { BanipCatalogFeed, BanipFeed, BanipProbe, BanipSearchResult, BanipStatus } from "../types";
 import {
   Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, useToast,
@@ -398,6 +399,7 @@ function FeedsTab({ probe, busy, onSaved, onError }: { probe: BanipProbe; busy: 
   useEffect(() => setDraft(feeds), [feeds]);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(feeds), [draft, feeds]);
+  useUnsavedWhen("banip-feeds", dirty);
   const setFeed = (name: string, patch: Partial<BanipFeed>) =>
     setDraft((d) => d.map((f) => (f.name === name ? { ...f, ...patch } : f)));
 

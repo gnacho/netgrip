@@ -47,6 +47,9 @@ var optionalCatalog = []OptionalPkg{
 	{ID: "owut", Packages: []string{"owut"}, I18nKey: "wizard.packages.owut", Module: "owut"},
 	{ID: "snmp", Packages: []string{"snmpd"}, I18nKey: "wizard.packages.snmp", Module: "snmp"},
 	{ID: "usbstorage", Packages: []string{"kmod-usb-storage", "block-mount", "kmod-fs-ext4", "kmod-fs-vfat", "kmod-fs-exfat"}, I18nKey: "wizard.packages.usbstorage", Module: "usbstorage"},
+	// travelmate is what the repeater page drives (#1101): without it the page
+	// has nothing to show, so the install belongs there, not in a store run.
+	{ID: "travelmate", Packages: []string{"travelmate"}, I18nKey: "wizard.packages.travelmate", Module: "repeater"},
 }
 
 // optionalServices maps catalog modules to their init.d service, stopped and
@@ -62,6 +65,7 @@ var optionalServices = map[string]string{
 	"netifyd":   "netifyd",
 	"multiwan":  "mwan3",
 	"snmp":      "snmpd",
+	"repeater":  "travelmate",
 }
 
 // pkgInstalled reports whether one package is installed (apk on 25.12+,
