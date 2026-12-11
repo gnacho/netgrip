@@ -8,8 +8,9 @@ import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
-import { Banner, Button, Drawer, Pill, ThemeToggle, ToastProvider } from "./ui";
+import { Banner, Button, ConfirmDialog, Drawer, Pill, ThemeToggle, ToastProvider } from "./ui";
 import { Logo } from "./ui/illustrations";
+import { clearUnsaved, hasUnsaved, useUnsavedCount } from "../lib/unsaved";
 import { Overview } from "../pages/Overview";
 import { ChannelsPage } from "../pages/Channels";
 import { ClientsPage } from "../pages/Clients";
@@ -151,6 +152,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const [selfUpdateDialogOpen, setSelfUpdateDialogOpen] = useState(false);
   // #521: desplegable del pie del sidebar con las secciones ocultas por rol.
   const [hiddenOpen, setHiddenOpen] = useState(false);
+  // Navigation held back because a form still has unsaved edits.
+  const [pendingNav, setPendingNav] = useState<{ page: Page; anchor?: string } | null>(null);
+  const unsaved = useUnsavedCount();
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -312,7 +316,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // atrás/adelante y enlaces pegados a mano.
   const [pendingAnchor, setPendingAnchor] = useState<string | undefined>(initialRoute?.anchor);
 
-  const navigateTo = useCallback((p: Page) => {
+  const go = useCallback((p: Page) => {
     const composed = COMPOSED_PAGE[p];
     const dest = composed?.page ?? p;
     setPage(dest);
@@ -322,6 +326,17 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       window.location.hash = target;
     }
   }, []);
+
+  const navigateTo = useCallback((p: Page) => {
+    const dest = COMPOSED_PAGE[p]?.page ?? p;
+    // A page with unsaved edits would be unmounted here: ask first. The
+    // dialog lives at the shell so every page gets the guard for free.
+    if (unsaved > 0 && dest !== page) {
+      setPendingNav({ page: p });
+      return;
+    }
+    go(p);
+  }, [go, page, unsaved]);
 
   // El bloque destino ya está en el DOM cuando corre este efecto: la página se
   // acaba de pintar con el cambio de estado. Se repite a los 600 ms porque las
@@ -343,18 +358,51 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     const onHash = () => {
       const p = pageFromHash();
       if (!p) return;
+      // The browser already changed the hash: put it back and ask instead of
+      // unmounting a form with edits.
+      if (hasUnsaved() && p.page !== page) {
+        window.location.hash = `#/${page}`;
+        setPendingNav({ page: p.page, anchor: p.anchor });
+        return;
+      }
       setPage(p.page);
       if (p.anchor) setPendingAnchor(p.anchor);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [page]);
+
+  // Closing the tab or reloading with a dirty form: the browser asks.
+  useEffect(() => {
+    if (unsaved === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [unsaved]);
+
+  const discardAndGo = useCallback(() => {
+    const target = pendingNav;
+    setPendingNav(null);
+    clearUnsaved();
+    if (!target) return;
+    go(target.page);
+    if (target.anchor) setPendingAnchor(target.anchor);
+  }, [go, pendingNav]);
 
   const navigate = useCallback((p: string, anchor?: string) => {
+    const dest = COMPOSED_PAGE[p as Page]?.page ?? (p as Page);
+    if (unsaved > 0 && dest !== page) {
+      setPendingNav({ page: p as Page, anchor });
+      setMenuOpen(false);
+      return;
+    }
     navigateTo(p as Page);
     if (anchor) setPendingAnchor(anchor);
     setMenuOpen(false);
-  }, [navigateTo]);
+  }, [navigateTo, page, unsaved]);
 
   const navList = (compact: boolean, onPick?: () => void) => (
     <div className="flex flex-col gap-0.5">
@@ -642,6 +690,16 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <Pill tone={health.tone}>{t(health.labelKey)}</Pill>
         </div>
       </Drawer>
+
+      {/* Unsaved edits: leaving now unmounts the form that holds them. */}
+      <ConfirmDialog
+        open={pendingNav !== null}
+        onClose={() => setPendingNav(null)}
+        onConfirm={discardAndGo}
+        title={t("unsaved.title")}
+        consequence={t("unsaved.consequence")}
+        confirmLabel={t("unsaved.discard")}
+      />
     </div>
   );
 }

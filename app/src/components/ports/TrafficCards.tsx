@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Eye, Gauge, TriangleAlert, X } from "lucide-react";
 import { api } from "../../api";
+import { useUnsavedWhen } from "../../lib/unsaved";
 import type { MirrorProbe, RateProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Pill, Toggle } from "../ui";
 import { CardLoadError } from "../tools/diagnostics";
@@ -66,6 +67,9 @@ export function MirrorCard() {
     }
   }, [probe, syncKey]);
 
+  useUnsavedWhen("ports-mirror", !!probe?.applicable && syncKey !== "" && (
+    draftMonitor !== probe.monitor || draftSources.join(",") !== probe.sources.join(",")
+  ));
   if (error) {
     return (
       <Card variant="subtle" animate={false} title={t("ports.mirrorTitle")} icon={Eye}>

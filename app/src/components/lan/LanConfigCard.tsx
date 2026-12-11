@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Globe, Network, Pencil } from "lucide-react";
 import { api } from "../../api";
+import { useUnsavedWhen } from "../../lib/unsaved";
 import { useRollbackConfirm } from "../rollback";
 import type { IPv6Probe, LANConfig, LANRiskReport } from "../../types";
 import { RiskNotice } from "../risk/RiskNotice";
@@ -126,6 +127,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
     || dns1.trim() !== (cfg.dhcp.dns1 ?? "")
     || dns2.trim() !== (cfg.dhcp.dns2 ?? "");
   const dirty = lanDirty || dhcpDirty;
+  useUnsavedWhen("lan", dirty);
   const hasErrors = Object.keys(errors).length > 0;
   const ipChanged = ipaddr.trim() !== cfg.ipaddr;
 
