@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Cable, Lock, Pencil, Zap } from "lucide-react";
 import { api } from "../../api";
@@ -116,7 +116,7 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
     cancelAnimationFrame(ledsOff.current);
     requestAnimationFrame(() => {
       for (const el of document.querySelectorAll<HTMLElement>("[data-led-port]")) {
-        el.classList.toggle("animate-pulse-dot", moving.has(el.dataset.ledPort ?? ""));
+        el.classList.toggle("is-active", moving.has(el.dataset.ledPort ?? ""));
       }
     });
     // Without sampling, every window would have something moving and the LED
@@ -125,7 +125,7 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
     ledsOff.current = requestAnimationFrame(() => {
       ledsOff.current = requestAnimationFrame(() => {
         for (const el of document.querySelectorAll<HTMLElement>("[data-led-port]")) {
-          el.classList.remove("animate-pulse-dot");
+          el.classList.remove("is-active");
         }
       });
     });
@@ -227,6 +227,8 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
     return { tone: "danger", bars: 2, label: `${p.speed_mbps}M` };
   };
   const tierBar = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", off: "bg-border" } as const;
+  // Same colours as the speed bars, read by the LED halo through --led.
+  const LED_COLOR = { ok: "var(--color-ok)", warn: "var(--color-warn)", danger: "var(--color-danger)", off: "var(--color-border-strong)" } as const;
 
   return (
     <Card index={index} id="puertos" className={className}
@@ -273,7 +275,12 @@ export function EthPortsCard({ ports, index = 0, className = "md:col-span-2" }: 
                       El badge PoE va en la esquina del icono. */}
                   <span className="flex w-10 items-center justify-between px-1" aria-hidden="true">
                     <span className={`h-1.5 w-1.5 rounded-full ${led}`} />
-                    <span data-led-port={p.name} className={`h-1.5 w-1.5 rounded-full ${led}`} />
+                    {/* Activity LED: breathes while the port is up and blinks
+                        with traffic, like the physical one. The link LED on
+                        the left keeps its steady colour. */}
+                    <span data-led-port={p.name}
+                      style={{ "--led": LED_COLOR[tier.tone] } as CSSProperties}
+                      className={`h-1.5 w-1.5 rounded-full ${led} ${p.up ? "led-activity" : ""}`} />
                   </span>
                   <span className={`relative h-10 w-10 rounded-sm border-2 ${p.up ? "border-border-strong bg-surface" : "border-border bg-surface-2"}`} aria-hidden="true">
                     <span className="absolute inset-x-[6px] top-[4px] flex justify-between">
