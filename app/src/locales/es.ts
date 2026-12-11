@@ -2160,6 +2160,13 @@ export default {
     title: "Puertos ethernet",
     tabsAria: "Secciones de Puertos y VLANs",
     vlanMode: {
+    presetLabel: "Empezar desde una plantilla",
+    preset: {
+      guest: "Invitados",
+      iot: "Domótica",
+      kids: "Niños",
+      servers: "Servidores",
+    },
       simple: "Redes",
       advanced: "Avanzado",
       networksTitle: "Redes VLAN",

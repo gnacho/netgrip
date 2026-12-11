@@ -199,6 +199,16 @@ export function VLANNetworks() {
   );
 }
 
+/** Starting points, the way a segment is usually described: a name, a VLAN and
+ *  whether it reaches the internet. Picking one fills the form; every value
+ *  stays editable, the preset is a shortcut, not a lock. */
+const SEGMENT_PRESETS: { key: string; vid: number; gateway: string; internet: boolean }[] = [
+  { key: "guest", vid: 20, gateway: "192.168.20.1", internet: true },
+  { key: "iot", vid: 30, gateway: "192.168.30.1", internet: false },
+  { key: "kids", vid: 40, gateway: "192.168.40.1", internet: true },
+  { key: "servers", vid: 50, gateway: "192.168.50.1", internet: false },
+];
+
 function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, onSave }: {
   initial: VLANNetwork;
   routing: boolean;
@@ -244,6 +254,35 @@ function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, 
         </>
       }
     >
+      {!editingExisting && (
+        <div className="mb-3">
+          <p className="mb-1.5 text-caption text-muted">{t("ports.vlanMode.presetLabel")}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {SEGMENT_PRESETS.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => setForm((cur) => ({
+                  ...cur,
+                  name: t(`ports.vlanMode.preset.${preset.key}`),
+                  vid: preset.vid,
+                  gateway: preset.gateway,
+                  netmask: "255.255.255.0",
+                  dhcp: true,
+                  dhcp_start: 100,
+                  dhcp_limit: 100,
+                  internet: preset.internet,
+                }))}
+                className="rounded-full border border-border px-3 py-1 text-small ring-focus transition-colors hover:bg-surface-2"
+              >
+                {t(`ports.vlanMode.preset.${preset.key}`)}
+                <span className="ml-1.5 font-mono text-caption text-muted">VLAN {preset.vid}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("ports.vlanMode.name")}>
           <Input value={form.name} onChange={(e) => set("name", e.target.value)} />

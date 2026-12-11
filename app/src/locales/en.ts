@@ -2161,6 +2161,13 @@ export default {
     title: "Ethernet ports",
     tabsAria: "Ports and VLANs sections",
     vlanMode: {
+    presetLabel: "Start from a template",
+    preset: {
+      guest: "Guests",
+      iot: "Smart home",
+      kids: "Kids",
+      servers: "Servers",
+    },
       simple: "Networks",
       advanced: "Advanced",
       networksTitle: "VLAN networks",
