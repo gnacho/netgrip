@@ -53,7 +53,6 @@ export const HUBS: Hub[] = [
   { id: "lan", labelKey: "nav.hub.lan", tabs: ["lan", "ports"] },
   { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "vpn"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },
-  { id: "system", labelKey: "nav.hub.system", tabs: ["diagnostics", "storage", "fleet", "system"] },
 ];
 
 /** A sidebar entry is either a plain page or a hub that opens on its first
@@ -66,7 +65,10 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
     group: "nav.group.connection",
     items: [{ hub: "wifi" }, { hub: "internet" }, { hub: "lan" }, { hub: "security" }, { hub: "services" }],
   },
-  { group: "nav.group.system", items: [{ hub: "system" }] },
+  {
+    group: "nav.group.system",
+    items: [{ page: "diagnostics" }, { page: "storage" }, { page: "fleet" }, { page: "system" }],
+  },
 ];
 
 /** Pages that exist and have a route but stay out of the menu until their
@@ -87,12 +89,15 @@ export function hubOfPage(page: Page): Hub | undefined {
   return HUBS.find((h) => h.tabs.includes(page));
 }
 
-/** Every route a pasted hash may legitimately carry. */
+/** Every route a pasted hash may legitimately carry: standalone entries,
+ *  the tabs of every hub and the pages that live composed inside another
+ *  one. A page removed from a hub must stay routable, so this walks the
+ *  navigation model instead of the hub list. */
 export const VALID_PAGES: string[] = Array.from(
   new Set<string>([
-    "overview",
-    "clients",
-    ...HUBS.flatMap((h) => h.tabs),
+    ...NAV_GROUPS.flatMap((g) =>
+      g.items.flatMap((it) => (it.hub ? (hubById(it.hub)?.tabs ?? []) : [it.page as Page])),
+    ),
     ...COMPOSED_PAGES,
   ]),
 );
