@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2 } from "lucide-react";
@@ -14,31 +14,34 @@ import { NAV_GROUPS, VALID_PAGES, hubById, hubOfPage, type Page } from "../lib/n
 import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
 import { clearUnsaved, hasUnsaved, useUnsavedCount } from "../lib/unsaved";
 import { Overview } from "../pages/Overview";
-import { ChannelsPage } from "../pages/Channels";
-import { ClientsPage } from "../pages/Clients";
-import { L2ClientsPage } from "../pages/L2Clients";
-import { WifiPage } from "../pages/Wifi";
-import { InternetPage } from "../pages/Internet";
-import { TrafficRulesPage } from "../pages/TrafficRules";
-import { DmzPage } from "../pages/Dmz";
-import { UpnpPage } from "../pages/Upnp";
-import { Ports } from "../pages/Ports";
-import { System } from "../pages/System";
-import { LanPage } from "../pages/Lan";
-import { DiagnosticsPage } from "../pages/Diagnostics";
-import { ProcessesPage } from "../pages/Processes";
-import { StartupPage } from "../pages/Startup";
-import { TerminalPage } from "../pages/Terminal";
-import { CertificatePage } from "../pages/Certificate";
-import { ThermalPage } from "../pages/Thermal";
-import { RepeaterPage } from "../pages/Repeater";
-import { WwanPage } from "../pages/Wwan";
-import { FleetPage } from "../pages/Fleet";
-import { StoragePage } from "../pages/Storage";
+const ChannelsPage = lazy(() => import("../pages/Channels").then(m => ({ default: m.ChannelsPage })));
+const ClientsPage = lazy(() => import("../pages/Clients").then(m => ({ default: m.ClientsPage })));
+const L2ClientsPage = lazy(() => import("../pages/L2Clients").then(m => ({ default: m.L2ClientsPage })));
+const WifiPage = lazy(() => import("../pages/Wifi").then(m => ({ default: m.WifiPage })));
+const InternetPage = lazy(() => import("../pages/Internet").then(m => ({ default: m.InternetPage })));
+const TrafficRulesPage = lazy(() => import("../pages/TrafficRules").then(m => ({ default: m.TrafficRulesPage })));
+const DmzPage = lazy(() => import("../pages/Dmz").then(m => ({ default: m.DmzPage })));
+const UpnpPage = lazy(() => import("../pages/Upnp").then(m => ({ default: m.UpnpPage })));
+const Ports = lazy(() => import("../pages/Ports").then(m => ({ default: m.Ports })));
+const System = lazy(() => import("../pages/System").then(m => ({ default: m.System })));
+const LanPage = lazy(() => import("../pages/Lan").then(m => ({ default: m.LanPage })));
+const DiagnosticsPage = lazy(() => import("../pages/Diagnostics").then(m => ({ default: m.DiagnosticsPage })));
+const ProcessesPage = lazy(() => import("../pages/Processes").then(m => ({ default: m.ProcessesPage })));
+const StartupPage = lazy(() => import("../pages/Startup").then(m => ({ default: m.StartupPage })));
+const TerminalPage = lazy(() => import("../pages/Terminal").then(m => ({ default: m.TerminalPage })));
+const CertificatePage = lazy(() => import("../pages/Certificate").then(m => ({ default: m.CertificatePage })));
+const ThermalPage = lazy(() => import("../pages/Thermal").then(m => ({ default: m.ThermalPage })));
+const RepeaterPage = lazy(() => import("../pages/Repeater").then(m => ({ default: m.RepeaterPage })));
+const WwanPage = lazy(() => import("../pages/Wwan").then(m => ({ default: m.WwanPage })));
+const FleetPage = lazy(() => import("../pages/Fleet").then(m => ({ default: m.FleetPage })));
+const StoragePage = lazy(() => import("../pages/Storage").then(m => ({ default: m.StoragePage })));
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
-import { ProtectionPage } from "../pages/Protection";
-import { MeshPage } from "../pages/Mesh";
-import { DdnsPage, LanServicesPage, QualityPage, VpnPage } from "../pages/ServicePages";
+const ProtectionPage = lazy(() => import("../pages/Protection").then(m => ({ default: m.ProtectionPage })));
+const MeshPage = lazy(() => import("../pages/Mesh").then(m => ({ default: m.MeshPage })));
+const DdnsPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.DdnsPage })));
+const LanServicesPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.LanServicesPage })));
+const QualityPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.QualityPage })));
+const VpnPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.VpnPage })));
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
@@ -619,6 +622,10 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           wireless={wireless} ethports={ethports} iot={iot} guest={guest} onNavigate={navigate}
         />
       )}
+      {/* Pages download on demand: the bundle used to carry all thirty, and
+          on a slow line the whole panel waited for them. Overview stays eager
+          because it is the landing screen. */}
+      <Suspense fallback={<div className="py-16 text-center text-small text-muted">{t("common.loading")}</div>}>
       {activePage === "clients" && (isSwitch ? <L2ClientsPage /> : <ClientsPage />)}
       {activePage === "internet" && (
         <InternetPage mwan={mwan} onMwanChange={setMwan} />
@@ -661,6 +668,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "system" && (
         <System board={board} update={update} onUpdateChange={setUpdate} onLogout={onLogout} />
       )}
+      </Suspense>
       <SelfUpdateDialog
         open={selfUpdateDialogOpen}
         onClose={() => { setSelfUpdateDialogOpen(false); refreshSelfUpdate(); }}

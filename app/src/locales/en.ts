@@ -183,6 +183,7 @@ export default {
   },
   common: {
     edit: "Edit",
+    loading: "Loading…",
     movedTitle: "The panel has moved",
     movedBodyPort: "You are on the panel's new address. Without a confirmation in {{seconds}} s it goes back to the previous address on its own.",
     movedBody: "If the panel is not here, open the new address. Without a confirmation in {{seconds}} s it goes back on its own.",

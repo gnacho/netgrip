@@ -182,6 +182,7 @@ export default {
   },
   common: {
     edit: "Editar",
+    loading: "Cargando…",
     movedTitle: "El panel se ha movido de dirección",
     movedBodyPort: "Estás en la dirección nueva del panel. Sin confirmar en {{seconds}} s, vuelve solo a la dirección anterior.",
     movedBody: "Si no ves el panel aquí, abre la dirección nueva. Sin confirmar en {{seconds}} s, vuelve solo a donde estaba.",
