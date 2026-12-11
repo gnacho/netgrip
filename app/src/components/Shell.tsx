@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
@@ -6,6 +6,7 @@ import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
+import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { Banner, Button, ConfirmDialog, Drawer, Pill, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
 import { Logo } from "./ui/illustrations";
@@ -117,6 +118,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // #508: la página inicial sale del hash si lo hay (deep link / F5).
   const initialRoute = pageFromHash();
   const [page, setPage] = useState<Page>(() => initialRoute?.page ?? "overview");
+  // Read by the port-counter poller, which must not restart when the page
+  // changes (a restart resets its timer).
+  const effectPageRef = useRef<Page>(page);
   const [menuOpen, setMenuOpen] = useState(false);
   const [board, setBoard] = useState<Board>();
   const [system, setSystem] = useState<SystemInfo>();
@@ -222,6 +226,20 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     api.storage().then(setStorage).catch(() => {});
     api.wireless().then(setWireless).catch(() => {});
   }, []);
+
+  // Port counters change all the time and the port LEDs read their delta, so
+  // the probe refreshes only while a page that shows ports is open: overview
+  // and ports. A hidden document stops polling (usePolling).
+  const refreshEthPorts = useCallback(() => {
+    api.ethports().then((r) => setEthports(r.ports)).catch(() => {});
+  }, []);
+  // The condition lives in the timer, not in the callback: usePolling restarts
+  // on every new callback identity, so checking `page` inside it tied the
+  // timer to the page and left it running outside ports too, or never.
+  effectPageRef.current = page;
+  usePolling(() => {
+    if (effectPageRef.current === "overview" || effectPageRef.current === "ports") refreshEthPorts();
+  }, 4000);
 
   const { mode, modeReady } = useMode();
 

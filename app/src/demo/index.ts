@@ -920,7 +920,21 @@ export const demoApi: typeof api = {
   },
 
   // puertos
-  ethports: () => get({ ports: D.demoEthPorts }),
+  // Port counters grow on every read for the busy ports and stay put for the
+  // quiet ones, so the panel's LED (which compares two reads) blinks where
+  // there is traffic and stays solid where there is none. The clock starts at
+  // module load: a counter built from Date.now() jumps between reads and the
+  // panel correctly reads that as a reboot, not as traffic.
+  ethports: (() => {
+    let reads = 0;
+    return () => {
+      reads += 1;
+      return get({ ports: D.demoEthPorts.map((p) =>
+        p.name === "lan1" || p.name === "wan"
+          ? { ...p, rx_bytes: p.rx_bytes + reads * 948_213, tx_bytes: p.tx_bytes + reads * 27_011 }
+          : p) });
+    };
+  })(),
   l2clients: () => get(D.demoL2Clients),
   multiwan: () => get(state.mwan),
   setMultiwan: async (req) => {

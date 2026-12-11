@@ -42,6 +42,7 @@
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 //   UCIChangesProbe          GET /api/uci/changes
+//   EthPort                  GET /api/ethports
 
 export interface AcmeCert {
   section: string;
@@ -322,6 +323,22 @@ export interface DNSResult {
 export interface DohProvider {
   id: string;
   url: string;
+}
+
+export interface EthDevice {
+  mac: string;
+  name?: string;
+}
+
+/** GET /api/ethports */
+export interface EthPort {
+  name: string;
+  wan: boolean;
+  up: boolean;
+  speed_mbps: number;
+  devices: EthDevice[];
+  rx_bytes: number;
+  tx_bytes: number;
 }
 
 export interface FanCurve {

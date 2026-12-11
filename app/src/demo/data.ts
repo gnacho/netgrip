@@ -275,11 +275,11 @@ export const demoCaptivePortal: T.CaptivePortalProbe = {
 };
 
 export const demoEthPorts: T.EthPort[] = [
-  { name: "wan", wan: true, up: true, speed_mbps: 1000, devices: [] },
-  { name: "lan1", wan: false, up: true, speed_mbps: 1000, devices: [{ mac: "00:11:32:9A:BC:10", name: "NAS" }] },
-  { name: "lan2", wan: false, up: true, speed_mbps: 1000, devices: [{ mac: "70:2A:D5:44:09:E1", name: "TV Samsung Salón" }] },
-  { name: "lan3", wan: false, up: false, speed_mbps: 0, devices: [] },
-  { name: "lan4", wan: false, up: true, speed_mbps: 100, devices: [{ mac: "C8:2B:96:33:77:19", name: "Impresora HP" }] },
+  { name: "wan", wan: true, up: true, speed_mbps: 1000, devices: [], rx_bytes: 812_334_112_004, tx_bytes: 96_442_011_830 },
+  { name: "lan1", wan: false, up: true, speed_mbps: 1000, devices: [{ mac: "00:11:32:9A:BC:10", name: "NAS" }], rx_bytes: 421_007_331_220, tx_bytes: 3_902_115_774 },
+  { name: "lan2", wan: false, up: true, speed_mbps: 1000, devices: [{ mac: "70:2A:D5:44:09:E1", name: "TV Samsung Salón" }], rx_bytes: 18_334_001_221, tx_bytes: 412_889_004_112 },
+  { name: "lan3", wan: false, up: false, speed_mbps: 0, devices: [], rx_bytes: 0, tx_bytes: 0 },
+  { name: "lan4", wan: false, up: true, speed_mbps: 100, devices: [{ mac: "C8:2B:96:33:77:19", name: "Impresora HP" }], rx_bytes: 902_331_004, tx_bytes: 88_221_009 },
 ];
 
 export const demoPortRoles: T.PortRolesProbe = {

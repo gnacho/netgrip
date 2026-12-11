@@ -95,6 +95,7 @@ var registry = []entry{
 	{Value: modules.RepeaterProbe{}, Endpoint: "GET /api/repeater"},
 	{Value: modules.RepeaterScan{}, Endpoint: "POST /api/repeater/scan (scan field)"},
 	{Value: modules.UCIChangesProbe{}, Endpoint: "GET /api/uci/changes"},
+	{Value: modules.EthPort{}, Endpoint: "GET /api/ethports"},
 }
 
 func main() {

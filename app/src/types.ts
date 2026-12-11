@@ -33,6 +33,7 @@ export type {
   DNSAnswer,
   DNSConfig,
   DNSResult,
+  EthPort,
   DohProvider,
   HostEntry,
   IPv6PassthroughProbe,
@@ -468,14 +469,6 @@ export interface IfaceCounters {
 export interface EthDevice {
   mac: string;
   name?: string;
-}
-
-export interface EthPort {
-  name: string;
-  wan: boolean;
-  up: boolean;
-  speed_mbps: number;
-  devices: EthDevice[];
 }
 
 export interface ModeProbe {
