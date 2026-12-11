@@ -5,12 +5,50 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Ban, MoreVertical, Pencil, Pin, Search
 import { api } from "../api";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePolling } from "../hooks/usePolling";
-import type { BlockedClient, Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
+import type { Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
+
+/** Quick filters above the list. Counts are totals, so the numbers do not
+ *  move while the search box narrows the table. */
+type ClientFilter = "all" | "wifi" | "cable" | "rules" | "blocked";
+
+function matchesFilter(c: Client, filter: ClientFilter): boolean {
+  switch (filter) {
+    case "wifi": return c.type !== "cable";
+    case "cable": return c.type === "cable";
+    // Any per-device rule: parental schedule, quota or a temporary block.
+    case "rules": return Boolean(c.parental_next || c.parental_blocked || c.quota_limit);
+    case "blocked": return Boolean(c.blocked || c.blocked_on?.length || c.parental_blocked);
+    default: return true;
+  }
+}
+
+function FilterChip({ active, label, count, onClick }: {
+  active: boolean;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-small ring-focus
+        transition-colors duration-[var(--dur-fast)]
+        ${active
+          ? "border-accent bg-accent text-white"
+          : "border-border bg-surface text-muted hover:text-text hover:bg-surface-2"}`}
+    >
+      <span>{label}</span>
+      <span className="tabular-nums opacity-80">{count}</span>
+    </button>
+  );
+}
 
 function fmtDateTime(ts: number): string {
   const d = new Date(ts * 1000);
@@ -136,6 +174,7 @@ export function ClientsPage() {
   const [rates, setRates] = useState<Record<string, { rx: number; tx: number }>>({});
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ClientFilter>("all");
   // IP ascending is the default view (#1002): it is the order used to find a
   // device, and the name of a client that has no reservation is its MAC.
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "ip", dir: "asc" });
@@ -144,8 +183,6 @@ export function ClientsPage() {
   const [editTarget, setEditTarget] = useState<Client>();
   const [detailTarget, setDetailTarget] = useState<Client>();
   const [blockTarget, setBlockTarget] = useState<Client>();
-  const [blockedTarget, setBlockedTarget] = useState<boolean>();
-  const [blockedList, setBlockedList] = useState<BlockedClient[]>([]);
   const [actionError, setActionError] = useState<string>();
   const [qos, setQos] = useState<NftQoSProbe>();
   const [parental, setParental] = useState<ParentalProbe>();
@@ -156,15 +193,6 @@ export function ClientsPage() {
   const desktop = useMediaQuery("(min-width: 768px)");
 
   const lastSnap = useRef<Record<string, { rx: number; tx: number; ts: number }>>({});
-
-  const loadBlocked = useCallback(async () => {
-    try {
-      const r = await api.blockedClients();
-      setBlockedList(r.blocked ?? []);
-    } catch {
-      // non-fatal: the button just shows no badge
-    }
-  }, []);
 
   const loadQos = useCallback(async () => {
     try {
@@ -222,7 +250,7 @@ export function ClientsPage() {
   }, []);
 
   // Polls stop while the tab is hidden and resume on the way back (#815).
-  useEffect(() => { void loadBlocked(); void loadQos(); void loadParental(); }, [loadBlocked, loadQos, loadParental]);
+  useEffect(() => { void loadQos(); void loadParental(); }, [loadQos, loadParental]);
   usePolling(load, 5000);
   usePolling(loadQuota, 30000);
 
@@ -230,17 +258,32 @@ export function ClientsPage() {
     if (detailTarget) { void loadQos(); void loadQuota(); }
   }, [detailTarget, loadQos, loadQuota]);
 
+  const counts = useMemo(() => {
+    const out = { all: 0, wifi: 0, cable: 0, rules: 0, blocked: 0 };
+    for (const c of clients ?? []) {
+      out.all += 1;
+      if (c.type === "cable") out.cable += 1;
+      else out.wifi += 1;
+      if (matchesFilter(c, "rules")) out.rules += 1;
+      if (matchesFilter(c, "blocked")) out.blocked += 1;
+    }
+    return out;
+  }, [clients]);
+
+  const filtering = filter !== "all" || query.trim() !== "";
+
   const filtered = useMemo(() => {
     if (!clients) return undefined;
+    const byFilter = clients.filter((c) => matchesFilter(c, filter));
     const q = query.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) =>
+    if (!q) return byFilter;
+    return byFilter.filter((c) =>
       c.name.toLowerCase().includes(q) ||
       (c.ip ?? "").includes(q) ||
       c.mac.toLowerCase().includes(q) ||
       (c.device_type ?? "").includes(q)
     );
-  }, [clients, query]);
+  }, [clients, query, filter]);
 
   const sorted = useMemo(() => {
     if (!filtered) return undefined;
@@ -284,25 +327,11 @@ export function ClientsPage() {
     try {
       await api.blockClient(c.mac, c.type, blocked, band);
       await load();
-      await loadBlocked();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : t("clients.failed"));
     } finally {
       setBusyMac(undefined);
       setBlockTarget(undefined);
-    }
-  };
-
-  const unblockFromList = async (mac: string, type: string, band?: string) => {
-    setBusyMac(mac); setActionError(undefined);
-    try {
-      await api.blockClient(mac, type, false, band);
-      await load();
-      await loadBlocked();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : t("clients.failed"));
-    } finally {
-      setBusyMac(undefined);
     }
   };
 
@@ -332,17 +361,26 @@ export function ClientsPage() {
           <DevIcon size={16} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex items-center gap-1.5">
             <button type="button" onClick={() => setDetailTarget(c)}
               title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
               className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
               {c.name || <span className="font-mono text-small">{c.mac}</span>}
             </button>
-            {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
-            <BlockedPill c={c} />
-            <ParentalPill c={c} />
-            <QuotaPill c={c} />
-            {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
+            {/* Pencil next to the device: the table only had it inside the
+                row menu, and the card view had no way to rename at all. */}
+            <button type="button" onClick={() => setEditTarget(c)}
+              title={t("clients.edit")} aria-label={`${t("clients.edit")}: ${c.name || c.mac}`}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted ring-focus transition-colors hover:bg-surface-2 hover:text-text">
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+            <span className="flex flex-wrap items-center gap-1.5">
+              {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
+              <BlockedPill c={c} />
+              <ParentalPill c={c} />
+              <QuotaPill c={c} />
+              {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
+            </span>
           </span>
           <span className="block text-caption text-muted">
             {c.device_type ? t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other") : c.mac}
@@ -414,27 +452,33 @@ export function ClientsPage() {
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card index={0} title={t("clients.title")} icon={Cable} iconTone="teal"
         action={<div className="flex items-center gap-1">
-          <button type="button" onClick={() => setBlockedTarget(true)}
-            title={t("clients.blockedCount", { count: blockedList.length })}
-            aria-label={t("clients.blockedCount", { count: blockedList.length })}
-            className="inline-flex h-8 items-center gap-1 rounded-sm px-2 text-muted hover:text-text ring-focus transition-colors">
-            <Ban size={14} aria-hidden="true" />
-            {blockedList.length > 0 && (
-              <span className="text-caption" style={{ fontVariantNumeric: "tabular-nums" }}>{blockedList.length}</span>
-            )}
-          </button>
           <div className="relative hidden w-[22rem] shrink-0 sm:block">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)}
               placeholder={t("clients.search")} className="pl-8" aria-label={t("clients.search")} />
           </div>
         </div>}>
+        {clients && clients.length > 0 && (
+          <div role="group" aria-label={t("clients.filtersLabel")}
+            className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <FilterChip active={filter === "all"} label={t("clients.filterAll")} count={counts.all} onClick={() => setFilter("all")} />
+            <FilterChip active={filter === "wifi"} label={t("clients.filterWifi")} count={counts.wifi} onClick={() => setFilter("wifi")} />
+            <FilterChip active={filter === "cable"} label={t("clients.filterCable")} count={counts.cable} onClick={() => setFilter("cable")} />
+            <FilterChip active={filter === "rules"} label={t("clients.filterRules")} count={counts.rules} onClick={() => setFilter("rules")} />
+            <FilterChip active={filter === "blocked"} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => setFilter("blocked")} />
+          </div>
+        )}
         {error ? (
           <EmptyState small title={t("common.loadError")} action={<Button variant="secondary" size="sm" onClick={load}>{t("common.retry")}</Button>} />
         ) : !sorted ? (
           <SkeletonRows rows={4} />
         ) : sorted.length === 0 ? (
-          <EmptyState illustration={<IlluDevices size={120} />} title={t("overview.devicesEmpty")} body={t("overview.devicesEmptyBody")} />
+          filtering ? (
+            <EmptyState small title={t("clients.filterEmpty")} body={t("clients.filterEmptyBody")}
+              action={<Button variant="secondary" size="sm" onClick={() => { setFilter("all"); setQuery(""); }}>{t("clients.filterClear")}</Button>} />
+          ) : (
+            <EmptyState illustration={<IlluDevices size={120} />} title={t("overview.devicesEmpty")} body={t("overview.devicesEmptyBody")} />
+          )
         ) : (
           <>
             {desktop ? (
@@ -571,15 +615,6 @@ export function ClientsPage() {
           onClose={() => setBlockTarget(undefined)}
         />
       )}
-
-      <BlockedListModal
-        open={!!blockedTarget}
-        blocked={blockedList}
-        clients={clients ?? []}
-        busyMac={busyMac}
-        onUnblock={unblockFromList}
-        onClose={() => setBlockedTarget(undefined)}
-      />
     </div>
   );
 }
@@ -1067,74 +1102,6 @@ function QuotaSection({ client, quota, usage, applicable, onChanged }: {
   );
 }
 
-/** Modal con la lista de clientes bloqueados (#166), accesibles aunque
- *  estén expulsados de las radios. */
-function BlockedListModal({ open, blocked, clients, busyMac, onUnblock, onClose }: {
-  open: boolean;
-  blocked: BlockedClient[];
-  clients: Client[];
-  busyMac?: string;
-  onUnblock: (mac: string, type: string, band?: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const nameFor = (mac: string) => clients.find((c) => c.mac === mac)?.name;
-  return (
-    <Modal open={open} onClose={onClose} title={t("clients.blockedTitle", { count: blocked.length })}>
-      {blocked.length === 0 ? (
-        <EmptyState small title={t("clients.blockedEmpty")} />
-      ) : (
-        <ul className="flex flex-col divide-y divide-border/60">
-          {blocked.map((b) => {
-            const name = nameFor(b.mac);
-            const wifiBands = b.type === "wifi" ? (b.bands ?? []) : [];
-            return (
-              <li key={b.mac} className="flex items-center gap-3 py-2.5">
-                <Ban size={15} className="text-danger shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-small font-medium">{name ?? <span className="font-mono">{b.mac}</span>}</p>
-                  <div className="flex flex-wrap gap-1 mt-0.5">
-                    {b.type === "cable" ? (
-                      <Pill tone="muted">{t("overview.cable")}</Pill>
-                    ) : wifiBands.map((band) => (
-                      <Pill key={band} tone="warn">{t(BAND_KEYS[band] ?? band)}</Pill>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 justify-end shrink-0">
-                  {b.type === "cable" ? (
-                    <button type="button" disabled={busyMac === b.mac}
-                      onClick={() => onUnblock(b.mac, "cable")}
-                      className="text-small text-danger hover:underline ring-focus disabled:opacity-40">
-                      {t("clients.unblock")}
-                    </button>
-                  ) : (
-                    <>
-                      {wifiBands.map((band) => (
-                        <button key={band} type="button" disabled={busyMac === b.mac}
-                          onClick={() => onUnblock(b.mac, "wifi", band)}
-                          className="text-small text-muted hover:text-text ring-focus disabled:opacity-40">
-                          {t(BAND_KEYS[band] ?? band)}
-                        </button>
-                      ))}
-                      {wifiBands.length > 0 && (
-                        <button type="button" disabled={busyMac === b.mac}
-                          onClick={() => onUnblock(b.mac, "wifi")}
-                          className="text-small text-danger hover:underline ring-focus disabled:opacity-40">
-                          {wifiBands.length > 1 ? t("clients.unblockAll") : t("clients.unblock")}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Modal>
-  );
-}
 
 /** Modal de gestión de bloqueo por banda (#163): bloquear en una banda,
  *  desbloquear por banda o todo. */

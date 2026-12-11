@@ -19,6 +19,9 @@
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
+//   MeshProbe                GET /api/mesh
+//   LEDEditProbe             GET /api/leds/edit
+//   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
@@ -41,6 +44,8 @@
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
+//   UCIChangesProbe          GET /api/uci/changes
+//   EthPort                  GET /api/ethports
 
 export interface AcmeCert {
   section: string;
@@ -319,9 +324,35 @@ export interface DNSResult {
   missing_tool?: string;
 }
 
+export interface DeviceLED {
+  section: string;
+  name: string;
+  sysfs: string;
+  trigger?: string;
+  dev?: string;
+  brightness: number;
+  on?: boolean;
+}
+
 export interface DohProvider {
   id: string;
   url: string;
+}
+
+export interface EthDevice {
+  mac: string;
+  name?: string;
+}
+
+/** GET /api/ethports */
+export interface EthPort {
+  name: string;
+  wan: boolean;
+  up: boolean;
+  speed_mbps: number;
+  devices: EthDevice[];
+  rx_bytes: number;
+  tx_bytes: number;
 }
 
 export interface FanCurve {
@@ -391,6 +422,14 @@ export interface LANRiskReport {
   warnings: string[];
 }
 
+/** GET /api/leds/edit */
+export interface LEDEditProbe {
+  applicable: boolean;
+  leds: DeviceLED[];
+  triggers: Record<string, string[]>;
+  devices: string[];
+}
+
 export interface MACACLPort {
   port: string;
   mode: string;
@@ -401,6 +440,32 @@ export interface MACACLPort {
 export interface MACACLProbe {
   applicable: boolean;
   ports: MACACLPort[];
+}
+
+export interface MeshInterface {
+  ifname: string;
+  mesh_id: string;
+  links: MeshLink[];
+}
+
+export interface MeshLink {
+  mac: string;
+  inactive_ms: number;
+  signal: number;
+  rx_rate: number;
+  tx_rate: number;
+}
+
+/** GET /api/mesh */
+export interface MeshProbe {
+  applicable: boolean;
+  supported: boolean;
+  enabled: boolean;
+  mesh_id: string;
+  radios: string[];
+  interfaces: MeshInterface[];
+  nodes: number;
+  note: string;
 }
 
 /** POST /api/mode/assess */
@@ -460,6 +525,24 @@ export interface PingSample {
   seq: number;
   time_ms: number;
   error: boolean;
+}
+
+export interface PkgResult {
+  name: string;
+  version?: string;
+  installed: boolean;
+  installed_version?: string;
+  description?: string;
+  denied: boolean;
+}
+
+/** GET /api/packages/all */
+export interface PkgSearch {
+  query: string;
+  results: PkgResult[];
+  total: number;
+  truncated: boolean;
+  installed: number;
 }
 
 export interface ProcessEntry {
@@ -642,6 +725,23 @@ export interface TracerouteResult {
   host: string;
   hops: TraceHop[];
   missing_tool?: string;
+}
+
+export interface UCIChange {
+  config: string;
+  section?: string;
+  option?: string;
+  action: "set" | "delete" | "add" | "remove";
+  staged?: string;
+  current?: string;
+}
+
+/** GET /api/uci/changes */
+export interface UCIChangesProbe {
+  changes: UCIChange[];
+  configs: string[];
+  truncated?: boolean;
+  read_error?: string;
 }
 
 export interface UpnpLease {

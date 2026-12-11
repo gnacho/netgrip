@@ -33,6 +33,7 @@ export type {
   DNSAnswer,
   DNSConfig,
   DNSResult,
+  EthPort,
   DohProvider,
   HostEntry,
   IPv6PassthroughProbe,
@@ -66,8 +67,15 @@ export type {
   TLSCertsProbe,
   TraceHop,
   TracerouteResult,
+  UCIChange,
+  UCIChangesProbe,
   UpnpLease,
   UpnpProbe,
+  MeshProbe,
+  LEDEditProbe,
+  PkgSearch,
+  PkgResult,
+  DeviceLED,
   UpnpRule,
   WANConfig,
   WanStatus,
@@ -472,14 +480,6 @@ export interface IfaceCounters {
 export interface EthDevice {
   mac: string;
   name?: string;
-}
-
-export interface EthPort {
-  name: string;
-  wan: boolean;
-  up: boolean;
-  speed_mbps: number;
-  devices: EthDevice[];
 }
 
 export interface ModeProbe {

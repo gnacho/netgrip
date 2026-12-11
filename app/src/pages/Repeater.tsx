@@ -4,6 +4,7 @@ import { Radio } from "lucide-react";
 import { api } from "../api";
 import type { RepeaterProbe, RepeaterScan } from "../types";
 import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { InstallProgress, useInstallJob } from "../components/wizard/common";
 
 /** Repetidor de viaje (#1101). El trabajo lo hace travelmate: esta página
  *  enciende el servicio, lista sus uplinks y añade uno nuevo. La clave nunca
@@ -19,11 +20,48 @@ export function RepeaterPage() {
   const [radio, setRadio] = useState("");
   const [scan, setScan] = useState<RepeaterScan[]>();
   const [scanning, setScanning] = useState(false);
+  // travelmate is a package, not something to send the user to another page
+  // for: the page that needs it is this one.
+  const [installError, setInstallError] = useState<string>();
+  const [pkgAvailable, setPkgAvailable] = useState<boolean>();
+  const { job, running, begin } = useInstallJob();
 
   const load = useCallback(() => {
     api.repeater().then(setProbe).catch(() => setProbe(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!probe || probe.installed) return;
+    let cancelled = false;
+    api.optionalPackages()
+      .then((r) => {
+        const entry = r.packages.find((p) => p.id === "travelmate");
+        if (!cancelled) setPkgAvailable(entry?.available !== false);
+      })
+      .catch(() => {
+        // Without the catalog the button is still offered: the backend
+        // answers with the real reason when the feeds do not carry it.
+        if (!cancelled) setPkgAvailable(undefined);
+      });
+    return () => { cancelled = true; };
+  }, [probe]);
+
+  const installTravelmate = async () => {
+    setInstallError(undefined);
+    try {
+      const res = await begin(() => api.wizardPackages(["travelmate"]));
+      if (res.phase === "error") {
+        setInstallError(res.error || t("repeater.installFailed"));
+        return;
+      }
+      push({ tone: "ok", text: t("repeater.installDone") });
+    } catch (e) {
+      setInstallError(e instanceof Error ? e.message : String(e));
+    } finally {
+      load();
+    }
+  };
 
   const run = async (fn: () => Promise<{ state?: RepeaterProbe; error?: string; status?: string }>) => {
     setBusy(true);
@@ -77,7 +115,14 @@ export function RepeaterPage() {
           illustration={<Radio size={40} />}
           title={t("repeater.notInstalledTitle")}
           body={t("repeater.notInstalledBody")}
+          action={pkgAvailable === false
+            ? <p className="text-caption text-muted">{t("repeater.installUnavailable")}</p>
+            : <Button variant="primary" loading={running} onClick={() => void installTravelmate()}>
+                {t("repeater.install")}
+              </Button>}
         />
+        <div className="mt-3"><InstallProgress job={job} /></div>
+        {installError && <Banner tone="danger" className="mt-3">{installError}</Banner>}
       </Card>
     );
   }

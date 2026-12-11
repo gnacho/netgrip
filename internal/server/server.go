@@ -242,6 +242,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/packages/optional", s.requireAuth(s.handleOptionalPackagesGet))
 	s.mux.HandleFunc("POST /api/packages/upgrade", s.requireAuth(s.handlePackageUpgrade))
 	s.mux.HandleFunc("POST /api/packages/remove", s.requireAuth(s.handlePackagesRemove))
+	s.mux.HandleFunc("GET /api/packages/all", s.requireAuth(s.handlePackagesAll))
+	s.mux.HandleFunc("POST /api/packages/all/install", s.requireAuth(s.handlePackagesAllInstall))
+	s.mux.HandleFunc("POST /api/packages/all/remove", s.requireAuth(s.handlePackagesAllRemove))
 	s.mux.HandleFunc("GET /api/iotwifi", s.requireAuth(s.handleIoTGet))
 	s.mux.HandleFunc("POST /api/iotwifi", s.requireAuth(s.handleIoTSet))
 	s.mux.HandleFunc("GET /api/portforward", s.requireAuth(s.handleFwdGet))
@@ -252,6 +255,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/tailscale", s.requireAuth(s.handleTSSet))
 	s.mux.HandleFunc("GET /api/guestwifi", s.requireAuth(s.handleGuestGet))
 	s.mux.HandleFunc("POST /api/guestwifi", s.requireAuth(s.handleGuestSet))
+	s.mux.HandleFunc("GET /api/mesh", s.requireAuth(s.handleMeshGet))
+	s.mux.HandleFunc("POST /api/mesh", s.requireAuth(s.handleMeshSet))
 	s.mux.HandleFunc("GET /api/captiveportal", s.requireAuth(s.handleCaptivePortalGet))
 	s.mux.HandleFunc("POST /api/captiveportal", s.requireAuth(s.handleCaptivePortalSet))
 	s.mux.HandleFunc("POST /api/captiveportal/image", s.requireAuth(s.handleCaptivePortalImage))
@@ -338,6 +343,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/config/confirm", s.requireAuth(s.handleConfirmStatus))
 	s.mux.HandleFunc("POST /api/config/confirm", s.requireAuth(s.handleConfirmKeep))
 	s.mux.HandleFunc("POST /api/config/confirm/rollback", s.requireAuth(s.handleConfirmRevert))
+	// Pending UCI changes left by another session, surfaced before NetGrip
+	// commits the same config and sweeps them along.
+	s.mux.HandleFunc("GET /api/uci/changes", s.requireAuth(s.handleUCIChanges))
 	s.mux.HandleFunc("POST /api/ports/bounce", s.requireAuth(s.handlePortBounce))
 	s.mux.HandleFunc("POST /api/ports/block", s.requireAuth(s.handlePortBlock))
 	s.mux.HandleFunc("GET /api/ports/roles", s.requireAuth(s.handlePortRolesGet))
@@ -450,6 +458,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
 	s.mux.HandleFunc("GET /api/leds", s.requireAuth(s.handleLEDs))
+	s.mux.HandleFunc("GET /api/leds/edit", s.requireAuth(s.handleLEDEditGet))
+	s.mux.HandleFunc("POST /api/leds/edit", s.requireAuth(s.handleLEDEditSet))
 	s.mux.HandleFunc("POST /api/diagnostics", s.requireAuth(s.handleDiagnosticsRun))
 	s.mux.HandleFunc("GET /api/speedtest", s.requireAuth(s.handleSpeedTestStatus))
 	s.mux.HandleFunc("POST /api/speedtest", s.requireAuth(s.handleSpeedTestStart))
@@ -2044,6 +2054,40 @@ func (s *Server) handleOVPNHostSet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, modules.ProbeOVPN())
 }
 
+func (s *Server) handlePackagesAll(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, modules.SearchPackages(r.URL.Query().Get("q")))
+}
+
+func (s *Server) handlePackagesAllInstall(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.InstallPackageAny(body.Name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.SearchPackages(body.Name))
+}
+
+func (s *Server) handlePackagesAllRemove(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.RemovePackageAny(body.Name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, modules.SearchPackages(body.Name))
+}
+
 func (s *Server) handlePackagesGet(w http.ResponseWriter, _ *http.Request) {
 	pkgs, err := modules.ListUpgradable()
 	if err != nil {
@@ -2263,6 +2307,23 @@ func (s *Server) handleGuestSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.SetGuest(cfg)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleMeshGet(w http.ResponseWriter, _ *http.Request) {
+	probe, _ := modules.CachedRead("mesh", probeCacheTTL, func() (*modules.MeshProbe, error) {
+		return modules.ProbeMesh(), nil
+	})
+	writeJSON(w, probe)
+}
+
+func (s *Server) handleMeshSet(w http.ResponseWriter, r *http.Request) {
+	var cfg modules.MeshNodeConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetMesh(cfg)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
@@ -5296,4 +5357,21 @@ func (s *Server) handleDeviceLogs(w http.ResponseWriter, r *http.Request) {
 // and the indication with it.
 func (s *Server) handleLEDs(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeLEDs())
+}
+
+func (s *Server) handleLEDEditGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeLEDEdit())
+}
+
+func (s *Server) handleLEDEditSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Patches []modules.LEDPatch `json:"patches"`
+		Off     *bool              `json:"off,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetLEDs(body.Patches, body.Off)
+	writeModuleResult(w, probe, rolledBack, err)
 }

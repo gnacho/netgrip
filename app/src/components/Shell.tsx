@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2 } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
+import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
-import { Banner, Button, Drawer, Pill, ThemeToggle, ToastProvider } from "./ui";
+import { Banner, Button, ConfirmDialog, Drawer, Pill, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
 import { Logo } from "./ui/illustrations";
+import { NAV_GROUPS, VALID_PAGES, hubById, hubOfPage, type Page } from "../lib/nav";
+import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
+import { clearUnsaved, hasUnsaved, useUnsavedCount } from "../lib/unsaved";
 import { Overview } from "../pages/Overview";
 import { ChannelsPage } from "../pages/Channels";
 import { ClientsPage } from "../pages/Clients";
@@ -16,6 +20,8 @@ import { L2ClientsPage } from "../pages/L2Clients";
 import { WifiPage } from "../pages/Wifi";
 import { InternetPage } from "../pages/Internet";
 import { TrafficRulesPage } from "../pages/TrafficRules";
+import { DmzPage } from "../pages/Dmz";
+import { UpnpPage } from "../pages/Upnp";
 import { Ports } from "../pages/Ports";
 import { System } from "../pages/System";
 import { LanPage } from "../pages/Lan";
@@ -31,9 +37,8 @@ import { FleetPage } from "../pages/Fleet";
 import { StoragePage } from "../pages/Storage";
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
 import { ProtectionPage } from "../pages/Protection";
+import { MeshPage } from "../pages/Mesh";
 import { DdnsPage, LanServicesPage, QualityPage, VpnPage } from "../pages/ServicePages";
-
-export type Page = "overview" | "internet" | "wan" | "clients" | "coverage" | "wifi" | "lan" | "trafficrules" | "banip" | "upnp" | "ports" | "forwards" | "diagnostics" | "repeater" | "wanusb" | "processes" | "startup" | "terminal" | "certificate" | "thermal" | "fleet" | "storage" | "system" | "dpi" | "protection" | "vpn" | "quality" | "ddns" | "lanservices";
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
@@ -44,12 +49,14 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   wifi: Wifi,
   lan: Network,
   trafficrules: ShieldAlert,
+  dmz: ShieldOff,
   banip: ShieldBan,
   upnp: ArrowLeftRight,
   ports: ArrowLeftRight,
   forwards: Forward,
   diagnostics: Activity,
   repeater: Radio,
+  mesh: Share2,
   wanusb: Usb,
   processes: Cpu,
   startup: Power,
@@ -67,6 +74,16 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   lanservices: Blocks,
 };
 
+/** Icons for the grouped destinations in the sidebar. */
+const HUB_ICONS: Record<string, LucideIcon> = {
+  wifi: Wifi,
+  internet: Globe,
+  lan: Network,
+  security: Shield,
+  services: Blocks,
+  system: Settings,
+};
+
 /** Badge de rol en la cabecera del sidebar (#487): colores del mockup de
  *  rediseño. Solo se pinta cuando useMode confirma el rol (modeReady). */
 const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: string; dot: string }> = {
@@ -75,27 +92,14 @@ const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: st
   switch: { labelKey: "nav.role.switch", cls: "bg-violet-soft text-violet", dot: "bg-violet" },
 };
 
-/** IA de navegación por roles (#487): misma agrupación que el mockup de
- *  rediseño. "wan", "forwards", "dpi" y "banip" siguen existiendo como
- *  páginas pero ya no son entradas directas: se componen dentro de
- *  "internet" (solo gateway). */
-const NAV_GROUPS: { group: string | null; items: Page[] }[] = [
-  { group: null, items: ["overview", "clients"] },
-  { group: "nav.group.connection", items: ["internet", "repeater", "wanusb", "wifi", "coverage", "lan", "ports", "trafficrules"] },
-  { group: "nav.group.services", items: ["protection", "vpn", "quality", "ddns", "lanservices"] },
-  // "processes", "startup", "terminal", "certificate" y "thermal" siguen
-  // existiendo como páginas (código y rutas), pero se ocultan del menú hasta
-  // pulir su interfaz (#1174): quedaban farragosas y poco útiles.
-  { group: "nav.group.system", items: ["diagnostics", "storage", "fleet", "system"] },
-];
-
 // Deep-linking (#508): cada página es direccionable por hash (`#/clients`).
 // F5 conserva la vista, atrás/adelante del navegador funcionan y la doc y el
 // soporte pueden enlazar a una página concreta ("Puertos y VLANs" =
 // `#/ports`). El hash es la fuente de verdad: navegar escribe el hash y el
 // listener hashchange actualiza el estado (cubre atrás/adelante y enlaces
 // pegados a mano).
-const VALID_PAGES: readonly string[] = NAV_GROUPS.flatMap((g) => g.items);
+// The page ids live in lib/nav.ts next to the hub definitions: grouping a page
+// behind tabs must not change its route.
 
 // Pages that are no longer menu entries and live inside another one: opening
 // them means opening their container and scrolling to the block (#628).
@@ -103,7 +107,6 @@ const VALID_PAGES: readonly string[] = NAV_GROUPS.flatMap((g) => g.items);
 const COMPOSED_PAGE: Partial<Record<Page, { page: Page; anchor?: string }>> = {
   wan: { page: "internet", anchor: "page-wan" },
   forwards: { page: "lanservices", anchor: "page-forwards" },
-  upnp: { page: "internet", anchor: "page-upnp" },
   dpi: { page: "internet", anchor: "page-dpi" },
   banip: { page: "protection", anchor: "page-banip" },
 };
@@ -119,6 +122,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // #508: la página inicial sale del hash si lo hay (deep link / F5).
   const initialRoute = pageFromHash();
   const [page, setPage] = useState<Page>(() => initialRoute?.page ?? "overview");
+  // Read by the port-counter poller, which must not restart when the page
+  // changes (a restart resets its timer).
+  const effectPageRef = useRef<Page>(page);
   const [menuOpen, setMenuOpen] = useState(false);
   const [board, setBoard] = useState<Board>();
   const [system, setSystem] = useState<SystemInfo>();
@@ -150,6 +156,14 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const [selfUpdateDialogOpen, setSelfUpdateDialogOpen] = useState(false);
   // #521: desplegable del pie del sidebar con las secciones ocultas por rol.
   const [hiddenOpen, setHiddenOpen] = useState(false);
+  // Navigation held back because a form still has unsaved edits.
+  const [pendingNav, setPendingNav] = useState<{ page: Page; anchor?: string } | null>(null);
+  const unsaved = useUnsavedCount();
+  // Every page reachable from the sidebar, hubs expanded, so route validation
+  // and role gating keep working on page ids.
+  const navPages: Page[] = NAV_GROUPS.flatMap((g) =>
+    g.items.flatMap((it) => (it.hub ? (hubById(it.hub)?.tabs ?? []) : [it.page as Page])),
+  );
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -200,22 +214,56 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   }, [refreshSelfUpdate]);
 
   useEffect(() => {
-    api.updateCheck().then(setUpdate).catch(() => {});
-    api.wireguard().then(setWg).catch(() => {});
-    api.ddns().then(setDdns).catch(() => {});
-    api.sqm().then(setSqm).catch(() => {});
-    api.openvpn().then(setOvpn).catch(() => {});
-    api.iotwifi().then(setIot).catch(() => {});
-    api.multiwan().then(setMwan).catch(() => {});
-    api.tailscale().then(setTs).catch(() => {});
-    api.guestwifi().then(setGuest).catch(() => {});
-    api.ethports().then((r) => setEthports(r.ports)).catch(() => {});
-    api.usteer().then((r) => { setUsteerAps(r.aps); setUsteerError(false); }).catch(() => setUsteerError(true));
-    api.selfUpdateCheck().then(setSelfUpdate).catch(() => {});
-    api.drift().then(setDrift).catch(() => {});
-    api.storage().then(setStorage).catch(() => {});
-    api.wireless().then(setWireless).catch(() => {});
+    // Boot fires these probes for every hub, but fourteen at once queue ahead
+    // of the one the landing page needs: on a loaded router the first paint
+    // waited behind all of them. Three waves instead, cheapest and most
+    // visible first. The ones below feed cards that are not on screen yet,
+    // so their latency is invisible either way.
+    const first = [
+      api.updateCheck().then(setUpdate).catch(() => {}),
+      api.ethports().then((r) => setEthports(r.ports)).catch(() => {}),
+      api.selfUpdateCheck().then(setSelfUpdate).catch(() => {}),
+    ];
+    void Promise.all(first).then(() => {
+      const second = [
+        api.guestwifi().then(setGuest).catch(() => {}),
+        api.iotwifi().then(setIot).catch(() => {}),
+        api.multiwan().then(setMwan).catch(() => {}),
+        api.wireless().then(setWireless).catch(() => {}),
+        api.drift().then(setDrift).catch(() => {}),
+      ];
+      return Promise.all(second);
+    }).then(() => {
+      // Cards behind a tab. Measured on a busy AX9000, these are the cheap
+      // ones: none of them belongs on the landing page, so doing them after
+      // the visible probes is what keeps the first screen fast.
+      api.wireguard().then(setWg).catch(() => {});
+      api.ddns().then(setDdns).catch(() => {});
+      api.sqm().then(setSqm).catch(() => {});
+      api.openvpn().then(setOvpn).catch(() => {});
+      api.tailscale().then(setTs).catch(() => {});
+      api.usteer().then((r) => { setUsteerAps(r.aps); setUsteerError(false); }).catch(() => setUsteerError(true));
+      // Storage is the outlier: about a second on a loaded router, because it
+      // stats every mount. It is only shown on the Storage page, so it waits
+      // for the browser to be idle instead of competing with the first paint.
+      const idle = window.requestIdleCallback ?? ((cb: (() => void)) => window.setTimeout(cb, 400));
+      idle(() => { api.storage().then(setStorage).catch(() => {}); });
+    });
   }, []);
+
+  // Port counters change all the time and the port LEDs read their delta, so
+  // the probe refreshes only while a page that shows ports is open: overview
+  // and ports. A hidden document stops polling (usePolling).
+  const refreshEthPorts = useCallback(() => {
+    api.ethports().then((r) => setEthports(r.ports)).catch(() => {});
+  }, []);
+  // The condition lives in the timer, not in the callback: usePolling restarts
+  // on every new callback identity, so checking `page` inside it tied the
+  // timer to the page and left it running outside ports too, or never.
+  effectPageRef.current = page;
+  usePolling(() => {
+    if (effectPageRef.current === "overview" || effectPageRef.current === "ports") refreshEthPorts();
+  }, 4000);
 
   const { mode, modeReady } = useMode();
 
@@ -301,9 +349,10 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const visible = (id: Page) => gateOf(id) === null;
   // #521: secciones ocultas por el rol actual (solo con rol confirmado).
   const hiddenSections = modeReady
-    ? NAV_GROUPS.flatMap((g) => g.items).filter((id) => gateOf(id) !== null && gateOf(id) !== "loading")
+    ? navPages.filter((id) => gateOf(id) !== null && gateOf(id) !== "loading")
     : [];
-  const activePage = NAV_GROUPS.some((g) => g.items.includes(page)) && visible(page) ? page : "overview";
+  const activePage = navPages.includes(page) && visible(page) ? page : "overview";
+  const activeHub = hubOfPage(activePage);
 
   // #508: navegar = escribir el hash (la barra de direcciones siempre
   // refleja la vista y cada navegación entra en el historial). El estado se
@@ -311,7 +360,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // atrás/adelante y enlaces pegados a mano.
   const [pendingAnchor, setPendingAnchor] = useState<string | undefined>(initialRoute?.anchor);
 
-  const navigateTo = useCallback((p: Page) => {
+  const go = useCallback((p: Page) => {
     const composed = COMPOSED_PAGE[p];
     const dest = composed?.page ?? p;
     setPage(dest);
@@ -321,6 +370,17 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       window.location.hash = target;
     }
   }, []);
+
+  const navigateTo = useCallback((p: Page) => {
+    const dest = COMPOSED_PAGE[p]?.page ?? p;
+    // A page with unsaved edits would be unmounted here: ask first. The
+    // dialog lives at the shell so every page gets the guard for free.
+    if (unsaved > 0 && dest !== page) {
+      setPendingNav({ page: p });
+      return;
+    }
+    go(p);
+  }, [go, page, unsaved]);
 
   // El bloque destino ya está en el DOM cuando corre este efecto: la página se
   // acaba de pintar con el cambio de estado. Se repite a los 600 ms porque las
@@ -342,23 +402,56 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     const onHash = () => {
       const p = pageFromHash();
       if (!p) return;
+      // The browser already changed the hash: put it back and ask instead of
+      // unmounting a form with edits.
+      if (hasUnsaved() && p.page !== page) {
+        window.location.hash = `#/${page}`;
+        setPendingNav({ page: p.page, anchor: p.anchor });
+        return;
+      }
       setPage(p.page);
       if (p.anchor) setPendingAnchor(p.anchor);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [page]);
+
+  // Closing the tab or reloading with a dirty form: the browser asks.
+  useEffect(() => {
+    if (unsaved === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [unsaved]);
+
+  const discardAndGo = useCallback(() => {
+    const target = pendingNav;
+    setPendingNav(null);
+    clearUnsaved();
+    if (!target) return;
+    go(target.page);
+    if (target.anchor) setPendingAnchor(target.anchor);
+  }, [go, pendingNav]);
 
   const navigate = useCallback((p: string, anchor?: string) => {
+    const dest = COMPOSED_PAGE[p as Page]?.page ?? (p as Page);
+    if (unsaved > 0 && dest !== page) {
+      setPendingNav({ page: p as Page, anchor });
+      setMenuOpen(false);
+      return;
+    }
     navigateTo(p as Page);
     if (anchor) setPendingAnchor(anchor);
     setMenuOpen(false);
-  }, [navigateTo]);
+  }, [navigateTo, page, unsaved]);
 
   const navList = (compact: boolean, onPick?: () => void) => (
     <div className="flex flex-col gap-0.5">
       {NAV_GROUPS.map((g, gi) => {
-        const items = g.items.filter(visible);
+        const items = g.items.filter((it) => (it.hub ? (hubById(it.hub)?.tabs.some(visible) ?? false) : visible(it.page as Page)));
         // Grupo vacío tras el filtro por rol (p.ej. Router en un AP, o
         // WiFi y Servicios en un switch): no se pinta la cabecera suelta.
         if (items.length === 0) return null;
@@ -368,20 +461,30 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
             <p className="text-eyebrow text-faint px-2.5 mb-1">{t(g.group)}</p>
           )}
           {g.group && compact && gi > 0 && <div className="mx-2 my-2 border-t border-border" aria-hidden="true" />}
-          {items.map((id) => {
-            const Icon = NAV_ICONS[id];
-            const active = activePage === id;
-            // En un switch la entrada de puertos cambia de nombre y lleva
-            // el número de bocas (#487), como en el mockup de rediseño.
-            const label = id === "ports" && isSwitch ? t("nav.portsSwitch") : t(`nav.${id}`);
-            const portCount = id === "ports" && isSwitch ? mode?.port_count : undefined;
+          {items.map((it) => {
+            const hub = it.hub ? hubById(it.hub) : undefined;
+            const tabs: Page[] = hub ? hub.tabs : [it.page as Page];
+            const firstVisible = tabs.find(visible);
+            if (!firstVisible) return null;
+            // Opening a hub keeps the tab you were on when it is already the
+            // active one: clicking "Wi-Fi" from "Canales" must not jump back.
+            const target = hub && tabs.includes(activePage) ? activePage : firstVisible;
+            const Icon = hub ? HUB_ICONS[hub.id] : NAV_ICONS[it.page as Page];
+            const active = tabs.includes(activePage);
+            const label = hub
+              ? t(hub.labelKey)
+              // En un switch la entrada de puertos cambia de nombre y lleva
+              // el número de bocas (#487), como en el mockup de rediseño.
+              : it.page === "ports" && isSwitch ? t("nav.portsSwitch") : t(`nav.${it.page}`);
+            const portCount = it.page === "ports" && isSwitch ? mode?.port_count : undefined;
             return (
               <button
-                key={id}
+                key={hub ? `hub-${hub.id}` : it.page}
                 type="button"
-                data-page={id}
-                title={t(`nav.desc.${id}`)}
-                onClick={() => { navigateTo(id); onPick?.(); }}
+                data-page={hub ? `hub-${hub.id}` : it.page}
+                data-tabs={hub ? hub.tabs.join(",") : undefined}
+                title={hub ? t(hub.labelKey) : t(`nav.desc.${it.page}`)}
+                onClick={() => { navigateTo(target); onPick?.(); }}
                 aria-current={active ? "page" : undefined}
                 className={`relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-body font-medium text-left w-full
                   transition-colors duration-[var(--dur-fast)]
@@ -461,7 +564,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           </span>
         </div>
         <div className="hidden md:block">
-          <h1 className="text-h1">{t(`nav.${activePage}`)}</h1>
+          <h1 className="text-h1">{activeHub ? t(activeHub.labelKey) : t(`nav.${activePage}`)}</h1>
         </div>
       </div>
       <div className="hidden md:block"><ThemeToggle /></div>
@@ -522,6 +625,8 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       )}
       {activePage === "coverage" && <ChannelsPage aps={usteerAps} onOpenWifi={() => navigateTo("wifi")} />}
       {activePage === "trafficrules" && <TrafficRulesPage />}
+      {activePage === "dmz" && <DmzPage />}
+      {activePage === "upnp" && <UpnpPage />}
       {activePage === "wifi" && (
         <WifiPage iot={iot} onIotChange={setIot} guest={guest} onGuestChange={setGuest} />
       )}
@@ -529,6 +634,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <LanPage ipv6={ipv6} onIpv6Change={setIpv6} />
       )}
       {activePage === "protection" && <ProtectionPage />}
+      {activePage === "mesh" && <MeshPage />}
       {activePage === "vpn" && (
         <VpnPage wg={wg} onWgChange={setWg} ovpn={ovpn} onOvpnChange={setOvpn} ts={ts} onTsChange={setTs} />
       )}
@@ -591,10 +697,25 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         {/* Contenido */}
         <main className="flex-1 min-w-0 p-4 md:p-6 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12">
           {header}
+          {/* Hub tabs: the sidebar points at a group, these are its pages.
+              Every tab keeps its own hash, so a bookmark still lands on it. */}
+          {activeHub && (
+            <div className="mb-4">
+              <SegmentedControl
+                ariaLabel={t(activeHub.labelKey)}
+                value={activePage}
+                onChange={(next) => navigateTo(next as Page)}
+                options={activeHub.tabs.filter(visible).map((id) => ({ value: id, label: t(`nav.${id}`) }))}
+              />
+            </div>
+          )}
           {demoBanner}
           {updateBanner}
           <AnnouncementBanner />
-          {pageContent}
+          <ExternalChangesBanner />
+          {activeHub
+            ? <div role="tabpanel" aria-label={t(`nav.${activePage}`)}>{pageContent}</div>
+            : pageContent}
         </main>
       </div>
 
@@ -640,6 +761,16 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <Pill tone={health.tone}>{t(health.labelKey)}</Pill>
         </div>
       </Drawer>
+
+      {/* Unsaved edits: leaving now unmounts the form that holds them. */}
+      <ConfirmDialog
+        open={pendingNav !== null}
+        onClose={() => setPendingNav(null)}
+        onConfirm={discardAndGo}
+        title={t("unsaved.title")}
+        consequence={t("unsaved.consequence")}
+        confirmLabel={t("unsaved.discard")}
+      />
     </div>
   );
 }

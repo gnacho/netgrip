@@ -61,7 +61,7 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
         <ServiceRow
           icon={<Waypoints size={18} />}
           title={t("ts.notInstalled")}
-          description={t("services.installHint")}
+          help={{ title: t("services.installHelpTitle"), body: t("services.installHint") }}
           action={<Button size="sm" onClick={install} loading={installing}>{t("services.installNow")}</Button>}
         />
       ) : (

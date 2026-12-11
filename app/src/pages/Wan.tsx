@@ -251,9 +251,15 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
         </div>
       </Modal>
 
-      {/* MultiWAN es funcionalidad labs: solo se dibuja con Labs activado
-          (Sistema > Opciones). */}
-      {labs && <MultiWanCard probe={mwan} onChange={onMwanChange} index={3} />}
+      {/* Dual WAN is stable now, not a lab: the card shows whenever this
+          device can have an uplink (or already runs mwan3), so an owner with
+          two connections finds it without turning anything on. It hides
+          itself on an AP, a switch or a router with no WAN candidate, where
+          there is nothing to balance or fail over. Labs stays as the switch
+          that reveals it on a router that does not qualify yet. */}
+      {(labs || mwan?.applicable || mwan?.installed) && (
+        <MultiWanCard probe={mwan} onChange={onMwanChange} index={3} />
+      )}
     </div>
   );
 }

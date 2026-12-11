@@ -106,7 +106,7 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
         <ServiceRow
           icon={<Lock size={18} />}
           title={t("ovpn.notInstalled")}
-          description={t("services.installHint")}
+          help={{ title: t("services.installHelpTitle"), body: t("services.installHint") }}
           action={<Button size="sm" onClick={install} loading={installing}>{t("services.installNow")}</Button>}
         />
       ) : (
