@@ -154,7 +154,7 @@ export default {
     density: "Diseño",
     theme: "Tema",
     labs: "Funciones labs",
-    labsHint: "Desbloquea funcionalidad experimental e inestable. Hoy: multiWAN (conmutación y balanceo de varios WAN). Actívalo solo si sabes lo que haces.",
+    labsHint: "Muestra las funciones en pruebas que todavía no están en todas las pantallas. La conmutación y el balanceo de varios WAN (Dual WAN) ya no necesita este interruptor: aparece sola en Internet cuando el equipo tiene una WAN.",
     langAuto: "Auto",
     comfortable: "Cómodo",
     compact: "Compacto",

@@ -155,7 +155,7 @@ export default {
     density: "Layout",
     theme: "Theme",
     labs: "Labs features",
-    labsHint: "Unlocks experimental, unstable functionality. Today: multiWAN (failover and balancing across several WAN links). Only enable it if you know what you are doing.",
+    labsHint: "Shows the features still in testing, not yet on every screen. Multi-WAN failover and balancing (Dual WAN) no longer needs this switch: it shows up on its own in Internet when the device has a WAN.",
     langAuto: "Auto",
     comfortable: "Comfortable",
     compact: "Compact",
