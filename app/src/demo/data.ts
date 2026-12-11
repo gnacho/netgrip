@@ -29,6 +29,10 @@ export const demoSystem: T.SystemInfo = {
   },
   // root en kB: 96/128 MB (75 % libre)
   root: { total: 128 * 1024, free: 96 * 1024 },
+  // /tmp (tmpfs = RAM): 24/197 MB usados (~12 %), sin aviso.
+  tmpfs: { total: 197 * MIB, used: 24 * MIB, free: 173 * MIB, warning: false },
+  // Memoria compartida respaldada por tmpfs (16 MB), por debajo del umbral.
+  shmem: 16 * MIB,
 };
 
 export const demoWan: T.WanStatus = {
