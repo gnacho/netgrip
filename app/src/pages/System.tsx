@@ -74,16 +74,25 @@ export function System({ board, update, onUpdateChange, onLogout }: {
   // ofrece en ambos. Un switch no tiene modo que conmutar (#487).
   const canSwitchMode = modeReady && role !== "switch";
   const [tab, setTab] = useState<SystemTab>(tabFromHash);
+  // Opening Ajustes used to mount all four sections at once: 1246 nodes, of
+  // which 890 belonged to tabs nobody was looking at, and the JS cost of that
+  // first mount was the slowest navigation in the panel. A section is mounted
+  // the first time its tab is opened and then only hidden, so the drafts of a
+  // tab you already visited survive a switch, which was the reason for
+  // keeping them mounted at all.
+  const [visited, setVisited] = useState<Set<SystemTab>>(() => new Set([tabFromHash()]));
 
   const pickTab = (next: SystemTab) => {
     setTab(next);
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", `#/system?tab=${next}`);
     }
   };
-  // hidden, not unmounted: a section that stays in the DOM keeps its drafts.
+  // A section renders only once visited; after that it stays, hidden.
   const sectionClass = (id: SystemTab) =>
     tab === id ? "flex flex-col gap-[var(--card-gap)]" : "hidden";
+  const show = (id: SystemTab) => visited.has(id);
   const activeLabel = t(SYSTEM_TABS.find((x) => x.id === tab)?.labelKey ?? "system.tabAccess");
 
   return (
@@ -96,54 +105,62 @@ export function System({ board, update, onUpdateChange, onLogout }: {
       />
       <div role="tabpanel" aria-label={activeLabel} className="flex flex-col gap-6">
         {/* Quién entra (#499/#500): contraseña, acceso remoto, avisos. */}
+        {show("access") && (
         <section className={sectionClass("access")}>
-          <AccessCard index={0} />
-          {isRouter && <RemoteAccessCard index={1} />}
-          <SecurityCard index={2} onLogout={onLogout} />
-          <PhonesCard index={3} />
-          <EmailCard index={4} />
-          <AuditCard index={5} />
-          <CapabilitiesCard index={6} />
+            <AccessCard index={0} />
+            {isRouter && <RemoteAccessCard index={1} />}
+            <SecurityCard index={2} onLogout={onLogout} />
+            <PhonesCard index={3} />
+            <EmailCard index={4} />
+            <AuditCard index={5} />
+            <CapabilitiesCard index={6} />
         </section>
+        )}
 
         {/* Este equipo: modo, avisos, copia de config y preferencias.
             #499/#500: Telegram/ntfy/MQTT colapsados en una sola tarjeta;
             SNMP fuera de aquí (vive en Servicios). */}
+        {show("device") && (
         <section className={sectionClass("device")}>
-          <NetPulseStandaloneBanner />
-          {canSwitchMode && <ModeCard index={0} />}
-          {!NETPULSE_CARD_HIDDEN && <NetPulseCard index={1} />}
-          <IntegrationsCard index={2} />
-          {/* #500: "Nombre local" (mDNS) vive aquí, también en APs; en
-              switches gestionados no aplica. */}
-          {canSwitchMode && <MdnsCard probe={mdnsProbe} onChange={setMdnsProbe} index={3} />}
-          <ConfigBackupCard index={4} />
-          {/* #822: el reloj va con las preferencias del equipo, no en la
-              sección de actualizaciones: es lo que arregla las fechas. */}
-          <TimeCard index={5} />
-          <OptionsCard index={6} />
-          {isRouter && <WizardRelaunchCard index={7} />}
+            <NetPulseStandaloneBanner />
+            {canSwitchMode && <ModeCard index={0} />}
+            {!NETPULSE_CARD_HIDDEN && <NetPulseCard index={1} />}
+            <IntegrationsCard index={2} />
+            {/* #500: "Nombre local" (mDNS) vive aquí, también en APs; en
+                switches gestionados no aplica. */}
+            {canSwitchMode && <MdnsCard probe={mdnsProbe} onChange={setMdnsProbe} index={3} />}
+            <ConfigBackupCard index={4} />
+            {/* #822: el reloj va con las preferencias del equipo, no en la
+                sección de actualizaciones: es lo que arregla las fechas. */}
+            <TimeCard index={5} />
+            <OptionsCard index={6} />
+            {isRouter && <WizardRelaunchCard index={7} />}
         </section>
+        )}
 
         {/* Actualizaciones (#499): identidad y reinicio al final de todo
             (orden pedido por el usuario). */}
+        {show("updates") && (
         <section className={sectionClass("updates")}>
-          <WhatsNewCard index={0} />
-          <SelfUpdateCard index={1} />
-          <ApkTrustCard index={2} />
-          <LedsPage />
-          <UpdateCard
-            board={board}
-            update={update}
-            onChange={onUpdateChange}
-          />
-          <IdentityCard index={1} board={board} />
-        </section>
+            <WhatsNewCard index={0} />
+            <SelfUpdateCard index={1} />
+            <ApkTrustCard index={2} />
+            <LedsPage />
+            <UpdateCard
+              board={board}
+              update={update}
+              onChange={onUpdateChange}
+            />
+            <IdentityCard index={1} board={board} />
+          </section>
+        )}
 
         {/* Apps (#746): catálogo curado en un clic y el feed entero por nombre. */}
+        {show("apps") && (
         <section className={sectionClass("apps")}>
-          <AppsPage />
-        </section>
+            <AppsPage />
+          </section>
+        )}
       </div>
     </div>
   );

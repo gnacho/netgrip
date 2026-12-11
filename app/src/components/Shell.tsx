@@ -214,21 +214,41 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   }, [refreshSelfUpdate]);
 
   useEffect(() => {
-    api.updateCheck().then(setUpdate).catch(() => {});
-    api.wireguard().then(setWg).catch(() => {});
-    api.ddns().then(setDdns).catch(() => {});
-    api.sqm().then(setSqm).catch(() => {});
-    api.openvpn().then(setOvpn).catch(() => {});
-    api.iotwifi().then(setIot).catch(() => {});
-    api.multiwan().then(setMwan).catch(() => {});
-    api.tailscale().then(setTs).catch(() => {});
-    api.guestwifi().then(setGuest).catch(() => {});
-    api.ethports().then((r) => setEthports(r.ports)).catch(() => {});
-    api.usteer().then((r) => { setUsteerAps(r.aps); setUsteerError(false); }).catch(() => setUsteerError(true));
-    api.selfUpdateCheck().then(setSelfUpdate).catch(() => {});
-    api.drift().then(setDrift).catch(() => {});
-    api.storage().then(setStorage).catch(() => {});
-    api.wireless().then(setWireless).catch(() => {});
+    // Boot fires these probes for every hub, but fourteen at once queue ahead
+    // of the one the landing page needs: on a loaded router the first paint
+    // waited behind all of them. Three waves instead, cheapest and most
+    // visible first. The ones below feed cards that are not on screen yet,
+    // so their latency is invisible either way.
+    const first = [
+      api.updateCheck().then(setUpdate).catch(() => {}),
+      api.ethports().then((r) => setEthports(r.ports)).catch(() => {}),
+      api.selfUpdateCheck().then(setSelfUpdate).catch(() => {}),
+    ];
+    void Promise.all(first).then(() => {
+      const second = [
+        api.guestwifi().then(setGuest).catch(() => {}),
+        api.iotwifi().then(setIot).catch(() => {}),
+        api.multiwan().then(setMwan).catch(() => {}),
+        api.wireless().then(setWireless).catch(() => {}),
+        api.drift().then(setDrift).catch(() => {}),
+      ];
+      return Promise.all(second);
+    }).then(() => {
+      // Cards behind a tab. Measured on a busy AX9000, these are the cheap
+      // ones: none of them belongs on the landing page, so doing them after
+      // the visible probes is what keeps the first screen fast.
+      api.wireguard().then(setWg).catch(() => {});
+      api.ddns().then(setDdns).catch(() => {});
+      api.sqm().then(setSqm).catch(() => {});
+      api.openvpn().then(setOvpn).catch(() => {});
+      api.tailscale().then(setTs).catch(() => {});
+      api.usteer().then((r) => { setUsteerAps(r.aps); setUsteerError(false); }).catch(() => setUsteerError(true));
+      // Storage is the outlier: about a second on a loaded router, because it
+      // stats every mount. It is only shown on the Storage page, so it waits
+      // for the browser to be idle instead of competing with the first paint.
+      const idle = window.requestIdleCallback ?? ((cb: (() => void)) => window.setTimeout(cb, 400));
+      idle(() => { api.storage().then(setStorage).catch(() => {}); });
+    });
   }, []);
 
   // Port counters change all the time and the port LEDs read their delta, so
