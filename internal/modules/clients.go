@@ -606,27 +606,83 @@ func reservationSectionForMAC(mac string) string {
 	return ""
 }
 
-// gatewaySSHExec runs a command on the gateway and returns an error if it fails.
-// Used for write operations (DHCP reservations) when the local device is an AP.
-func gatewaySSHExec(command string) error {
+// reservationSectionForIP finds the host section that already reserves ip,
+// ignoring except. dnsmasq refuses to start when two host sections share an
+// IP (#1170), so a new reservation must not reuse one.
+func reservationSectionForIP(ip, except string) string {
+	ip = strings.TrimSpace(ip)
+	for _, section := range hostSections() {
+		if section == except {
+			continue
+		}
+		if strings.TrimSpace(uciGet("dhcp."+section+".ip")) == ip {
+			return section
+		}
+	}
+	return ""
+}
+
+// gatewaySSHOutput runs a command on the gateway and returns its stdout. Used
+// for the write operations (DHCP reservations) when the local device is an AP.
+func gatewaySSHOutput(command string) ([]byte, error) {
 	gw := gatewayAddr()
 	if gw == "" {
-		return fmt.Errorf("no default gateway")
+		return nil, fmt.Errorf("no default gateway")
 	}
 	key := "/root/.ssh/netgrip_ro"
 	if _, err := os.Stat(key); err != nil {
 		if _, errLegacy := os.Stat("/root/.ssh/owpanel_ro"); errLegacy == nil {
 			key = "/root/.ssh/owpanel_ro"
 		} else {
-			return fmt.Errorf("no read-only key for the gateway")
+			return nil, fmt.Errorf("no read-only key for the gateway")
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := runGatewaySSH(ctx, key, gw, command); err != nil {
-		return fmt.Errorf("gateway ssh %q: %w", command, err)
+	out, err := runGatewaySSH(ctx, key, gw, command)
+	if err != nil {
+		return nil, fmt.Errorf("gateway ssh %q: %w", command, err)
 	}
-	return nil
+	return out, nil
+}
+
+// gatewaySSHExec runs a command on the gateway and discards its output.
+func gatewaySSHExec(command string) error {
+	_, err := gatewaySSHOutput(command)
+	return err
+}
+
+// reservationConflictIn scans `uci show dhcp` output for a host section other
+// than except that already reserves mac or ip. Returns the section that holds
+// each, or "" when there is none. dnsmasq will not start with two hosts
+// sharing an IP (#1170).
+func reservationConflictIn(uciShow, mac, ip, except string) (macSection, ipSection string) {
+	for _, line := range strings.Split(uciShow, "\n") {
+		key, val, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		parts := strings.Split(key, ".")
+		if len(parts) != 3 || parts[0] != "dhcp" {
+			continue
+		}
+		section, field := parts[1], parts[2]
+		if section == except {
+			continue
+		}
+		val = strings.Trim(val, "'\"")
+		switch field {
+		case "mac":
+			if macInList(val, mac) {
+				macSection = section
+			}
+		case "ip":
+			if strings.TrimSpace(val) == ip {
+				ipSection = section
+			}
+		}
+	}
+	return macSection, ipSection
 }
 
 // SetClientReservation adds or removes a DHCP reservation for a MAC.
@@ -655,6 +711,15 @@ func SetClientReservation(mac, ip string, reserved bool) (*[]Client, bool, error
 	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
 	var ops []executor.Op
 	if reserved {
+		// Never add a second host for the same MAC, and never share an IP with
+		// another host: dnsmasq refuses to start on `duplicate dhcp-host IP`
+		// and takes DNS/DHCP down for the whole LAN (#1170).
+		if existing := reservationSectionForMAC(mac); existing != "" && existing != section {
+			return nil, false, fmt.Errorf("this device already has a DHCP reservation (%q); edit or remove it first", existing)
+		}
+		if other := reservationSectionForIP(ip, section); other != "" {
+			return nil, false, fmt.Errorf("%s is already reserved by %q", ip, other)
+		}
 		ops = append(ops,
 			executor.Op{Kind: "uci_set", Args: []string{"dhcp." + section, "host"}},
 			executor.Op{Kind: "uci_set", Args: []string{"dhcp." + section + ".mac", mac}},
@@ -686,6 +751,18 @@ func setGatewayClientReservation(mac, ip string, reserved bool) (*[]Client, bool
 	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
 	var commands []string
 	if reserved {
+		// Refuse duplicates on the gateway too (#1170): read its dhcp config
+		// and check for an existing host with this MAC or IP before adding one.
+		out, err := gatewaySSHOutput("uci show dhcp")
+		if err != nil {
+			return nil, false, err
+		}
+		if ms, is := reservationConflictIn(string(out), mac, ip, section); ms != "" || is != "" {
+			if ms != "" {
+				return nil, false, fmt.Errorf("this device already has a DHCP reservation (%q); edit or remove it first", ms)
+			}
+			return nil, false, fmt.Errorf("%s is already reserved by %q", ip, is)
+		}
 		commands = append(commands,
 			"uci set dhcp."+section+"=host",
 			"uci set dhcp."+section+".mac="+mac,

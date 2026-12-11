@@ -27,6 +27,34 @@ dhcp.ipset=ipset`
 	}
 }
 
+// Two hosts sharing a MAC or IP stop dnsmasq from starting (#1170); the
+// panel must detect the clash before adding a new host.
+func TestReservationConflictIn(t *testing.T) {
+	const uciShow = `dhcp.switch_ms108gs=host
+dhcp.switch_ms108gs.mac='06:00:11:dd:24:2a'
+dhcp.switch_ms108gs.ip='192.168.1.5'
+dhcp.other=host
+dhcp.other.mac='aa:bb:cc:dd:ee:ff'
+dhcp.other.ip='192.168.1.20'`
+
+	// Our own section is ignored: no clash with itself.
+	if ms, is := reservationConflictIn(uciShow, "06:00:11:dd:24:2a", "192.168.1.5", "switch_ms108gs"); ms != "" || is != "" {
+		t.Fatalf("self: mac=%q ip=%q, want none", ms, is)
+	}
+	// A different MAC asking for the same IP clashes.
+	if ms, is := reservationConflictIn(uciShow, "11:22:33:44:55:66", "192.168.1.5", "netgrip_host_112233445566"); ms != "" || is != "switch_ms108gs" {
+		t.Fatalf("ip clash: mac=%q ip=%q, want ip=switch_ms108gs", ms, is)
+	}
+	// The same MAC in a hand-made section clashes.
+	if ms, _ := reservationConflictIn(uciShow, "06:00:11:dd:24:2a", "192.168.1.9", "netgrip_host_060011dd242a"); ms != "switch_ms108gs" {
+		t.Fatalf("mac clash: mac=%q, want switch_ms108gs", ms)
+	}
+	// Free MAC and IP: no clash.
+	if ms, is := reservationConflictIn(uciShow, "11:22:33:44:55:66", "192.168.1.99", "netgrip_host_112233445566"); ms != "" || is != "" {
+		t.Fatalf("clean: mac=%q ip=%q, want none", ms, is)
+	}
+}
+
 func TestMacInList(t *testing.T) {
 	if !macInList("8C:DE:F9:33:71:58", "8c:de:f9:33:71:58") {
 		t.Error("una MAC debe encontrarse ignorando mayusculas")
