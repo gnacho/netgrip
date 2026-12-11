@@ -195,6 +195,13 @@ export default {
     rollbackBody: "Si esta página sigue respondiendo, mantenlos. Si no puedes confirmar, se revertirán solos en {{seconds}} s.",
     keep: "Mantener",
     revert: "Revertir",
+    rollbackKeepTitle: "¿Mantener estos cambios?",
+    rollbackKeepBody: "Los ajustes se han aplicado. Si sigues llegando al router, pulsa Mantener. Si algo se ha roto, espera o pulsa Revertir: el router recupera solo los ajustes anteriores.",
+    rollbackPending: "Sin confirmar",
+    rollbackCountdown: "Se revierte en {{seconds}} s",
+    rollbackReachable: "Router accesible",
+    revertNow: "Revertir ahora",
+    keepChanges: "Mantener cambios",
   },
   action: {
     applying: "Aplicando… guardamos antes una copia por si falla.",

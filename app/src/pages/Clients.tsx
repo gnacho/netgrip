@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Ban, MoreVertical, Pencil, Pin, Search
 import { api } from "../api";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePolling } from "../hooks/usePolling";
-import type { BlockedClient, Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
+import type { Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
@@ -183,8 +183,6 @@ export function ClientsPage() {
   const [editTarget, setEditTarget] = useState<Client>();
   const [detailTarget, setDetailTarget] = useState<Client>();
   const [blockTarget, setBlockTarget] = useState<Client>();
-  const [blockedTarget, setBlockedTarget] = useState<boolean>();
-  const [blockedList, setBlockedList] = useState<BlockedClient[]>([]);
   const [actionError, setActionError] = useState<string>();
   const [qos, setQos] = useState<NftQoSProbe>();
   const [parental, setParental] = useState<ParentalProbe>();
@@ -195,15 +193,6 @@ export function ClientsPage() {
   const desktop = useMediaQuery("(min-width: 768px)");
 
   const lastSnap = useRef<Record<string, { rx: number; tx: number; ts: number }>>({});
-
-  const loadBlocked = useCallback(async () => {
-    try {
-      const r = await api.blockedClients();
-      setBlockedList(r.blocked ?? []);
-    } catch {
-      // non-fatal: the button just shows no badge
-    }
-  }, []);
 
   const loadQos = useCallback(async () => {
     try {
@@ -261,7 +250,7 @@ export function ClientsPage() {
   }, []);
 
   // Polls stop while the tab is hidden and resume on the way back (#815).
-  useEffect(() => { void loadBlocked(); void loadQos(); void loadParental(); }, [loadBlocked, loadQos, loadParental]);
+  useEffect(() => { void loadQos(); void loadParental(); }, [loadQos, loadParental]);
   usePolling(load, 5000);
   usePolling(loadQuota, 30000);
 
@@ -338,25 +327,11 @@ export function ClientsPage() {
     try {
       await api.blockClient(c.mac, c.type, blocked, band);
       await load();
-      await loadBlocked();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : t("clients.failed"));
     } finally {
       setBusyMac(undefined);
       setBlockTarget(undefined);
-    }
-  };
-
-  const unblockFromList = async (mac: string, type: string, band?: string) => {
-    setBusyMac(mac); setActionError(undefined);
-    try {
-      await api.blockClient(mac, type, false, band);
-      await load();
-      await loadBlocked();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : t("clients.failed"));
-    } finally {
-      setBusyMac(undefined);
     }
   };
 
@@ -391,6 +366,13 @@ export function ClientsPage() {
               title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
               className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
               {c.name || <span className="font-mono text-small">{c.mac}</span>}
+            </button>
+            {/* Pencil next to the device: the table only had it inside the
+                row menu, and the card view had no way to rename at all. */}
+            <button type="button" onClick={() => setEditTarget(c)}
+              title={t("clients.edit")} aria-label={`${t("clients.edit")}: ${c.name || c.mac}`}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted ring-focus transition-colors hover:bg-surface-2 hover:text-text">
+              <Pencil size={13} aria-hidden="true" />
             </button>
             {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
             <BlockedPill c={c} />
@@ -468,15 +450,6 @@ export function ClientsPage() {
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card index={0} title={t("clients.title")} icon={Cable} iconTone="teal"
         action={<div className="flex items-center gap-1">
-          <button type="button" onClick={() => setBlockedTarget(true)}
-            title={t("clients.blockedCount", { count: blockedList.length })}
-            aria-label={t("clients.blockedCount", { count: blockedList.length })}
-            className="inline-flex h-8 items-center gap-1 rounded-sm px-2 text-muted hover:text-text ring-focus transition-colors">
-            <Ban size={14} aria-hidden="true" />
-            {blockedList.length > 0 && (
-              <span className="text-caption" style={{ fontVariantNumeric: "tabular-nums" }}>{blockedList.length}</span>
-            )}
-          </button>
           <div className="relative hidden w-[22rem] shrink-0 sm:block">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)}
@@ -640,15 +613,6 @@ export function ClientsPage() {
           onClose={() => setBlockTarget(undefined)}
         />
       )}
-
-      <BlockedListModal
-        open={!!blockedTarget}
-        blocked={blockedList}
-        clients={clients ?? []}
-        busyMac={busyMac}
-        onUnblock={unblockFromList}
-        onClose={() => setBlockedTarget(undefined)}
-      />
     </div>
   );
 }
@@ -1136,74 +1100,6 @@ function QuotaSection({ client, quota, usage, applicable, onChanged }: {
   );
 }
 
-/** Modal con la lista de clientes bloqueados (#166), accesibles aunque
- *  estén expulsados de las radios. */
-function BlockedListModal({ open, blocked, clients, busyMac, onUnblock, onClose }: {
-  open: boolean;
-  blocked: BlockedClient[];
-  clients: Client[];
-  busyMac?: string;
-  onUnblock: (mac: string, type: string, band?: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const nameFor = (mac: string) => clients.find((c) => c.mac === mac)?.name;
-  return (
-    <Modal open={open} onClose={onClose} title={t("clients.blockedTitle", { count: blocked.length })}>
-      {blocked.length === 0 ? (
-        <EmptyState small title={t("clients.blockedEmpty")} />
-      ) : (
-        <ul className="flex flex-col divide-y divide-border/60">
-          {blocked.map((b) => {
-            const name = nameFor(b.mac);
-            const wifiBands = b.type === "wifi" ? (b.bands ?? []) : [];
-            return (
-              <li key={b.mac} className="flex items-center gap-3 py-2.5">
-                <Ban size={15} className="text-danger shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-small font-medium">{name ?? <span className="font-mono">{b.mac}</span>}</p>
-                  <div className="flex flex-wrap gap-1 mt-0.5">
-                    {b.type === "cable" ? (
-                      <Pill tone="muted">{t("overview.cable")}</Pill>
-                    ) : wifiBands.map((band) => (
-                      <Pill key={band} tone="warn">{t(BAND_KEYS[band] ?? band)}</Pill>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 justify-end shrink-0">
-                  {b.type === "cable" ? (
-                    <button type="button" disabled={busyMac === b.mac}
-                      onClick={() => onUnblock(b.mac, "cable")}
-                      className="text-small text-danger hover:underline ring-focus disabled:opacity-40">
-                      {t("clients.unblock")}
-                    </button>
-                  ) : (
-                    <>
-                      {wifiBands.map((band) => (
-                        <button key={band} type="button" disabled={busyMac === b.mac}
-                          onClick={() => onUnblock(b.mac, "wifi", band)}
-                          className="text-small text-muted hover:text-text ring-focus disabled:opacity-40">
-                          {t(BAND_KEYS[band] ?? band)}
-                        </button>
-                      ))}
-                      {wifiBands.length > 0 && (
-                        <button type="button" disabled={busyMac === b.mac}
-                          onClick={() => onUnblock(b.mac, "wifi")}
-                          className="text-small text-danger hover:underline ring-focus disabled:opacity-40">
-                          {wifiBands.length > 1 ? t("clients.unblockAll") : t("clients.unblock")}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Modal>
-  );
-}
 
 /** Modal de gestión de bloqueo por banda (#163): bloquear en una banda,
  *  desbloquear por banda o todo. */

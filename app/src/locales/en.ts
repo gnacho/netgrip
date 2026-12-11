@@ -196,6 +196,13 @@ export default {
     rollbackBody: "If this page still responds, keep it. Otherwise it reverts on its own in {{seconds}}s.",
     keep: "Keep",
     revert: "Revert",
+    rollbackKeepTitle: "Keep these changes?",
+    rollbackKeepBody: "The settings were applied. If you can still reach the router, press Keep. If something broke, wait or press Revert: the router restores the previous settings on its own.",
+    rollbackPending: "Pending confirm",
+    rollbackCountdown: "Reverting in {{seconds}}s",
+    rollbackReachable: "Router reachable",
+    revertNow: "Revert now",
+    keepChanges: "Keep changes",
   },
   action: {
     applying: "Applying… we save a backup first, just in case.",

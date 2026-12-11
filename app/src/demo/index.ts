@@ -25,6 +25,10 @@ const demoArm = <V,>(res: T.ModuleResult<V>, confirm?: boolean): T.ModuleResult<
 };
 
 // ── Estado mutable del escenario ──────────────────────────────────────────
+// One fake pending-confirm window on first load, so the rollback dialog has
+// something to show in the demo. Kept out of `state`, it is not real data.
+let demoConfirm: string | undefined;
+let demoConfirmShown = false;
 const state = {
   clients: structuredClone(D.demoClients),
   // Tokens del demo: uno de ejemplo, viewer, para que la tarjeta no abra vacia.
@@ -1175,14 +1179,25 @@ export const demoApi: typeof api = {
   },
   snapshotDiff: () => get({ diffs: [] }),
   rollbackSnapshot: async () => { await wait(800, 1500); return { status: "ok" }; },
-  confirmStatus: async () => get({ pending: false }),
+  // A demo window on first ask, so the rollback dialog can be seen without
+  // touching a real router: it clears itself on keep/revert.
+  confirmStatus: async () => {
+    if (!demoConfirm && !demoConfirmShown) {
+      demoConfirm = "demo-rollback";
+      demoConfirmShown = true;
+    }
+    if (demoConfirm) return get({ pending: true, id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 90 });
+    return get({ pending: false });
+  },
   confirmKeep: async () => {
     await wait(300, 600);
+    demoConfirm = undefined;
     accessSnapshot = {};
     return { status: "kept" };
   },
   confirmRevert: async () => {
     await wait(300, 600);
+    demoConfirm = undefined;
     if (accessSnapshot.web) state.access.web = accessSnapshot.web;
     if (accessSnapshot.ssh) state.access.ssh = accessSnapshot.ssh;
     accessSnapshot = {};
