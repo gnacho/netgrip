@@ -361,7 +361,7 @@ export function ClientsPage() {
           <DevIcon size={16} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex items-center gap-1.5">
             <button type="button" onClick={() => setDetailTarget(c)}
               title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
               className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
@@ -374,11 +374,13 @@ export function ClientsPage() {
               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted ring-focus transition-colors hover:bg-surface-2 hover:text-text">
               <Pencil size={13} aria-hidden="true" />
             </button>
-            {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
-            <BlockedPill c={c} />
-            <ParentalPill c={c} />
-            <QuotaPill c={c} />
-            {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
+            <span className="flex flex-wrap items-center gap-1.5">
+              {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
+              <BlockedPill c={c} />
+              <ParentalPill c={c} />
+              <QuotaPill c={c} />
+              {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
+            </span>
           </span>
           <span className="block text-caption text-muted">
             {c.device_type ? t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other") : c.mac}
