@@ -71,6 +71,7 @@ export type {
   UCIChangesProbe,
   UpnpLease,
   UpnpProbe,
+  MeshProbe,
   UpnpRule,
   WANConfig,
   WanStatus,

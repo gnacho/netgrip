@@ -72,6 +72,7 @@ var registry = []entry{
 	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
 	{Value: modules.UpnpProbe{}, Endpoint: "GET /api/upnp"},
+	{Value: modules.MeshProbe{}, Endpoint: "GET /api/mesh"},
 	{Value: modules.StorageProbe{}, Endpoint: "GET /api/storage"},
 	{Value: modules.DNSConfig{}, Endpoint: "GET /api/dns"},
 	{Value: modules.AdGuardCredentials{}, Endpoint: "GET /api/dns/adguard/credentials"},

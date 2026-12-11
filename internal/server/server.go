@@ -252,6 +252,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/tailscale", s.requireAuth(s.handleTSSet))
 	s.mux.HandleFunc("GET /api/guestwifi", s.requireAuth(s.handleGuestGet))
 	s.mux.HandleFunc("POST /api/guestwifi", s.requireAuth(s.handleGuestSet))
+	s.mux.HandleFunc("GET /api/mesh", s.requireAuth(s.handleMeshGet))
+	s.mux.HandleFunc("POST /api/mesh", s.requireAuth(s.handleMeshSet))
 	s.mux.HandleFunc("GET /api/captiveportal", s.requireAuth(s.handleCaptivePortalGet))
 	s.mux.HandleFunc("POST /api/captiveportal", s.requireAuth(s.handleCaptivePortalSet))
 	s.mux.HandleFunc("POST /api/captiveportal/image", s.requireAuth(s.handleCaptivePortalImage))
@@ -2266,6 +2268,23 @@ func (s *Server) handleGuestSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.SetGuest(cfg)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleMeshGet(w http.ResponseWriter, _ *http.Request) {
+	probe, _ := modules.CachedRead("mesh", probeCacheTTL, func() (*modules.MeshProbe, error) {
+		return modules.ProbeMesh(), nil
+	})
+	writeJSON(w, probe)
+}
+
+func (s *Server) handleMeshSet(w http.ResponseWriter, r *http.Request) {
+	var cfg modules.MeshNodeConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetMesh(cfg)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 

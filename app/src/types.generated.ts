@@ -19,6 +19,7 @@
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
+//   MeshProbe                GET /api/mesh
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
@@ -418,6 +419,32 @@ export interface MACACLPort {
 export interface MACACLProbe {
   applicable: boolean;
   ports: MACACLPort[];
+}
+
+export interface MeshInterface {
+  ifname: string;
+  mesh_id: string;
+  links: MeshLink[];
+}
+
+export interface MeshLink {
+  mac: string;
+  inactive_ms: number;
+  signal: number;
+  rx_rate: number;
+  tx_rate: number;
+}
+
+/** GET /api/mesh */
+export interface MeshProbe {
+  applicable: boolean;
+  supported: boolean;
+  enabled: boolean;
+  mesh_id: string;
+  radios: string[];
+  interfaces: MeshInterface[];
+  nodes: number;
+  note: string;
 }
 
 /** POST /api/mode/assess */

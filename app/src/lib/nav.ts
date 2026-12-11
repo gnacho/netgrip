@@ -22,6 +22,7 @@ export type Page =
   | "forwards"
   | "diagnostics"
   | "repeater"
+  | "mesh"
   | "wanusb"
   | "processes"
   | "startup"
@@ -49,7 +50,7 @@ export interface Hub {
 
 /** Grouped destinations. Order matters: it is the tab order. */
 export const HUBS: Hub[] = [
-  { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "repeater"] },
+  { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "mesh", "repeater"] },
   { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb"] },
   { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "dmz", "upnp", "vpn"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },

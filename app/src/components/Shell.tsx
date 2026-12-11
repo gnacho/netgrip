@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2 } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -37,6 +37,7 @@ import { FleetPage } from "../pages/Fleet";
 import { StoragePage } from "../pages/Storage";
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
 import { ProtectionPage } from "../pages/Protection";
+import { MeshPage } from "../pages/Mesh";
 import { DdnsPage, LanServicesPage, QualityPage, VpnPage } from "../pages/ServicePages";
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
@@ -55,6 +56,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   forwards: Forward,
   diagnostics: Activity,
   repeater: Radio,
+  mesh: Share2,
   wanusb: Usb,
   processes: Cpu,
   startup: Power,
@@ -612,6 +614,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <LanPage ipv6={ipv6} onIpv6Change={setIpv6} />
       )}
       {activePage === "protection" && <ProtectionPage />}
+      {activePage === "mesh" && <MeshPage />}
       {activePage === "vpn" && (
         <VpnPage wg={wg} onWgChange={setWg} ovpn={ovpn} onOvpnChange={setOvpn} ts={ts} onTsChange={setTs} />
       )}

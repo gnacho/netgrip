@@ -596,6 +596,13 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
+  mesh: () => request<import("./types").MeshProbe>("/api/mesh"),
+  setMesh: (cfg: { enabled: boolean; radio: string; mesh_id: string; key?: string; network?: string }) =>
+    request<import("./types").ModuleResult<import("./types").MeshProbe>>("/api/mesh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
   captiveportal: () => request<import("./types").CaptivePortalProbe>("/api/captiveportal"),
   setCaptiveportal: (cfg: {
     enabled: boolean;

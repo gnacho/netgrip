@@ -535,6 +535,39 @@ export const demoApi: typeof api = {
     return write(state.ts);
   },
   guestwifi: () => get(state.guest),
+  mesh: () => get({
+    applicable: true,
+    supported: true,
+    enabled: true,
+    mesh_id: "casa-mesh",
+    radios: ["radio0", "radio1", "radio2"],
+    interfaces: [
+      { ifname: "phy1-mesh0", mesh_id: "casa-mesh", links: [
+        { mac: "AA:BB:CC:00:11:22", inactive_ms: 0, signal: -52, rx_rate: 13000, tx_rate: 13000 },
+        { mac: "AA:BB:CC:00:33:44", inactive_ms: 0, signal: -67, rx_rate: 8660, tx_rate: 7800 },
+      ] },
+    ],
+    nodes: 2,
+    note: "",
+  }),
+  setMesh: async (cfg: { enabled: boolean; radio: string; mesh_id: string; key?: string; network?: string }) => {
+    await wait(300, 700);
+    return {
+      status: "applied" as const,
+      rolled_back: false,
+      state: {
+        applicable: true, supported: true, enabled: cfg.enabled, mesh_id: cfg.mesh_id,
+        radios: ["radio0", "radio1", "radio2"],
+        interfaces: cfg.enabled
+          ? [{ ifname: "phy1-mesh0", mesh_id: cfg.mesh_id, links: [
+              { mac: "AA:BB:CC:00:11:22", inactive_ms: 0, signal: -52, rx_rate: 13000, tx_rate: 13000 },
+            ] }]
+          : [],
+        nodes: cfg.enabled ? 1 : 0,
+        note: "",
+      },
+    };
+  },
   setGuestwifi: async (cfg) => {
     state.guest.active = cfg.enabled;
     if (cfg.ssid) state.guest.ssid = cfg.ssid;
