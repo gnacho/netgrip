@@ -157,6 +157,12 @@ export function DnsCard({ index = 1 }: { index?: number }) {
             </Banner>
           )}
 
+          {cfg.adguard_fallback?.protected && cfg.adguard_fallback?.no_upstreams && (
+            <Banner tone="warn" className="mb-1">
+              {t("dns.fallbackNoUpstreams")}
+            </Banner>
+          )}
+
           {/* Con AdGuard Home al mando, estos ajustes no se aplican: se
               ocultan en vez de mostrarlos desactivados (#623). */}
           {!cfg.adguard_active && (

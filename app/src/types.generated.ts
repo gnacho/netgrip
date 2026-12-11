@@ -80,6 +80,7 @@ export interface AdGuardFallbackStatus {
   servers?: string[];
   last_probe?: number;
   last_ok: boolean;
+  no_upstreams?: boolean;
 }
 
 /** GET /api/dns/adguard/jail */

@@ -31,14 +31,16 @@ import (
 // not fight dnsmasq for :53.
 
 const (
-	adGuardBackupPath     = "/etc/netgrip/adguard_dns_backup.json"
 	adGuardDefaultDNSPort = 5353
 	adGuardProbeDomain    = "example.com"
 )
 
 // Paths as variables so tests can pin them to a temp dir; production keeps
 // the on-router locations (verified on OpenWrt 24.10 and 25.12).
-var adGuardConfigPath = "/etc/adguardhome.yaml"
+var (
+	adGuardBackupPath = "/etc/netgrip/adguard_dns_backup.json"
+	adGuardConfigPath = "/etc/adguardhome.yaml"
+)
 
 // adGuardConfigPath25 is where OpenWrt 25.12 packages keep the config, in
 // its own directory owned by the adguardhome user.
