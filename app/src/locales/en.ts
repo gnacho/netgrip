@@ -1347,7 +1347,8 @@ export default {
   services: {
     copy: "Copy",
     copied: "Copied",
-    installHint: "Not installed yet.",
+    installHint: "It installs from the official OpenWrt feeds and takes a few seconds. It does not change anything you already configured.",
+    installHelpTitle: "How it installs",
     installNow: "Install now",
   },
   wg: {
