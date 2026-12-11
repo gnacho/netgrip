@@ -200,6 +200,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/wireguard/peers/qr", s.requireAuth(s.handleWGPeerQR))
 	s.mux.HandleFunc("POST /api/wireguard/peers/delete", s.requireAuth(s.handleWGPeerDelete))
 	s.mux.HandleFunc("POST /api/wireguard/peers/rename", s.requireAuth(s.handleWGPeerRename))
+	s.mux.HandleFunc("POST /api/wireguard/peers/routing", s.requireAuth(s.handleWGPeerRouting))
 	s.mux.HandleFunc("POST /api/wireguard/peers/config", s.requireAuth(s.handleWGPeerConfig))
 	s.mux.HandleFunc("POST /api/wireguard/peers/rotate", s.requireAuth(s.handleWGPeerRotate))
 	s.mux.HandleFunc("GET /api/ddns", s.requireAuth(s.handleDDNSGet))
@@ -1549,6 +1550,8 @@ type wgPeerAddRequest struct {
 	PublicKey  string   `json:"public_key"`
 	AllowedIPs []string `json:"allowed_ips"`
 	Admin      bool     `json:"admin"`
+	// Routing: "full", "lan" or "split". Empty keeps the old behaviour.
+	Routing string `json:"routing,omitempty"`
 }
 
 func (s *Server) handleWGPeerAdd(w http.ResponseWriter, r *http.Request) {
@@ -1557,7 +1560,21 @@ func (s *Server) handleWGPeerAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.AddWGPeer(req.Name, req.PublicKey, req.AllowedIPs, req.Admin)
+	probe, rolledBack, err := modules.AddWGPeerRouted(req.Name, req.PublicKey, req.AllowedIPs, req.Admin, req.Routing)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleWGPeerRouting(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PublicKey string   `json:"public_key"`
+		Routing   string   `json:"routing"`
+		Networks  []string `json:"networks,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetWGPeerRouting(req.PublicKey, req.Routing, req.Networks)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
@@ -1565,6 +1582,7 @@ type wgPeerQRRequest struct {
 	Name     string `json:"name"`
 	Admin    bool   `json:"admin"`
 	Endpoint string `json:"endpoint"`
+	Routing  string `json:"routing,omitempty"`
 }
 
 func (s *Server) handleWGPeerQR(w http.ResponseWriter, r *http.Request) {
@@ -1573,7 +1591,7 @@ func (s *Server) handleWGPeerQR(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	config, probe, err := modules.AddWGPeerGenerated(req.Name, req.Admin, req.Endpoint)
+	config, probe, err := modules.AddWGPeerGeneratedRouted(req.Name, req.Admin, req.Endpoint, req.Routing)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

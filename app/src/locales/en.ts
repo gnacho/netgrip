@@ -1512,6 +1512,15 @@ export default {
   },
   wg: {
     title: "WireGuard",
+    routingLabel: "Where it goes",
+    routeFull: "Everything through the tunnel",
+    routeLan: "Local network only",
+    routeSplit: "Specific networks",
+    routeHint: {
+      full: "The device sends all its traffic to this router, internet included.",
+      lan: "It only reaches your local devices through the tunnel.",
+      split: "Only what is in the peer's allowed networks list.",
+    },
     running: "Running",
     configured: "Configured",
     off: "Off",

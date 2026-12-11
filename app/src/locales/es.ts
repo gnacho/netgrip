@@ -1512,6 +1512,15 @@ export default {
   },
   wg: {
     title: "WireGuard",
+    routingLabel: "Por dónde va",
+    routeFull: "Todo por el túnel",
+    routeLan: "Solo la red local",
+    routeSplit: "Redes concretas",
+    routeHint: {
+      full: "El equipo manda todo el tráfico a este router, también el de internet.",
+      lan: "Solo alcanza los equipos de tu red local a través del túnel.",
+      split: "Solo lo que esté en la lista de redes permitidas del peer.",
+    },
     running: "Activo",
     configured: "Configurado",
     off: "Apagada",
