@@ -2501,6 +2501,7 @@ export default {
     dnsVpnDesc: "When the VPN is on, lookups go through it too (more private).",
     vpnInactive: "No VPN is active right now.",
     fallbackNote: "AdGuard Home is not answering: filtering is off and DNS keeps working through {{servers}}. It returns by itself once AdGuard answers.",
+    fallbackNoUpstreams: "No fallback resolvers are configured, so if AdGuard Home stops answering the LAN loses DNS. Set the WAN resolvers on dnsmasq or re-hand DNS to AdGuard Home.",
     adguardNote: "AdGuard Home handles your network DNS: these DNS settings do not apply.",
     adguardOpen: "Open AdGuard Home",
     forceShort: "Override client DNS",

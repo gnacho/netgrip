@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,15 +56,21 @@ type AdGuardFallbackStatus struct {
 	Servers   []string `json:"servers,omitempty"`
 	LastProbe int64    `json:"last_probe,omitempty"`
 	LastOK    bool     `json:"last_ok"`
+	// NoUpstreams: DNS is handed to AdGuard and the guard has nothing to
+	// fall back to, so an outage would leave the LAN without resolution.
+	// The card says so instead of staying silent (#1184).
+	NoUpstreams bool `json:"no_upstreams,omitempty"`
 }
 
 func adGuardFallbackStatusFor(st dnsmasqState, fb adGuardFallbackState) AdGuardFallbackStatus {
+	protected := adGuardProtected(st)
 	return AdGuardFallbackStatus{
-		Protected: adGuardProtected(st),
-		Engaged:   fb.Engaged,
-		Servers:   fb.Servers,
-		LastProbe: fb.LastProbe,
-		LastOK:    fb.LastProbeOK,
+		Protected:   protected,
+		Engaged:     fb.Engaged,
+		Servers:     fb.Servers,
+		LastProbe:   fb.LastProbe,
+		LastOK:      fb.LastProbeOK,
+		NoUpstreams: protected && len(adGuardFallbackUpstreamsNow()) == 0,
 	}
 }
 
@@ -171,8 +178,9 @@ func probeAdGuardDNS(addr, domain string, timeout time.Duration) error {
 
 // adGuardFallbackUpstreams returns the upstreams to add when AdGuard stops
 // answering: the servers dnsmasq had before the handoff, minus the AdGuard
-// forwarder itself. Without a backup there is nothing safe to add, and the
-// guard does nothing rather than guess.
+// forwarder itself. A handoff from a default OpenWrt dnsmasq (noresolv=0, no
+// explicit server= lines) snapshots an empty list, so this may legitimately
+// return nothing; see adGuardFallbackUpstreamsNow for the second source.
 func adGuardFallbackUpstreams(backup *adGuardDNSBackup) []string {
 	if backup == nil {
 		return nil
@@ -186,6 +194,67 @@ func adGuardFallbackUpstreams(backup *adGuardDNSBackup) []string {
 		out = append(out, s)
 	}
 	return out
+}
+
+// adGuardForwarderPort reads the port from the live AdGuard forwarder dnsmasq
+// is configured with ("127.0.0.1#3053"), so the probe follows the port in use
+// instead of a value snapshotted at handoff time. The AX9000 backup still said
+// 5353 while AdGuard listened on 3053, which made every probe fail and would
+// have pinned the fallback engaged forever (#1184).
+func adGuardForwarderPort(st dnsmasqState) int {
+	for _, f := range adGuardForwarders(st.servers) {
+		i := strings.LastIndex(f, "#")
+		if i < 0 {
+			continue
+		}
+		p, err := strconv.Atoi(strings.TrimSpace(f[i+1:]))
+		if err == nil && p > 0 && p < 65536 {
+			return p
+		}
+	}
+	return 0
+}
+
+// wanResolvFile is where netifd writes the resolvers the WAN hands out. It is
+// the real fallback when the pre-handoff dnsmasq had no explicit server lines.
+var wanResolvFile = "/tmp/resolv.conf.d/resolv.conf.auto"
+
+// parseNameservers returns the nameserver entries of a resolv.conf body,
+// skipping loopback and duplicates.
+func parseNameservers(raw string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, line := range strings.Split(raw, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != "nameserver" {
+			continue
+		}
+		ip := f[1]
+		if strings.HasPrefix(ip, "127.") || ip == "::1" || ip == "0.0.0.0" {
+			continue
+		}
+		if seen[ip] {
+			continue
+		}
+		seen[ip] = true
+		out = append(out, ip)
+	}
+	return out
+}
+
+// adGuardFallbackUpstreamsNow is what the guard would add right now: the
+// snapshotted upstreams when the handoff had some, the WAN resolvers
+// otherwise. Before #1184 the second source did not exist, so every router
+// whose dnsmasq used the WAN resolvers ran with no fallback at all.
+func adGuardFallbackUpstreamsNow() []string {
+	if ups := adGuardFallbackUpstreams(loadAdGuardBackup()); len(ups) > 0 {
+		return ups
+	}
+	raw, err := os.ReadFile(wanResolvFile)
+	if err != nil {
+		return nil
+	}
+	return parseNameservers(string(raw))
 }
 
 // adGuardFallbackOps is the UCI change for each transition, as ops so it goes
@@ -206,22 +275,28 @@ func adGuardFallbackOps(engage bool, servers []string) []executor.Op {
 // currently forwarding to AdGuard Home, so a panel that never enabled the
 // handoff is untouched.
 func EvaluateAdGuardDNS() error {
-	if !adGuardProtected(dnsmasqStateNow()) {
+	st0 := dnsmasqStateNow()
+	if !adGuardProtected(st0) {
 		return nil
 	}
-	backup := loadAdGuardBackup()
-	upstreams := adGuardFallbackUpstreams(backup)
-	if len(upstreams) == 0 {
-		return nil
-	}
+	upstreams := adGuardFallbackUpstreamsNow()
 	st := loadAdGuardFallbackState()
-	port := adGuardDefaultDNSPort
-	if backup != nil && backup.Port > 0 {
-		port = backup.Port
+	port := adGuardForwarderPort(st0)
+	if port == 0 {
+		port = adGuardDefaultDNSPort
+		if backup := loadAdGuardBackup(); backup != nil && backup.Port > 0 {
+			port = backup.Port
+		}
 	}
 	err := probeAdGuardDNS(net.JoinHostPort(adGuardProbeHost, fmt.Sprint(port)), adGuardProbeDomain, adGuardProbeTimeout)
 	st.LastProbe = time.Now().Unix()
 	st.LastProbeOK = err == nil
+	if len(upstreams) == 0 {
+		// No safe fallback exists (no snapshot and no WAN resolvers): record
+		// the probe so the card can say "no fallback" (#1184), but never
+		// engage with an empty server list.
+		return saveAdGuardFallbackState(st)
+	}
 	engage, release := st.observe(err == nil)
 	switch {
 	case engage:
