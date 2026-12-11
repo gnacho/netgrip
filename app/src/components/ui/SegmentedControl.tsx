@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 export interface Segment<T extends string> {
   value: T;
@@ -19,7 +20,25 @@ export function SegmentedControl<T extends string>({ options, value, onChange, s
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [indicator, setIndicator] = useState<{ left: number; width: number }>();
+
+  // Tabs are one stop in the tab order with the arrows moving between them,
+  // the pattern screen readers expect from role="tablist". Without this the
+  // strip looked like tabs and behaved like a row of buttons.
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const idx = options.findIndex((o) => o.value === value);
+    if (idx < 0 || options.length < 2) return;
+    let next: number;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (idx + 1) % options.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (idx - 1 + options.length) % options.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = options.length - 1;
+    else return;
+    e.preventDefault();
+    onChange(options[next].value);
+    tabRefs.current[next]?.focus();
+  };
 
   useLayoutEffect(() => {
     const el = containerRef.current;
@@ -41,6 +60,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, s
         ref={containerRef}
         role="tablist"
         aria-label={ariaLabel}
+        onKeyDown={onKeyDown}
         className="relative inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-0.5 border border-border"
       >
         <span
@@ -48,12 +68,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange, s
           className="absolute top-0.5 bottom-0.5 rounded-full bg-surface shadow-card transition-all duration-200 ease-[var(--ease-soft)]"
           style={indicator ? { left: indicator.left, width: indicator.width } : { opacity: 0 }}
         />
-        {options.map((o) => (
+        {options.map((o, i) => (
           <button
             key={o.value}
             type="button"
             role="tab"
+            ref={(el) => { tabRefs.current[i] = el; }}
             aria-selected={o.value === value}
+            tabIndex={o.value === value ? 0 : -1}
             title={o.title}
             onClick={() => onChange(o.value)}
             className={`relative z-10 rounded-full ring-focus font-medium whitespace-nowrap transition-colors duration-[var(--dur-fast)]

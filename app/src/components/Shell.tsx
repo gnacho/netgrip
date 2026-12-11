@@ -7,9 +7,10 @@ import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6P
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
 import { AnnouncementBanner } from "./AnnouncementBanner";
-import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
-import { Banner, Button, ConfirmDialog, Drawer, Pill, ThemeToggle, ToastProvider } from "./ui";
+import { Banner, Button, ConfirmDialog, Drawer, Pill, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
 import { Logo } from "./ui/illustrations";
+import { NAV_GROUPS, VALID_PAGES, hubById, hubOfPage, type Page } from "../lib/nav";
+import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
 import { clearUnsaved, hasUnsaved, useUnsavedCount } from "../lib/unsaved";
 import { Overview } from "../pages/Overview";
 import { ChannelsPage } from "../pages/Channels";
@@ -34,8 +35,6 @@ import { StoragePage } from "../pages/Storage";
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
 import { ProtectionPage } from "../pages/Protection";
 import { DdnsPage, LanServicesPage, QualityPage, VpnPage } from "../pages/ServicePages";
-
-export type Page = "overview" | "internet" | "wan" | "clients" | "coverage" | "wifi" | "lan" | "trafficrules" | "banip" | "upnp" | "ports" | "forwards" | "diagnostics" | "repeater" | "wanusb" | "processes" | "startup" | "terminal" | "certificate" | "thermal" | "fleet" | "storage" | "system" | "dpi" | "protection" | "vpn" | "quality" | "ddns" | "lanservices";
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
@@ -69,6 +68,16 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   lanservices: Blocks,
 };
 
+/** Icons for the grouped destinations in the sidebar. */
+const HUB_ICONS: Record<string, LucideIcon> = {
+  wifi: Wifi,
+  internet: Globe,
+  lan: Network,
+  security: Shield,
+  services: Blocks,
+  system: Settings,
+};
+
 /** Badge de rol en la cabecera del sidebar (#487): colores del mockup de
  *  rediseño. Solo se pinta cuando useMode confirma el rol (modeReady). */
 const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: string; dot: string }> = {
@@ -77,27 +86,14 @@ const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: st
   switch: { labelKey: "nav.role.switch", cls: "bg-violet-soft text-violet", dot: "bg-violet" },
 };
 
-/** IA de navegación por roles (#487): misma agrupación que el mockup de
- *  rediseño. "wan", "forwards", "dpi" y "banip" siguen existiendo como
- *  páginas pero ya no son entradas directas: se componen dentro de
- *  "internet" (solo gateway). */
-const NAV_GROUPS: { group: string | null; items: Page[] }[] = [
-  { group: null, items: ["overview", "clients"] },
-  { group: "nav.group.connection", items: ["internet", "repeater", "wanusb", "wifi", "coverage", "lan", "ports", "trafficrules"] },
-  { group: "nav.group.services", items: ["protection", "vpn", "quality", "ddns", "lanservices"] },
-  // "processes", "startup", "terminal", "certificate" y "thermal" siguen
-  // existiendo como páginas (código y rutas), pero se ocultan del menú hasta
-  // pulir su interfaz (#1174): quedaban farragosas y poco útiles.
-  { group: "nav.group.system", items: ["diagnostics", "storage", "fleet", "system"] },
-];
-
 // Deep-linking (#508): cada página es direccionable por hash (`#/clients`).
 // F5 conserva la vista, atrás/adelante del navegador funcionan y la doc y el
 // soporte pueden enlazar a una página concreta ("Puertos y VLANs" =
 // `#/ports`). El hash es la fuente de verdad: navegar escribe el hash y el
 // listener hashchange actualiza el estado (cubre atrás/adelante y enlaces
 // pegados a mano).
-const VALID_PAGES: readonly string[] = NAV_GROUPS.flatMap((g) => g.items);
+// The page ids live in lib/nav.ts next to the hub definitions: grouping a page
+// behind tabs must not change its route.
 
 // Pages that are no longer menu entries and live inside another one: opening
 // them means opening their container and scrolling to the block (#628).
@@ -155,6 +151,11 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // Navigation held back because a form still has unsaved edits.
   const [pendingNav, setPendingNav] = useState<{ page: Page; anchor?: string } | null>(null);
   const unsaved = useUnsavedCount();
+  // Every page reachable from the sidebar, hubs expanded, so route validation
+  // and role gating keep working on page ids.
+  const navPages: Page[] = NAV_GROUPS.flatMap((g) =>
+    g.items.flatMap((it) => (it.hub ? (hubById(it.hub)?.tabs ?? []) : [it.page as Page])),
+  );
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -306,9 +307,10 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const visible = (id: Page) => gateOf(id) === null;
   // #521: secciones ocultas por el rol actual (solo con rol confirmado).
   const hiddenSections = modeReady
-    ? NAV_GROUPS.flatMap((g) => g.items).filter((id) => gateOf(id) !== null && gateOf(id) !== "loading")
+    ? navPages.filter((id) => gateOf(id) !== null && gateOf(id) !== "loading")
     : [];
-  const activePage = NAV_GROUPS.some((g) => g.items.includes(page)) && visible(page) ? page : "overview";
+  const activePage = navPages.includes(page) && visible(page) ? page : "overview";
+  const activeHub = hubOfPage(activePage);
 
   // #508: navegar = escribir el hash (la barra de direcciones siempre
   // refleja la vista y cada navegación entra en el historial). El estado se
@@ -407,7 +409,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const navList = (compact: boolean, onPick?: () => void) => (
     <div className="flex flex-col gap-0.5">
       {NAV_GROUPS.map((g, gi) => {
-        const items = g.items.filter(visible);
+        const items = g.items.filter((it) => (it.hub ? (hubById(it.hub)?.tabs.some(visible) ?? false) : visible(it.page as Page)));
         // Grupo vacío tras el filtro por rol (p.ej. Router en un AP, o
         // WiFi y Servicios en un switch): no se pinta la cabecera suelta.
         if (items.length === 0) return null;
@@ -417,20 +419,30 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
             <p className="text-eyebrow text-faint px-2.5 mb-1">{t(g.group)}</p>
           )}
           {g.group && compact && gi > 0 && <div className="mx-2 my-2 border-t border-border" aria-hidden="true" />}
-          {items.map((id) => {
-            const Icon = NAV_ICONS[id];
-            const active = activePage === id;
-            // En un switch la entrada de puertos cambia de nombre y lleva
-            // el número de bocas (#487), como en el mockup de rediseño.
-            const label = id === "ports" && isSwitch ? t("nav.portsSwitch") : t(`nav.${id}`);
-            const portCount = id === "ports" && isSwitch ? mode?.port_count : undefined;
+          {items.map((it) => {
+            const hub = it.hub ? hubById(it.hub) : undefined;
+            const tabs: Page[] = hub ? hub.tabs : [it.page as Page];
+            const firstVisible = tabs.find(visible);
+            if (!firstVisible) return null;
+            // Opening a hub keeps the tab you were on when it is already the
+            // active one: clicking "Wi-Fi" from "Canales" must not jump back.
+            const target = hub && tabs.includes(activePage) ? activePage : firstVisible;
+            const Icon = hub ? HUB_ICONS[hub.id] : NAV_ICONS[it.page as Page];
+            const active = tabs.includes(activePage);
+            const label = hub
+              ? t(hub.labelKey)
+              // En un switch la entrada de puertos cambia de nombre y lleva
+              // el número de bocas (#487), como en el mockup de rediseño.
+              : it.page === "ports" && isSwitch ? t("nav.portsSwitch") : t(`nav.${it.page}`);
+            const portCount = it.page === "ports" && isSwitch ? mode?.port_count : undefined;
             return (
               <button
-                key={id}
+                key={hub ? `hub-${hub.id}` : it.page}
                 type="button"
-                data-page={id}
-                title={t(`nav.desc.${id}`)}
-                onClick={() => { navigateTo(id); onPick?.(); }}
+                data-page={hub ? `hub-${hub.id}` : it.page}
+                data-tabs={hub ? hub.tabs.join(",") : undefined}
+                title={hub ? t(hub.labelKey) : t(`nav.desc.${it.page}`)}
+                onClick={() => { navigateTo(target); onPick?.(); }}
                 aria-current={active ? "page" : undefined}
                 className={`relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-body font-medium text-left w-full
                   transition-colors duration-[var(--dur-fast)]
@@ -510,7 +522,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           </span>
         </div>
         <div className="hidden md:block">
-          <h1 className="text-h1">{t(`nav.${activePage}`)}</h1>
+          <h1 className="text-h1">{activeHub ? t(activeHub.labelKey) : t(`nav.${activePage}`)}</h1>
         </div>
       </div>
       <div className="hidden md:block"><ThemeToggle /></div>
@@ -640,11 +652,25 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         {/* Contenido */}
         <main className="flex-1 min-w-0 p-4 md:p-6 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12">
           {header}
+          {/* Hub tabs: the sidebar points at a group, these are its pages.
+              Every tab keeps its own hash, so a bookmark still lands on it. */}
+          {activeHub && (
+            <div className="mb-4">
+              <SegmentedControl
+                ariaLabel={t(activeHub.labelKey)}
+                value={activePage}
+                onChange={(next) => navigateTo(next as Page)}
+                options={activeHub.tabs.filter(visible).map((id) => ({ value: id, label: t(`nav.${id}`) }))}
+              />
+            </div>
+          )}
           {demoBanner}
           {updateBanner}
           <AnnouncementBanner />
           <ExternalChangesBanner />
-          {pageContent}
+          {activeHub
+            ? <div role="tabpanel" aria-label={t(`nav.${activePage}`)}>{pageContent}</div>
+            : pageContent}
         </main>
       </div>
 

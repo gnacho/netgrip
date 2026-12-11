@@ -1,0 +1,98 @@
+/** Navigation model: a short sidebar of destinations where related pages are
+ *  grouped behind tabs instead of taking one entry each. The route of a page
+ *  does not change (`#/wifi` keeps working), so deep links, bookmarks and
+ *  support messages stay valid.
+ *
+ *  A hub is only a presentation group: the pages inside it are the same
+ *  components with the same role gating. A hub disappears from the menu when
+ *  the role hides every one of its tabs. */
+
+export type Page =
+  | "overview"
+  | "internet"
+  | "wan"
+  | "clients"
+  | "coverage"
+  | "wifi"
+  | "lan"
+  | "trafficrules"
+  | "banip"
+  | "upnp"
+  | "ports"
+  | "forwards"
+  | "diagnostics"
+  | "repeater"
+  | "wanusb"
+  | "processes"
+  | "startup"
+  | "terminal"
+  | "certificate"
+  | "thermal"
+  | "fleet"
+  | "storage"
+  | "system"
+  | "dpi"
+  | "protection"
+  | "vpn"
+  | "quality"
+  | "ddns"
+  | "lanservices";
+
+export interface Hub {
+  id: string;
+  /** Translation key of the hub title, shared by the header and the sidebar. */
+  labelKey: string;
+  /** Tabs in display order. The first visible one is where the hub opens. */
+  tabs: Page[];
+}
+
+/** Grouped destinations. Order matters: it is the tab order. */
+export const HUBS: Hub[] = [
+  { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "repeater"] },
+  { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb"] },
+  { id: "lan", labelKey: "nav.hub.lan", tabs: ["lan", "ports"] },
+  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "vpn"] },
+  { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },
+  { id: "system", labelKey: "nav.hub.system", tabs: ["diagnostics", "storage", "fleet", "system"] },
+];
+
+/** A sidebar entry is either a plain page or a hub that opens on its first
+ *  visible tab. */
+export type NavItem = { page: Page; hub?: never } | { hub: string; page?: never };
+
+export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
+  { group: null, items: [{ page: "overview" }, { page: "clients" }] },
+  {
+    group: "nav.group.connection",
+    items: [{ hub: "wifi" }, { hub: "internet" }, { hub: "lan" }, { hub: "security" }, { hub: "services" }],
+  },
+  { group: "nav.group.system", items: [{ hub: "system" }] },
+];
+
+/** Pages that exist and have a route but stay out of the menu until their
+ *  interface is polished (#1174). They are not deep-linkable by design. */
+export const OFF_MENU_PAGES: Page[] = ["processes", "startup", "terminal", "certificate", "thermal"];
+
+/** Pages no longer in the menu that live inside another one: opening their
+ *  hash opens the container and scrolls to the block (#628). The mapping
+ *  itself lives in Shell because it carries anchors. */
+export const COMPOSED_PAGES: Page[] = ["wan", "forwards", "upnp", "dpi", "banip"];
+
+export function hubById(id: string): Hub | undefined {
+  return HUBS.find((h) => h.id === id);
+}
+
+/** The hub a page belongs to, or undefined for a standalone route. */
+export function hubOfPage(page: Page): Hub | undefined {
+  return HUBS.find((h) => h.tabs.includes(page));
+}
+
+/** Every route a pasted hash may legitimately carry. */
+export const VALID_PAGES: string[] = Array.from(
+  new Set<string>([
+    "overview",
+    "clients",
+    ...HUBS.flatMap((h) => h.tabs),
+    ...COMPOSED_PAGES,
+  ]),
+);
