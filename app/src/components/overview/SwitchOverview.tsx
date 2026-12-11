@@ -1,4 +1,4 @@
-import { HealthHero, LiveTrafficCard, ResourcesCard } from "./cards";
+import { DriftSection, HealthHero, LiveTrafficCard, ResourcesCard } from "./cards";
 import { VlansCard } from "./VlansCard";
 import { StpStatusCard } from "./StpStatusCard";
 import { EthPortsCard } from "../ports/EthPortsCard";
@@ -14,7 +14,7 @@ import type { OverviewVariantProps } from "./props";
  * memoria o sin overlay (#1111).
  */
 export function SwitchOverview(props: OverviewVariantProps) {
-  const { board, system, health, ethports, onNavigate } = props;
+  const { board, system, health, ethports, drift, onDriftChange, onNavigate } = props;
   return (
     <>
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
@@ -30,6 +30,8 @@ export function SwitchOverview(props: OverviewVariantProps) {
       <div className="md:col-span-12">
         <PortStatsCard />
       </div>
+      {/* Un switch guarda VLANs y puertos que conviene poder restaurar (#1167). */}
+      <DriftSection drift={drift} onChange={onDriftChange} />
     </>
   );
 }

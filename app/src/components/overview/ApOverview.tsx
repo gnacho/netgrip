@@ -1,4 +1,4 @@
-import { ClientsCard, HealthHero, LiveTrafficCard, ResourcesCard } from "./cards";
+import { ClientsCard, DriftSection, HealthHero, LiveTrafficCard, ResourcesCard } from "./cards";
 import { EthPortsCard } from "../ports/EthPortsCard";
 import { SpeedtestCard } from "./SpeedtestCard";
 import type { OverviewVariantProps } from "./props";
@@ -11,7 +11,7 @@ import type { OverviewVariantProps } from "./props";
  * de gateway (Internet/WAN, dnsmasq) ni de switch (VLANs, STP).
  */
 export function ApOverview(props: OverviewVariantProps) {
-  const { board, system, health, wireless, ethports, iot, guest, onNavigate } = props;
+  const { board, system, health, wireless, ethports, iot, guest, drift, onDriftChange, onNavigate } = props;
   return (
     <>
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
@@ -26,6 +26,9 @@ export function ApOverview(props: OverviewVariantProps) {
       {/* Sin WAN no hay línea que medir: la tarjeta lo dice y no ofrece botón
           (#919). */}
       <SpeedtestCard index={4} className="md:col-span-5" />
+      {/* Un AP también tiene configuración que perder: una mala red o un
+          cambio de Wi-Fi deja el equipo fuera de alcance (#1167). */}
+      <DriftSection drift={drift} onChange={onDriftChange} />
     </>
   );
 }
