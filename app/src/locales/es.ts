@@ -67,7 +67,8 @@ export default {
     ovpn: "OpenVPN",
     tailscale: "Tailscale",
     parental: "Control parental",
-    quality: "Calidad de la conexión",
+    quality: "QoS",
+    traffic: "Monitor en vivo",
     ddns: "DNS dinámico",
     lanservices: "Servicios locales",
     fleet: "Flota",
@@ -99,7 +100,7 @@ export default {
       lan: "Red local",
       security: "Seguridad",
       vpn: "VPN",
-      services: "Servicios",
+      services: "Tráfico y calidad",
       system: "Sistema",
     },
     desc: {
