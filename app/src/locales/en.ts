@@ -2936,6 +2936,8 @@ export default {
     macAclEdit: "Edit",
   },
   alerts: {
+    dismiss: "Dismiss this alert",
+    restore: "Restore dismissed alerts ({{count}})",
     title: "Alerts",
     allGood: "All good",
     some_one: "{{count}} alert",

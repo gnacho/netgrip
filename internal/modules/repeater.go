@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -192,9 +193,35 @@ type RepeaterScan struct {
 // travelmateScanPath is a var so tests can point it at a temp file.
 var travelmateScanPath = "/var/run/travelmate/travelmate.scan"
 
-// parseRepeaterScan reads the scan file: a JSON array already ranked by
-// travelmate (quality descending), with a hidden SSID as an empty name.
+// parseRepeaterScan reads travelmate's scan file. travelmate 2.x writes one
+// line per network in this shape (see f_scan in travelmate-functions.sh):
+//
+//	quality channel bssid wpa-versions cipher auth ssid
+//
+// where ssid is quoted ("My net") or the literal word hidden for an empty
+// name. It is NOT JSON, which the earlier parser assumed, so the scan always
+// came back empty. A JSON array is still accepted as a fallback for a version
+// that writes one.
 func parseRepeaterScan(raw []byte) []RepeaterScan {
+	if rows := parseRepeaterScanJSON(raw); rows != nil {
+		return rows
+	}
+	out := []RepeaterScan{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if row, ok := parseRepeaterScanLine(line); ok {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// parseRepeaterScanJSON returns nil when the text is not a JSON array, so the
+// line parser gets a turn.
+func parseRepeaterScanJSON(raw []byte) []RepeaterScan {
 	var rows []struct {
 		SSID      string `json:"ssid"`
 		BSSID     string `json:"bssid"`
@@ -204,20 +231,65 @@ func parseRepeaterScan(raw []byte) []RepeaterScan {
 		Encrypted bool   `json:"encrypted"`
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil {
-		return []RepeaterScan{}
+		return nil
 	}
 	out := make([]RepeaterScan, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, RepeaterScan{
-			SSID:      r.SSID,
-			BSSID:     r.BSSID,
-			Channel:   r.Channel,
-			Quality:   r.Quality,
-			Hidden:    r.Hidden,
-			Encrypted: r.Encrypted,
+			SSID: r.SSID, BSSID: r.BSSID, Channel: r.Channel,
+			Quality: r.Quality, Hidden: r.Hidden, Encrypted: r.Encrypted,
 		})
 	}
 	return out
+}
+
+// parseRepeaterScanLine parses one travelmate line. ssid is the last field and
+// may contain spaces, so the quoted part is taken whole: everything between
+// the first and the last quote is the name (quotes inside it are escaped).
+func parseRepeaterScanLine(line string) (RepeaterScan, bool) {
+	row := RepeaterScan{}
+	var head string
+	if q1 := strings.Index(line, "\""); q1 >= 0 {
+		q2 := strings.LastIndex(line, "\"")
+		if q2 <= q1 {
+			return row, false
+		}
+		row.SSID = strings.ReplaceAll(line[q1+1:q2], "\\\"", "\"")
+		head = line[:q1]
+	} else {
+		// No quotes: the SSID is the trailing word, "hidden" for a hidden net.
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			return row, false
+		}
+		last := fields[len(fields)-1]
+		if last == "hidden" {
+			row.Hidden = true
+		} else {
+			row.SSID = last
+		}
+		head = strings.TrimSuffix(line, last)
+	}
+	f := strings.Fields(head)
+	if len(f) < 3 {
+		return row, false
+	}
+	row.Quality, _ = strconv.Atoi(f[0])
+	row.Channel, _ = strconv.Atoi(f[1])
+	row.BSSID = f[2]
+	// Encrypted when there is an actual WPA version or a real auth method;
+	// travelmate uses "-" for "not applicable" and OPEN/none for open nets.
+	wpa := fieldOr(f, 3, "-")
+	auth := fieldOr(f, 5, "-")
+	row.Encrypted = wpa != "-" && wpa != "" && !strings.EqualFold(auth, "open") && !strings.EqualFold(auth, "none")
+	return row, true
+}
+
+func fieldOr(f []string, i int, def string) string {
+	if i < len(f) && strings.TrimSpace(f[i]) != "" {
+		return f[i]
+	}
+	return def
 }
 
 // ScanRepeater asks travelmate to scan and returns the ranked list. The scan
