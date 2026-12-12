@@ -290,3 +290,66 @@ func sanitizeLED(s string) string {
 	}
 	return out
 }
+
+// AddLED creates a system.led section for a physical LED (a sysfs name) and
+// sets its trigger, then reloads the led service. The earlier flow only edited
+// existing sections plus the bare sysfs LEDs; a new rule is one UCI section,
+// the same shape `uci show system` already reads back.
+func AddLED(name, sysfs, trigger string) (*LEDEditProbe, error) {
+	sysfs = strings.TrimSpace(sysfs)
+	if sysfs == "" {
+		return ProbeLEDEdit(), fmt.Errorf("a LED (sysfs) is required")
+	}
+	trig := strings.TrimSpace(trigger)
+	if trig == "" {
+		trig = "none"
+	}
+	// The sysfs must exist: a section pointing at a LED the board does not
+	// have is a typo that fails silently at reload.
+	if out, err := deadlineOutput("sh", "-c", "test -e /sys/class/leds/"+sanitizeLED(sysfs)+" && echo ok"); err != nil || strings.TrimSpace(string(out)) != "ok" {
+		return ProbeLEDEdit(), fmt.Errorf("there is no LED named %q on this device", sysfs)
+	}
+
+	section := "led_" + sanitizeLED(strings.ReplaceAll(sysfs, ":", "_"))
+	if uciSectionExists("system." + section) {
+		// Already has a section: fall back to a suffixed one instead of
+		// clobbering what is there.
+		section = section + "_ng"
+	}
+
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{"system." + section, "led"}},
+		{Kind: "uci_set", Args: []string{"system." + section + ".name", strings.TrimSpace(name)}},
+		{Kind: "uci_set", Args: []string{"system." + section + ".sysfs", sysfs}},
+		{Kind: "uci_set", Args: []string{"system." + section + ".trigger", trig}},
+		{Kind: "uci_set", Args: []string{"system." + section + ".default", "1"}},
+		{Kind: "uci_commit", Args: []string{"system"}},
+		{Kind: "service", Args: []string{"led", "reload"}},
+	}
+	if err := executor.Apply(ops, nil); err != nil {
+		return ProbeLEDEdit(), err
+	}
+	return ProbeLEDEdit(), nil
+}
+
+// DeleteLED removes a system.led section and reloads. A bare sysfs LED with no
+// section (blue:_1 on some boards) has nothing to delete: its existence is
+// hardware, and it is turned off with the global switch instead.
+func DeleteLED(section string) (*LEDEditProbe, error) {
+	section = strings.TrimSpace(section)
+	if section == "" {
+		return ProbeLEDEdit(), fmt.Errorf("led section is required")
+	}
+	if !uciSectionExists("system." + section) {
+		return ProbeLEDEdit(), fmt.Errorf("%s has no configuration to delete; turn the LED off with the global switch", section)
+	}
+	ops := []executor.Op{
+		{Kind: "uci_delete", Args: []string{"system." + section}},
+		{Kind: "uci_commit", Args: []string{"system"}},
+		{Kind: "service", Args: []string{"led", "reload"}},
+	}
+	if err := executor.Apply(ops, nil); err != nil {
+		return ProbeLEDEdit(), err
+	}
+	return ProbeLEDEdit(), nil
+}

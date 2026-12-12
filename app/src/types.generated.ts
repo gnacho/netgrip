@@ -366,6 +366,10 @@ export interface DeviceLED {
   sysfs: string;
   trigger?: string;
   dev?: string;
+  default_on: boolean;
+  mode?: string;
+  delay_on?: number;
+  delay_off?: number;
   brightness: number;
   on?: boolean;
 }

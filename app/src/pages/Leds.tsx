@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Lightbulb, Power, PowerOff } from "lucide-react";
+import { Lightbulb, Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { api } from "../api";
 import type { DeviceLED, LEDEditProbe } from "../types";
-import { Banner, Button, Card, EmptyState, Input, Pill, SettingRow, SkeletonRows, useToast } from "../components/ui";
+import { Banner, Button, Card, EmptyState, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** Friendly names for the triggers; anything else (phy0rx, phy3tpt...) is
- *  shown as the kernel calls it, which is what the operator will see in LuCI
- *  and in iw. */
+ *  shown as the kernel calls it, which is what the operator sees in LuCI. */
 const TRIGGER_LABEL: Record<string, string> = {
   none: "leds.triggerNone",
   "default-on": "leds.triggerOn",
@@ -16,13 +15,22 @@ const TRIGGER_LABEL: Record<string, string> = {
   heartbeat: "leds.triggerHeartbeat",
 };
 
-/** LED Configuration: what each chassis LED does. These are the board's own
- *  LEDs, not the switch port ones (those follow the link and blink with
- *  traffic on their own, and are not meant to be reconfigured from here).
+// The netdev trigger modes, the ones the kernel exposes for an interface LED.
+const MODE_OPTIONS = [
+  { value: "link", labelKey: "leds.modeLink" },
+  { value: "tx", labelKey: "leds.modeTx" },
+  { value: "rx", labelKey: "leds.modeRx" },
+] as const;
+
+/** LED Configuration: what each chassis LED does, as a card grid (three per
+ *  row). These are the board's own LEDs, not the switch port ones.
  *
- *  The write goes through UCI + `led reload`, never through sysfs: writing
- *  brightness straight drops the trigger and the LED stops meaning anything
- *  until a reboot puts it back. */
+ *  Each card edits the LED in place: a friendly name, the default state, the
+ *  trigger and, only when the trigger needs it, the watched device with its
+ *  modes (netdev) or the blink timings (timer). A card saves only when it has
+ *  changed; a new rule (the Add button) or a delete go through the same UCI
+ *  path. Nothing writes sysfs: writing brightness straight drops the trigger
+ *  and the LED stops meaning anything until a reboot. */
 export function LedsPage() {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -30,27 +38,28 @@ export function LedsPage() {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [allOff, setAllOff] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
 
   const load = useCallback(() => {
     api.ledsEdit().then((p) => {
       setProbe(p);
-      // "All off" is on when every LED is already off.
       setAllOff(p.leds.length > 0 && p.leds.every((l) => l.on === false));
     }).catch(() => setProbe(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  // Board LEDs: those without a port in their name. Switch LEDs are read-only
-  // here on purpose.
-  const { board, switchLeds } = useMemo(() => {
+  const { board, switchLeds, sysfsNames } = useMemo(() => {
     const isPort = (l: DeviceLED) => /port_link/i.test(l.section) || /:green:lan|:green:wan/.test(l.sysfs);
     const list = probe?.leds ?? [];
-    return { board: list.filter((l) => !isPort(l)), switchLeds: list.filter(isPort) };
+    return {
+      board: list.filter((l) => !isPort(l)),
+      switchLeds: list.filter(isPort),
+      sysfsNames: list.map((l) => l.sysfs).filter(Boolean),
+    };
   }, [probe]);
 
   const apply = async (patches: Array<Record<string, unknown>>, off?: boolean) => {
-    setBusy("save");
-    setError(undefined);
+    setBusy("save"); setError(undefined);
     try {
       const res = await api.setLeds({ patches, off });
       if (res?.state) {
@@ -58,16 +67,32 @@ export function LedsPage() {
         if (typeof off === "boolean") setAllOff(off);
         else setAllOff(res.state.leds.length > 0 && res.state.leds.every((l) => l.on === false));
       }
-      if (res.status === "applied") {
-        push({ tone: "ok", text: t("leds.saved") });
-      } else {
-        setError(t("leds.failed"));
-      }
+      if (res.status === "applied") push({ tone: "ok", text: t("leds.saved") });
+      else setError(t("leds.failed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("leds.failed"));
-    } finally {
-      setBusy(undefined);
-    }
+    } finally { setBusy(undefined); }
+  };
+
+  const addRule = async (name: string, sysfs: string, trigger: string) => {
+    setBusy("add"); setError(undefined);
+    try {
+      setProbe(await api.addLed({ name, sysfs, trigger }));
+      setShowAdd(false);
+      push({ tone: "ok", text: t("leds.added") });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("leds.failed"));
+    } finally { setBusy(undefined); }
+  };
+
+  const deleteRule = async (section: string) => {
+    setBusy(section); setError(undefined);
+    try {
+      setProbe(await api.deleteLed(section));
+      push({ tone: "ok", text: t("leds.removed") });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("leds.failed"));
+    } finally { setBusy(undefined); }
   };
 
   if (!probe) {
@@ -87,39 +112,25 @@ export function LedsPage() {
         action={
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" loading={busy === "save"} onClick={() => void apply([], false)}>
-              <Power size={14} aria-hidden="true" />
-              {t("leds.allOn")}
+              <Power size={14} aria-hidden="true" />{t("leds.allOn")}
             </Button>
             <Button size="sm" variant="secondary" loading={busy === "save"} onClick={() => void apply([], true)}>
-              <PowerOff size={14} aria-hidden="true" />
-              {t("leds.allOff")}
+              <PowerOff size={14} aria-hidden="true" />{t("leds.allOff")}
             </Button>
+            <Button size="sm" variant="primary" icon={Plus} onClick={() => setShowAdd((v) => !v)}>{t("leds.addTitle")}</Button>
           </div>
         }>
-        <p className="mb-4 text-small text-muted">{t("leds.intro")}</p>
-
-        <SettingRow
-          icon={allOff ? PowerOff : Power}
-          title={t("leds.turnAll")}
-          description={t("leds.turnAllDesc")}
-          checked={allOff}
-          busy={busy === "save"}
-          control={
-            <button
-              type="button"
-              disabled={busy === "save"}
-              onClick={() => void apply([], !allOff)}
-              aria-pressed={allOff}
-              aria-label={t("leds.turnAll")}
-              className={`h-6 w-11 shrink-0 rounded-full transition-colors ring-focus ${allOff ? "bg-accent" : "bg-border-strong"}`}
-            >
-              <span className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${allOff ? "translate-x-5" : "translate-x-0.5"}`} />
-            </button>
-          }
-        />
-
+        <p className="mb-3 text-small text-muted">{t("leds.intro")}</p>
+        <div className="flex items-center gap-3">
+          <span className="text-small">{allOff ? t("leds.turnAllOn") : t("leds.turnAllOff")}</span>
+          <Toggle checked={allOff} busy={busy === "save"} onChange={(v) => void apply([], v)} label={t("leds.turnAll")} />
+        </div>
         {error && <Banner tone="danger" className="mt-3">{error}</Banner>}
       </Card>
+
+      {showAdd && (
+        <AddLedCard sysfsNames={sysfsNames} busy={busy === "add"} onAdd={addRule} onCancel={() => setShowAdd(false)} t={t} />
+      )}
 
       <Card index={1} icon={Lightbulb} title={t("leds.perLed")}>
         {board.length === 0 ? (
@@ -127,7 +138,9 @@ export function LedsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {board.map((led) => (
-              <LedRow key={led.section} led={led} probe={probe} busy={busy === led.section} onSave={apply} setBusy={setBusy} />
+              <LedCard key={led.section} led={led} probe={probe}
+                busy={busy === led.section || busy === "save"}
+                onSave={apply} onDelete={deleteRule} t={t} />
             ))}
           </div>
         )}
@@ -150,80 +163,157 @@ export function LedsPage() {
   );
 }
 
-function LedRow({ led, probe, busy, onSave, setBusy }: {
+/** One LED as an editable card. It keeps its own draft and only enables Save
+ *  when the draft differs from what the probe says, like the reference. */
+function LedCard({ led, probe, busy, onSave, onDelete, t }: {
   led: DeviceLED;
   probe: LEDEditProbe;
   busy: boolean;
   onSave: (patches: Array<Record<string, unknown>>) => Promise<void>;
-  setBusy: (v?: string) => void;
+  onDelete: (section: string) => Promise<void>;
+  t: (k: string, o?: Record<string, unknown>) => string;
 }) {
-  const { t } = useTranslation();
   const triggers = probe.triggers[led.sysfs] ?? ["none", "default-on", "netdev", "timer", "heartbeat"];
+  const [name, setName] = useState(led.name || "");
   const [trigger, setTrigger] = useState(led.trigger || "none");
+  const [defOn, setDefOn] = useState(led.default_on);
   const [dev, setDev] = useState(led.dev ?? "");
-  const [delayOn, setDelayOn] = useState(String(0));
-  const [delayOff, setDelayOff] = useState(String(0));
+  const [mode, setMode] = useState<string[]>(splitMode(led.mode));
+  const [delayOn, setDelayOn] = useState(String(led.delay_on || 0));
+  const [delayOff, setDelayOff] = useState(String(led.delay_off || 0));
 
   useEffect(() => {
-    setTrigger(led.trigger || "none");
-    setDev(led.dev ?? "");
-  }, [led.trigger, led.dev]);
+    setName(led.name || ""); setTrigger(led.trigger || "none"); setDefOn(led.default_on);
+    setDev(led.dev ?? ""); setMode(splitMode(led.mode));
+    setDelayOn(String(led.delay_on || 0)); setDelayOff(String(led.delay_off || 0));
+  }, [led]);
 
   const needsDev = trigger === "netdev";
   const needsTimer = trigger === "timer";
+  const dirty = name !== (led.name || "") || trigger !== (led.trigger || "none") || defOn !== led.default_on
+    || (needsDev && (dev !== (led.dev ?? "") || mode.join(" ") !== (led.mode ?? "")))
+    || (needsTimer && (Number(delayOn) !== (led.delay_on ?? 0) || Number(delayOff) !== (led.delay_off ?? 0)));
 
   const save = () => {
-    setBusy(led.section);
-    const patch: Record<string, unknown> = { section: led.section, trigger };
-    if (needsDev) patch.dev = dev;
-    if (needsTimer) {
-      patch.delay_on = Number(delayOn) || 0;
-      patch.delay_off = Number(delayOff) || 0;
-    }
-    void onSave([patch]).finally(() => setBusy(undefined));
+    const patch: Record<string, unknown> = { section: led.section, trigger, default: defOn ? "1" : "0" };
+    if (needsDev) { patch.dev = dev; patch.mode = mode.join(" "); }
+    if (needsTimer) { patch.delay_on = Number(delayOn) || 0; patch.delay_off = Number(delayOff) || 0; }
+    void onSave([patch]);
   };
+
+  const toggleMode = (v: string) => setMode((cur) => cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border/60 p-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate text-small font-medium" title={led.sysfs}>
-          {led.name || led.section}
-        </span>
+        <Lightbulb size={14} className="shrink-0 text-muted" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-small font-medium" title={led.sysfs}>{led.name || led.section}</span>
         <Pill tone={led.on ? "ok" : "muted"}>{led.on ? t("leds.on") : t("leds.off")}</Pill>
       </div>
-      <div className="flex items-end gap-1.5">
-        <label className="min-w-0 flex-1">
-          <span className="mb-0.5 block text-caption text-muted">{t("leds.trigger")}</span>
-          <select
-            value={trigger}
-            onChange={(e) => setTrigger(e.target.value)}
-            className="h-8 w-full rounded-md border border-border bg-surface px-1.5 text-small ring-focus"
-            aria-label={`${t("leds.trigger")}: ${led.name}`}
-          >
-            {triggers.map((tr) => (
-              <option key={tr} value={tr}>{t(TRIGGER_LABEL[tr] ?? "", { defaultValue: tr }) || tr}</option>
-            ))}
-          </select>
-        </label>
-        <Button size="sm" loading={busy} onClick={save}>{t("common.save")}</Button>
+
+      <label className="flex items-center gap-2 text-caption text-muted">
+        <span className="w-16 shrink-0">{t("leds.name")}</span>
+        <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" aria-label={t("leds.name")} />
+      </label>
+
+      <div className="flex items-center justify-between gap-2 text-caption text-muted">
+        <span>{t("leds.defaultState")}</span>
+        <Toggle checked={defOn} onChange={setDefOn} label={t("leds.defaultState")} />
       </div>
-      {needsDev && (
-        <select
-          value={dev}
-          onChange={(e) => setDev(e.target.value)}
-          className="h-8 w-full rounded-md border border-border bg-surface px-1.5 text-small ring-focus"
-          aria-label={`${t("leds.device")}: ${led.name}`}
-        >
-          <option value="">{t("leds.pickDevice")}</option>
-          {probe.devices.map((d) => <option key={d} value={d}>{d}</option>)}
+
+      <label className="flex items-center gap-2 text-caption text-muted">
+        <span className="w-16 shrink-0">{t("leds.trigger")}</span>
+        <select value={trigger} onChange={(e) => setTrigger(e.target.value)} aria-label={`${t("leds.trigger")}: ${led.name}`}
+          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-1.5 text-small ring-focus">
+          {triggers.map((tr) => <option key={tr} value={tr}>{t(TRIGGER_LABEL[tr] ?? "", { defaultValue: tr }) || tr}</option>)}
         </select>
+      </label>
+
+      {needsDev && (
+        <>
+          <label className="flex items-center gap-2 text-caption text-muted">
+            <span className="w-16 shrink-0">{t("leds.device")}</span>
+            <select value={dev} onChange={(e) => setDev(e.target.value)} aria-label={`${t("leds.device")}: ${led.name}`}
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-1.5 text-small ring-focus">
+              <option value="">{t("leds.pickDevice")}</option>
+              {probe.devices.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-2 pl-[4.5rem] text-caption">
+            {MODE_OPTIONS.map((m) => (
+              <label key={m.value} className="inline-flex items-center gap-1">
+                <input type="checkbox" checked={mode.includes(m.value)} onChange={() => toggleMode(m.value)} />
+                {t(m.labelKey)}
+              </label>
+            ))}
+          </div>
+        </>
       )}
+
       {needsTimer && (
-        <div className="flex gap-1.5">
-          <Input type="number" min={0} className="h-8" value={delayOn} onChange={(e) => setDelayOn(e.target.value)} aria-label={t("leds.delayOn")} placeholder={t("leds.delayOn")} />
-          <Input type="number" min={0} className="h-8" value={delayOff} onChange={(e) => setDelayOff(e.target.value)} aria-label={t("leds.delayOff")} placeholder={t("leds.delayOff")} />
+        <div className="flex items-center gap-1.5 pl-[4.5rem] text-caption text-muted">
+          <span>{t("leds.blinkOn")}</span>
+          <Input type="number" min={1} className="h-8 w-16" value={delayOn} onChange={(e) => setDelayOn(e.target.value)} aria-label={t("leds.delayOn")} />
+          <span>{t("leds.blinkOff")}</span>
+          <Input type="number" min={1} className="h-8 w-16" value={delayOff} onChange={(e) => setDelayOff(e.target.value)} aria-label={t("leds.delayOff")} />
+          <span>ms</span>
         </div>
       )}
+
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <button type="button" disabled={busy} onClick={() => void onDelete(led.section)}
+          className="inline-flex items-center gap-1 text-caption text-muted hover:text-danger ring-focus rounded-sm">
+          <Trash2 size={13} aria-hidden="true" />{t("leds.remove")}
+        </button>
+        <Button size="sm" variant={dirty ? "primary" : "secondary"} disabled={!dirty} loading={busy} onClick={save}>
+          {dirty ? t("common.save") : t("leds.savedShort")}
+        </Button>
+      </div>
     </div>
   );
+}
+
+function AddLedCard({ sysfsNames, busy, onAdd, onCancel, t }: {
+  sysfsNames: string[];
+  busy: boolean;
+  onAdd: (name: string, sysfs: string, trigger: string) => Promise<void>;
+  onCancel: () => void;
+  t: (k: string, o?: Record<string, unknown>) => string;
+}) {
+  const [name, setName] = useState("");
+  const [sysfs, setSysfs] = useState("");
+  const [trigger, setTrigger] = useState("none");
+  return (
+    <Card index={1} icon={Plus} title={t("leds.addTitle")}>
+      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+        <label className="text-caption text-muted">
+          <span className="mb-0.5 block">{t("leds.name")}</span>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("leds.namePlaceholder")} />
+        </label>
+        <label className="text-caption text-muted">
+          <span className="mb-0.5 block">{t("leds.sysfs")}</span>
+          <select value={sysfs} onChange={(e) => setSysfs(e.target.value)} aria-label={t("leds.sysfs")}
+            className="h-[var(--input-h)] w-full rounded-[10px] border border-border bg-surface px-2 text-small ring-focus">
+            <option value="">{t("leds.pickSysfs")}</option>
+            {sysfsNames.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        <label className="text-caption text-muted">
+          <span className="mb-0.5 block">{t("leds.trigger")}</span>
+          <select value={trigger} onChange={(e) => setTrigger(e.target.value)} aria-label={t("leds.trigger")}
+            className="h-[var(--input-h)] w-full rounded-[10px] border border-border bg-surface px-2 text-small ring-focus">
+            {["none", "default-on", "netdev", "timer", "heartbeat"].map((tr) => <option key={tr} value={tr}>{tr}</option>)}
+          </select>
+        </label>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button variant="primary" loading={busy} disabled={!sysfs} onClick={() => void onAdd(name, sysfs, trigger)}>{t("leds.add")}</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function splitMode(mode?: string): string[] {
+  return (mode ?? "").split(/\s+/).filter(Boolean);
 }
