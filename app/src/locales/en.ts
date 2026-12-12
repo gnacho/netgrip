@@ -2666,7 +2666,11 @@ export default {
   },
   lan: {
     ipv6Passthrough: "IPv6 passthrough",
-    ipv6PassthroughDesc: "The LAN gets the upstream prefix ({{upstream}}) by relay, without running a DHCPv6 server here. This is the setup behind another router.",
+    ipv6PassthroughDesc: "The LAN takes the upstream router's prefix ({{upstream}}) by relay, without running a DHCPv6 server here.",
+    passChipOn: "Prefix from {{upstream}}",
+    passChipNoPrefix: "No prefix yet",
+    passChipOff: "Off",
+    appliesNow: "Applies on change",
     ipv6PassthroughNoPrefix: "On, but {{upstream}} has not handed a prefix yet: the LAN will have no global IPv6 until it does.",
     title: "LAN",
     edit: "Edit",

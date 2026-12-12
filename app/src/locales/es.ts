@@ -2665,7 +2665,11 @@ export default {
   },
   lan: {
     ipv6Passthrough: "Passthrough de IPv6",
-    ipv6PassthroughDesc: "La red local recibe el prefijo del router de arriba ({{upstream}}) por retransmisión, sin montar un servidor DHCPv6 aquí. Es lo que usa un router detrás de otro.",
+    ipv6PassthroughDesc: "La red local recibe el prefijo del router de arriba ({{upstream}}) por retransmisión, sin montar un DHCPv6 aquí.",
+    passChipOn: "Prefijo de {{upstream}}",
+    passChipNoPrefix: "Sin prefijo aún",
+    passChipOff: "Desactivado",
+    appliesNow: "Se aplica al cambiar",
     ipv6PassthroughNoPrefix: "Activado, pero {{upstream}} no ha entregado prefijo todavía: la red local no tendrá IPv6 global hasta que lo haga.",
     title: "LAN",
     edit: "Editar",
