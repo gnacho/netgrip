@@ -317,3 +317,29 @@ func applyUsteerOnPeer(node FleetNode, s UsteerSettings) FleetUsteerApplyResult 
 	res.Profile = out.Profile
 	return res
 }
+
+// StartUsteer brings the daemon up when it is installed but not running. It is
+// the first thing to try when steering is off because the service stopped with
+// the config intact: it starts it and waits for ubus, without touching UCI.
+func StartUsteer() (UsteerProfile, error) {
+	if !usteerInstalledHere() {
+		return ProbeUsteerProfile(), fmt.Errorf("usteer is not installed on this node")
+	}
+	if usteerHealthy() {
+		return ProbeUsteerProfile(), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/etc/init.d/usteer", "start").CombinedOutput()
+	if err != nil {
+		return ProbeUsteerProfile(), fmt.Errorf("start usteer: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	for i := 0; i < 12; i++ {
+		if usteerHealthy() {
+			InvalidateKey("usteer")
+			return ProbeUsteerProfile(), nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return ProbeUsteerProfile(), fmt.Errorf("usteer did not answer on ubus after starting")
+}

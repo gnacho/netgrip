@@ -1064,3 +1064,20 @@ func TestSensitivityDefaultsWhenNoOptions(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// Balance is offered only when mwan3 is installed and there are at least two
+// uplinks; failover and off do not depend on the count, but balance does.
+func TestBalanceSupportedRequiresInstallAndTwoUplinks(t *testing.T) {
+	cands := classifyFixture(t)
+	if len(cands) < 2 {
+		t.Fatalf("fixture should classify at least two uplinks, got %d", len(cands))
+	}
+	installed := buildMultiWanProbe(cands, true, true, true, false, mwanConfig{}, nil, "", nil)
+	if !installed.BalanceSupported {
+		t.Fatalf("installed with %d uplinks should support balance: %+v", len(cands), installed)
+	}
+	notInstalled := buildMultiWanProbe(cands, false, false, false, false, mwanConfig{}, nil, "", nil)
+	if notInstalled.BalanceSupported {
+		t.Fatalf("balance must not be supported without mwan3 installed")
+	}
+}

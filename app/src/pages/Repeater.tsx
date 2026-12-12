@@ -1,27 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Radio } from "lucide-react";
+import { ArrowLeft, Radio, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../api";
 import type { RepeaterProbe, RepeaterScan } from "../types";
-import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { Button, Card, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
 
-/** Repetidor de viaje (#1101). El trabajo lo hace travelmate: esta página
- *  enciende el servicio, lista sus uplinks y añade uno nuevo. La clave nunca
- *  vuelve del servidor (solo `has_key`), así que dejarla vacía al guardar
- *  significa "mantener la que hay". */
+/**
+ * Extend Wi-Fi (#1101): connect this router to a Wi-Fi network it can already
+ * see, so its own radios extend that network. travelmate does the work; this
+ * page is the front door to it.
+ *
+ * The layout follows one path, the way the rest of the panel does: first pick
+ * a network (Scan), then give it the key. The package and the uplink are only
+ * prepared when the operator actually connects, not up front, and none of it
+ * is announced as a warning: a missing package is a step inside the flow, not
+ * an alarm banner.
+ */
 export function RepeaterPage() {
   const { t } = useTranslation();
   const { push } = useToast();
   const [probe, setProbe] = useState<RepeaterProbe>();
   const [busy, setBusy] = useState(false);
-  const [ssid, setSsid] = useState("");
-  const [key, setKey] = useState("");
-  const [radio, setRadio] = useState("");
   const [scan, setScan] = useState<RepeaterScan[]>();
   const [scanning, setScanning] = useState(false);
-  // travelmate is a package, not something to send the user to another page
-  // for: the page that needs it is this one.
+  // The network being configured and its form values. Selecting a scanned row
+  // fills ssid and opens the key field; a manual entry opens the same form.
+  const [picked, setPicked] = useState<{ ssid: string; secured: boolean }>();
+  const [key, setKey] = useState("");
+  const [radio, setRadio] = useState("");
+  const [manual, setManual] = useState(false);
+  const [manualSsid, setManualSsid] = useState("");
   const [installError, setInstallError] = useState<string>();
   const [pkgAvailable, setPkgAvailable] = useState<boolean>();
   const { job, running, begin } = useInstallJob();
@@ -39,11 +48,7 @@ export function RepeaterPage() {
         const entry = r.packages.find((p) => p.id === "travelmate");
         if (!cancelled) setPkgAvailable(entry?.available !== false);
       })
-      .catch(() => {
-        // Without the catalog the button is still offered: the backend
-        // answers with the real reason when the feeds do not carry it.
-        if (!cancelled) setPkgAvailable(undefined);
-      });
+      .catch(() => { if (!cancelled) setPkgAvailable(undefined); });
     return () => { cancelled = true; };
   }, [probe]);
 
@@ -51,41 +56,13 @@ export function RepeaterPage() {
     setInstallError(undefined);
     try {
       const res = await begin(() => api.wizardPackages(["travelmate"]));
-      if (res.phase === "error") {
-        setInstallError(res.error || t("repeater.installFailed"));
-        return;
-      }
+      if (res.phase === "error") { setInstallError(res.error || t("repeater.installFailed")); return; }
       push({ tone: "ok", text: t("repeater.installDone") });
     } catch (e) {
       setInstallError(e instanceof Error ? e.message : String(e));
     } finally {
       load();
     }
-  };
-
-  const run = async (fn: () => Promise<{ state?: RepeaterProbe; error?: string; status?: string }>) => {
-    setBusy(true);
-    try {
-      const res = await fn();
-      if (res.error) push({ tone: "danger", text: res.error });
-      if (res.state) setProbe(res.state);
-      else load();
-    } catch (e) {
-      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const add = () => {
-    const name = ssid.trim();
-    if (!name) return;
-    void run(() => api.setRepeaterUplink({ ssid: name, key, radio: radio.trim(), enabled: true })).then(() => {
-      setSsid("");
-      setKey("");
-      setRadio("");
-      push({ tone: "ok", text: t("repeater.saved") });
-    });
   };
 
   const runScan = async () => {
@@ -100,143 +77,223 @@ export function RepeaterPage() {
     }
   };
 
-  const pick = (row: RepeaterScan) => {
-    setSsid(row.ssid);
-    if (probe?.radio) setRadio(probe.radio);
+  // Connect: prepare the engine (package + one-time uplink) quietly, then add
+  // the network. The uplink setup runs only here, the first time, not as a
+  // banner the operator has to clear before doing anything.
+  const connect = async (ssid: string, secured: boolean) => {
+    const name = ssid.trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      if (!probe?.setup_done) {
+        await api.repeaterSetup().catch(() => undefined);
+      }
+      const res = await api.setRepeaterUplink({ ssid: name, key: secured ? key : "", radio: radio.trim(), enabled: true });
+      if (res.state) setProbe(res.state);
+      if (!probe?.enabled) await api.setRepeaterEnabled(true).then((r) => r.state && setProbe(r.state)).catch(() => undefined);
+      push({ tone: "ok", text: t("repeater.connected", { name }) });
+      setPicked(undefined); setKey(""); setRadio(""); setManual(false); setManualSsid(""); setScan(undefined);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (!probe) return <Card title={t("repeater.title")} icon={Radio}><SkeletonRows rows={4} /></Card>;
+  const toggleService = async (v: boolean) => {
+    setBusy(true);
+    try {
+      const r = await api.setRepeaterEnabled(v);
+      if (r.state) setProbe(r.state);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally { setBusy(false); }
+  };
 
-  if (!probe.installed) {
-    return (
-      <Card title={t("repeater.title")} icon={Radio} iconTone="accent" help="repeater">
-        <EmptyState
-          small
-          illustration={<Radio size={40} />}
-          title={t("repeater.notInstalledTitle")}
-          body={t("repeater.notInstalledBody")}
-          action={pkgAvailable === false
-            ? <p className="text-caption text-muted">{t("repeater.installUnavailable")}</p>
-            : <Button variant="primary" loading={running} onClick={() => void installTravelmate()}>
-                {t("repeater.install")}
-              </Button>}
-        />
-        <div className="mt-3"><InstallProgress job={job} /></div>
-        {installError && <Banner tone="danger" className="mt-3">{installError}</Banner>}
-      </Card>
-    );
-  }
+  const removeUplink = async (section: string) => {
+    setBusy(true);
+    try {
+      const r = await api.repeaterUplinkDelete(section);
+      if (r.state) setProbe(r.state); else load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally { setBusy(false); }
+  };
+
+  if (!probe) return <Card title={t("repeater.title")} icon={Radio}><SkeletonRows rows={3} /></Card>;
+
+  const hasUplinks = probe.uplinks.length > 0;
+  const startingPoint = (
+    <div className="mx-auto w-full max-w-2xl">
+      <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-surface p-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
+          <Wifi size={22} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-semibold">{t("repeater.chooseTitle")}</p>
+          <p className="text-small text-muted">{t("repeater.chooseBody")}</p>
+        </div>
+        {probe.installed ? (
+          <Button variant="secondary" loading={scanning} onClick={() => void runScan()}>{t("repeater.scanShort")}</Button>
+        ) : (
+          <Button variant="secondary" loading={running} disabled={pkgAvailable === false} onClick={() => void installTravelmate()}>
+            {t("repeater.enable")}
+          </Button>
+        )}
+      </div>
+      {running && <div className="mt-3"><InstallProgress job={job} /></div>}
+      {!probe.installed && pkgAvailable === false && (
+        <p className="mt-2 text-caption text-muted">{t("repeater.installUnavailable")}</p>
+      )}
+      {installError && <p className="mt-2 text-small text-danger">{installError}</p>}
+    </div>
+  );
 
   return (
-    <Card title={t("repeater.title")} icon={Radio} iconTone="accent" help="repeater">
-      <div className="flex flex-col gap-4">
-        <Banner tone="info">{t("repeater.travelmateNote")}</Banner>
-
-        {!probe.setup_done && (
-          <Banner tone="warn">
-            <div className="flex flex-wrap items-center gap-2">
-              <span>{t("repeater.setupNeeded")}</span>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                loading={busy}
-                onClick={() => void run(() => api.repeaterSetup())}
-              >
-                {t("repeater.setupRun")}
-              </Button>
-            </div>
-          </Banner>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Pill tone={probe.running ? "ok" : "muted"} live={probe.running}>
-            {probe.running ? t("repeater.running") : t("repeater.stopped")}
-          </Pill>
-          {probe.captive && <Pill tone="accent">{t("repeater.captive")}</Pill>}
-          <span className="ml-auto flex items-center gap-2">
-            <span className="text-small text-muted">{t("repeater.enabled")}</span>
-            <Toggle checked={probe.enabled} busy={busy} label={t("repeater.enabled")}
-              onChange={(v) => void run(() => api.setRepeaterEnabled(v))} />
+    <div className="flex flex-col gap-[var(--card-gap)]">
+      <div>
+        <p className="text-caption font-medium uppercase tracking-wide text-muted">{t("repeater.general")}</p>
+        <div className="mt-1 flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+            <Wifi size={18} />
           </span>
+          <h1 className="text-h1">{t("repeater.title")}</h1>
         </div>
+        <p className="mt-1 text-small text-muted">{t("repeater.subtitle")}</p>
+      </div>
 
-        <div>
-          <p className="text-small font-medium">{t("repeater.uplinks")}</p>
-          <ul className="mt-2 divide-y divide-border/60">
-            {probe.uplinks.length === 0 && <li className="py-2 text-small text-muted">{t("repeater.noUplinks")}</li>}
+      {/* Keyboard-shortcut-free path: scan, pick, key. The saved list sits
+          below when there is one, so the primary action stays on top. */}
+      {!scan && !manual && !picked ? (
+        startingPoint
+      ) : (
+        <Card title={scan ? t("repeater.nearbyTitle") : t("repeater.manualTitle")}
+          action={
+            <button type="button" onClick={() => { setScan(undefined); setManual(false); setPicked(undefined); }}
+              className="inline-flex items-center gap-1 text-small text-muted hover:text-text ring-focus rounded-sm">
+              <ArrowLeft size={14} aria-hidden="true" />{t("repeater.back")}
+            </button>
+          }>
+          {manual ? (
+            <div className="flex flex-col gap-3">
+              <Input value={manualSsid} onChange={(e) => setManualSsid(e.target.value)} placeholder={t("repeater.networkName")} />
+              {picked ? (
+                <ConnectForm ssid={picked.ssid} secured={picked.secured} keyValue={key} setKey={setKey}
+                  radio={radio} setRadio={setRadio} busy={busy} t={t}
+                  onCancel={() => setPicked(undefined)}
+                  onConnect={() => void connect(picked.ssid, picked.secured)} />
+              ) : (
+                <Button disabled={!manualSsid.trim()} onClick={() => setPicked({ ssid: manualSsid, secured: true })}>
+                  {t("repeater.next")}
+                </Button>
+              )}
+            </div>
+          ) : picked ? (
+            <ConnectForm ssid={picked.ssid} secured={picked.secured} keyValue={key} setKey={setKey}
+              radio={radio} setRadio={setRadio} busy={busy} t={t}
+              onCancel={() => setPicked(undefined)}
+              onConnect={() => void connect(picked.ssid, picked.secured)} />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <div className="mb-1 flex items-center gap-2">
+                <Button size="sm" variant="ghost" loading={scanning} onClick={() => void runScan()}>
+                  <RefreshCw size={13} aria-hidden="true" />{t("repeater.rescan")}
+                </Button>
+                <button type="button" onClick={() => setManual(true)}
+                  className="ml-auto text-small text-muted hover:text-text ring-focus rounded-sm">{t("repeater.enterManually")}</button>
+              </div>
+              {scan && scan.length === 0 && <p className="py-2 text-small text-muted">{t("repeater.scanEmpty")}</p>}
+              {scan?.map((row, i) => (
+                <button key={`${row.bssid || row.ssid}-${i}`} type="button" disabled={busy}
+                  onClick={() => setPicked({ ssid: row.hidden ? "" : row.ssid, secured: row.encrypted })}
+                  className="flex items-center gap-3 rounded-lg px-2 py-2.5 text-left ring-focus transition-colors hover:bg-surface-2">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted" aria-hidden="true">
+                    <Wifi size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-small font-medium">{row.hidden ? t("repeater.hidden") : row.ssid || "—"}</span>
+                    <span className="block text-caption text-muted">
+                      {t("repeater.scanQuality", { q: row.quality })}{row.channel ? ` · ch${row.channel}` : ""}
+                    </span>
+                  </span>
+                  <Pill tone={row.encrypted ? "muted" : "warn"}>{row.encrypted ? t("repeater.encrypted") : t("repeater.open")}</Pill>
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Saved networks and the master switch, only when there is something to
+          manage. Enabling the service happens as part of connecting the first
+          network, so there is no switch to arm beforehand. */}
+      {hasUplinks && (
+        <Card title={t("repeater.savedTitle")}
+          action={
+            <span className="flex items-center gap-2">
+              <span className="text-small text-muted">{t("repeater.enabled")}</span>
+              <Toggle checked={probe.enabled} busy={busy} label={t("repeater.enabled")} onChange={(v) => void toggleService(v)} />
+            </span>
+          }>
+          <ul className="flex flex-col divide-y divide-border/60">
             {probe.uplinks.map((u) => (
-              <li key={u.section} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                <span className="font-medium">{u.ssid}</span>
-                {u.radio && <span className="text-muted">{u.radio}</span>}
-                {u.has_key ? <Pill tone="muted">{t("repeater.withKey")}</Pill> : <Pill tone="warn">{t("repeater.open")}</Pill>}
+              <li key={u.section} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0 text-small">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted" aria-hidden="true">
+                  <Wifi size={14} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{u.ssid}</span>
+                  <span className="block text-caption text-muted">
+                    {u.radio || "—"}{u.has_key ? "" : ` · ${t("repeater.open")}`}
+                  </span>
+                </span>
                 <span className="ml-auto flex items-center gap-3">
-                  <Toggle
-                    checked={u.enabled}
-                    busy={busy}
-                    label={t("repeater.enableUplink")}
-                    onChange={(v) => void run(() => api.setRepeaterUplinkEnabled(u.section, v))}
-                  />
+                  <Toggle checked={u.enabled} busy={busy} label={t("repeater.enableUplink")}
+                    onChange={(v) => void api.setRepeaterUplinkEnabled(u.section, v).then((r) => r.state && setProbe(r.state)).catch(() => undefined)} />
                   {u.section.startsWith("ng_") && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void run(() => api.repeaterUplinkDelete(u.section))}
-                    >
-                      {t("repeater.removeUplink")}
-                    </Button>
+                    <button type="button" disabled={busy} onClick={() => void removeUplink(u.section)}
+                      className="text-caption text-muted hover:text-danger ring-focus rounded-sm">{t("repeater.removeUplink")}</button>
                   )}
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+          {probe.running && <Pill tone="ok" live>{t("repeater.running")}</Pill>}
+        </Card>
+      )}
+    </div>
+  );
+}
 
-        <div className="border-t border-border pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => void runScan()} loading={scanning} disabled={busy}>
-              {t("repeater.scan")}
-            </Button>
-            <span className="text-small text-muted">{t("repeater.scanHint")}</span>
-          </div>
-          {scan && (
-            scan.length === 0 ? (
-              <p className="mt-2 text-small text-muted">{t("repeater.scanEmpty")}</p>
-            ) : (
-              <ul className="mt-2 max-h-64 divide-y divide-border/60 overflow-y-auto">
-                {scan.map((row, i) => (
-                  <li key={`${row.bssid || row.ssid}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-small">
-                    <span className="font-medium">{row.hidden ? t("repeater.hidden") : row.ssid || "—"}</span>
-                    <span className="text-muted">{t("repeater.scanQuality", { q: row.quality })}</span>
-                    {row.channel ? <span className="text-muted">ch{row.channel}</span> : null}
-                    <Pill tone={row.encrypted ? "muted" : "warn"}>{row.encrypted ? t("repeater.encrypted") : t("repeater.open")}</Pill>
-                    {!row.hidden && (
-                      <Button className="ml-auto" size="sm" variant="ghost" onClick={() => pick(row)}>
-                        {t("repeater.pick")}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )
-          )}
-        </div>
-
-        <form className="grid grid-cols-1 gap-3 border-t border-border pt-4 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <Field label={t("repeater.ssid")}>
-            <Input value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder="Hotel WiFi" />
-          </Field>
-          <Field label={t("repeater.key")}>
-            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("repeater.keyPlaceholder")} />
-          </Field>
-          <Field label={t("repeater.radio")}>
-            <Input value={radio} onChange={(e) => setRadio(e.target.value)} placeholder="radio1" />
-          </Field>
-          <div className="flex items-end">
-            <Button type="submit" disabled={busy || !ssid.trim()} loading={busy}>{t("repeater.add")}</Button>
-          </div>
-        </form>
+/** The key step, shared by a scanned network and a manual one. The radio is
+ *  prefilled from the probe when known, and only shown open networks skip the
+ *  key field. */
+function ConnectForm({ ssid, secured, keyValue, setKey, radio, setRadio, busy, t, onConnect, onCancel }: {
+  ssid: string;
+  secured: boolean;
+  keyValue: string;
+  setKey: (v: string) => void;
+  radio: string;
+  setRadio: (v: string) => void;
+  busy: boolean;
+  t: (k: string, o?: Record<string, unknown>) => string;
+  onConnect: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-small">
+        <span className="text-muted">{t("repeater.connectingTo")} </span>
+        <span className="font-medium">{ssid || t("repeater.hidden")}</span>
+      </p>
+      {secured && (
+        <Input type="password" value={keyValue} onChange={(e) => setKey(e.target.value)} placeholder={t("repeater.keyPlaceholder")} />
+      )}
+      <Input value={radio} onChange={(e) => setRadio(e.target.value)} placeholder={t("repeater.radioPlaceholder")} />
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button>
+        <Button loading={busy} disabled={secured && !keyValue.trim()} onClick={onConnect}>{t("repeater.connect")}</Button>
       </div>
-    </Card>
+    </div>
   );
 }

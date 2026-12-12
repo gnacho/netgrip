@@ -112,6 +112,8 @@ type SpeedTestProbe struct {
 	DataUsageMB int             `json:"data_usage_mb"`      // worst case of one run
 	LastError   string          `json:"last_error,omitempty"`
 	LastErrorAt int64           `json:"last_error_at,omitempty"`
+	// History is the recent series for the chart, oldest first.
+	History []SpeedTestResult `json:"history,omitempty"`
 }
 
 // speedTestRecord is what survives a restart: the last good measurement, the
@@ -122,6 +124,23 @@ type speedTestRecord struct {
 	LastAttempt int64            `json:"last_attempt,omitempty"`
 	LastError   string           `json:"last_error,omitempty"`
 	LastErrorAt int64            `json:"last_error_at,omitempty"`
+	// History is the recent good measurements, oldest first, capped so the
+	// file cannot grow without bound. It is what the chart draws; Last is
+	// kept for the quick readouts that only want the newest one.
+	History []SpeedTestResult `json:"history,omitempty"`
+}
+
+// speedTestHistoryMax bounds the stored series. 30 points is a month of daily
+// runs or a few days of frequent ones, enough for the chart and small enough
+// to write on every run without a compaction story.
+const speedTestHistoryMax = 30
+
+// pushSpeedTestHistory appends a good run and trims the tail to the cap.
+func pushSpeedTestHistory(rec *speedTestRecord, res SpeedTestResult) {
+	rec.History = append(rec.History, res)
+	if len(rec.History) > speedTestHistoryMax {
+		rec.History = rec.History[len(rec.History)-speedTestHistoryMax:]
+	}
 }
 
 func (c SpeedTestConfig) normalized() SpeedTestConfig {
@@ -648,6 +667,7 @@ func ProbeSpeedTest() SpeedTestProbe {
 	out.Running = running
 	out.LastError = rec.LastError
 	out.LastErrorAt = rec.LastErrorAt
+	out.History = rec.History
 	switch {
 	case running:
 		out.State = "running"
@@ -793,6 +813,7 @@ func runSpeedTest(origin string) {
 	}
 	res.Origin = origin
 	rec.Last = &res
+	pushSpeedTestHistory(rec, res)
 	rec.LastError = ""
 	rec.LastErrorAt = 0
 	saveSpeedTestRecordLocked()

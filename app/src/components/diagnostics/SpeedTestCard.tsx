@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Gauge } from "lucide-react";
 import { api } from "../../api";
-import type { SpeedTestConfig, SpeedTestProbe } from "../../types";
+import type { SpeedTestConfig, SpeedTestProbe, SpeedTestResult } from "../../types";
 import { Button, Field, Pill, SkeletonRows, Toggle } from "../ui";
 import { fmtDate } from "../../lib/format";
 
@@ -117,6 +117,7 @@ export function SpeedTestCard() {
             </Pill>
           </div>
           <p className="text-caption text-faint">{t("diagnostics.speedNote")}</p>
+          <SpeedHistoryChart history={probe?.history ?? []} />
         </>
       ) : (
         <p className="text-small text-muted">{t("diagnostics.speedIdle")}</p>
@@ -188,6 +189,54 @@ export function SpeedTestCard() {
           {saveError && <p className="text-small text-danger">{saveError}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Speed over time: the recent good runs as paired bars, download and upload,
+ * oldest on the left. Pure SVG like the rest of the panel; the value of each
+ * point is in the <title> so hovering says the number and the hour. With fewer
+ * than two points there is no line to draw, so nothing is shown: a single bar
+ * would read as a spike that does not exist.
+ */
+function SpeedHistoryChart({ history }: { history: SpeedTestResult[] }) {
+  const { t } = useTranslation();
+  if (history.length < 2) return null;
+  const pts = history.slice(-16);
+  const peak = Math.max(1, ...pts.map((p) => Math.max(p.down_mbps, p.up_mbps)));
+  const W = 640;
+  const H = 130;
+  const pad = 4;
+  const slot = (W - pad * 2) / pts.length;
+  const barW = Math.max(3, slot / 2 - 1.5);
+  const y = (v: number) => H - pad - (v / peak) * (H - pad * 2);
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-eyebrow text-faint">{t("diagnostics.speedHistory")}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[130px] w-full" role="img"
+        aria-label={t("diagnostics.speedHistory")} preserveAspectRatio="none">
+        {pts.map((p, i) => {
+          const x = pad + i * slot;
+          return (
+            <g key={p.finished_at ?? i}>
+              <rect x={x} y={y(p.down_mbps)} width={barW} height={H - pad - y(p.down_mbps)}
+                rx={1.5} fill="var(--color-ok)">
+                <title>{`${fmtDate(p.finished_at!)} · ↓ ${p.down_mbps.toFixed(1)} Mbps`}</title>
+              </rect>
+              <rect x={x + barW + 1.5} y={y(p.up_mbps)} width={barW} height={H - pad - y(p.up_mbps)}
+                rx={1.5} fill="var(--color-accent)">
+                <title>{`${fmtDate(p.finished_at!)} · ↑ ${p.up_mbps.toFixed(1)} Mbps`}</title>
+              </rect>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
+        <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--color-ok)" }} aria-hidden="true" />{t("diagnostics.speedDown")}</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--color-accent)" }} aria-hidden="true" />{t("diagnostics.speedUp")}</span>
+        <span className="ml-auto">{t("diagnostics.speedHistoryPeak", { peak: Math.round(peak) })}</span>
+      </div>
     </div>
   );
 }

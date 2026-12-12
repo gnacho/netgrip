@@ -389,3 +389,17 @@ func TestSpeedTestStopsAtTheByteBudget(t *testing.T) {
 		t.Fatalf("the run took %s: the byte budget did not stop it", elapsed)
 	}
 }
+
+func TestSpeedTestHistoryCapped(t *testing.T) {
+	var rec speedTestRecord
+	for i := 0; i < speedTestHistoryMax+10; i++ {
+		pushSpeedTestHistory(&rec, SpeedTestResult{DownMbps: float64(i)})
+	}
+	if len(rec.History) != speedTestHistoryMax {
+		t.Fatalf("history len = %d, want %d", len(rec.History), speedTestHistoryMax)
+	}
+	// The oldest points are dropped, the newest kept.
+	if rec.History[len(rec.History)-1].DownMbps != float64(speedTestHistoryMax+9) {
+		t.Fatalf("last = %v, want the newest", rec.History[len(rec.History)-1].DownMbps)
+	}
+}

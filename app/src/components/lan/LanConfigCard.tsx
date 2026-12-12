@@ -9,7 +9,7 @@ import type { IPv6Probe, LANConfig, LANRiskReport } from "../../types";
 import { RiskNotice } from "../risk/RiskNotice";
 import {
   ActionBanner, Button, Card, ConfirmDialog,
-  Field, Input, SegmentedControl, SettingRow, Toggle,
+  Field, Input, Pill, SegmentedControl, SettingRow, Toggle,
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
 import { maskPrefix } from "../../lib/lanMask";
@@ -319,25 +319,31 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
             />
             {ipv6?.state === "enabled" && ipv6Pass?.available && (
               <div className="w-full border-t border-border/60 pt-2.5 mt-1">
-                <SettingRow
-                  icon={Globe}
-                  title={t("lan.ipv6Passthrough")}
-                  description={
-                    ipv6Pass.enabled && !ipv6Pass.prefix
-                      ? t("lan.ipv6PassthroughNoPrefix", { upstream: ipv6Pass.upstream ?? "" })
-                      : t("lan.ipv6PassthroughDesc", { upstream: ipv6Pass.upstream ?? "" })
-                  }
-                  checked={ipv6Pass.enabled}
-                  busy={passBusy}
-                  control={
-                    <Toggle
-                      checked={ipv6Pass.enabled}
-                      busy={passBusy}
-                      onChange={togglePassthrough}
-                      label={t("lan.ipv6Passthrough")}
-                    />
-                  }
-                />
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent" aria-hidden="true">
+                    <Globe size={16} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-body font-medium">{t("lan.ipv6Passthrough")}</span>
+                      <Pill tone={!ipv6Pass.enabled ? "muted" : ipv6Pass.prefix ? "ok" : "warn"}>
+                        {ipv6Pass.enabled
+                          ? (ipv6Pass.prefix ? t("lan.passChipOn", { upstream: ipv6Pass.upstream ?? "" }) : t("lan.passChipNoPrefix", { upstream: ipv6Pass.upstream ?? "" }))
+                          : t("lan.passChipOff")}
+                      </Pill>
+                    </div>
+                    <p className="text-caption text-muted">{t("lan.ipv6PassthroughDesc", { upstream: ipv6Pass.upstream ?? "" })}</p>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {/* Applies on change, no Save. The note says it so the
+                        card's Save button below is not mistaken for it. */}
+                    <span className="hidden text-caption text-muted sm:inline">{t("lan.appliesNow")}</span>
+                    <Toggle checked={ipv6Pass.enabled} busy={passBusy} onChange={togglePassthrough} label={t("lan.ipv6Passthrough")} />
+                  </span>
+                </div>
+                {ipv6Pass.enabled && !ipv6Pass.prefix && (
+                  <p className="mt-1 pl-11 text-caption text-warn">{t("lan.ipv6PassthroughNoPrefix", { upstream: ipv6Pass.upstream ?? "" })}</p>
+                )}
               </div>
             )}
             <Button

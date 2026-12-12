@@ -4,6 +4,7 @@ import { Radio, Share2, Signal } from "lucide-react";
 import { api } from "../api";
 import type { MeshProbe } from "../types";
 import { Banner, Card, EmptyState, Field, Input, Pill, SettingRow, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { RoamingCard } from "../components/wifi/RoamingCard";
 
 /**
  * Mesh 802.11s: this router joins a wireless mesh as one node. Unlike the
@@ -172,6 +173,8 @@ export function MeshPage() {
           </div>
         )}
       </Card>
+
+      <RoamingCard index={2} />
     </div>
   );
 }
