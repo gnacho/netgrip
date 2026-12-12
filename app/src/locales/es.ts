@@ -913,6 +913,10 @@ export default {
       title: "Tareas programadas",
       body: "Cron ejecuta un comando a ciertas horas. El horario son cinco campos: minuto, hora, día del mes, mes y día de la semana. Las tareas que creas aquí llevan un marcador y por eso se pueden quitar; las que instalan los paquetes no se tocan.",
     },
+    vlanTemplates: {
+      title: "Plantillas de segmento",
+      body: "Invitados, Domótica, Niños y Servidores son puntos de partida: fijan el número de VLAN, la subred y si tienen internet. Al elegir una se abre el formulario ya relleno y puedes cambiar cualquier valor antes de guardar.",
+    },
     diagnostics: {
       title: "Diagnóstico de red",
       body: "Estas pruebas se ejecutan desde el propio dispositivo. El ping mide latencia, el traceroute muestra el camino, la consulta DNS resuelve dominios y el test de puerto comprueba si un servicio responde.",
@@ -2259,6 +2263,12 @@ export default {
     title: "Puertos ethernet",
     tabsAria: "Secciones de Puertos y VLANs",
     vlanMode: {
+    templatesTitle: "Plantillas rápidas",
+    templatesBody: "Un punto de partida con nombre, VLAN y política ya puestos. Cada valor sigue siendo editable.",
+    internetTag: "Internet",
+    localOnlyTag: "Solo local",
+    metaSubnet: "Subred",
+    metaNoRouting: "Solo switch",
     presetLabel: "Empezar desde una plantilla",
     preset: {
       guest: "Invitados",
