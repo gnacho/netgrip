@@ -540,7 +540,7 @@ export default {
     },
   },
   apps: {
-    catalogTitle: "Funciones y apps del router",
+    catalogTitle: "Funciones del router",
     catalogBody: "Servicios que el panel maneja de punta a punta: instalarlos añade sus paquetes y su página. Un clic y listo.",
     allTitle: "Todos los paquetes",
     allBody: "Cualquier paquete del feed del firmware, por nombre. Lo que instales aquí queda instalado y ya está: no tiene página en el panel.",
@@ -1008,7 +1008,7 @@ export default {
     tabAccess: "Acceso",
     tabDevice: "Equipo",
     tabUpdates: "Actualizaciones",
-    tabApps: "Apps",
+    tabApps: "Software",
     tabServices: "Servicios",
     tabsLabel: "Secciones de Ajustes",
     identityTitle: "Identidad y reinicio",
