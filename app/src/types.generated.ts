@@ -276,7 +276,8 @@ export interface ClientLimit {
   mac?: string;
   name?: string;
   ip: string;
-  mbps: number;
+  down: number;
+  up: number;
   active: boolean;
 }
 

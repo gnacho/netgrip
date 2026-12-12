@@ -116,12 +116,6 @@ const state = {
     token: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     rate_per_min: 60,
   },
-  nftqos: {
-    applicable: true,
-    limits: {
-      "00:11:22:33:44:55": { mac: "00:11:22:33:44:55", ip: "192.168.1.100", download: 20, upload: 5 },
-    } as Record<string, T.NftQoSLimit>,
-  },
   parental: {
     rules: {
       "FA:22:9C:71:08:55": { mac: "FA:22:9C:71:08:55", enabled: true, days: [5, 6], start: "21:00", end: "07:00", paused: true },
@@ -1242,9 +1236,9 @@ export const demoApi: typeof api = {
   },
   releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
-  setClientLimits: async (limits: { ip: string; mbps: number }[]) => {
+  setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {
     await wait(300, 700);
-    return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: limits.map(l => ({ ip: l.ip, mbps: l.mbps, active: true })) } };
+    return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: limits.map(l => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name, active: true })) } };
   },
   selfUpdateCheck: () => get(D.demoSelfUpdate),
   version: () => get({ version: "v0.84.0" }),
@@ -1474,22 +1468,6 @@ export const demoApi: typeof api = {
   newMcpToken: async () => {
     await wait(200, 500);
     return { token: Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, "0")).join("") };
-  },
-  nftqos: () => get({ ...state.nftqos }),
-  setNftqos: async (limit) => {
-    await wait(800, 1500);
-    const key = limit.mac!;
-    if ((limit.download ?? 0) <= 0 && (limit.upload ?? 0) <= 0) {
-      delete state.nftqos.limits[key];
-    } else {
-      state.nftqos.limits[key] = { ...state.nftqos.limits[key], ...limit } as T.NftQoSLimit;
-    }
-    return { ...state.nftqos };
-  },
-  removeNftqos: async (mac) => {
-    await wait(800, 1500);
-    delete state.nftqos.limits[mac];
-    return { ...state.nftqos };
   },
   parental: () => get({ rules: state.parental.rules, ts: Date.now() }),
   setParental: async (rule) => {

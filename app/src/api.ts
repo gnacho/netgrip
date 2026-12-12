@@ -845,7 +845,7 @@ const realApi = {
   version: () => request<{ version: string }>("/api/version"),
   releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
-  setClientLimits: (limits: { ip: string; mbps: number }[]) =>
+  setClientLimits: (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) =>
     request<import("./types").ModuleResult<import("./types").ClientLimitsProbe>>("/api/client-limits", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limits }),
     }),
@@ -1408,18 +1408,6 @@ const realApi = {
     }),
   newMcpToken: () =>
     request<{ token: string }>("/api/mcp/token", { method: "POST" }),
-  nftqos: () =>
-    request<import("./types").NftQoSProbe>("/api/nftqos"),
-  setNftqos: (limit: Partial<import("./types").NftQoSLimit>) =>
-    request<import("./types").NftQoSProbe>("/api/nftqos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(limit),
-    }),
-  removeNftqos: (mac: string) =>
-    request<import("./types").NftQoSProbe>(`/api/nftqos?mac=${encodeURIComponent(mac)}`, {
-      method: "DELETE",
-    }),
   parental: () =>
     request<import("./types").ParentalProbe>("/api/parental"),
   setParental: (rule: import("./types").ParentalRule) =>

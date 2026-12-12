@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -8,15 +9,16 @@ import (
 	"strings"
 )
 
-// Per-client speed limit (#1051). The existing rate limit caps a whole port;
-// this caps one device on the LAN, which is the common home request ("the TV
-// is eating the line").
+// Per-client speed limit. One device on the LAN, capped in both directions,
+// in Mbit/s. The per-port limit caps a whole port; this caps the box itself,
+// which is the common home request ("the TV is eating the line").
 //
-// How it is applied: on the LAN bridge, a classful qdisc with one class per
-// limited device, and a filter that matches the destination IP of egress
-// traffic (and the source IP of ingress through an ifb) into that class. The
-// cap is in Mbit/s, a number the operator thinks in, not a percentage of a
-// link the device does not own.
+// How it is applied: on the LAN bridge, down (traffic to the device) is a
+// classful htb qdisc with one class per limited device and a filter that
+// matches the destination IP on egress; up (traffic from the device) is an
+// ingress police filter that matches the source IP. This is the same pattern
+// the per-port rate limit and storm control already use on the targets, so it
+// needs no kmod-ifb.
 //
 // Two honest constraints, both surfaced in the probe rather than hidden:
 //   - tc must exist. On OpenWrt 25.12 ip-tiny ships ip but not tc; the panel
@@ -25,15 +27,27 @@ import (
 //     limit can be bypassed. The probe says so where both are configured
 //     (#1047); it does not pretend the limit holds.
 //
-// Persistence: /etc/netgrip/client-limits.conf, re-applied by the same boot
-// hook that restores the per-port limits.
+// Persistence: /etc/netgrip/client-limits.json, re-applied by the same boot
+// hook that restores the per-port limits (netgrip-restore-rules).
+//
+// This replaces the earlier nftables "drop over rate" limit: dropping is not
+// shaping, so a capped TCP flow retransmitted into the ceiling. Devices with a
+// limit in the old file are migrated once on startup (see migrateNftQoSLimits).
 
-const clientLimitsPath = "/etc/netgrip/client-limits.conf"
+const clientLimitsPath = "/etc/netgrip/client-limits.json"
 
-// clientLimit is one device cap.
+// oldNftQoSFile is the file the removed nftables limiter wrote. It is read
+// once to migrate its devices to tc and then removed.
+const oldNftQoSFile = "/etc/netgrip/qos_limits.json"
+
+// clientLimit is one device cap. Down and up are Mbit/s; zero means that
+// direction is not capped.
 type clientLimit struct {
+	MAC  string `json:"mac"`
 	IP   string `json:"ip"`
-	Mbps int    `json:"mbps"`
+	Down int    `json:"down,omitempty"`
+	Up   int    `json:"up,omitempty"`
+	Name string `json:"name,omitempty"`
 }
 
 // ClientLimit is the probe row: a known client and whether it is capped.
@@ -41,7 +55,8 @@ type ClientLimit struct {
 	MAC    string `json:"mac,omitempty"`
 	Name   string `json:"name,omitempty"`
 	IP     string `json:"ip"`
-	Mbps   int    `json:"mbps"`
+	Down   int    `json:"down"`
+	Up     int    `json:"up"`
 	Active bool   `json:"active"`
 }
 
@@ -58,34 +73,12 @@ type ClientLimitsProbe struct {
 	Limits          []ClientLimit `json:"limits"`
 }
 
-// parseClientLimits reads "ip mbps" per line, ignoring blanks and comments.
-func parseClientLimits(data string) []clientLimit {
-	var out []clientLimit
-	for _, line := range strings.Split(data, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Fields(line)
-		if len(f) != 2 {
-			continue
-		}
-		mbps, err := strconv.Atoi(f[1])
-		if err != nil || mbps <= 0 || !isIPv4Literal(f[0]) {
-			continue
-		}
-		out = append(out, clientLimit{IP: f[0], Mbps: mbps})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].IP < out[j].IP })
-	return out
-}
-
 func isIPv4Literal(s string) bool {
-	dots := strings.Count(s, ".")
-	if dots != 3 {
+	parts := strings.Split(s, ".")
+	if len(parts) != 4 {
 		return false
 	}
-	for _, part := range strings.Split(s, ".") {
+	for _, part := range parts {
 		n, err := strconv.Atoi(part)
 		if err != nil || n < 0 || n > 255 {
 			return false
@@ -94,24 +87,45 @@ func isIPv4Literal(s string) bool {
 	return true
 }
 
+// normalizeLimit validates and trims one row. It rejects an unknown direction
+// rather than storing a cap that would silently do nothing.
+func normalizeLimit(l clientLimit) (clientLimit, error) {
+	l.MAC = strings.ToLower(strings.TrimSpace(l.MAC))
+	l.IP = strings.TrimSpace(l.IP)
+	if l.IP != "" && !isIPv4Literal(l.IP) {
+		return l, fmt.Errorf("invalid address: %q", l.IP)
+	}
+	if l.Down < 0 || l.Up < 0 || l.Down > 100000 || l.Up > 100000 {
+		return l, fmt.Errorf("invalid limit for %s: %d/%d Mbit/s", firstNonEmpty(l.IP, l.MAC), l.Down, l.Up)
+	}
+	if l.Down == 0 && l.Up == 0 {
+		return l, fmt.Errorf("a limit needs at least one direction for %s", firstNonEmpty(l.IP, l.MAC))
+	}
+	return l, nil
+}
+
 func loadClientLimits() []clientLimit {
 	data, err := os.ReadFile(clientLimitsPath)
 	if err != nil {
 		return nil
 	}
-	return parseClientLimits(string(data))
+	var limits []clientLimit
+	if err := json.Unmarshal(data, &limits); err != nil {
+		return nil
+	}
+	sort.Slice(limits, func(i, j int) bool { return limits[i].IP < limits[j].IP })
+	return limits
 }
 
 func saveClientLimits(limits []clientLimit) error {
-	var b strings.Builder
-	b.WriteString("# ip mbps, one per line; written by NetGrip\n")
-	for _, l := range limits {
-		fmt.Fprintf(&b, "%s %d\n", l.IP, l.Mbps)
-	}
 	if err := os.MkdirAll("/etc/netgrip", 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(clientLimitsPath, []byte(b.String()), 0o644)
+	data, err := json.MarshalIndent(limits, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(clientLimitsPath, data)
 }
 
 // ProbeClientLimits reads the current caps and the two constraints.
@@ -124,7 +138,9 @@ func ProbeClientLimits() ClientLimitsProbe {
 	}
 	p.OffloadBypasses = flowOffloadOn()
 	for _, l := range loadClientLimits() {
-		p.Limits = append(p.Limits, ClientLimit{IP: l.IP, Mbps: l.Mbps, Active: p.TcInstalled})
+		p.Limits = append(p.Limits, ClientLimit{
+			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: p.TcInstalled,
+		})
 	}
 	return p
 }
@@ -142,23 +158,50 @@ func flowOffloadOn() bool {
 // clientLimitOps builds the tc commands for the whole set. Pure, so the
 // command shape is testable without a router.
 func clientLimitOps(bridge string, limits []clientLimit) []string {
-	// A fresh htb root on the bridge and one class per device, 1:N. Rebuilt
-	// from scratch on every apply so a removed device leaves no class behind.
+	// Down: a fresh htb root and one class per device, rebuilt from scratch on
+	// every apply so a removed device leaves no class behind.
 	ops := []string{
 		"qdisc del dev " + bridge + " root",
 		"qdisc del dev " + bridge + " ingress",
 		"qdisc add dev " + bridge + " root handle 1: htb default 9999",
 		"class add dev " + bridge + " parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
 	}
-	for i, l := range limits {
-		class := "1:" + strconv.Itoa(i+10)
-		rate := strconv.Itoa(l.Mbps) + "mbit"
-		ops = append(ops,
-			"class add dev "+bridge+" parent 1: classid "+class+" htb rate "+rate+" ceil "+rate,
-			// Match the destination IP on the way out of the bridge.
-			"filter add dev "+bridge+" parent 1: protocol ip prio "+strconv.Itoa(i+10)+
-				" u32 match ip dst "+l.IP+"/32 flowid "+class,
-		)
+	prio := 10
+	for _, l := range limits {
+		if l.Down > 0 && l.IP != "" {
+			class := "1:" + strconv.Itoa(prio)
+			rate := strconv.Itoa(l.Down) + "mbit"
+			ops = append(ops,
+				"class add dev "+bridge+" parent 1: classid "+class+" htb rate "+rate+" ceil "+rate,
+				// Destination IP on the way out of the bridge is upload to the
+				// device from the LAN's point of view: bandwidth the device receives.
+				"filter add dev "+bridge+" parent 1: protocol ip prio "+strconv.Itoa(prio)+
+					" u32 match ip dst "+l.IP+"/32 flowid "+class,
+			)
+			prio++
+		}
+	}
+	// Up: ingress police on the source IP, one filter per device. Any ingress
+	// qdisc is added once; the filters identify each device.
+	hasUp := false
+	for _, l := range limits {
+		if l.Up > 0 && l.IP != "" {
+			hasUp = true
+		}
+	}
+	if hasUp {
+		ops = append(ops, "qdisc add dev "+bridge+" handle ffff: ingress")
+	}
+	prio = 20
+	for _, l := range limits {
+		if l.Up > 0 && l.IP != "" {
+			rate := strconv.Itoa(l.Up) + "mbit"
+			ops = append(ops,
+				"filter add dev "+bridge+" parent ffff: protocol ip prio "+strconv.Itoa(prio)+
+					" u32 match ip src "+l.IP+"/32 police rate "+rate+" burst 32k drop",
+			)
+			prio++
+		}
 	}
 	return ops
 }
@@ -169,42 +212,116 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 	if !tcInstalled() {
 		return ProbeClientLimits(), false, fmt.Errorf("tc is not installed: install ip-full first")
 	}
+	clean := make([]clientLimit, 0, len(limits))
 	for _, l := range limits {
-		if !isIPv4Literal(l.IP) {
-			return ProbeClientLimits(), false, fmt.Errorf("invalid address: %q", l.IP)
+		n, err := normalizeLimit(l)
+		if err != nil {
+			return ProbeClientLimits(), false, err
 		}
-		if l.Mbps <= 0 || l.Mbps > 100000 {
-			return ProbeClientLimits(), false, fmt.Errorf("invalid limit for %s: %d Mbit/s", l.IP, l.Mbps)
-		}
+		clean = append(clean, n)
 	}
+	sort.Slice(clean, func(i, j int) bool { return clean[i].IP < clean[j].IP })
 	// Stored first: a limit that is applied but lost on reboot would lie.
-	if err := saveClientLimits(limits); err != nil {
+	if err := saveClientLimits(clean); err != nil {
 		return ProbeClientLimits(), false, err
 	}
 	bridge := LANBridge()
 	failed := 0
-	for _, op := range clientLimitOps(bridge, limits) {
+	for _, op := range clientLimitOps(bridge, clean) {
 		args := strings.Fields(op)
 		// A "qdisc del" on a clean bridge fails with "not found"; that is the
-		// expected first run, not an error.
-		if _, err := tcRun(args...); err != nil && !strings.HasPrefix(op, "qdisc del") {
-			failed++
+		// expected first run, not an error. The ingress qdisc may already
+		// exist from a previous apply, so "File exists" is fine too.
+		out, err := tcRun(args...)
+		if err == nil {
+			continue
 		}
+		if strings.HasPrefix(op, "qdisc del") || strings.Contains(string(out), "File exists") {
+			continue
+		}
+		failed++
 	}
 	return ProbeClientLimits(), failed > 0, nil
 }
 
 // ClientLimitsEntry is the request row the handler decodes.
 type ClientLimitsEntry struct {
+	MAC  string `json:"mac,omitempty"`
 	IP   string `json:"ip"`
-	Mbps int    `json:"mbps"`
+	Down int    `json:"down"`
+	Up   int    `json:"up"`
+	Name string `json:"name,omitempty"`
 }
 
 // ApplyClientLimitsPublic adapts the request shape to the internal one.
 func ApplyClientLimitsPublic(entries []ClientLimitsEntry) (ClientLimitsProbe, bool, error) {
 	limits := make([]clientLimit, 0, len(entries))
 	for _, e := range entries {
-		limits = append(limits, clientLimit{IP: e.IP, Mbps: e.Mbps})
+		limits = append(limits, clientLimit{MAC: e.MAC, IP: e.IP, Down: e.Down, Up: e.Up, Name: e.Name})
 	}
 	return ApplyClientLimits(limits)
+}
+
+// ApplyClientLimitsAtBoot reapplies the persisted limits. Called by the boot
+// hook path right after the per-port rules are restored.
+func ApplyClientLimitsAtBoot() {
+	limits := loadClientLimits()
+	if len(limits) == 0 || !tcInstalled() || !hasUplink() {
+		return
+	}
+	_, _, _ = ApplyClientLimits(limits)
+}
+
+// migrateNftQoSLimits moves device limits from the removed nftables file to
+// tc, once. The old caps stored download and upload in Mbit/s under "Download"
+// and "Upload"; a zero direction stays uncapped. Anything already present in
+// the new file wins, so a second run is a no-op.
+func migrateNftQoSLimits() {
+	data, err := os.ReadFile(oldNftQoSFile)
+	if err != nil {
+		return
+	}
+	var old []struct {
+		MAC      string `json:"mac"`
+		IP       string `json:"ip"`
+		Download int    `json:"download"`
+		Upload   int    `json:"upload"`
+	}
+	if err := json.Unmarshal(data, &old); err != nil {
+		return
+	}
+	existing := loadClientLimits()
+	seen := make(map[string]bool, len(existing))
+	for _, l := range existing {
+		seen[firstNonEmpty(l.IP, l.MAC)] = true
+	}
+	changed := false
+	for _, o := range old {
+		if o.Download <= 0 && o.Upload <= 0 {
+			continue
+		}
+		key := firstNonEmpty(o.IP, o.MAC)
+		if seen[key] {
+			continue
+		}
+		existing = append(existing, clientLimit{MAC: o.MAC, IP: o.IP, Down: o.Download, Up: o.Upload})
+		seen[key] = true
+		changed = true
+	}
+	if changed {
+		_ = saveClientLimits(existing)
+	}
+	_ = os.Remove(oldNftQoSFile)
+	_ = os.Remove("/etc/netgrip/qos_limits.nft")
+}
+
+// init applies the persisted limits once the daemon starts. It runs on the
+// same boot that starts netgrip, after the bridge exists, so the caps are in
+// place without waiting for a manual apply. The restore hook is the second
+// path (it also covers the case where the binary starts before the bridge).
+// The one-time nftables migration runs first so a device capped with the old
+// limiter keeps its cap after the switch to tc.
+func init() {
+	migrateNftQoSLimits()
+	ApplyClientLimitsAtBoot()
 }

@@ -536,10 +536,9 @@ export default {
   },
   clientLimits: {
     title: "Límite por equipo",
-    intro: "Capa la velocidad de un equipo concreto, en Mbit/s. Sirve para el caso de siempre: la tele se come la línea y el resto va lento.",
-    ip: "Dirección del equipo",
-    mbps: "Mbit/s",
-    add: "Añadir límite",
+    intro: "Capa la velocidad de un equipo concreto, en Mbit/s, desde su ficha en Clientes. Sirve para el caso de siempre: la tele se come la línea y el resto va lento.",
+    summaryPair: "{{down}} / {{up}} Mbit/s",
+    manageInClients: "El límite se pone y se quita desde la ficha del equipo, en Clientes.",
     count_one: "{{count}} límite",
     count_other: "{{count}} límites",
     empty: "Ningún equipo tiene límite ahora mismo.",

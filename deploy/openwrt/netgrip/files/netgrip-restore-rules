@@ -13,6 +13,7 @@ FDB_CONF="/etc/netgrip/fdb.conf"
 STORM_CONF="/etc/netgrip/storm.conf"
 MIRROR_CONF="/etc/netgrip/mirror.conf"
 RATE_CONF="/etc/netgrip/rate.conf"
+CLIENT_LIMITS_CONF="/etc/netgrip/client-limits.json"
 
 # --- MAC ACL (nftables bridge) ---
 if [ -f "$MAC_ACL_JSON" ]; then
@@ -203,6 +204,15 @@ if [ -f "$RATE_CONF" ]; then
 
     echo "[netgrip-restore] Rate limit applied on $port (in ${ing}%, out ${eg}%)"
   done < "$RATE_CONF"
+fi
+
+# --- Per-client speed limit (tc on the LAN bridge) ---
+# Format: JSON array of {"mac","ip","down","up"} in Mbit/s. Down is an htb
+# class + filter on egress (destination IP); up is an ingress police filter
+# (source IP). The daemon also applies this at start; this is the second path,
+# for the boot where the binary comes up before the bridge exists.
+if [ -f "$CLIENT_LIMITS_CONF" ] && [ -x /usr/sbin/netgrip ]; then
+  /usr/sbin/netgrip -restore-client-limits && echo "[netgrip-restore] Per-client limits applied"
 fi
 
 exit 0

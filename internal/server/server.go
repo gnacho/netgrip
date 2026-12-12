@@ -501,9 +501,6 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/mcp/token", s.requireAuth(s.handleMCPNewToken))
 	s.mux.HandleFunc("POST /api/mqtt/test", s.requireAuth(s.handleMQTTTest))
 	s.mux.HandleFunc("POST /api/reboot", s.requireAuth(s.handleReboot))
-	s.mux.HandleFunc("GET /api/nftqos", s.requireAuth(s.handleNftQoSGet))
-	s.mux.HandleFunc("POST /api/nftqos", s.requireAuth(s.handleNftQoSSet))
-	s.mux.HandleFunc("DELETE /api/nftqos", s.requireAuth(s.handleNftQoSDelete))
 	s.mux.HandleFunc("GET /api/quotas", s.requireAuth(s.handleQuotaGet))
 	s.mux.HandleFunc("POST /api/quotas", s.requireAuth(s.handleQuotaSet))
 	s.mux.HandleFunc("DELETE /api/quotas", s.requireAuth(s.handleQuotaDelete))
@@ -5173,46 +5170,6 @@ func (s *Server) handleReboot(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"started": true})
-}
-
-func (s *Server) handleNftQoSGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, modules.ProbeNftQoS())
-}
-
-func (s *Server) handleNftQoSSet(w http.ResponseWriter, r *http.Request) {
-	var req modules.NftQoSSetRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	probe, rolledBack, err := modules.SetNftQoSLimit(req)
-	if err != nil {
-		if rolledBack {
-			writeError(w, http.StatusInternalServerError, err.Error())
-		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
-		return
-	}
-	writeJSON(w, probe)
-}
-
-func (s *Server) handleNftQoSDelete(w http.ResponseWriter, r *http.Request) {
-	mac := r.URL.Query().Get("mac")
-	if mac == "" {
-		writeError(w, http.StatusBadRequest, "mac required")
-		return
-	}
-	probe, rolledBack, err := modules.RemoveNftQoSLimit(mac)
-	if err != nil {
-		if rolledBack {
-			writeError(w, http.StatusInternalServerError, err.Error())
-		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
-		return
-	}
-	writeJSON(w, probe)
 }
 
 func (s *Server) handleQuotaGet(w http.ResponseWriter, _ *http.Request) {
