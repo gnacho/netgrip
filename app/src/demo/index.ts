@@ -547,12 +547,12 @@ export const demoApi: typeof api = {
   ledsEdit: () => get({
     applicable: true,
     leds: [
-      { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: 1, on: true },
-      { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: 1, on: true },
-      { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: 1, on: true },
-      { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", brightness: 0, on: false },
-      { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: 1, on: true },
-      { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: 1, on: true },
+      { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", default_on: true, brightness: 1, on: true },
+      { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", default_on: true, brightness: 1, on: true },
+      { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", default_on: true, brightness: 1, on: true },
+      { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", default_on: false, brightness: 0, on: false },
+      { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", default_on: true, brightness: 1, on: true },
+      { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", default_on: true, brightness: 1, on: true },
     ],
     triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
     devices: ["lan1", "lan2", "wan", "br-lan"],
@@ -562,18 +562,22 @@ export const demoApi: typeof api = {
     const state = {
       applicable: true,
       leds: [
-        { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", brightness: body.off ? 0 : 1, on: !body.off },
-        { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: body.off ? 0 : 1, on: !body.off },
-        { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: body.off ? 0 : 1, on: !body.off },
-        { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", brightness: body.off ? 0 : 0, on: false },
-        { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: body.off ? 0 : 1, on: !body.off },
-        { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "led_wan_port_link", name: "WAN-PORT-LINK", sysfs: "90000.mdio-1:18:green:wan", trigger: "netdev", dev: "wan", default_on: true, brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", default_on: true, brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", default_on: true, brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", default_on: false, brightness: body.off ? 0 : 0, on: false },
+        { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", default_on: true, brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", default_on: true, brightness: body.off ? 0 : 1, on: !body.off },
       ],
       triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
       devices: ["lan1", "lan2", "wan", "br-lan"],
     };
     return { status: "applied" as const, rolled_back: false, state };
   },
+  addLed: async () => ({ applicable: true, leds: [
+    { section: "led_new", name: "nueva", sysfs: "white:_1", trigger: "none", default_on: true, brightness: 1, on: true },
+  ], triggers: {}, devices: ["lan1", "wan"] }),
+  deleteLed: async () => ({ applicable: true, leds: [], triggers: {}, devices: ["lan1", "wan"] }),
   mesh: () => get({
     applicable: true,
     supported: true,
