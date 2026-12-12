@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2 } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -41,7 +41,10 @@ const MeshPage = lazy(() => import("../pages/Mesh").then(m => ({ default: m.Mesh
 const DdnsPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.DdnsPage })));
 const LanServicesPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.LanServicesPage })));
 const QualityPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.QualityPage })));
-const VpnPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.VpnPage })));
+const WireguardPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.WireguardPage })));
+const OpenvpnPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.OpenvpnPage })));
+const TailscalePage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.TailscalePage })));
+const ParentalPage = lazy(() => import("../pages/Parental").then(m => ({ default: m.ParentalPage })));
 
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
@@ -72,6 +75,10 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   dpi: ChartColumn,
   protection: Shield,
   vpn: Lock,
+  wg: Lock,
+  ovpn: FileLock2,
+  tailscale: Link2,
+  parental: UserRound,
   quality: Gauge,
   ddns: Link2,
   lanservices: Blocks,
@@ -83,6 +90,7 @@ const HUB_ICONS: Record<string, LucideIcon> = {
   internet: Globe,
   lan: Network,
   security: Shield,
+  vpn: Lock,
   services: Blocks,
   system: Settings,
 };
@@ -642,9 +650,10 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       )}
       {activePage === "protection" && <ProtectionPage />}
       {activePage === "mesh" && <MeshPage />}
-      {activePage === "vpn" && (
-        <VpnPage wg={wg} onWgChange={setWg} ovpn={ovpn} onOvpnChange={setOvpn} ts={ts} onTsChange={setTs} />
-      )}
+      {activePage === "wg" && <WireguardPage wg={wg} onWgChange={setWg} />}
+      {activePage === "ovpn" && <OpenvpnPage ovpn={ovpn} onOvpnChange={setOvpn} />}
+      {activePage === "tailscale" && <TailscalePage ts={ts} onTsChange={setTs} />}
+      {activePage === "parental" && <ParentalPage />}
       {activePage === "quality" && <QualityPage sqm={sqm} onSqmChange={setSqm} />}
       {activePage === "ddns" && <DdnsPage ddns={ddns} onDdnsChange={setDdns} />}
       {activePage === "lanservices" && <LanServicesPage />}

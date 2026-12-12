@@ -197,6 +197,8 @@ export interface WGPeer {
   public_key: string;
   allowed_ips: string[];
   admin: boolean;
+  /** full | lan | split, derived by the backend from allowed_ips. */
+  routing?: string;
 }
 
 export interface GLTunnel {

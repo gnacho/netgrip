@@ -6,7 +6,7 @@ import { api } from "../../api";
 import type { WGPeer, WGProbe } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Banner, Button, Card, ConfirmDialog,
-  Field, HelpTip, Input, Modal, Pill, SkeletonRows, Toggle, useToast,
+  Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast,
 } from "../ui";
 import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
@@ -23,13 +23,15 @@ import { CopyButton, downloadText, qrMatrixSvg, Reveal, shortKey } from "./share
  * Ficha de un peer/usuario (#714): tarjetas en rejilla de tres en escritorio.
  * `onDelete` ausente = lista de solo lectura (túneles gestionados por GL.iNet).
  */
-function PeerCard({ peer, onEdit, onQr, busy }: {
+function PeerCard({ peer, onEdit, onQr, onRouting, busy }: {
   peer: WGPeer;
   onEdit?: () => void;
   onQr?: () => void;
+  onRouting?: (mode: "full" | "lan" | "split") => void;
   busy?: boolean;
 }) {
   const { t } = useTranslation();
+  const mode = (peer.routing ?? "split") as "full" | "lan" | "split";
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -45,6 +47,22 @@ function PeerCard({ peer, onEdit, onQr, busy }: {
           </span>
         </span>
       </div>
+      {/* What this peer reaches through the tunnel, changeable in place: it is
+          the one setting people revisit after the key. */}
+      <label className="flex items-center gap-2 text-caption text-muted">
+        <span>{t("wg.routingLabel")}</span>
+        <select
+          value={mode}
+          onChange={(e) => onRouting?.(e.target.value as "full" | "lan" | "split")}
+          disabled={busy}
+          className="h-7 rounded-md border border-border bg-surface px-1.5 text-caption ring-focus"
+          aria-label={`${t("wg.routingLabel")}: ${peer.name || peer.public_key}`}
+        >
+          <option value="full">{t("wg.routeFull")}</option>
+          <option value="lan">{t("wg.routeLan")}</option>
+          <option value="split">{t("wg.routeSplit")}</option>
+        </select>
+      </label>
       <div className="mt-auto flex items-center gap-1">
         {peer.admin && <Pill tone="muted">{t("wg.adminPill")}</Pill>}
         <span className="ml-auto inline-flex items-center gap-1">
@@ -81,6 +99,9 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
   const [peerName, setPeerName] = useState("");
   const [peerKey, setPeerKey] = useState("");
   const [peerAdmin, setPeerAdmin] = useState(false);
+  // Where the new peer sends its traffic. Full tunnel by default, which is
+  // what "the VPN just works" means to most people.
+  const [peerRouting, setPeerRouting] = useState<"full" | "lan" | "split">("full");
   const [qrConfig, setQrConfig] = useState<string>();
   const [endpointOpen, setEndpointOpen] = useState(false);
   const [endpointDraft, setEndpointDraft] = useState("");
@@ -153,26 +174,38 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
   const addWithQr = async () => {
     setDoneMsg(undefined);
     const res = await run(async () => {
-      const r = await api.addWgPeerQr(peerName, peerAdmin);
+      const r = await api.addWgPeerQr(peerName, peerAdmin, peerRouting);
       return { status: "applied" as const, state: r.state, config: r.config };
     });
     if (res) {
       onChange(res.state);
       setQrConfig(res.config);
       setAddOpen(false);
-      setPeerName(""); setPeerKey(""); setPeerAdmin(false);
+      setPeerName(""); setPeerKey(""); setPeerAdmin(false); setPeerRouting("full");
     } else {
       onChange(await api.wireguard());
     }
   };
 
   const addWithKey = () =>
-    apply(() => api.addWgPeer(peerName, peerKey, peerAdmin), t("wg.peerAdded")).then((res) => {
+    apply(() => api.addWgPeer(peerName, peerKey, peerAdmin, peerRouting), t("wg.peerAdded")).then((res) => {
       if (res?.status === "applied") {
         setAddOpen(false);
-        setPeerName(""); setPeerKey(""); setPeerAdmin(false);
+        setPeerName(""); setPeerKey(""); setPeerAdmin(false); setPeerRouting("full");
       }
     });
+
+  const setPeerRoutingMode = async (peer: WGPeer, mode: "full" | "lan" | "split") => {
+    setPeerBusy(peer.public_key);
+    try {
+      const r = await api.setWgPeerRouting(peer.public_key, mode);
+      if (r.state) onChange(r.state);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setPeerBusy(undefined);
+    }
+  };
 
   const saveEndpoint = async (value: string) => {
     setDoneMsg(undefined);
@@ -345,7 +378,8 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
                   {probe.peers.map((p) => (
                     <PeerCard key={p.public_key} peer={p} busy={peerBusy === p.public_key}
                       onEdit={() => { setRenamePeer(p); setRenameName(p.name ?? ""); }}
-                      onQr={() => showPeerQr(p)} />
+                      onQr={() => showPeerQr(p)}
+                      onRouting={(mode) => void setPeerRoutingMode(p, mode)} />
                   ))}
                 </div>
                 <div className="mt-3">
@@ -388,6 +422,20 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
             <div className="flex flex-col gap-3">
               <Input value={peerName} onChange={(e) => setPeerName(e.target.value)}
                 placeholder={t("wg.peerName")} maxLength={40} />
+              <div>
+                <p className="mb-1.5 text-caption text-muted">{t("wg.routingLabel")}</p>
+                <SegmentedControl
+                  ariaLabel={t("wg.routingLabel")}
+                  value={peerRouting}
+                  onChange={(v) => setPeerRouting(v as "full" | "lan" | "split")}
+                  options={[
+                    { value: "full", label: t("wg.routeFull") },
+                    { value: "lan", label: t("wg.routeLan") },
+                    { value: "split", label: t("wg.routeSplit") },
+                  ]}
+                />
+                <p className="mt-1 text-caption text-muted">{t(`wg.routeHint.${peerRouting}`)}</p>
+              </div>
               <p className="text-caption text-muted">
                 {t("wg.qrUses", { host: probe.endpoint || t("wg.endpointWanIp") })}
               </p>

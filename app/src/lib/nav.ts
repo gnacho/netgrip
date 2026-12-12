@@ -35,6 +35,10 @@ export type Page =
   | "dpi"
   | "protection"
   | "vpn"
+  | "wg"
+  | "ovpn"
+  | "tailscale"
+  | "parental"
   | "dmz"
   | "quality"
   | "ddns"
@@ -52,7 +56,8 @@ export interface Hub {
 export const HUBS: Hub[] = [
   { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "mesh", "repeater"] },
   { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb"] },
-  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "dmz", "upnp", "vpn"] },
+  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp"] },
+  { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },
 ];
 
@@ -64,7 +69,7 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
   { group: null, items: [{ page: "overview" }, { page: "clients" }] },
   {
     group: "nav.group.connection",
-    items: [{ hub: "wifi" }, { hub: "internet" }, { page: "lan" }, { page: "ports" }, { hub: "security" }, { hub: "services" }],
+    items: [{ hub: "wifi" }, { hub: "internet" }, { page: "lan" }, { page: "ports" }, { hub: "security" }, { hub: "vpn" }, { hub: "services" }],
   },
   {
     group: "nav.group.system",

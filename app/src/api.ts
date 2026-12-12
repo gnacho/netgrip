@@ -275,11 +275,17 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
     }),
-  addWgPeer: (name: string, publicKey: string, admin: boolean) =>
+  addWgPeer: (name: string, publicKey: string, admin: boolean, routing?: string, allowedIPs?: string[]) =>
     request<import("./types").ModuleResult<import("./types").WGProbe>>("/api/wireguard/peers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, public_key: publicKey, admin }),
+      body: JSON.stringify({ name, public_key: publicKey, admin, routing, allowed_ips: allowedIPs }),
+    }),
+  setWgPeerRouting: (public_key: string, routing: string, networks?: string[]) =>
+    request<import("./types").ModuleResult<import("./types").WGProbe>>("/api/wireguard/peers/routing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ public_key, routing, networks }),
     }),
   setWgEndpoint: (endpoint: string) =>
     request<import("./types").WGProbe>("/api/wireguard/endpoint", {
@@ -305,11 +311,11 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ public_key }),
     }),
-  addWgPeerQr: (name: string, admin: boolean) =>
+  addWgPeerQr: (name: string, admin: boolean, routing?: string) =>
     request<{ config: string; state: import("./types").WGProbe }>("/api/wireguard/peers/qr", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, admin }),
+      body: JSON.stringify({ name, admin, routing }),
     }),
   deleteWgPeer: (publicKey: string) =>
     request<import("./types").ModuleResult<import("./types").WGProbe>>(

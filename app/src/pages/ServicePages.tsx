@@ -16,19 +16,26 @@ import { PortForwardCard } from "../components/ports/PortForwardCard";
  * y cada una abre solo sus tarjetas.
  */
 
-export function VpnPage({ wg, onWgChange, ovpn, onOvpnChange, ts, onTsChange }: {
-  wg: WGProbe | undefined;
-  onWgChange: (p: WGProbe) => void;
-  ovpn: OVPNProbe | undefined;
-  onOvpnChange: (p: OVPNProbe) => void;
-  ts: TSProbe | undefined;
-  onTsChange: (p: TSProbe) => void;
-}) {
+export function WireguardPage({ wg, onWgChange }: { wg: WGProbe | undefined; onWgChange: (p: WGProbe) => void }) {
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       <WireguardCard probe={wg} onChange={onWgChange} index={0} />
-      <OpenvpnCard probe={ovpn} onChange={onOvpnChange} index={1} />
-      <TailscaleCard probe={ts} onChange={onTsChange} index={2} />
+    </div>
+  );
+}
+
+export function OpenvpnPage({ ovpn, onOvpnChange }: { ovpn: OVPNProbe | undefined; onOvpnChange: (p: OVPNProbe) => void }) {
+  return (
+    <div className="flex flex-col gap-[var(--card-gap)]">
+      <OpenvpnCard probe={ovpn} onChange={onOvpnChange} index={0} />
+    </div>
+  );
+}
+
+export function TailscalePage({ ts, onTsChange }: { ts: TSProbe | undefined; onTsChange: (p: TSProbe) => void }) {
+  return (
+    <div className="flex flex-col gap-[var(--card-gap)]">
+      <TailscaleCard probe={ts} onChange={onTsChange} index={0} />
     </div>
   );
 }

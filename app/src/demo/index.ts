@@ -401,8 +401,13 @@ export const demoApi: typeof api = {
     state.wg.active = state.wg.running = action === "enable";
     return write(state.wg);
   },
-  addWgPeer: async (name, publicKey, admin) => {
-    state.wg.peers.push({ section: `peer_${state.wg.peers.length}`, name, public_key: publicKey, allowed_ips: [], admin });
+  addWgPeer: async (name, publicKey, admin, routing) => {
+    state.wg.peers.push({ section: `peer_${state.wg.peers.length}`, name, public_key: publicKey, allowed_ips: [], admin, routing: routing ?? "split" });
+    return write(state.wg);
+  },
+  setWgPeerRouting: async (publicKey, routing) => {
+    const peer = state.wg.peers.find((p) => p.public_key === publicKey);
+    if (peer) peer.routing = routing;
     return write(state.wg);
   },
   setWgEndpoint: async (endpoint) => {
