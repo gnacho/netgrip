@@ -5,6 +5,7 @@ import { api } from "../api";
 import type { MeshProbe } from "../types";
 import { AdvancedDisclosure, Banner, Card, EmptyState, Field, Input, Pill, SettingRow, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { RoamingCard } from "../components/wifi/RoamingCard";
+import { NetworkStatusCard } from "../components/wifi/NetworkStatusCard";
 
 /**
  * Mesh 802.11s: this router joins a wireless mesh as one node. Unlike the
@@ -71,6 +72,7 @@ export function MeshPage() {
       {/* Roaming first: it is what most multi-AP setups need, and it works
           over a wired backhaul. The 802.11s link is the advanced option. */}
       <RoamingCard index={0} />
+      <NetworkStatusCard index={1} />
 
       <Card index={1} icon={Share2} title={t("mesh.nodewaysTitle")} help="mesh">
         <p className="mb-2 text-small text-muted">{t("mesh.nodewaysBody")}</p>

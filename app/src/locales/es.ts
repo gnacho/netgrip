@@ -495,6 +495,26 @@ export default {
     networks: "Redes",
     dbm: "dBm",
   },
+  aps: {
+  statusTitle: "Estado de la red",
+  statusBody: "Si cada equipo de la flota ve a los demás por la misma red, tiene la itinerancia en marcha y comparte los mismos ajustes que este router.",
+  check: "Comprobar",
+  ok: "En orden",
+  issues: "Con avisos",
+  thisNode: "este equipo",
+  unreachable: "no responde",
+  matches: "Todo coincide con este equipo",
+  drift: "Se desvía en: {{fields}}",
+  adopt: "Igualar a este equipo",
+  adopted: "{{name}} igualado a este equipo",
+  adoptFailed: "No se pudo igualar el equipo",
+  singleNode: "Solo está este equipo en la flota. Añade los demás en Flota para comprobar la itinerancia entre ellos.",
+  fieldAggressiveness: "agresividad",
+  fieldBandSnr: "señal 5 GHz",
+  fieldRoamScan: "umbral de itinerancia",
+  fieldSignalDiff: "diferencia para mover",
+  fieldSsids: "redes",
+  },
   mesh: {
     nodewaysTitle: "Cómo se conectan los nodos",
     nodewaysBody: "Con un cable entre routers es lo recomendado y lo más estable. La malla 802.11s une los nodos por Wi-Fi, sin cables, pero compite con el propio Wi-Fi de los equipos.",
@@ -642,6 +662,10 @@ export default {
     mesh: {
       title: "Mesh 802.11s",
       body: "Un mesh une varios routers por Wi-Fi y cada nodo reenvía el tráfico de los demás, sin un cable entre ellos. Se distingue del repetidor (un solo enlace hacia arriba) y de usteer (que cambia de AP al cliente). Todos los nodos que comparten el identificador y la clave forman la misma red. La clave no se puede leer de vuelta: dejarla vacía al guardar mantiene la que ya hay.",
+    },
+    apsStatus: {
+      title: "Estado de la red de itinerancia",
+      body: "Comprueba lo que hace falta para que los equipos se pasen clientes entre ellos: que se vean por la misma red, que tengan la itinerancia en marcha y que compartan los ajustes. El gateway es la referencia; si un equipo se desvía, puedes igualarlo.",
     },
     apps: {
       title: "Funciones y apps",
