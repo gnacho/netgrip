@@ -40,6 +40,17 @@ type RateProbe struct {
 	TcInstalled      bool       `json:"tc_installed"`
 	IngressSupported bool       `json:"ingress_supported"`
 	EgressSupported  bool       `json:"egress_supported"`
+	// OffloadActive is software or hardware flow offloading being on. The fast
+	// path can forward before the tc hooks a limit relies on, so a per-port
+	// limit may not hold; the card says so instead of implying it always does
+	// (#1047). OffloadHW is the NSS case: its forwarding does not go through
+	// the port qdisc, which is why it is the one that needs a kernel patch to
+	// honour a limit (OddBlueDog e3ae024f). What is stated in the UI is this
+	// mechanism, not a throughput measurement on this exact box; the throughput
+	// check (a wired client on a LAN port, three offload states) is still open
+	// in #1047.
+	OffloadActive bool `json:"offload_active"`
+	OffloadHW     bool `json:"offload_hw"`
 }
 
 type RateSetRequest struct {
@@ -164,12 +175,15 @@ func ProbeRateLimit() RateProbe {
 		ports = append(ports, rp)
 	}
 
+	off := ProbeOffload()
 	return RateProbe{
 		Applicable:       true,
 		Ports:            ports,
 		TcInstalled:      tcInstalled(),
 		IngressSupported: ingressOK,
 		EgressSupported:  egressOK,
+		OffloadActive:    off != nil && (off.Software || off.Hardware),
+		OffloadHW:        off != nil && off.Hardware,
 	}
 }
 

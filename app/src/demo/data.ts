@@ -785,7 +785,22 @@ export const demoStorm: T.StormProbe = { applicable: false, ports: [] };
 
 export const demoMirror: T.MirrorProbe = { applicable: false, ports: [], monitor: "", sources: [] };
 
-export const demoRate: T.RateProbe = { applicable: false, ports: [] };
+export const demoRate: T.RateProbe = {
+  applicable: true,
+  tc_installed: true,
+  ingress_supported: true,
+  egress_supported: true,
+  // Demo del aviso de #1047: con el offload de hardware activo, el límite por
+  // boca puede no aplicarse en la bajada, y la tarjeta lo dice.
+  offload_active: true,
+  offload_hw: true,
+  ports: [
+    { port: "lan1", link_speed_mbps: 1000, ingress_percent: 0, egress_percent: 0, active: false },
+    { port: "lan2", link_speed_mbps: 1000, ingress_percent: 0, egress_percent: 0, active: false },
+    { port: "lan3", link_speed_mbps: 2500, ingress_percent: 0, egress_percent: 0, active: false },
+    { port: "lan4", link_speed_mbps: 1000, ingress_percent: 0, egress_percent: 0, active: false },
+  ],
+};
 
 // #449: el escenario García es un router sin puente gestionable de switch,
 // así que las capacidades de boca aparecen como no aplicables.

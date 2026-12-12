@@ -2313,6 +2313,8 @@ export default {
     rateUnsupported: "This device does not support per-port bandwidth limits.",
     egressUnsupported: "Egress limiting is not supported on this device: only ingress will be limited.",
     egressNote: "The egress limit replaces the port's transmission queue (tbf); it is reverted when the limit is removed.",
+    rateOffloadSW: "Flow offloading is on. With it, traffic can take the fast path before the points where the limit acts, so a limit may not hold. Turn it off in Security if you need the limit enforced.",
+    rateOffloadHW: "Hardware flow offloading (NSS) is on. In that mode forwarding does not pass the tc filters, so the per-port limit may not apply to downloads. Turn hardware offloading off to enforce the limit.",
     globalTitle: "Limit for all ports",
     globalDesc: "Applies the same ingress and egress percentage to the whole chassis. Off by default: rarely needed.",
     pctOfLink: "{{pct}}% of link",

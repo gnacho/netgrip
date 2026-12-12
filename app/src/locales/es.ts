@@ -2312,6 +2312,8 @@ export default {
     rateUnsupported: "Este dispositivo no soporta limitar la banda ancha por boca.",
     egressUnsupported: "El límite de salida no lo soporta este dispositivo: solo se limitará la entrada.",
     egressNote: "El límite de salida reemplaza la cola de transmisión de la boca (tbf); se revierte al quitar el límite.",
+    rateOffloadSW: "La aceleración de red (flow offload) está activada. Con ella, el tráfico puede pasar por el camino rápido antes de los puntos donde actúa el límite, así que un límite puede no cumplirse. Si necesitas que se cumpla, desactívala en Seguridad.",
+    rateOffloadHW: "La aceleración de red por hardware (NSS) está activada. En ese modo el reenvío no pasa por los filtros tc, así que el límite por boca puede no aplicarse en la bajada. Para que el límite se cumpla, desactiva la aceleración por hardware.",
     globalTitle: "Límite para todas las bocas",
     globalDesc: "Aplica el mismo porcentaje de entrada y salida a todo el chasis. Apagado por defecto: casi nunca hace falta.",
     pctOfLink: "{{pct}} % del enlace",

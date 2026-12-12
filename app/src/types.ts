@@ -1559,6 +1559,10 @@ export interface RateProbe {
   ingress_supported?: boolean;
   /** El tbf de salida funciona en este kernel (probe real). */
   egress_supported?: boolean;
+  /** El offload (software o hardware) está on y puede pasar por delante de los hooks tc de un límite (#1047). */
+  offload_active?: boolean;
+  /** El offload activo es el de hardware (NSS), el caso medido en otros equipos. */
+  offload_hw?: boolean;
 }
 
 export interface PortIsolationPort {

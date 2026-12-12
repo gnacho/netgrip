@@ -319,6 +319,17 @@ export function RateLimitCard() {
       {probe.tc_installed === false && (
         <p className="text-small text-muted mb-3">{t("ports.tcMissing")}</p>
       )}
+      {/* Offload on: the fast path can forward before the tc hooks, so a
+          limit here may not hold. Said where the limit is set, not in a
+          footnote, and naming the hardware case when it is that one (#1047). */}
+      {probe.offload_active && (
+        <Banner tone="warn" className="mb-3">
+          <span className="inline-flex items-start gap-1.5">
+            <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{t(probe.offload_hw ? "ports.rateOffloadHW" : "ports.rateOffloadSW")}</span>
+          </span>
+        </Banner>
+      )}
       {!egressOK && (
         <p className="text-small text-muted mb-3">{t("ports.egressUnsupported")}</p>
       )}
