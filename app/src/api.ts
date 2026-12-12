@@ -750,6 +750,7 @@ const realApi = {
     lookup_host?: string;
     username?: string;
     password?: string;
+    use_ipv6?: boolean;
   }) =>
     request<import("./types").ModuleResult<import("./types").DDNSProbe>>("/api/ddns", {
       method: "POST",
@@ -758,7 +759,7 @@ const realApi = {
     }),
   updateDdns: (section: string, cfg: {
     enabled: boolean; service_name?: string; domain?: string; lookup_host?: string;
-    username?: string; password?: string;
+    username?: string; password?: string; use_ipv6?: boolean;
   }) =>
     request<import("./types").ModuleResult<import("./types").DDNSProbe>>("/api/ddns", {
       method: "PUT",

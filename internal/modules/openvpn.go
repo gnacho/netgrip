@@ -485,6 +485,13 @@ func wanIPv4() string {
 	return ubusIPv4(ubus.ActiveWANInterfaceName())
 }
 
+// wanIPv6 returns the global unicast IPv6 address of the active IPv6 WAN
+// uplink, or "" when none is active.
+func wanIPv6() string {
+	_, ip := ubus.ActiveWANIPv6()
+	return ip
+}
+
 func lanIPv4() string {
 	if ip := ubusIPv4("lan"); ip != "" {
 		return ip

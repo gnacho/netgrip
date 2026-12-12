@@ -40,6 +40,7 @@ export const demoWan: T.WanStatus = {
   up: true,
   uptime: 3 * 86400 + 1 * 3600,
   ipv4: ["82.158.44.21"],
+  ipv6: ["2001:db8:1234::1"],
   gateway: "82.158.44.1",
   dns: ["1.1.1.1", "9.9.9.9"],
 };
@@ -131,6 +132,7 @@ export const demoWg: T.WGProbe = {
 export const demoDdns: T.DDNSProbe = {
   installed: true,
   wan_ip: "82.158.44.21",
+  wan_ipv6: "2001:db8:1234::1",
   entries: [
     {
       section: "casa_duckdns_org",
@@ -140,6 +142,7 @@ export const demoDdns: T.DDNSProbe = {
       domain: "casa.duckdns.org",
       lookup_host: "casa.duckdns.org",
       username: "casa",
+      use_ipv6: false,
       registered_ip: "82.158.44.87",
       last_update: new Date(Date.now() - 42 * 60000).toISOString(),
     },

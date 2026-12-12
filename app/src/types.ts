@@ -242,6 +242,7 @@ export interface DDNSEntry {
   domain: string;
   lookup_host: string;
   username: string;
+  use_ipv6: boolean;
   registered_ip: string;
   last_update: string;
 }
@@ -250,6 +251,7 @@ export interface DDNSProbe {
   installed: boolean;
   entries: DDNSEntry[];
   wan_ip: string;
+  wan_ipv6: string;
 }
 
 export interface MDNSProbe {

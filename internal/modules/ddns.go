@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 // ddnsEntryName maps a domain to a safe UCI section name.
@@ -32,6 +33,7 @@ type DDNSConfig struct {
 	LookupHost  string `json:"lookup_host"`
 	Username    string `json:"username"`
 	Password    string `json:"password,omitempty"`
+	UseIPv6     bool   `json:"use_ipv6"`
 }
 
 // DDNSEntry is a single DDNS service state.
@@ -43,6 +45,7 @@ type DDNSEntry struct {
 	Domain       string `json:"domain"`
 	LookupHost   string `json:"lookup_host"`
 	Username     string `json:"username"`
+	UseIPv6      bool   `json:"use_ipv6"`
 	RegisteredIP string `json:"registered_ip"`
 	LastUpdate   string `json:"last_update"`
 }
@@ -54,6 +57,8 @@ type DDNSProbe struct {
 	// WanIP is the current WAN IPv4, shown next to the registered IP so the
 	// UI can warn when they diverge.
 	WanIP string `json:"wan_ip"`
+	// WanIPv6 is the current global WAN IPv6, used when an entry updates IPv6.
+	WanIPv6 string `json:"wan_ipv6"`
 }
 
 // validDDNSSection reports whether s is a safe UCI section name.
@@ -115,6 +120,7 @@ func ddnsReadEntry(section string) *DDNSEntry {
 	e.Domain = uciGet(base + ".domain")
 	e.LookupHost = uciGet(base + ".lookup_host")
 	e.Username = uciGet(base + ".username")
+	e.UseIPv6 = uciGet(base+".use_ipv6") == "1"
 	e.Enabled = uciGet(base+".enabled") == "1"
 	e.Running = ddnsServiceRunning(section)
 	if data, err := os.ReadFile("/tmp/run/ddns/" + section + ".dat"); err == nil {
@@ -140,6 +146,7 @@ func ProbeDDNS() *DDNSProbe {
 		return p
 	}
 	p.WanIP = wanIPv4()
+	p.WanIPv6 = wanIPv6()
 	for _, section := range ddnsSections() {
 		if uciGet("ddns."+section) != "service" {
 			continue
@@ -245,7 +252,7 @@ func UpdateDDNS(section string, cfg DDNSConfig) (*DDNSProbe, bool, error) {
 	}
 	for range 5 {
 		probe := ProbeDDNS()
-		if entry := findDDNSEntry(probe.Entries, cfg.Domain); entry != nil && entry.Enabled {
+		if entry := findDDNSEntry(probe.Entries, cfg.Domain); entry != nil && entry.Enabled == cfg.Enabled {
 			return ProbeDDNS(), false, nil
 		}
 		time.Sleep(time.Second)
@@ -259,13 +266,20 @@ func SetDDNS(cfg DDNSConfig) (*DDNSProbe, bool, error) {
 	if cfg.Domain == "" {
 		return ProbeDDNS(), false, fmt.Errorf("domain is required")
 	}
-	if cfg.Enabled && cfg.ServiceName == "" {
+
+	section := ddnsEntryName(cfg.Domain)
+	hadConfig := uciSectionExists("ddns." + section)
+	if !hadConfig {
+		if existing := ddnsEntryByDomain(cfg.Domain); existing != nil {
+			section = existing.Section
+			hadConfig = true
+		}
+	}
+	if cfg.Enabled && cfg.ServiceName == "" && !hadConfig {
 		return ProbeDDNS(), false, fmt.Errorf("service_name and domain are required")
 	}
 
 	snap := ddnsSnapshot()
-	section := ddnsEntryName(cfg.Domain)
-	hadConfig := uciSectionExists("ddns." + section)
 
 	ops, err := ddnsEntryOps(cfg, section, hadConfig)
 	if err != nil {
@@ -377,6 +391,21 @@ func ddnsStopUpdater(section string) {
 	}
 }
 
+// uplinkIPv6Network resolves the OpenWrt interface carrying the active IPv6
+// default route via ubus, falling back to "wan6" or the primary uplink.
+func uplinkIPv6Network() string {
+	if n := ubus.ActiveWANIPv6InterfaceName(); n != "" {
+		return n
+	}
+	if uciSectionExists("network.wan6") {
+		return "wan6"
+	}
+	if hasUplink() {
+		return uplinkNetwork()
+	}
+	return ""
+}
+
 func ddnsEntryOps(cfg DDNSConfig, section string, hadConfig bool) ([]executor.Op, error) {
 	var ops []executor.Op
 	set := func(key, value string) {
@@ -384,7 +413,7 @@ func ddnsEntryOps(cfg DDNSConfig, section string, hadConfig bool) ([]executor.Op
 	}
 	base := "ddns." + section
 
-	if !cfg.Enabled {
+	if !cfg.Enabled && cfg.ServiceName == "" {
 		if hadConfig {
 			set(base+".enabled", "0")
 			ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"ddns"}})
@@ -395,6 +424,18 @@ func ddnsEntryOps(cfg DDNSConfig, section string, hadConfig bool) ([]executor.Op
 	if !ddnsInstalled() {
 		ops = append(ops, executor.Op{Kind: "pkg_add", Args: []string{"ddns-scripts"}})
 	}
+	// Toggling an existing entry back on without sending full form fields keeps
+	// its existing provider, IPv6, and HTTPS settings intact.
+	if hadConfig && cfg.ServiceName == "" {
+		set(base+".enabled", "1")
+		ops = append(ops,
+			executor.Op{Kind: "uci_commit", Args: []string{"ddns"}},
+			executor.Op{Kind: "initd", Args: []string{"ddns", "enable"}},
+			executor.Op{Kind: "initd", Args: []string{"ddns", "start"}},
+		)
+		return ops, nil
+	}
+
 	set(base, "service")
 	set(base+".service_name", cfg.ServiceName)
 	set(base+".domain", cfg.Domain)
@@ -405,18 +446,44 @@ func ddnsEntryOps(cfg DDNSConfig, section string, hadConfig bool) ([]executor.Op
 	if cfg.LookupHost != "" {
 		set(base+".lookup_host", cfg.LookupHost)
 	}
-	if hasUplink() {
+	if strings.Contains(strings.ToLower(cfg.ServiceName), "cloudflare") {
+		set(base+".use_https", "1")
+		set(base+".cacert", "/etc/ssl/certs")
+	}
+	var netName, fallbackURL string
+	if cfg.UseIPv6 {
+		set(base+".use_ipv6", "1")
+		netName, fallbackURL = uplinkIPv6Network(), "https://api6.ipify.org"
+	} else {
+		if hadConfig {
+			set(base+".use_ipv6", "0")
+		}
+		if hasUplink() {
+			netName = uplinkNetwork()
+		}
+		fallbackURL = "http://checkip.dyndns.org"
+	}
+	if netName != "" {
 		set(base+".ip_source", "network")
-		set(base+".ip_network", uplinkNetwork())
+		set(base+".ip_network", netName)
+		set(base+".interface", netName)
 	} else {
 		set(base+".ip_source", "web")
-		set(base+".ip_url", "http://checkip.dyndns.org")
+		set(base+".ip_url", fallbackURL)
 	}
-	set(base+".enabled", "1")
+	if cfg.Enabled {
+		set(base+".enabled", "1")
+	} else {
+		set(base+".enabled", "0")
+	}
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"ddns"}},
 		executor.Op{Kind: "initd", Args: []string{"ddns", "enable"}},
-		executor.Op{Kind: "initd", Args: []string{"ddns", "start"}},
 	)
+	if cfg.Enabled {
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"ddns", "start"}})
+	} else {
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"ddns", "reload"}})
+	}
 	return ops, nil
 }
