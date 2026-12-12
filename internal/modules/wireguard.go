@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,11 @@ type WGPeer struct {
 	AllowedIPs []string `json:"allowed_ips"`
 	Admin      bool     `json:"admin"`
 	HasPSK     bool     `json:"has_psk"`
+	// Routing says what this peer reaches through the tunnel: everything
+	// (full), only the router's own LAN (lan), or the networks listed in
+	// AllowedIPs (split). It is derived from allowed_ips + route_allowed_ips,
+	// not stored twice.
+	Routing string `json:"routing"`
 }
 
 // WGGLTunnel is a WireGuard tunnel managed by the GL.iNet firmware
@@ -537,6 +543,7 @@ func wgPeers() []WGPeer {
 			AllowedIPs: allowed,
 			Admin:      uciGet(base+".netgrip_admin") == "1",
 			HasPSK:     uciGet(base+".preshared_key") != "",
+			Routing:    wgRoutingOf(allowed, uciGet(base+".route_allowed_ips") == "1"),
 		})
 	}
 	return peers
@@ -776,6 +783,38 @@ func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, 
 	return ProbeWG(), rolledBack, err
 }
 
+// AddWGPeerRouted is AddWGPeer with an explicit routing mode. An empty mode
+// keeps the old behaviour (route the given IPs), which is what the existing
+// callers get; the panel passes "full", "lan" or "split".
+func AddWGPeerRouted(name, pubkey string, allowedIPs []string, admin bool, routing string) (*WGProbe, bool, error) {
+	if routing == "" {
+		return AddWGPeer(name, pubkey, allowedIPs, admin)
+	}
+	if !validWGRouting(routing) {
+		return ProbeWG(), false, fmt.Errorf("invalid routing mode %q", routing)
+	}
+	switch routing {
+	case wgRouteFull:
+		allowedIPs = wgRoutingIPs(wgRouteFull, "")
+	case wgRouteLAN:
+		lan := lanCIDR()
+		if lan == "" {
+			return ProbeWG(), false, fmt.Errorf("the LAN address could not be read")
+		}
+		allowedIPs = wgRoutingIPs(wgRouteLAN, lan)
+	case wgRouteSplit:
+		if len(allowedIPs) == 0 {
+			return ProbeWG(), false, fmt.Errorf("split routing needs at least one network")
+		}
+		for _, n := range allowedIPs {
+			if _, _, err := net.ParseCIDR(strings.TrimSpace(n)); err != nil {
+				return ProbeWG(), false, fmt.Errorf("invalid network %q", n)
+			}
+		}
+	}
+	return AddWGPeer(name, pubkey, allowedIPs, admin)
+}
+
 // RemoveWGPeer deletes a peer by public key. Admin peers are protected.
 func RemoveWGPeer(pubkey string) (*WGProbe, bool, error) {
 	probe := ProbeWG()
@@ -815,6 +854,11 @@ func RemoveWGPeer(pubkey string) (*WGProbe, bool, error) {
 // The private key is never persisted by the panel; only the public key and
 // the preshared key live in UCI.
 func AddWGPeerGenerated(name string, admin bool, endpoint string) (string, *WGProbe, error) {
+	return AddWGPeerGeneratedRouted(name, admin, endpoint, "")
+}
+
+// AddWGPeerGeneratedRouted is the QR path with a routing mode.
+func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string) (string, *WGProbe, error) {
 	privOut, err := wgExec("", "wg", "genkey")
 	if err != nil {
 		return "", nil, fmt.Errorf("wg genkey: %w", err)
@@ -824,7 +868,7 @@ func AddWGPeerGenerated(name string, admin bool, endpoint string) (string, *WGPr
 	if pub == "" {
 		return "", nil, fmt.Errorf("wg pubkey failed")
 	}
-	probe, _, err := AddWGPeer(name, pub, nil, admin)
+	probe, _, err := AddWGPeerRouted(name, pub, nil, admin, routing)
 	if err != nil {
 		return "", probe, err
 	}
