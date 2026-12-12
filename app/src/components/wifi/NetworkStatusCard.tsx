@@ -135,7 +135,9 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
                 </div>
                 {node.error && <p className="text-caption text-danger break-all">{node.error}</p>}
                 {[...nodeIssues, ...globalIssues].map((i, k) => (
-                  <p key={k} className="text-caption text-muted break-all">{i.severity === "error" ? "✕ " : "! "}{i.detail}</p>
+                  <p key={k} className={`text-caption break-all ${i.severity === "error" ? "text-danger" : "text-warn"}`}>
+                    {i.detail}
+                  </p>
                 ))}
                 {nodeDrift.length > 0 && (
                   <p className="text-caption text-warn">
