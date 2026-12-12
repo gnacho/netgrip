@@ -1248,6 +1248,14 @@ export const demoApi: typeof api = {
     state.packages = state.packages.filter((p) => p.name !== name);
     return { upgradable: state.packages };
   },
+  cron: async () => ({ applicable: true, tasks: [
+    { id: "abc123", schedule: "0 4 * * *", command: "/usr/bin/logger nightly backup done", managed: true, raw: "0 4 * * * /usr/bin/logger nightly backup done", description: "Aviso de copia" },
+    { id: "", schedule: "*/5 * * * *", command: "/usr/sbin/netgrip -restore-fdb", managed: false, raw: "*/5 * * * * /usr/sbin/netgrip -restore-fdb", description: "netgrip" },
+  ] }),
+  addCronTask: async (task) => ({ applicable: true, tasks: [
+    { id: "new1", schedule: task.schedule, command: task.command, managed: true, raw: `${task.schedule} ${task.command}`, description: task.description },
+  ] }),
+  removeCronTask: async () => ({ applicable: true, tasks: [] }),
   logs: async (kind) => {
     await wait(150, 350);
     const sys: { ts: string; level: string; tag: string; message: string; facility: string }[] = [

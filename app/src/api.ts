@@ -443,6 +443,19 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(edit),
     }),
+  cron: () => request<import("./types").CronProbe>("/api/cron"),
+  addCronTask: (task: { schedule: string; command: string; description?: string }) =>
+    request<import("./types").CronProbe>("/api/cron", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(task),
+    }),
+  removeCronTask: (id: string) =>
+    request<import("./types").CronProbe>("/api/cron/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }),
   offload: () => request<import("./types").OffloadProbe>("/api/offload"),
   apkTrust: (signal?: AbortSignal) =>
     request<import("./types").ApkTrustProbe>("/api/apk/trust", { signal }),

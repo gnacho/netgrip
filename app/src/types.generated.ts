@@ -31,6 +31,7 @@
 //   WifiUI                   GET /api/wifi
 //   ProcessesProbe           GET /api/processes
 //   StartupProbe             GET /api/startup
+//   CronProbe                GET /api/cron
 //   ApkTrustProbe            GET /api/apk/trust
 //   AdGuardJailProbe         GET /api/dns/adguard/jail
 //   AdGuardFallbackStatus    GET /api/dns/adguard/fallback
@@ -294,6 +295,21 @@ export interface CoolingDevice {
   name: string;
   state: number;
   max_state: number;
+}
+
+/** GET /api/cron */
+export interface CronProbe {
+  applicable: boolean;
+  tasks: CronTask[];
+}
+
+export interface CronTask {
+  id?: string;
+  schedule: string;
+  command: string;
+  managed: boolean;
+  raw: string;
+  description?: string;
 }
 
 export interface DNSAnswer {

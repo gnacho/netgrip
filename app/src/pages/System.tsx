@@ -12,6 +12,8 @@ import { ModeCard } from "../components/system/ModeCard";
 import { LedsPage } from "./Leds";
 import { ReleaseSupportCard } from "../components/system/ReleaseSupportCard";
 import { AppsPage } from "./Apps";
+import { StartupPage } from "./Startup";
+import { CronCard } from "../components/system/CronCard";
 import { IdentityCard } from "../components/system/IdentityCard";
 import { IntegrationsCard } from "../components/system/IntegrationsCard";
 import { NetPulseCard } from "../components/system/NetPulseCard";
@@ -43,6 +45,7 @@ const SYSTEM_TABS = [
   { id: "device", labelKey: "system.tabDevice" },
   { id: "updates", labelKey: "system.tabUpdates" },
   { id: "apps", labelKey: "system.tabApps" },
+  { id: "services", labelKey: "system.tabServices" },
 ] as const;
 
 type SystemTab = (typeof SYSTEM_TABS)[number]["id"];
@@ -161,6 +164,14 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         {show("apps") && (
         <section className={sectionClass("apps")}>
             <AppsPage />
+          </section>
+        )}
+
+        {/* Servicios: qué arranca al encender (init) y qué corre programado (cron). */}
+        {show("services") && (
+        <section className={sectionClass("services")}>
+            <StartupPage />
+            <CronCard index={1} />
           </section>
         )}
       </div>

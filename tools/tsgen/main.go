@@ -84,6 +84,7 @@ var registry = []entry{
 	{Value: modules.WifiUI{}, Endpoint: "GET /api/wifi"},
 	{Value: modules.ProcessesProbe{}, Endpoint: "GET /api/processes"},
 	{Value: modules.StartupProbe{}, Endpoint: "GET /api/startup"},
+	{Value: modules.CronProbe{}, Endpoint: "GET /api/cron"},
 	{Value: modules.ApkTrustProbe{}, Endpoint: "GET /api/apk/trust"},
 	{Value: modules.AdGuardJailProbe{}, Endpoint: "GET /api/dns/adguard/jail"},
 	{Value: modules.AdGuardFallbackStatus{}, Endpoint: "GET /api/dns/adguard/fallback"},
