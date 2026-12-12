@@ -157,34 +157,36 @@ export function AppsPage() {
             const unavailable = pkg.available === false && !pkg.installed;
             const route = MODULE_ROUTE[pkg.module] ?? "";
             return (
-              <div key={pkg.id} className="flex flex-col gap-2 rounded-md border border-border/60 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-small font-medium">{title}</p>
-                    {desc && <p className="text-caption text-muted">{desc}</p>}
-                  </div>
-                  {pkg.installed ? <Pill tone="ok">{t("apps.installedTag")}</Pill>
-                    : unavailable ? <Pill tone="muted">{t("apps.unavailable")}</Pill>
-                    : <Pill tone="warn">{t("apps.available")}</Pill>}
-                </div>
-                <div className="mt-auto flex items-center gap-2">
-                  {!pkg.installed && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      loading={catalogBusy === pkg.id || running}
-                      disabled={unavailable}
-                      onClick={() => void installCatalog(pkg)}
-                    >
-                      {unavailable ? t("apps.cantInstall") : t("apps.install")}
-                    </Button>
-                  )}
+              <div key={pkg.id} className="flex flex-col gap-1.5 rounded-md border border-border/60 p-2.5">
+                {/* Title and state on one line: a pill of its own forced the
+                    card taller than its content and left a gap below. */}
+                <div className="flex items-center gap-1.5">
+                  <span aria-hidden="true"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${pkg.installed ? "bg-ok" : unavailable ? "bg-border-strong" : "bg-warn"}`} />
+                  <span className="min-w-0 flex-1 truncate text-small font-medium" title={title}>{title}</span>
                   {pkg.installed && route && (
-                    <a href={route} className="inline-flex items-center gap-1 rounded-sm text-small text-accent ring-focus hover:underline">
-                      {t("apps.open")}<ArrowUpRight size={14} aria-hidden="true" />
+                    <a href={route} className="inline-flex shrink-0 items-center gap-0.5 rounded-sm text-caption text-accent ring-focus hover:underline">
+                      {t("apps.open")}<ArrowUpRight size={12} aria-hidden="true" />
                     </a>
                   )}
                 </div>
+                {/* Two lines of description at most: the long ones were what
+                    stretched the row, and the rest is in the tooltip. */}
+                {desc && (
+                  <p className="line-clamp-2 text-caption text-muted" title={desc}>{desc}</p>
+                )}
+                {!pkg.installed && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    className="w-full"
+                    loading={catalogBusy === pkg.id || running}
+                    disabled={unavailable}
+                    onClick={() => void installCatalog(pkg)}
+                  >
+                    {unavailable ? t("apps.cantInstall") : t("apps.install")}
+                  </Button>
+                )}
               </div>
             );
           })}
