@@ -525,6 +525,22 @@ export default {
     on: "Running: {{version}}.",
     supportLink: "OpenWrt security policy:",
   },
+  clientLimits: {
+    title: "Per-device limit",
+    intro: "Cap one device's speed, in Mbit/s. For the usual case: the TV is eating the line and everything else crawls.",
+    ip: "Device address",
+    mbps: "Mbit/s",
+    add: "Add limit",
+    count_one: "{{count}} limit",
+    count_other: "{{count}} limits",
+    empty: "No device has a limit right now.",
+    saved: "Limits saved and applied.",
+    failed: "The limits could not be applied.",
+    noTc: "tc is missing on this router, so nothing can be shaped right now. OpenWrt 25.12 ships ip-tiny, which does not include it: ip-full is needed.",
+    offload: "Flow offloading is on. With it, traffic can take the fast path before the points where the limit acts, so a limit may not hold. Turn offloading off if you need it enforced.",
+    notApplicableTitle: "Gateway only",
+    notApplicableBody: "Per-device limits are applied on the router that shares the network.",
+  },
   help: {
     wwan: {
       title: "WAN over USB",
@@ -553,6 +569,10 @@ export default {
     releaseSupport: {
       title: "Release support",
       body: "OpenWrt maintains only one stable series at a time. A series out of support can be fully patched at its last point release and still receive nothing new, and many fixes ship without a CVE, so the CVE table never sees them. This card reads the series in use and compares it with the newest published one. When it cannot read the list (offline), it says so rather than staying silent.",
+    },
+    clientLimits: {
+      title: "Per-device limit",
+      body: "The per-port limit slows a whole port; this one slows a single device, whatever port or Wi-Fi it comes in on. It is applied with tc on the LAN bridge and stored in the config, so it survives a reboot. With flow offloading on the limit may not hold: the card says so.",
     },
     thermalFan: {
       title: "Fan control",

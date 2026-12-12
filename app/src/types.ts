@@ -73,6 +73,7 @@ export type {
   UpnpProbe,
   MeshProbe,
   ReleaseSupportProbe,
+  ClientLimitsProbe,
   LEDEditProbe,
   PkgSearch,
   PkgResult,

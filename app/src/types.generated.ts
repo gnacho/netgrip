@@ -21,6 +21,7 @@
 //   UpnpProbe                GET /api/upnp
 //   MeshProbe                GET /api/mesh
 //   ReleaseSupportProbe      GET /api/release-support
+//   ClientLimitsProbe        GET /api/client-limits
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
@@ -269,6 +270,23 @@ export interface Client {
   quota_period?: "daily" | "monthly";
   quota_throttled?: boolean;
   quota_exceeded?: boolean;
+}
+
+export interface ClientLimit {
+  mac?: string;
+  name?: string;
+  ip: string;
+  mbps: number;
+  active: boolean;
+}
+
+/** GET /api/client-limits */
+export interface ClientLimitsProbe {
+  applicable: boolean;
+  tc_installed: boolean;
+  offload_bypasses: boolean;
+  bridge: string;
+  limits: ClientLimit[];
 }
 
 export interface CoolingDevice {

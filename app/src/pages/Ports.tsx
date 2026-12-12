@@ -15,6 +15,7 @@ import { PortTemplatesCard } from "../components/ports/PortTemplatesCard";
 import { SwitchModesCard } from "../components/ports/SwitchModesCard";
 import { IgmpCard, MacAclCard, StormControlCard } from "../components/tools/advanced";
 import { MirrorCard, RateLimitCard } from "../components/ports/TrafficCards";
+import { ClientLimitsCard } from "../components/system/ClientLimitsCard";
 import { PortIsolationCard, PortSecurityCard } from "../components/ports/SecurityCards";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 
@@ -125,6 +126,12 @@ export function Ports({ ethports }: { ethports?: EthPort[] }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--card-gap)]">
           <EthPortsCard ports={ethports} index={0} />
           <PoECard index={1} />
+          {/* Per-device caps (#1051). It lives here, not in Trafico, because
+              that tab hides itself when a router cannot shape, and a device
+              limit is exactly what it needs to say. */}
+          <div className="md:col-span-2">
+            <ClientLimitsCard index={2} />
+          </div>
         </div>
       )}
 

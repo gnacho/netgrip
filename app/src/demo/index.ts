@@ -1236,6 +1236,11 @@ export const demoApi: typeof api = {
     return { upgradable: state.packages };
   },
   releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
+  clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
+  setClientLimits: async (limits: { ip: string; mbps: number }[]) => {
+    await wait(300, 700);
+    return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: limits.map(l => ({ ip: l.ip, mbps: l.mbps, active: true })) } };
+  },
   selfUpdateCheck: () => get(D.demoSelfUpdate),
   version: () => get({ version: "v0.84.0" }),
   announcement: () => get({ active: true, announcement: D.demoAnnouncement }),

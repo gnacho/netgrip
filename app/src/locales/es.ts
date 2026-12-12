@@ -525,6 +525,22 @@ export default {
     on: "En marcha: {{version}}.",
     supportLink: "Política de seguridad de OpenWrt:",
   },
+  clientLimits: {
+    title: "Límite por equipo",
+    intro: "Capa la velocidad de un equipo concreto, en Mbit/s. Sirve para el caso de siempre: la tele se come la línea y el resto va lento.",
+    ip: "Dirección del equipo",
+    mbps: "Mbit/s",
+    add: "Añadir límite",
+    count_one: "{{count}} límite",
+    count_other: "{{count}} límites",
+    empty: "Ningún equipo tiene límite ahora mismo.",
+    saved: "Límites guardados y aplicados.",
+    failed: "No se pudieron aplicar los límites.",
+    noTc: "Falta tc en este router, así que ahora mismo no se puede limitar nada. OpenWrt 25.12 trae ip-tiny, que no lo incluye: hace falta ip-full.",
+    offload: "La aceleración de red está activada. Con ella, el tráfico pasa por el camino rápido antes de los puntos donde actúa el límite, así que un límite puede no cumplirse. Si necesitas que se cumpla, desactiva la aceleración.",
+    notApplicableTitle: "Solo en la puerta de enlace",
+    notApplicableBody: "Los límites por equipo se aplican en el router que reparte la red.",
+  },
   help: {
     wwan: {
       title: "WAN por USB",
@@ -553,6 +569,10 @@ export default {
     releaseSupport: {
       title: "Soporte de la versión",
       body: "OpenWrt mantiene solo una serie estable a la vez. Una serie sin soporte puede estar al día en su último parche y aun así no recibir nada nuevo, y muchas correcciones salen sin CVE, así que la tabla de CVE no las ve. Esta tarjeta mira la serie en uso y la compara con la última serie publicada. Si no puede leer la lista (sin conexión), lo dice en vez de callarse.",
+    },
+    clientLimits: {
+      title: "Límite por equipo",
+      body: "El límite por boca frena una boca entera; este frena un equipo concreto dentro de la red, da igual por qué boca o por qué Wi-Fi entre. Se aplica con tc sobre el puente de la LAN y se guarda en la configuración, así que aguanta un reinicio. Con la aceleración de red activada el límite puede no cumplirse: la tarjeta lo avisa.",
     },
     thermalFan: {
       title: "Control del ventilador",

@@ -838,6 +838,11 @@ const realApi = {
    *  it with the one it loaded with and reloads when the binary changed. */
   version: () => request<{ version: string }>("/api/version"),
   releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
+  clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
+  setClientLimits: (limits: { ip: string; mbps: number }[]) =>
+    request<import("./types").ModuleResult<import("./types").ClientLimitsProbe>>("/api/client-limits", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limits }),
+    }),
   selfUpdateCheck: () =>
     request<import("./types").SelfUpdateCheck>("/api/selfupdate"),
   selfUpdateApply: () =>
