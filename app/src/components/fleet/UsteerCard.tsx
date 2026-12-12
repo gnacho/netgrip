@@ -1,53 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../../api";
-import type { UsteerApplyReport, UsteerFleetReport, UsteerProfile, UsteerSettings } from "../../types";
-import { Button, Card, ConfirmDialog, Field, HelpTip, Input, Pill, Skeleton, useToast } from "../ui";
-
-type Form = {
-  aggressiveness: string;
-  band_steering_threshold: string;
-  band_steering_interval: string;
-  band_steering_min_snr: string;
-  signal_diff_threshold: string;
-  roam_scan_snr: string;
-  ssid_list: string;
-  mac_list: string;
-};
-
-const EMPTY_FORM: Form = {
-  aggressiveness: "",
-  band_steering_threshold: "",
-  band_steering_interval: "",
-  band_steering_min_snr: "",
-  signal_diff_threshold: "",
-  roam_scan_snr: "",
-  ssid_list: "",
-  mac_list: "",
-};
-
-function formFromProfile(p: UsteerProfile): Form {
-  return {
-    aggressiveness: String(p.aggressiveness),
-    band_steering_threshold: String(p.band_steering_threshold),
-    band_steering_interval: String(p.band_steering_interval),
-    band_steering_min_snr: String(p.band_steering_min_snr),
-    signal_diff_threshold: String(p.signal_diff_threshold),
-    roam_scan_snr: String(p.roam_scan_snr),
-    ssid_list: p.ssid_list.join(", "),
-    mac_list: p.aggressiveness_mac_list.join("\n"),
-  };
-}
-
-function numberOrUndefined(v: string): number | undefined {
-  const n = Number(v.trim());
-  return v.trim() === "" || Number.isNaN(n) ? undefined : n;
-}
-
-function splitLines(v: string): string[] {
-  return v.split(/\n+/).map((s) => s.trim()).filter(Boolean);
-}
+import type { UsteerApplyReport, UsteerFleetReport, UsteerSettings } from "../../types";
+import { Button, Card, ConfirmDialog, HelpTip, Pill, Skeleton, useToast } from "../ui";
 
 /** #935: estado de usteer en la flota y ajustes comunes con rollback. */
 export function UsteerCard({ index = 0 }: { index?: number }) {
@@ -57,8 +13,6 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [selected, setSelected] = useState<string[]>([]);
-  const [form, setForm] = useState<Form>(EMPTY_FORM);
-  const touched = useRef(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [results, setResults] = useState<UsteerApplyReport>();
@@ -70,11 +24,6 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
       const r = await api.fleetUsteerPreflight();
       setReport(r);
       setSelected((cur) => (cur.length > 0 ? cur : r.nodes.map((n) => n.id)));
-      setForm((cur) => {
-        if (touched.current) return cur;
-        const source = r.nodes.find((n) => n.local) ?? r.nodes[0];
-        return source?.profile ? formFromProfile(source.profile) : cur;
-      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -84,24 +33,23 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const update = (key: keyof Form) => (value: string) => {
-    touched.current = true;
-    setForm((cur) => ({ ...cur, [key]: value }));
-  };
-
   const toggleNode = (id: string) =>
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
-  const settings = (): UsteerSettings => ({
-    aggressiveness: numberOrUndefined(form.aggressiveness),
-    band_steering_threshold: numberOrUndefined(form.band_steering_threshold),
-    band_steering_interval: numberOrUndefined(form.band_steering_interval),
-    band_steering_min_snr: numberOrUndefined(form.band_steering_min_snr),
-    signal_diff_threshold: numberOrUndefined(form.signal_diff_threshold),
-    roam_scan_snr: numberOrUndefined(form.roam_scan_snr),
-    ssid_list: form.ssid_list.split(",").map((s) => s.trim()).filter(Boolean),
-    aggressiveness_mac_list: splitLines(form.mac_list),
-  });
+  // What gets pushed to the other nodes is this router's own steering setup,
+  // read from the preflight. Editing happens once, in Wi-Fi > Multiple APs;
+  // here it is only copied to the rest, so there is one source of truth.
+  const localProfile = report?.nodes.find((n) => n.local)?.profile ?? report?.nodes[0]?.profile;
+  const settings = (): UsteerSettings => localProfile ? ({
+    aggressiveness: localProfile.aggressiveness,
+    band_steering_threshold: localProfile.band_steering_threshold,
+    band_steering_interval: localProfile.band_steering_interval,
+    band_steering_min_snr: localProfile.band_steering_min_snr,
+    signal_diff_threshold: localProfile.signal_diff_threshold,
+    roam_scan_snr: localProfile.roam_scan_snr,
+    ssid_list: localProfile.ssid_list,
+    aggressiveness_mac_list: localProfile.aggressiveness_mac_list,
+  }) : {};
 
   const apply = async () => {
     setApplying(true);
@@ -193,41 +141,10 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
           )}
 
           <div className="mt-4 border-t border-border/60 pt-3">
-            <p className="text-small font-medium">{t("fleet.usteerSettings")}</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Field label={t("fleet.usteerAggressiveness")}>
-                <Input mono inputMode="numeric" value={form.aggressiveness} onChange={(e) => update("aggressiveness")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerSignalDiff")}>
-                <Input mono inputMode="numeric" value={form.signal_diff_threshold} onChange={(e) => update("signal_diff_threshold")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerRoamScan")}>
-                <Input mono inputMode="numeric" value={form.roam_scan_snr} onChange={(e) => update("roam_scan_snr")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerBandThreshold")}>
-                <Input mono inputMode="numeric" value={form.band_steering_threshold} onChange={(e) => update("band_steering_threshold")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerBandMinSnr")}>
-                <Input mono inputMode="numeric" value={form.band_steering_min_snr} onChange={(e) => update("band_steering_min_snr")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerBandInterval")}>
-                <Input mono inputMode="numeric" value={form.band_steering_interval} onChange={(e) => update("band_steering_interval")(e.target.value)} />
-              </Field>
-            </div>
-            <div className="mt-2 grid gap-2">
-              <Field label={t("fleet.usteerSsidList")} hint={t("fleet.usteerSsidHint")}>
-                <Input mono value={form.ssid_list} onChange={(e) => update("ssid_list")(e.target.value)} />
-              </Field>
-              <Field label={t("fleet.usteerMacList")} hint={t("fleet.usteerMacHint")}>
-                <textarea
-                  rows={3}
-                  className="w-full rounded-[10px] bg-fill px-3 py-2 font-mono text-small text-text ring-focus"
-                  value={form.mac_list}
-                  onChange={(e) => update("mac_list")(e.target.value)}
-                />
-              </Field>
-            </div>
-
+            <p className="text-small text-muted">{t("fleet.usteerEditElsewhere")}</p>
+            <a href="#/wifi" className="mt-1 inline-flex items-center gap-1 text-small text-accent ring-focus hover:underline">
+              {t("fleet.usteerOpenWifi")}
+            </a>
             <div className="mt-3 flex items-center justify-between gap-2">
               <p className="text-caption text-faint">{t("fleet.usteerSelected", { count: selected.length })}</p>
               <Button size="sm" disabled={selected.length === 0 || applying} onClick={() => setConfirmOpen(true)}>
