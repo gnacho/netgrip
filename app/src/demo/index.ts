@@ -1235,6 +1235,7 @@ export const demoApi: typeof api = {
     state.packages = state.packages.filter((p) => p.name !== name);
     return { upgradable: state.packages };
   },
+  releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
   selfUpdateCheck: () => get(D.demoSelfUpdate),
   version: () => get({ version: "v0.84.0" }),
   announcement: () => get({ active: true, announcement: D.demoAnnouncement }),

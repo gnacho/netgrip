@@ -512,6 +512,19 @@ export default {
     removeTitle: "Remove {{name}}?",
     removeBody: "Its packages are uninstalled. If it is a running service, it stops providing it.",
   },
+  releaseSupport: {
+    title: "OpenWrt release support",
+    state: {
+      supported: "Supported",
+      eol: "Out of support",
+      unknown: "Cannot tell",
+    },
+    bodySupported: "Your {{series}} series still receives security fixes.",
+    bodyEol: "Your {{series}} series no longer receives fixes. The supported series today is {{newest}}. Your device may not be on the new series support list: check before updating.",
+    bodyUnknown: "I could not read the OpenWrt release list (offline, or an unrecognised version). I cannot tell whether your series is still supported.",
+    on: "Running: {{version}}.",
+    supportLink: "OpenWrt security policy:",
+  },
   help: {
     wwan: {
       title: "WAN over USB",
@@ -536,6 +549,10 @@ export default {
     leds: {
       title: "Device lights",
       body: "Each chassis light does one thing: mark the link, beat with the system, blink with traffic or stay steady. Changing what lights it is stored in the router config, so it survives a reboot. The switch port lights are wired to the PHY and follow the link on their own; they cannot be reassigned. Turning them all off darkens the device without changing what it does: turning them on restores each one.",
+    },
+    releaseSupport: {
+      title: "Release support",
+      body: "OpenWrt maintains only one stable series at a time. A series out of support can be fully patched at its last point release and still receive nothing new, and many fixes ship without a CVE, so the CVE table never sees them. This card reads the series in use and compares it with the newest published one. When it cannot read the list (offline), it says so rather than staying silent.",
     },
     thermalFan: {
       title: "Fan control",

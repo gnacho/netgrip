@@ -283,6 +283,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/unmanaged-services", s.requireAuth(s.handleUnmanagedServicesGet))
 	// Kernel CVE watch (#1042): the running kernel against the fixed versions.
 	s.mux.HandleFunc("GET /api/kernel-cve", s.requireAuth(s.handleKernelCVEGet))
+	s.mux.HandleFunc("GET /api/release-support", s.requireAuth(s.handleReleaseSupportGet))
 	s.mux.HandleFunc("GET /api/startup", s.requireAuth(s.handleStartupGet))
 	s.mux.HandleFunc("POST /api/startup", s.requireAuth(s.handleStartupSet))
 	// apk trust (#1083): the keys apk accepts and the world's pins.
@@ -2700,6 +2701,12 @@ func (s *Server) handleApkPinSet(w http.ResponseWriter, r *http.Request) {
 // (#1042).
 func (s *Server) handleKernelCVEGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeKernelCVE())
+}
+
+// handleReleaseSupportGet answers whether the running OpenWrt series is still
+// maintained upstream (#1181). It reads the network once a day at most.
+func (s *Server) handleReleaseSupportGet(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, modules.ProbeReleaseSupport(r.Context()))
 }
 
 // handleUnmanagedServicesGet lists the services that start at boot and are

@@ -512,6 +512,19 @@ export default {
     removeTitle: "¿Quitar {{name}}?",
     removeBody: "Se desinstala sus paquetes. Si es un servicio en marcha, deja de prestarlo.",
   },
+  releaseSupport: {
+    title: "Soporte de la versión de OpenWrt",
+    state: {
+      supported: "Con soporte",
+      eol: "Sin soporte",
+      unknown: "No se puede saber",
+    },
+    bodySupported: "Tu serie {{series}} sigue recibiendo correcciones de seguridad.",
+    bodyEol: "Tu serie {{series}} ya no recibe correcciones. La serie con soporte hoy es {{newest}}. Puede que este equipo no esté en la lista de la serie nueva: consúltalo antes de actualizar.",
+    bodyUnknown: "No he podido leer la lista de versiones de OpenWrt (sin conexión o versión no reconocida). No sé si tu serie sigue con soporte.",
+    on: "En marcha: {{version}}.",
+    supportLink: "Política de seguridad de OpenWrt:",
+  },
   help: {
     wwan: {
       title: "WAN por USB",
@@ -536,6 +549,10 @@ export default {
     leds: {
       title: "Luces del equipo",
       body: "Cada luz del chasis hace una cosa: marcar el enlace, latir con el sistema, parpadear con el tráfico o quedarse fija. Cambiar qué la enciende se guarda en la configuración del router, así que aguanta un reinicio. Las luces de las bocas van cableadas a la PHY y siguen el enlace por su cuenta, no se pueden reasignar. Apagar todas deja el equipo oscuro sin apagar lo que hace: al volver, cada una recupera su función.",
+    },
+    releaseSupport: {
+      title: "Soporte de la versión",
+      body: "OpenWrt mantiene solo una serie estable a la vez. Una serie sin soporte puede estar al día en su último parche y aun así no recibir nada nuevo, y muchas correcciones salen sin CVE, así que la tabla de CVE no las ve. Esta tarjeta mira la serie en uso y la compara con la última serie publicada. Si no puede leer la lista (sin conexión), lo dice en vez de callarse.",
     },
     thermalFan: {
       title: "Control del ventilador",
