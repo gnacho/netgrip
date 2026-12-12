@@ -1976,3 +1976,17 @@ export interface SNMPVLANProbe {
   vlans?: SNMPVLAN[];
 }
 
+
+export interface DeviceLogEntry {
+  ts: string;
+  facility: string;
+  level: string;
+  tag: string;
+  message: string;
+}
+
+export interface DeviceLogs {
+  entries: DeviceLogEntry[];
+  total: number;
+  error?: string;
+}

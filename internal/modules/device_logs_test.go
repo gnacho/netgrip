@@ -70,3 +70,35 @@ func TestDeviceLogsSerialisesEmptyEntries(t *testing.T) {
 		t.Fatalf("payload carries null: %s", raw)
 	}
 }
+
+func TestParseKernelLog(t *testing.T) {
+	out := "[   12.483710] br-lan: port 4(lan3) entered forwarding state\n[   15.112030] ath11k: firmware ready\nplain line without timestamp\n"
+	entries := parseKernelLog(out)
+	if len(entries) != 3 {
+		t.Fatalf("got %d entries, want 3", len(entries))
+	}
+	if entries[0].Timestamp != "12.483710" || entries[0].Tag != "kernel" {
+		t.Fatalf("first = %+v", entries[0])
+	}
+	if entries[2].Message != "plain line without timestamp" {
+		t.Fatalf("plain message = %q", entries[2].Message)
+	}
+}
+
+func TestFilterByLevel(t *testing.T) {
+	entries := []DeviceLogEntry{
+		{Level: "info", Message: "a"},
+		{Level: "err", Message: "b"},
+		{Level: "warning", Message: "c"},
+		{Level: "kernel", Message: "d"},
+	}
+	if got := filterByLevel(entries, "err"); len(got) != 1 || got[0].Message != "b" {
+		t.Fatalf("err filter = %+v", got)
+	}
+	if got := filterByLevel(entries, "warning"); len(got) != 2 {
+		t.Fatalf("warning filter = %+v", got)
+	}
+	if len(filterByLevel(entries, "")) != 4 || len(filterByLevel(entries, "bogus")) != 4 {
+		t.Fatal("an empty or unknown level must keep every entry")
+	}
+}

@@ -1248,6 +1248,23 @@ export const demoApi: typeof api = {
     state.packages = state.packages.filter((p) => p.name !== name);
     return { upgradable: state.packages };
   },
+  logs: async (kind) => {
+    await wait(150, 350);
+    const sys: { ts: string; level: string; tag: string; message: string; facility: string }[] = [
+      { ts: "Sat Dec 12 11:20:01 2026", level: "info", tag: "netifd", message: "Interface 'wan' is now up", facility: "daemon" },
+      { ts: "Sat Dec 12 11:20:03 2026", level: "notice", tag: "dnsmasq", message: "reading /etc/resolv.conf", facility: "daemon" },
+      { ts: "Sat Dec 12 11:21:10 2026", level: "info", tag: "netgrip", message: "2026/12/12 11:21:10 listening on :443", facility: "daemon" },
+      { ts: "Sat Dec 12 11:22:40 2026", level: "warning", tag: "usteer", message: "node has no neighbours yet", facility: "daemon" },
+      { ts: "Sat Dec 12 11:24:05 2026", level: "err", tag: "pkg", message: "example: failed to fetch feed", facility: "daemon" },
+    ];
+    const kernel = [
+      { ts: "12.483710", level: "kernel", tag: "kernel", message: "br-lan: port 4(lan3) entered blocking state", facility: "" },
+      { ts: "12.484002", level: "kernel", tag: "kernel", message: "br-lan: port 4(lan3) entered forwarding state", facility: "" },
+      { ts: "15.112030", level: "kernel", tag: "kernel", message: "ath11k: firmware ready", facility: "" },
+    ];
+    const entries = kind === "kernel" ? kernel : sys;
+    return { entries, total: entries.length };
+  },
   releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
   setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {
