@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Lightbulb, Power, PowerOff } from "lucide-react";
 import { api } from "../api";
 import type { DeviceLED, LEDEditProbe } from "../types";
-import { Banner, Button, Card, EmptyState, Field, Input, Pill, SettingRow, SkeletonRows, useToast } from "../components/ui";
+import { Banner, Button, Card, EmptyState, Input, Pill, SettingRow, SkeletonRows, useToast } from "../components/ui";
 
 /** Friendly names for the triggers; anything else (phy0rx, phy3tpt...) is
  *  shown as the kernel calls it, which is what the operator will see in LuCI
@@ -125,7 +125,7 @@ export function LedsPage() {
         {board.length === 0 ? (
           <EmptyState small title={t("leds.noneTitle")} body={t("leds.noneBody")} />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {board.map((led) => (
               <LedRow key={led.section} led={led} probe={probe} busy={busy === led.section} onSave={apply} setBusy={setBusy} />
             ))}
@@ -184,49 +184,46 @@ function LedRow({ led, probe, busy, onSave, setBusy }: {
   };
 
   return (
-    <div className="rounded-md border border-border/60 p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-small font-medium">{led.name || led.section}</span>
+    <div className="flex flex-col gap-1.5 rounded-md border border-border/60 p-2.5">
+      <div className="flex items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate text-small font-medium" title={led.sysfs}>
+          {led.name || led.section}
+        </span>
         <Pill tone={led.on ? "ok" : "muted"}>{led.on ? t("leds.on") : t("leds.off")}</Pill>
-        <span className="font-mono text-caption text-muted">{led.sysfs}</span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <Field label={t("leds.trigger")}>
+      <div className="flex items-end gap-1.5">
+        <label className="min-w-0 flex-1">
+          <span className="mb-0.5 block text-caption text-muted">{t("leds.trigger")}</span>
           <select
             value={trigger}
             onChange={(e) => setTrigger(e.target.value)}
-            className="h-9 w-full rounded-md border border-border bg-surface px-2 text-small ring-focus"
+            className="h-8 w-full rounded-md border border-border bg-surface px-1.5 text-small ring-focus"
             aria-label={`${t("leds.trigger")}: ${led.name}`}
           >
             {triggers.map((tr) => (
               <option key={tr} value={tr}>{t(TRIGGER_LABEL[tr] ?? "", { defaultValue: tr }) || tr}</option>
             ))}
           </select>
-        </Field>
-        {needsDev ? (
-          <Field label={t("leds.device")}>
-            <select
-              value={dev}
-              onChange={(e) => setDev(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-surface px-2 text-small ring-focus"
-              aria-label={`${t("leds.device")}: ${led.name}`}
-            >
-              <option value="">{t("leds.pickDevice")}</option>
-              {probe.devices.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </Field>
-        ) : needsTimer ? (
-          <Field label={t("leds.timer")}>
-            <div className="flex gap-1.5">
-              <Input type="number" min={0} value={delayOn} onChange={(e) => setDelayOn(e.target.value)} aria-label={t("leds.delayOn")} />
-              <Input type="number" min={0} value={delayOff} onChange={(e) => setDelayOff(e.target.value)} aria-label={t("leds.delayOff")} />
-            </div>
-          </Field>
-        ) : (
-          <span />
-        )}
+        </label>
         <Button size="sm" loading={busy} onClick={save}>{t("common.save")}</Button>
       </div>
+      {needsDev && (
+        <select
+          value={dev}
+          onChange={(e) => setDev(e.target.value)}
+          className="h-8 w-full rounded-md border border-border bg-surface px-1.5 text-small ring-focus"
+          aria-label={`${t("leds.device")}: ${led.name}`}
+        >
+          <option value="">{t("leds.pickDevice")}</option>
+          {probe.devices.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+      )}
+      {needsTimer && (
+        <div className="flex gap-1.5">
+          <Input type="number" min={0} className="h-8" value={delayOn} onChange={(e) => setDelayOn(e.target.value)} aria-label={t("leds.delayOn")} placeholder={t("leds.delayOn")} />
+          <Input type="number" min={0} className="h-8" value={delayOff} onChange={(e) => setDelayOff(e.target.value)} aria-label={t("leds.delayOff")} placeholder={t("leds.delayOff")} />
+        </div>
+      )}
     </div>
   );
 }

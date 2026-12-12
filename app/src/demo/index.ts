@@ -541,8 +541,10 @@ export const demoApi: typeof api = {
       { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: 1, on: true },
       { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: 1, on: true },
       { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", brightness: 0, on: false },
+      { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: 1, on: true },
+      { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: 1, on: true },
     ],
-    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
     devices: ["lan1", "lan2", "wan", "br-lan"],
   }),
   setLeds: async (body: { patches: Array<Record<string, unknown>>; off?: boolean }) => {
@@ -554,8 +556,10 @@ export const demoApi: typeof api = {
         { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: body.off ? 0 : 1, on: !body.off },
         { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: body.off ? 0 : 1, on: !body.off },
         { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", brightness: body.off ? 0 : 0, on: false },
+        { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: body.off ? 0 : 1, on: !body.off },
       ],
-      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
       devices: ["lan1", "lan2", "wan", "br-lan"],
     };
     return { status: "applied" as const, rolled_back: false, state };
