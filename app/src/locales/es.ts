@@ -2935,6 +2935,8 @@ export default {
     macAclEdit: "Editar",
   },
   alerts: {
+    dismiss: "Descartar este aviso",
+    restore: "Restaurar avisos descartados ({{count}})",
     title: "Avisos",
     allGood: "Todo en orden",
     some_one: "{{count}} aviso",
