@@ -849,6 +849,8 @@ const realApi = {
   /** Version of the process answering right now (#891): an open tab compares
    *  it with the one it loaded with and reloads when the binary changed. */
   version: () => request<{ version: string }>("/api/version"),
+  logs: (kind: "syslog" | "kernel", lines: number, filter: string, level: string) =>
+    request<import("./types").DeviceLogs>(`/api/logs?kind=${kind}&lines=${lines}&filter=${encodeURIComponent(filter)}&level=${encodeURIComponent(level)}`),
   releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
   setClientLimits: (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) =>

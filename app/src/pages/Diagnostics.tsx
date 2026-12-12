@@ -7,11 +7,12 @@ import { buildShareText } from "../components/diagnostics/share";
 import { CableTestTool, BounceTool, LoopsTool } from "../components/tools/diagnostics";
 import { Button, Card, Modal, useToast } from "../components/ui";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
+import { LogsView } from "../components/diagnostics/LogsView";
 import { copyText } from "../lib/clipboard";
 import type { EthPort } from "../types";
 import type { DNSResult, PingResult, SelfTestResult, TCPResult, TracerouteResult } from "../types";
 
-type DiagTab = "health" | "tools";
+type DiagTab = "health" | "tools" | "logs";
 
 /**
  * Diagnóstico (#500): dos pestañas.
@@ -67,6 +68,7 @@ export function DiagnosticsPage({ ethports = [] }: { ethports?: EthPort[] }) {
           options={[
             { value: "health", label: t("diagnostics.tabHealth") },
             { value: "tools", label: t("diagnostics.tabTools") },
+            { value: "logs", label: t("diagnostics.tabLogs") },
           ]}
         />
         <Button variant="secondary" icon={Copy} disabled={!hasResults} onClick={copy} className="ml-auto">
@@ -74,7 +76,9 @@ export function DiagnosticsPage({ ethports = [] }: { ethports?: EthPort[] }) {
         </Button>
       </div>
 
-      {tab === "health" ? (
+      {tab === "logs" ? (
+        <LogsView />
+      ) : tab === "health" ? (
         <>
           {selftest && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

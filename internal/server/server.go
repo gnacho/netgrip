@@ -5376,7 +5376,8 @@ func (s *Server) handleDeviceLogs(w http.ResponseWriter, r *http.Request) {
 			lines = n
 		}
 	}
-	writeJSON(w, modules.ProbeDeviceLogs(lines, r.URL.Query().Get("filter")))
+	q := r.URL.Query()
+	writeJSON(w, modules.ProbeDeviceLogsKind(q.Get("kind"), lines, q.Get("filter"), q.Get("level")))
 }
 
 // handleLEDs lists the LEDs the router knows about. Read-only: writing the

@@ -100,3 +100,94 @@ func ProbeDeviceLogs(lines int, filter string) *DeviceLogs {
 	entries = tailDeviceLog(entries, lines)
 	return &DeviceLogs{Entries: entries, Total: total}
 }
+
+// syslogLevels maps the syslog severity names to their numeric value (0 is
+// the most severe), so the UI can ask for "this level or worse". unparsed
+// lines get "unknown" and always pass a level filter, so nothing is hidden by
+// a filter the operator did not aim at them.
+var syslogLevels = map[string]int{
+	"emerg": 0, "alert": 1, "crit": 2, "err": 3, "warning": 4,
+	"notice": 5, "info": 6, "debug": 7,
+}
+
+// KernelLogLevel is the level a dmesg line is tagged with: the kernel has no
+// syslog severity, but a single filter over both logs has to treat it evenly.
+const KernelLogLevel = "kernel"
+
+// parseKernelLog turns `dmesg` output into entries. The leading "[ 123.45]"
+// timestamp is kept as the timestamp since boot; there is no facility, tag or
+// level, so the tag is "kernel" and the message is the rest of the line.
+func parseKernelLog(out string) []DeviceLogEntry {
+	entries := []DeviceLogEntry{}
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64*1024), 256*1024)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		ts, msg := "", line
+		if strings.HasPrefix(line, "[") {
+			if end := strings.Index(line, "]"); end > 0 {
+				ts = strings.TrimSpace(line[1:end])
+				msg = strings.TrimSpace(line[end+1:])
+			}
+		}
+		entries = append(entries, DeviceLogEntry{Timestamp: ts, Tag: "kernel", Level: KernelLogLevel, Message: msg})
+	}
+	return entries
+}
+
+// filterByLevel keeps entries at or above the given severity name (e.g. "err"
+// keeps emerg..err). An empty or unknown level keeps everything.
+func filterByLevel(entries []DeviceLogEntry, level string) []DeviceLogEntry {
+	max, ok := syslogLevels[strings.ToLower(strings.TrimSpace(level))]
+	if !ok {
+		return entries
+	}
+	out := []DeviceLogEntry{}
+	for _, e := range entries {
+		if n, ok := syslogLevels[e.Level]; ok && n <= max {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// ProbeDeviceLogsKind reads either the syslog ring buffer or the kernel log,
+// applies the text filter and the minimum level, and returns the last `lines`.
+// Read-only: nothing is rotated or cleared from here.
+func ProbeDeviceLogsKind(kind string, lines int, filter, minLevel string) *DeviceLogs {
+	if lines <= 0 {
+		lines = 200
+	}
+	if lines > 1000 {
+		lines = 1000
+	}
+	var raw string
+	if kind == "kernel" {
+		out, err := deadlineOutput("dmesg")
+		if err != nil {
+			return &DeviceLogs{Entries: []DeviceLogEntry{}, Error: "dmesg failed: " + err.Error()}
+		}
+		raw = string(out)
+	} else {
+		out, err := deadlineOutput("logread")
+		if err != nil {
+			return &DeviceLogs{Entries: []DeviceLogEntry{}, Error: "logread failed: " + err.Error()}
+		}
+		raw = string(out)
+	}
+
+	var entries []DeviceLogEntry
+	if kind == "kernel" {
+		entries = parseKernelLog(raw)
+	} else {
+		entries = parseDeviceLog(raw)
+	}
+	total := len(entries)
+	entries = filterDeviceLog(entries, filter)
+	entries = filterByLevel(entries, minLevel)
+	entries = tailDeviceLog(entries, lines)
+	return &DeviceLogs{Entries: entries, Total: total}
+}
