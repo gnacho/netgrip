@@ -2665,6 +2665,9 @@ export default {
     reload: "Reload page",
   },
   lan: {
+    tabsAria: "Local network sections",
+    tabNet: "Network",
+    tabFixed: "Fixed addresses",
     ipv6Passthrough: "IPv6 passthrough",
     ipv6PassthroughDesc: "The LAN takes the upstream router's prefix ({{upstream}}) by relay, without running a DHCPv6 server here.",
     passChipOn: "Prefix from {{upstream}}",

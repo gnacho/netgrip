@@ -2664,6 +2664,9 @@ export default {
     reload: "Recargar página",
   },
   lan: {
+    tabsAria: "Secciones de la red local",
+    tabNet: "Red",
+    tabFixed: "Direcciones fijas",
     ipv6Passthrough: "Passthrough de IPv6",
     ipv6PassthroughDesc: "La red local recibe el prefijo del router de arriba ({{upstream}}) por retransmisión, sin montar un DHCPv6 aquí.",
     passChipOn: "Prefijo de {{upstream}}",
