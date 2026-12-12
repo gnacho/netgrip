@@ -20,6 +20,7 @@
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
 //   MeshProbe                GET /api/mesh
+//   ReleaseSupportProbe      GET /api/release-support
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
@@ -570,6 +571,16 @@ export interface PublicIP {
   iface: string;
   source: string;
   checked_at: number;
+}
+
+/** GET /api/release-support */
+export interface ReleaseSupportProbe {
+  series: string;
+  version: string;
+  newest?: string;
+  state: string;
+  reason?: string;
+  checked?: string;
 }
 
 /** GET /api/repeater */
