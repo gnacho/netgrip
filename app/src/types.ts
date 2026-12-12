@@ -53,6 +53,8 @@ export type {
   RepeaterUplink,
   StartupProbe,
   StartupService,
+  CronProbe,
+  CronTask,
   StorageDevice,
   StorageProbe,
   StorageService,

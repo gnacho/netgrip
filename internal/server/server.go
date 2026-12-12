@@ -287,6 +287,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/release-support", s.requireAuth(s.handleReleaseSupportGet))
 	s.mux.HandleFunc("GET /api/startup", s.requireAuth(s.handleStartupGet))
 	s.mux.HandleFunc("POST /api/startup", s.requireAuth(s.handleStartupSet))
+	s.mux.HandleFunc("GET /api/cron", s.requireAuth(s.handleCronGet))
+	s.mux.HandleFunc("POST /api/cron", s.requireAuth(s.handleCronAdd))
+	s.mux.HandleFunc("POST /api/cron/delete", s.requireAuth(s.handleCronDelete))
 	// apk trust (#1083): the keys apk accepts and the world's pins.
 	s.mux.HandleFunc("GET /api/apk/trust", s.requireAuth(s.handleApkTrustGet))
 	s.mux.HandleFunc("POST /api/apk/pin", s.requireAuth(s.handleApkPinSet))
@@ -2745,6 +2748,46 @@ func (s *Server) handleStartupGet(w http.ResponseWriter, _ *http.Request) {
 type startupSetRequest struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
+}
+
+type cronAddRequest struct {
+	Schedule    string `json:"schedule"`
+	Command     string `json:"command"`
+	Description string `json:"description,omitempty"`
+}
+
+func (s *Server) handleCronGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeCron())
+}
+
+func (s *Server) handleCronAdd(w http.ResponseWriter, r *http.Request) {
+	var req cronAddRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.AddCronTask(req.Schedule, req.Command, req.Description)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, probe)
+}
+
+func (s *Server) handleCronDelete(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.RemoveCronTask(req.ID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, probe)
 }
 
 func (s *Server) handleStartupSet(w http.ResponseWriter, r *http.Request) {
