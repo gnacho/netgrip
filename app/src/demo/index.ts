@@ -219,6 +219,14 @@ function speedTestProbe(): T.SpeedTestProbe {
   // En AP no hay WAN que medir: el escenario sigue al modo del equipo, igual
   // que el backend.
   const applicable = state.mode.mode !== "ap";
+  // Historial de ejemplo para la gráfica: una serie con bajada/subida realistas.
+  const history: T.SpeedTestResult[] = Array.from({ length: 8 }, (_, i) => {
+    const daysAgo = 7 - i;
+    const t = Math.floor(Date.now() / 1000) - daysAgo * 86400;
+    const down = 540 + Math.round(Math.sin(i) * 45) + i * 6;
+    const up = 560 + Math.round(Math.cos(i) * 30);
+    return { state: "done", down_mbps: down, up_mbps: up, ping_ms: 9 + (i % 4), server: "speed.cloudflare.com", origin: "scheduled", started_at: t - 15, finished_at: t };
+  });
   return {
     ...st.result,
     state: running ? "running" : st.result.state,
@@ -228,6 +236,7 @@ function speedTestProbe(): T.SpeedTestProbe {
     applicable,
     next_run: cfg.enabled && applicable ? next : undefined,
     data_usage_mb: 1038,
+    history,
   };
 }
 
@@ -303,6 +312,7 @@ export const demoApi: typeof api = {
     if (c) { if (name) c.name = name; c.device_type = device_type; }
     return { meta: { [mac]: { name, device_type } } };
   },
+  kickClient: async () => { await wait(400, 900); return { status: "kicked" }; },
   wakeOnLan: async () => { await wait(400, 900); return { status: "ok" }; },
   netdev: async () => { await wait(150, 400); return nextNetdev(); },
   history: () => get({ entries: state.history }),
@@ -541,8 +551,10 @@ export const demoApi: typeof api = {
       { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: 1, on: true },
       { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: 1, on: true },
       { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "none", brightness: 0, on: false },
+      { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: 1, on: true },
+      { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: 1, on: true },
     ],
-    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+    triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
     devices: ["lan1", "lan2", "wan", "br-lan"],
   }),
   setLeds: async (body: { patches: Array<Record<string, unknown>>; off?: boolean }) => {
@@ -554,8 +566,10 @@ export const demoApi: typeof api = {
         { section: "led_lan1_port_link", name: "LAN1-PORT-LINK", sysfs: "90000.mdio-1:03:green:lan", trigger: "netdev", dev: "lan1", brightness: body.off ? 0 : 1, on: !body.off },
         { section: "blue:_1", name: "blue:_1", sysfs: "blue:_1", trigger: "default-on", brightness: body.off ? 0 : 1, on: !body.off },
         { section: "yellow:_1", name: "yellow:_1", sysfs: "yellow:_1", trigger: "", brightness: body.off ? 0 : 0, on: false },
+        { section: "white:_1", name: "white:_1", sysfs: "white:_1", trigger: "timer", brightness: body.off ? 0 : 1, on: !body.off },
+        { section: "red:_power", name: "red:power", sysfs: "red:power", trigger: "heartbeat", brightness: body.off ? 0 : 1, on: !body.off },
       ],
-      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"] },
+      triggers: { "blue:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "yellow:_1": ["none", "timer", "heartbeat", "default-on", "netdev"], "white:_1": ["none", "timer", "heartbeat", "default-on"], "red:_power": ["none", "timer", "heartbeat", "default-on"] },
       devices: ["lan1", "lan2", "wan", "br-lan"],
     };
     return { status: "applied" as const, rolled_back: false, state };
@@ -1559,6 +1573,14 @@ export const demoApi: typeof api = {
   // almacenamiento
   storage: () => get(state.storage),
   usteerProfile: async () => demoUsteerProfile(),
+  setUsteerConfig: async () => {
+    await wait(300, 700);
+    return { status: "applied" as const, rolled_back: false, state: demoUsteerProfile() };
+  },
+  startUsteer: async () => {
+    await wait(300, 700);
+    return { ...demoUsteerProfile(), running: true };
+  },
   fleetUsteerPreflight: async () => {
     const profile = demoUsteerProfile();
     return {

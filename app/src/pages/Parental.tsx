@@ -4,6 +4,7 @@ import { Ban, Pause, Play, ShieldCheck, UserRound } from "lucide-react";
 import { api } from "../api";
 import type { Client, ParentalProbe, ParentalRule } from "../types";
 import { Banner, Button, Card, EmptyState, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { deviceTypeIcon } from "../components/clients/catalog";
 
 /**
  * Parental controls, with the layout of the reference: the devices on the
@@ -90,23 +91,29 @@ export function ParentalPage() {
         {list.length === 0 ? (
           <EmptyState small title={t("parental.noDevices")} />
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="flex max-h-[calc(100vh-16rem)] flex-col gap-1.5 overflow-y-auto pr-0.5">
             {list.map((c) => {
               const r = probe.rules[c.mac];
               const active = c.parental_blocked;
+              const DevIcon = deviceTypeIcon(c.device_type, c.name);
               return (
                 <li key={c.mac}>
                   <button type="button" onClick={() => setSelected(c.mac)}
                     aria-pressed={selected === c.mac}
-                    className={`w-full rounded-md border px-3 py-2 text-left ring-focus transition-colors
+                    className={`flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left ring-focus transition-colors
                       ${selected === c.mac ? "border-accent bg-accent-soft" : "border-border/60 hover:bg-surface-2"}`}>
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-small font-medium">{c.name || c.mac}</span>
-                      {active ? <Pill tone="danger">{t("parental.paused")}</Pill>
-                        : r?.enabled ? <Pill tone="warn">{r.start}–{r.end}</Pill>
-                        : <Pill tone="ok">{t("parental.allowed")}</Pill>}
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal" aria-hidden="true">
+                      <DevIcon size={15} />
                     </span>
-                    <span className="block font-mono text-caption text-muted">{c.ip ?? c.mac}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-small font-medium">{c.name || c.mac}</span>
+                        {active ? <Pill tone="danger">{t("parental.paused")}</Pill>
+                          : r?.enabled ? <Pill tone="warn">{r.start}–{r.end}</Pill>
+                          : <Pill tone="ok">{t("parental.allowed")}</Pill>}
+                      </span>
+                      <span className="block font-mono text-caption text-muted">{c.ip ?? c.mac}</span>
+                    </span>
                   </button>
                 </li>
               );

@@ -128,9 +128,9 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
     // takeover button mean "delete what you have", so a setup we do not
     // recognise starts from failover, which is what it almost always is.
     setMode(
-      MODES.includes(probe.mode as Mode)
+      MODES.includes(probe.mode as Mode) && !(probe.mode === "balance" && !probe.balance_supported)
         ? (probe.mode as Mode)
-        : probe.mode === "custom"
+        : probe.mode === "custom" || probe.mode === "balance"
           ? "failover"
           : "off",
     );
@@ -247,7 +247,14 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
                   ariaLabel={t("mwan.modeLabel")}
                   value={mode}
                   onChange={(v) => setMode(v as Mode)}
-                  options={MODES.map((m) => ({ value: m, label: t(modeKey[m]) }))}
+                  options={([
+                    { value: "off", label: t(modeKey.off) },
+                    { value: "failover", label: t(modeKey.failover) },
+                    // Balancing only when the router can do it (mwan3 + 2+
+                    // uplinks). Off and Failover are always valid; Balance is
+                    // hidden rather than offered and then refused.
+                    ...(probe.balance_supported ? [{ value: "balance", label: t(modeKey.balance) }] : []),
+                  ])}
                 />
                 <p className="text-caption text-muted">{t(`mwan.hint.${mode}`)}</p>
               </div>

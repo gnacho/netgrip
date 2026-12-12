@@ -135,6 +135,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mac, type, blocked, band }),
     }),
+  kickClient: (mac: string, iface?: string) =>
+    request<{ status: string }>("/api/clients/kick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac, iface }),
+    }),
   clientMeta: () => request<{ meta: Record<string, { name: string; device_type: string }> }>("/api/clients/meta"),
   setClientMeta: (mac: string, name: string, device_type: string) =>
     request<{ meta: Record<string, { name: string; device_type: string }> }>("/api/clients/meta", {
@@ -1161,6 +1167,14 @@ const realApi = {
     request<import("./types").NetifydTimeline>("/api/dpi/timeline"),
   usteerProfile: () =>
     request<import("./types").UsteerProfile>("/api/usteer/profile"),
+  setUsteerConfig: (settings: import("./types").UsteerSettings) =>
+    request<import("./types").ModuleResult<import("./types").UsteerProfile>>("/api/usteer/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }),
+  startUsteer: () =>
+    request<import("./types").UsteerProfile>("/api/usteer/start", { method: "POST" }),
   fleetUsteerPreflight: () =>
     request<import("./types").UsteerFleetReport>("/api/fleet/usteer/preflight"),
   fleetUsteerApply: (nodes: string[], settings: import("./types").UsteerSettings) =>

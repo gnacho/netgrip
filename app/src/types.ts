@@ -425,6 +425,8 @@ export interface MultiWanProbe {
   applicable: boolean;
   candidates: WanCandidate[];
   multi_wan_possible: boolean;
+  /** mwan3 installed and 2+ usable uplinks: the Balance mode is offered only then. */
+  balance_supported: boolean;
   installed: boolean;
   enabled: boolean;
   running: boolean;
@@ -1332,6 +1334,8 @@ export interface SpeedTestProbe extends SpeedTestResult {
   data_usage_mb: number;
   last_error?: string;
   last_error_at?: number;
+  /** Recent good measurements for the chart, oldest first. */
+  history?: SpeedTestResult[];
 }
 
 export interface DPIProbe {
