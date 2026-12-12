@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Network, Pencil, Plus, Trash2 } from "lucide-react";
+import { Baby, Eye, Home, Network, Pencil, Plus, Server, Trash2, UserRound } from "lucide-react";
 import { api } from "../../api";
 import type { SNMPVLAN, SNMPVLANProbe, TrunkSuggestion, VLANCapabilities, VLANNetwork, VLANProbe } from "../../types";
+import type { LucideIcon } from "lucide-react";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Pill, SkeletonRows, Toggle } from "../ui";
 import { VLANTable } from "./VLANTable";
+import { maskPrefix } from "../../lib/lanMask";
 
 type Mode = "simple" | "advanced";
 
@@ -105,6 +107,43 @@ export function VLANNetworks() {
   if (vlans && !vlans.applicable) return null;
 
   return (
+    <div className="flex flex-col gap-[var(--card-gap)]">
+    <Card index={0} icon={Network} title={t("ports.vlanMode.templatesTitle")} help="vlanTemplates">
+      <p className="mb-3 text-small text-muted">{t("ports.vlanMode.templatesBody")}</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {SEGMENT_PRESETS.map((preset) => {
+          const Icon = preset.icon;
+          return (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => setEditing({
+                ...EMPTY,
+                ports: [],
+                trunks: suggestion?.port ? [suggestion.port] : [],
+                name: t(`ports.vlanMode.preset.${preset.key}`),
+                vid: preset.vid,
+                gateway: preset.gateway,
+                netmask: "255.255.255.0",
+                dhcp: true,
+                dhcp_start: 100,
+                dhcp_limit: 100,
+                internet: preset.internet,
+              })}
+              className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface p-3 text-left ring-focus transition-colors hover:bg-surface-2"
+            >
+              <span className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true"><Icon size={16} /></span>
+                <span className="font-mono text-caption text-muted">VLAN {preset.vid}</span>
+              </span>
+              <span className="text-small font-medium">{t(`ports.vlanMode.preset.${preset.key}`)}</span>
+              <span className="text-caption text-muted">{preset.internet ? t("ports.vlanMode.internetTag") : t("ports.vlanMode.localOnlyTag")}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+
     <Card index={0} icon={Network} title={t("ports.vlanMode.networksTitle")}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-small text-muted max-w-[70ch]">{t("ports.vlanMode.networksHelp")}</p>
@@ -134,42 +173,67 @@ export function VLANNetworks() {
             body={t("ports.vlanMode.emptyBody")}
           />
         ) : (
-          <div className="flex flex-col gap-2">
-            {networks.map((n) => (
-              <div key={n.vid} className="rounded-lg border border-border bg-surface p-3">
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-body font-medium">{n.name || `VLAN ${n.vid}`}</p>
-                      <span className="font-mono text-caption text-faint">VLAN {n.vid}</span>
-                      {caps?.routing && !n.managed && <Pill tone="muted">{t("ports.vlanMode.switchOnly")}</Pill>}
-                      {caps?.routing && n.managed && <Pill tone={n.dhcp ? "ok" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
-                      {!caps?.routing && <Pill tone="muted">{n.ports.length + n.trunks.length} {t("ports.vlanMode.ports")}</Pill>}
+          <div className="grid gap-2 md:grid-cols-2">
+            {networks.map((n) => {
+              const Icon = segmentIcon(n.name || "");
+              const portCount = n.ports.length + n.trunks.length;
+              const allPorts = [...n.ports, ...n.trunks];
+              return (
+                <div key={n.vid} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
+                      <Icon size={17} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-body font-medium">{n.name || `VLAN ${n.vid}`}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-caption text-faint">VLAN {n.vid}</span>
+                        {caps?.routing && !n.managed && <Pill tone="muted">{t("ports.vlanMode.switchOnly")}</Pill>}
+                        {caps?.routing && n.managed && (
+                          <Pill tone={n.internet ? "ok" : "muted"}>
+                            {n.internet ? t("ports.vlanMode.internetTag") : t("ports.vlanMode.localOnlyTag")}
+                          </Pill>
+                        )}
+                        {caps?.routing && n.managed && <Pill tone={n.dhcp ? "accent" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
+                      </div>
                     </div>
-                    {n.managed && caps?.routing ? (
-                      <p className="mt-0.5 text-caption text-muted font-mono">
-                        {n.gateway || "?"}/{n.netmask} · {n.ports.length + n.trunks.length} {t("ports.vlanMode.ports")}
-                        {!n.internet && ` · ${t("ports.vlanMode.noInternet")}`}
-                      </p>
-                    ) : (
-                      <p className="mt-0.5 text-caption text-muted">
-                        {caps?.routing ? n.problem : `${n.ports.join(", ")}${n.trunks.length ? ` · ${n.trunks.join(", ")}` : ""}`}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...n })}>
-                      {n.managed || !caps?.routing ? t("common.edit") : t("ports.vlanMode.giveNetwork")}
-                    </Button>
-                    {n.managed && (
-                      <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
-                        {t("common.delete")}
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...n })}>
+                        <span className="sr-only">{n.managed || !caps?.routing ? t("common.edit") : t("ports.vlanMode.giveNetwork")}</span>
                       </Button>
-                    )}
+                      {n.managed && (
+                        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
+                          <span className="sr-only">{t("common.delete")}</span>
+                        </Button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Meta like the reference: the numbers a segment is judged
+                      by, in boxes, not a run-on line. */}
+                  <div className="grid grid-cols-2 gap-2 text-caption">
+                    <div className="rounded-md border border-border/60 bg-surface-2 px-2 py-1.5">
+                      <span className="block text-muted">{t("ports.vlanMode.metaSubnet")}</span>
+                      {n.managed && caps?.routing
+                        ? <span className="block font-mono text-text">{n.gateway || "?"}/{maskPrefix(n.netmask)}</span>
+                        : <span className="block text-text">{t("ports.vlanMode.metaNoRouting")}</span>}
+                    </div>
+                    <div className="rounded-md border border-border/60 bg-surface-2 px-2 py-1.5">
+                      <span className="block text-muted">{t("ports.vlanMode.ports")}</span>
+                      {portCount > 0
+                        ? <span className="block truncate font-mono text-text" title={allPorts.join(", ")}>{allPorts.join(", ")}</span>
+                        : <span className="block text-text">—</span>}
+                    </div>
+                  </div>
+
+                  {n.managed && caps?.routing ? (
+                    n.problem ? <p className="text-caption text-warn">{n.problem}</p> : null
+                  ) : caps?.routing ? (
+                    <p className="text-caption text-muted">{n.problem}</p>
+                  ) : null}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -196,18 +260,34 @@ export function VLANNetworks() {
         confirmLabel={t("common.delete")}
       />
     </Card>
+    </div>
   );
 }
 
 /** Starting points, the way a segment is usually described: a name, a VLAN and
  *  whether it reaches the internet. Picking one fills the form; every value
  *  stays editable, the preset is a shortcut, not a lock. */
-const SEGMENT_PRESETS: { key: string; vid: number; gateway: string; internet: boolean }[] = [
-  { key: "guest", vid: 20, gateway: "192.168.20.1", internet: true },
-  { key: "iot", vid: 30, gateway: "192.168.30.1", internet: false },
-  { key: "kids", vid: 40, gateway: "192.168.40.1", internet: true },
-  { key: "servers", vid: 50, gateway: "192.168.50.1", internet: false },
+const SEGMENT_PRESETS: { key: string; vid: number; gateway: string; internet: boolean; icon: LucideIcon }[] = [
+  { key: "guest", vid: 20, gateway: "192.168.20.1", internet: true, icon: UserRound },
+  { key: "iot", vid: 30, gateway: "192.168.30.1", internet: false, icon: Home },
+  { key: "kids", vid: 40, gateway: "192.168.40.1", internet: true, icon: Baby },
+  { key: "servers", vid: 50, gateway: "192.168.50.1", internet: false, icon: Server },
 ];
+
+// Icon for a segment that already exists. It has no preset key, so the icon is
+// inferred from the name it was created with, falling back to the neutral
+// network one. Kept deliberately loose (case and accents) so "Domotica" and
+// "Domótica" both land on the IoT icon.
+function segmentIcon(name: string): LucideIcon {
+  const n = name.toLowerCase();
+  if (/invitad|guest/.test(n)) return UserRound;
+  if (/ni[nñ]|kid|hijo/.test(n)) return Baby;
+  if (/servidor|server|nas|homelab/.test(n)) return Server;
+  if (/c[aá]mara|camera|cctv/.test(n)) return Eye;
+  if (/iot|dom[oó]tic|sensor|casa/.test(n)) return Home;
+  if (/wifi|wi-?fi/.test(n)) return Network;
+  return Network;
+}
 
 function NetworkEditor({ initial, routing, suggestion, ports, saving, onCancel, onSave }: {
   initial: VLANNetwork;

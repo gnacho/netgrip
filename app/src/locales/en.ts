@@ -913,6 +913,10 @@ export default {
       title: "Tareas programadas",
       body: "Cron ejecuta un comando a ciertas horas. El horario son cinco campos: minuto, hora, día del mes, mes y día de la semana. Las tareas que creas aquí llevan un marcador y por eso se pueden quitar; las que instalan los paquetes no se tocan.",
     },
+    vlanTemplates: {
+      title: "Segment templates",
+      body: "Guest, IoT, Kids and Servers are starting points: they set the VLAN number, the subnet and whether it reaches the internet. Picking one opens the form already filled, and any value can be changed before saving.",
+    },
     diagnostics: {
       title: "Network diagnostics",
       body: "These tests run from the device itself. Ping measures latency, traceroute shows the path, DNS lookup resolves names, and the port test checks whether a service responds.",
@@ -2260,6 +2264,12 @@ export default {
     title: "Ethernet ports",
     tabsAria: "Ports and VLANs sections",
     vlanMode: {
+    templatesTitle: "Quick templates",
+    templatesBody: "A starting point with a name, VLAN and policy already set. Every value stays editable.",
+    internetTag: "Internet",
+    localOnlyTag: "Local only",
+    metaSubnet: "Subnet",
+    metaNoRouting: "Switch only",
     presetLabel: "Start from a template",
     preset: {
       guest: "Guests",
