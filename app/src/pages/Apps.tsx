@@ -1,10 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Package, Search, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Package, Search, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { api } from "../api";
 import type { OptionalPackage, PkgResult, PkgSearch } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Input, Pill, SkeletonRows, useToast } from "../components/ui";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
+
+// Where each catalog module is configured, as a hash route. The catalog entry
+// carries its module id; this is the one place that maps it to the page, so a
+// "Open" button lands on the tab that turns the package on or configures it.
+const MODULE_ROUTE: Record<string, string> = {
+  wireguard: "#/wg",
+  openvpn: "#/ovpn",
+  tailscale: "#/tailscale",
+  ddns: "#/ddns",
+  sqm: "#/quality",
+  nlbwmon: "#/quality",
+  adguard: "#/protection",
+  netifyd: "#/diagnostics",
+  mwan3: "#/internet",
+  owut: "#/system?tab=updates",
+  snmp: "#/diagnostics",
+  usbstorage: "#/storage",
+  travelmate: "#/repeater",
+};
+
+// The hash for a package name when it is one of the catalog modules: a feed
+// row only knows the package name, so it is matched through the catalog's
+// package lists. Empty means "no page to open for this one".
+function routeForPackage(catalog: OptionalPackage[], name: string): string {
+  const hit = catalog.find((c) => c.packages.includes(name));
+  return hit ? MODULE_ROUTE[hit.module] ?? "" : "";
+}
 
 /**
  * Apps and packages. Two things in one tab because they answer the same
@@ -107,6 +134,11 @@ export function AppsPage() {
     }
   };
 
+  // The base-system packages are hidden from the feed: they are pinned for a
+  // reason and nothing here can install or remove them, so listing them is
+  // noise. The catalog above is the place to see what can be added.
+  const feed = useMemo(() => (search?.results ?? []).filter((p) => !p.denied), [search]);
+
   if (!catalog) {
     return <Card index={0} icon={Sparkles} title={t("apps.catalogTitle")}><SkeletonRows rows={3} /></Card>;
   }
@@ -118,11 +150,12 @@ export function AppsPage() {
 
       <Card index={0} icon={Sparkles} title={t("apps.catalogTitle")} help="apps">
         <p className="mb-3 text-small text-muted">{t("apps.catalogBody")}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {catalog.map((pkg) => {
             const title = t(pkg.i18n_key + ".title", { defaultValue: pkg.id });
             const desc = t(pkg.i18n_key + ".desc", { defaultValue: "" });
             const unavailable = pkg.available === false && !pkg.installed;
+            const route = MODULE_ROUTE[pkg.module] ?? "";
             return (
               <div key={pkg.id} className="flex flex-col gap-2 rounded-md border border-border/60 p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -134,18 +167,24 @@ export function AppsPage() {
                     : unavailable ? <Pill tone="muted">{t("apps.unavailable")}</Pill>
                     : <Pill tone="warn">{t("apps.available")}</Pill>}
                 </div>
-                {!pkg.installed && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="self-start"
-                    loading={catalogBusy === pkg.id || running}
-                    disabled={unavailable}
-                    onClick={() => void installCatalog(pkg)}
-                  >
-                    {unavailable ? t("apps.cantInstall") : t("apps.install")}
-                  </Button>
-                )}
+                <div className="mt-auto flex items-center gap-2">
+                  {!pkg.installed && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={catalogBusy === pkg.id || running}
+                      disabled={unavailable}
+                      onClick={() => void installCatalog(pkg)}
+                    >
+                      {unavailable ? t("apps.cantInstall") : t("apps.install")}
+                    </Button>
+                  )}
+                  {pkg.installed && route && (
+                    <a href={route} className="inline-flex items-center gap-1 rounded-sm text-small text-accent ring-focus hover:underline">
+                      {t("apps.open")}<ArrowUpRight size={14} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -166,13 +205,13 @@ export function AppsPage() {
         </div>
         {searching && !search ? (
           <SkeletonRows rows={3} />
-        ) : !search || search.results.length === 0 ? (
+        ) : feed.length === 0 ? (
           <EmptyState small title={t("apps.noResults")} body={t("apps.noResultsBody", { query })} />
         ) : (
           <>
-            {search.truncated && (
+            {search?.truncated && (
               <p className="mb-2 text-caption text-muted">
-                {t("apps.truncated", { total: search.total, shown: search.results.length })}
+                {t("apps.truncated", { total: search?.total ?? 0, shown: feed.length })}
               </p>
             )}
             <table className="w-full text-small">
@@ -184,7 +223,7 @@ export function AppsPage() {
                 </tr>
               </thead>
               <tbody>
-                {search.results.map((p) => (
+                {feed.map((p) => (
                   <tr key={p.name} className="border-t border-border/40">
                     <td className="py-1.5">
                       <span className="flex items-center gap-2">
@@ -197,16 +236,23 @@ export function AppsPage() {
                     </td>
                     <td className="py-1.5 text-right">
                       {p.installed ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={p.denied}
-                          loading={pkgBusy === p.name}
-                          onClick={() => setConfirmRemove(p)}
-                        >
-                          <Trash2 size={13} aria-hidden="true" />
-                          {t("apps.remove")}
-                        </Button>
+                        <span className="inline-flex items-center gap-2">
+                          {routeForPackage(catalog, p.name) && (
+                            <a href={routeForPackage(catalog, p.name)} className="inline-flex items-center gap-1 text-small text-accent ring-focus hover:underline">
+                              {t("apps.open")}<ArrowUpRight size={13} aria-hidden="true" />
+                            </a>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={p.denied}
+                            loading={pkgBusy === p.name}
+                            onClick={() => setConfirmRemove(p)}
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            {t("apps.remove")}
+                          </Button>
+                        </span>
                       ) : (
                         <Button
                           size="sm"
