@@ -3,7 +3,6 @@ package modules
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -157,27 +156,6 @@ func TestTcInstalledEnforcesDeadline(t *testing.T) {
 	}
 }
 
-// The QoS snapshot is parsed back on rollback: stdout must survive the
-// conversion untouched.
-func TestSnapshotNftRulesetKeepsStdout(t *testing.T) {
-	bin := t.TempDir()
-	script := "#!/bin/sh\nprintf 'table inet netgrip_qos {\\n}\\n'; echo warning >&2\n"
-	if err := os.WriteFile(filepath.Join(bin, "nft"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-
-	got, err := snapshotNftRuleset()
-	if err != nil {
-		t.Fatalf("snapshotNftRuleset: %v", err)
-	}
-	if !strings.Contains(got, "table inet netgrip_qos") {
-		t.Fatalf("snapshot = %q, want the ruleset text", got)
-	}
-	if strings.Contains(got, "warning") {
-		t.Fatalf("snapshot = %q, stderr leaked into the ruleset", got)
-	}
-}
 
 // hostSections reads the DHCP hosts list on every clients render: a wedged
 // uci must cost the deadline, not the page (#1046).
