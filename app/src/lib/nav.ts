@@ -40,6 +40,7 @@ export type Page =
   | "tailscale"
   | "parental"
   | "dmz"
+  | "traffic"
   | "quality"
   | "ddns"
   | "lanservices";
@@ -58,7 +59,7 @@ export const HUBS: Hub[] = [
   { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb", "ddns"] },
   { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp", "lanservices"] },
   { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale"] },
-  { id: "services", labelKey: "nav.hub.services", tabs: ["quality"] },
+  { id: "services", labelKey: "nav.hub.services", tabs: ["traffic", "quality"] },
 ];
 
 /** A sidebar entry is either a plain page or a hub that opens on its first

@@ -41,6 +41,7 @@ const MeshPage = lazy(() => import("../pages/Mesh").then(m => ({ default: m.Mesh
 const DdnsPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.DdnsPage })));
 const LanServicesPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.LanServicesPage })));
 const QualityPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.QualityPage })));
+const TrafficPage = lazy(() => import("../pages/TrafficPage").then(m => ({ default: m.TrafficPage })));
 const WireguardPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.WireguardPage })));
 const OpenvpnPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.OpenvpnPage })));
 const TailscalePage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.TailscalePage })));
@@ -79,6 +80,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   ovpn: FileLock2,
   tailscale: Link2,
   parental: UserRound,
+  traffic: Activity,
   quality: Gauge,
   ddns: Link2,
   lanservices: Blocks,
@@ -91,7 +93,7 @@ const HUB_ICONS: Record<string, LucideIcon> = {
   lan: Network,
   security: Shield,
   vpn: Lock,
-  services: Blocks,
+  services: Activity,
   system: Settings,
 };
 
@@ -654,6 +656,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "ovpn" && <OpenvpnPage ovpn={ovpn} onOvpnChange={setOvpn} />}
       {activePage === "tailscale" && <TailscalePage ts={ts} onTsChange={setTs} />}
       {activePage === "parental" && <ParentalPage />}
+      {activePage === "traffic" && <TrafficPage />}
       {activePage === "quality" && <QualityPage sqm={sqm} onSqmChange={setSqm} />}
       {activePage === "ddns" && <DdnsPage ddns={ddns} onDdnsChange={setDdns} />}
       {activePage === "lanservices" && <LanServicesPage />}
