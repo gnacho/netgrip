@@ -529,6 +529,7 @@ export default {
     searchPlaceholder: "Search a package (nginx, haproxy, python3…)",
     searchFailed: "The search failed.",
     install: "Install",
+    open: "Open",
     remove: "Remove",
     installedTag: "Installed",
     available: "Available",
