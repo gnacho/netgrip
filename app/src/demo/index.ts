@@ -303,6 +303,7 @@ export const demoApi: typeof api = {
     if (c) { if (name) c.name = name; c.device_type = device_type; }
     return { meta: { [mac]: { name, device_type } } };
   },
+  kickClient: async () => { await wait(400, 900); return { status: "kicked" }; },
   wakeOnLan: async () => { await wait(400, 900); return { status: "ok" }; },
   netdev: async () => { await wait(150, 400); return nextNetdev(); },
   history: () => get({ entries: state.history }),

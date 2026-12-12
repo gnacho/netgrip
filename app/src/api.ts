@@ -135,6 +135,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mac, type, blocked, band }),
     }),
+  kickClient: (mac: string, iface?: string) =>
+    request<{ status: string }>("/api/clients/kick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac, iface }),
+    }),
   clientMeta: () => request<{ meta: Record<string, { name: string; device_type: string }> }>("/api/clients/meta"),
   setClientMeta: (mac: string, name: string, device_type: string) =>
     request<{ meta: Record<string, { name: string; device_type: string }> }>("/api/clients/meta", {

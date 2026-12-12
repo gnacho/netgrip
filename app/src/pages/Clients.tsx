@@ -1,12 +1,12 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, MoreVertical, Pencil, Pin, Search, Wifi, Cable, Eye, Clock, Pause, Play, Gauge } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, MoreVertical, Pencil, Pin, Search, Wifi, Cable, Eye, Clock, Pause, Play, Gauge, LogOut, Zap } from "lucide-react";
 import { api } from "../api";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePolling } from "../hooks/usePolling";
 import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
-import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
+import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
@@ -169,6 +169,7 @@ function ConnectionChip({ c }: { c: Client }) {
  *  de nombre y tipo de dispositivo, reserva de IP y bloqueo. */
 export function ClientsPage() {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [clients, setClients] = useState<Client[]>();
   const [bands, setBands] = useState<string[]>([]);
   const [rates, setRates] = useState<Record<string, { rx: number; tx: number }>>({});
@@ -335,6 +336,31 @@ export function ClientsPage() {
     }
   };
 
+  const kick = async (c: Client) => {
+    setBusyMac(c.mac); setActionError(undefined);
+    try {
+      await api.kickClient(c.mac, c.iface);
+      push({ tone: "ok", text: t("clients.kickSent", { name: c.name || c.mac }) });
+      await load();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("clients.kickFailed", { name: c.name || c.mac }));
+    } finally {
+      setBusyMac(undefined);
+    }
+  };
+
+  const wake = async (c: Client) => {
+    setBusyMac(c.mac); setActionError(undefined);
+    try {
+      await api.wakeOnLan(c.mac);
+      push({ tone: "ok", text: t("clients.wakeSent", { name: c.name || c.mac }) });
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("clients.wakeFailed", { name: c.name || c.mac }));
+    } finally {
+      setBusyMac(undefined);
+    }
+  };
+
   const saveEdit = async (mac: string, name: string, deviceType: string, reserved: boolean, ip: string) => {
     setBusyMac(mac); setActionError(undefined);
     try {
@@ -401,7 +427,7 @@ export function ClientsPage() {
         {menuMac === c.mac && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setMenuMac(undefined)} aria-hidden="true" />
-            <div className="absolute z-20 right-0 mt-1 w-44 overflow-hidden rounded-md border border-border bg-surface p-1 shadow-elevated">
+            <div className="absolute z-20 right-0 mt-1 w-52 overflow-hidden rounded-md border border-border bg-surface p-1 shadow-elevated">
               <button type="button" onClick={() => { setMenuMac(undefined); setDetailTarget(c); }}
                 className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-small ring-focus hover:bg-surface-2 transition-colors">
                 <Eye size={14} className="text-muted" aria-hidden="true" />{t("clients.details")}
@@ -410,6 +436,35 @@ export function ClientsPage() {
                 className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-small ring-focus hover:bg-surface-2 transition-colors">
                 <Pencil size={14} className="text-muted" aria-hidden="true" />{t("clients.edit")}
               </button>
+              {(c.type !== "cable" || c.blockable) && <div className="my-1 h-px bg-border/60" />}
+              {/* Kick: drop the station now. Only Wi-Fi has a hostapd to
+                  deauth; wired clients are disconnected by unplugging. */}
+              {c.type !== "cable" && (
+                <button type="button" disabled={busyMac === c.mac}
+                  onClick={() => { setMenuMac(undefined); void kick(c); }}
+                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-small ring-focus hover:bg-surface-2 transition-colors disabled:opacity-40">
+                  <LogOut size={14} className="text-muted" aria-hidden="true" />{t("clients.kick")}
+                </button>
+              )}
+              {/* Wake-on-LAN works for any device with WoL enabled, wired or
+                  not, so it is offered regardless of the connection type. */}
+              <button type="button" disabled={busyMac === c.mac}
+                onClick={() => { setMenuMac(undefined); void wake(c); }}
+                className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-small ring-focus hover:bg-surface-2 transition-colors disabled:opacity-40">
+                <Zap size={14} className="text-muted" aria-hidden="true" />{t("clients.wake")}
+              </button>
+              {c.blockable && !c.self && (
+                <button type="button" disabled={busyMac === c.mac}
+                  onClick={() => {
+                    setMenuMac(undefined);
+                    if (c.type === "cable") void block(c, !c.blocked, "");
+                    else setBlockTarget(c);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-small ring-focus transition-colors disabled:opacity-40 hover:bg-surface-2 ${c.blocked ? "text-danger" : ""}`}>
+                  <Ban size={14} className={c.blocked ? "text-danger" : "text-muted"} aria-hidden="true" />
+                  {c.blocked ? t("overview.unblock") : t("overview.block")}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -421,18 +476,6 @@ export function ClientsPage() {
           className={`inline-flex h-8 w-8 items-center justify-center rounded-sm ring-focus transition-colors disabled:opacity-40
             ${c.reserved ? "text-accent" : "text-muted hover:text-text hover:bg-surface-2"}`}>
           <Pin size={16} />
-        </button>
-      )}
-      {c.blockable && !c.self && (
-        <button type="button" disabled={busyMac === c.mac}
-          onClick={() => c.type === "cable"
-            ? (c.blocked ? block(c, false, "") : setBlockTarget(c))
-            : setBlockTarget(c)}
-          title={c.blocked ? t("overview.unblock") : t("overview.block")}
-          aria-label={c.blocked ? t("overview.unblock") : t("overview.block")}
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-sm ring-focus transition-colors disabled:opacity-40
-            ${c.blocked ? "text-danger" : "text-muted hover:text-danger hover:bg-surface-2"}`}>
-          <Ban size={16} />
         </button>
       )}
     </span>

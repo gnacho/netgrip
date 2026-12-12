@@ -333,6 +333,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/clients/meta", s.requireAuth(s.handleSetClientMeta))
 	s.mux.HandleFunc("POST /api/clients/reserve", s.requireAuth(s.handleClientReserve))
 	s.mux.HandleFunc("POST /api/clients/block", s.requireAuth(s.handleClientBlock))
+	s.mux.HandleFunc("POST /api/clients/kick", s.requireAuth(s.handleClientKick))
 	s.mux.HandleFunc("GET /api/parental", s.requireAuth(s.handleParentalGet))
 	s.mux.HandleFunc("POST /api/parental", s.requireAuth(s.handleParentalSet))
 	s.mux.HandleFunc("DELETE /api/parental", s.requireAuth(s.handleParentalDelete))
@@ -3205,6 +3206,22 @@ type clientBlockRequest struct {
 	Type    string `json:"type"`
 	Band    string `json:"band,omitempty"`
 	Blocked bool   `json:"blocked"`
+}
+
+func (s *Server) handleClientKick(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		MAC   string `json:"mac"`
+		Iface string `json:"iface,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.MAC == "" {
+		writeError(w, http.StatusBadRequest, "mac required")
+		return
+	}
+	if err := modules.KickClient(req.MAC, req.Iface); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"status": "kicked"})
 }
 
 func (s *Server) handleClientBlock(w http.ResponseWriter, r *http.Request) {
