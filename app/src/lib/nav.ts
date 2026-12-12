@@ -55,10 +55,10 @@ export interface Hub {
 /** Grouped destinations. Order matters: it is the tab order. */
 export const HUBS: Hub[] = [
   { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "mesh", "repeater"] },
-  { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb"] },
-  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp"] },
+  { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb", "ddns"] },
+  { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp", "lanservices"] },
   { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale"] },
-  { id: "services", labelKey: "nav.hub.services", tabs: ["quality", "ddns", "lanservices"] },
+  { id: "services", labelKey: "nav.hub.services", tabs: ["quality"] },
 ];
 
 /** A sidebar entry is either a plain page or a hub that opens on its first
