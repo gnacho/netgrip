@@ -47,6 +47,8 @@ const OpenvpnPage = lazy(() => import("../pages/ServicePages").then(m => ({ defa
 const TailscalePage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.TailscalePage })));
 const ParentalPage = lazy(() => import("../pages/Parental").then(m => ({ default: m.ParentalPage })));
 
+import { AlertBell } from "./AlertBell";
+
 const NAV_ICONS: Record<Page, LucideIcon> = {
   overview: LayoutDashboard,
   internet: Globe,
@@ -580,6 +582,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <h1 className="text-h1">{activeHub ? t(activeHub.labelKey) : t(`nav.${activePage}`)}</h1>
         </div>
       </div>
+      <AlertBell />
       <div className="hidden md:block"><ThemeToggle /></div>
       <button
         type="button"
