@@ -472,6 +472,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/mirror", s.requireAuth(s.handleMirrorSet))
 	s.mux.HandleFunc("GET /api/ratelimit", s.requireAuth(s.handleRateGet))
 	s.mux.HandleFunc("POST /api/ratelimit", s.requireAuth(s.handleRateSet))
+	s.mux.HandleFunc("GET /api/client-limits", s.requireAuth(s.handleClientLimitsGet))
+	s.mux.HandleFunc("POST /api/client-limits", s.requireAuth(s.handleClientLimitsSet))
 	s.mux.HandleFunc("GET /api/port-isolation", s.requireAuth(s.handlePortIsolationGet))
 	s.mux.HandleFunc("POST /api/port-isolation", s.requireAuth(s.handlePortIsolationSet))
 	s.mux.HandleFunc("GET /api/port-security", s.requireAuth(s.handlePortSecurityGet))
@@ -4760,6 +4762,22 @@ func (s *Server) handleMirrorSet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRateGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeRateLimit())
+}
+
+func (s *Server) handleClientLimitsGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeClientLimits())
+}
+
+func (s *Server) handleClientLimitsSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Limits []modules.ClientLimitsEntry `json:"limits"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.ApplyClientLimitsPublic(body.Limits)
+	writeModuleResult(w, probe, rolledBack, err)
 }
 
 func (s *Server) handleRateSet(w http.ResponseWriter, r *http.Request) {
