@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Radio, Share2, Signal } from "lucide-react";
 import { api } from "../api";
 import type { MeshProbe } from "../types";
-import { Banner, Card, EmptyState, Field, Input, Pill, SettingRow, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { AdvancedDisclosure, Banner, Card, EmptyState, Field, Input, Pill, SettingRow, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { RoamingCard } from "../components/wifi/RoamingCard";
 
 /**
@@ -63,22 +63,22 @@ export function MeshPage() {
     return <Card index={0} icon={Share2} title={t("mesh.title")}><SkeletonRows rows={3} /></Card>;
   }
 
-  if (!probe.applicable) {
-    return (
-      <Card index={0} icon={Share2} title={t("mesh.title")}>
-        <EmptyState
-          small
-          title={t("mesh.notApplicableTitle")}
-          body={t(`mesh.note.${probe.note}`, { defaultValue: t("mesh.note.default") })}
-        />
-      </Card>
-    );
-  }
 
   const enabled = probe.enabled;
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
+      {/* Roaming first: it is what most multi-AP setups need, and it works
+          over a wired backhaul. The 802.11s link is the advanced option. */}
+      <RoamingCard index={0} />
+
+      <Card index={1} icon={Share2} title={t("mesh.nodewaysTitle")} help="mesh">
+        <p className="mb-2 text-small text-muted">{t("mesh.nodewaysBody")}</p>
+        {!probe.applicable ? (
+          <EmptyState small title={t("mesh.notApplicableTitle")}
+            body={t(`mesh.note.${probe.note}`, { defaultValue: t("mesh.note.default") })} />
+        ) : (
+        <AdvancedDisclosure label={t("mesh.advancedLabel")}>
       <Card index={0} icon={Share2} title={t("mesh.title")} help="mesh"
         action={enabled ? <Pill tone="ok">{t("mesh.on")}</Pill> : <Pill tone="muted">{t("mesh.off")}</Pill>}>
         <p className="mb-4 text-small text-muted">{t("mesh.intro")}</p>
@@ -173,8 +173,9 @@ export function MeshPage() {
           </div>
         )}
       </Card>
-
-      <RoamingCard index={2} />
+        </AdvancedDisclosure>
+        )}
+      </Card>
     </div>
   );
 }
