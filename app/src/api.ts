@@ -635,6 +635,18 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  addLed: (body: { name: string; sysfs: string; trigger: string }) =>
+    request<import("./types").LEDEditProbe>("/api/leds/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  deleteLed: (section: string) =>
+    request<import("./types").LEDEditProbe>("/api/leds/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ section }),
+    }),
   captiveportal: () => request<import("./types").CaptivePortalProbe>("/api/captiveportal"),
   setCaptiveportal: (cfg: {
     enabled: boolean;

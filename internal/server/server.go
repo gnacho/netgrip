@@ -467,6 +467,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/leds", s.requireAuth(s.handleLEDs))
 	s.mux.HandleFunc("GET /api/leds/edit", s.requireAuth(s.handleLEDEditGet))
 	s.mux.HandleFunc("POST /api/leds/edit", s.requireAuth(s.handleLEDEditSet))
+	s.mux.HandleFunc("POST /api/leds/add", s.requireAuth(s.handleLEDAdd))
+	s.mux.HandleFunc("POST /api/leds/delete", s.requireAuth(s.handleLEDDelete))
 	s.mux.HandleFunc("POST /api/diagnostics", s.requireAuth(s.handleDiagnosticsRun))
 	s.mux.HandleFunc("GET /api/speedtest", s.requireAuth(s.handleSpeedTestStatus))
 	s.mux.HandleFunc("POST /api/speedtest", s.requireAuth(s.handleSpeedTestStart))
@@ -5445,4 +5447,38 @@ func (s *Server) handleLEDEditSet(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetLEDs(body.Patches, body.Off)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleLEDAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name    string `json:"name"`
+		Sysfs   string `json:"sysfs"`
+		Trigger string `json:"trigger"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.AddLED(body.Name, body.Sysfs, body.Trigger)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, probe)
+}
+
+func (s *Server) handleLEDDelete(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Section string `json:"section"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.DeleteLED(body.Section)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, probe)
 }

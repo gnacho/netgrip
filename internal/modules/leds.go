@@ -17,6 +17,12 @@ type DeviceLED struct {
 	Sysfs   string `json:"sysfs"`
 	Trigger string `json:"trigger,omitempty"`
 	Dev     string `json:"dev,omitempty"`
+	// DefaultOn is the UCI "default" flag (default=1 keeps the LED lit).
+	DefaultOn bool `json:"default_on"`
+	// Mode is the netdev trigger mode list (link, tx, rx), space separated.
+	Mode     string `json:"mode,omitempty"`
+	DelayOn  int    `json:"delay_on,omitempty"`
+	DelayOff int    `json:"delay_off,omitempty"`
 	// Brightness is the current value of the sysfs entry, -1 when unreadable.
 	// `on` is derived from it and left out when unknown.
 	Brightness int   `json:"brightness"`
@@ -73,6 +79,18 @@ func parseSystemLEDs(out string) []DeviceLED {
 			l.Trigger = val
 		case "dev":
 			l.Dev = val
+		case "default":
+			l.DefaultOn = val == "1"
+		case "mode":
+			l.Mode = val
+		case "delayon":
+			if n, err := strconv.Atoi(val); err == nil {
+				l.DelayOn = n
+			}
+		case "delayoff":
+			if n, err := strconv.Atoi(val); err == nil {
+				l.DelayOff = n
+			}
 		}
 	}
 	for _, section := range order {
