@@ -81,7 +81,7 @@ export default {
     certificate: "Certificate",
     thermal: "Thermal",
     repeater: "Repeater",
-    mesh: "Mesh",
+    mesh: "Multiple APs",
     wanusb: "USB internet",
     menu: "Menu",
     role: {
@@ -496,6 +496,9 @@ export default {
     dbm: "dBm",
   },
   mesh: {
+    nodewaysTitle: "How the nodes connect",
+    nodewaysBody: "A cable between routers is the recommended, most stable option. An 802.11s mesh links nodes over Wi-Fi, with no cable, but competes with the devices' own Wi-Fi.",
+    advancedLabel: "802.11s mesh options (advanced)",
     title: "Mesh",
     intro: "Join this router to an 802.11s mesh: nodes pass traffic over Wi-Fi, with no cables between them.",
     enable: "Join a mesh network",
@@ -4017,6 +4020,8 @@ export default {
     removeBody: "{{ip}} goes back behind the firewall. Whatever needed open ports will stop working.",
   },
   fleet: {
+    usteerEditElsewhere: "Steering settings are edited once in Wi-Fi, and copied here to the other nodes with this router's profile.",
+    usteerOpenWifi: "Configure in Wi-Fi",
     title: "Device Fleet",
     intro: "Manage and update multiple NetGrip devices from a single panel. Each node requires explicit opt-in.",
     loading: "Loading fleet...",

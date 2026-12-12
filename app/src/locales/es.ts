@@ -81,7 +81,7 @@ export default {
     certificate: "Certificado",
     thermal: "Temperatura",
     repeater: "Repetidor",
-    mesh: "Mesh",
+    mesh: "Varios APs",
     wanusb: "Internet por USB",
     menu: "Menú",
     role: {
@@ -496,6 +496,9 @@ export default {
     dbm: "dBm",
   },
   mesh: {
+    nodewaysTitle: "Cómo se conectan los nodos",
+    nodewaysBody: "Con un cable entre routers es lo recomendado y lo más estable. La malla 802.11s une los nodos por Wi-Fi, sin cables, pero compite con el propio Wi-Fi de los equipos.",
+    advancedLabel: "Opciones de malla 802.11s (avanzado)",
     title: "Mesh",
     intro: "Une este router a una red mesh 802.11s: los nodos se pasan el tráfico por Wi-Fi, sin cables entre ellos.",
     enable: "Unir a una red mesh",
@@ -4020,6 +4023,8 @@ export default {
     removeBody: "El equipo {{ip}} vuelve a quedar detrás del cortafuegos. Lo que necesitara puertos abiertos dejará de funcionar.",
   },
   fleet: {
+    usteerEditElsewhere: "Los ajustes de itinerancia se editan una vez en Wi-Fi, y aquí se copian a los demás equipos con el mismo perfil que este router.",
+    usteerOpenWifi: "Configurar en Wi-Fi",
     title: "Flota de equipos",
     intro: "Gestiona y actualiza multiples equipos NetGrip desde un unico panel. Cada nodo requiere opt-in explicito.",
     loading: "Cargando flota...",
