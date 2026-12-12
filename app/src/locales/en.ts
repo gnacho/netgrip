@@ -495,6 +495,26 @@ export default {
     networks: "Networks",
     dbm: "dBm",
   },
+  aps: {
+  statusTitle: "Network status",
+  statusBody: "Whether each node of the fleet sees the others on the same network, has roaming running and shares this router's settings.",
+  check: "Check",
+  ok: "All good",
+  issues: "With issues",
+  thisNode: "this node",
+  unreachable: "not responding",
+  matches: "Matches this router",
+  drift: "Differs in: {{fields}}",
+  adopt: "Match this router",
+  adopted: "{{name}} matched to this router",
+  adoptFailed: "Could not match the node",
+  singleNode: "Only this node is in the fleet. Add the others in Fleet to check roaming between them.",
+  fieldAggressiveness: "aggressiveness",
+  fieldBandSnr: "5 GHz signal",
+  fieldRoamScan: "roaming threshold",
+  fieldSignalDiff: "difference to move",
+  fieldSsids: "networks",
+  },
   mesh: {
     nodewaysTitle: "How the nodes connect",
     nodewaysBody: "A cable between routers is the recommended, most stable option. An 802.11s mesh links nodes over Wi-Fi, with no cable, but competes with the devices' own Wi-Fi.",
@@ -642,6 +662,10 @@ export default {
     mesh: {
       title: "802.11s mesh",
       body: "A mesh ties several routers together over Wi-Fi and every node forwards the others' traffic, with no cable between them. It is not the repeater (one uplink) nor usteer (which moves clients between APs). Nodes that share the id and the key form the same network. The key cannot be read back: leaving it empty on save keeps the current one.",
+    },
+    apsStatus: {
+      title: "Estado de la red de itinerancia",
+      body: "Comprueba lo que hace falta para que los equipos se pasen clientes entre ellos: que se vean por la misma red, que tengan la itinerancia en marcha y que compartan los ajustes. El gateway es la referencia; si un equipo se desvía, puedes igualarlo.",
     },
     apps: {
       title: "Features and apps",
