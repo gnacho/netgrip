@@ -1167,6 +1167,14 @@ const realApi = {
     request<import("./types").NetifydTimeline>("/api/dpi/timeline"),
   usteerProfile: () =>
     request<import("./types").UsteerProfile>("/api/usteer/profile"),
+  setUsteerConfig: (settings: import("./types").UsteerSettings) =>
+    request<import("./types").ModuleResult<import("./types").UsteerProfile>>("/api/usteer/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }),
+  startUsteer: () =>
+    request<import("./types").UsteerProfile>("/api/usteer/start", { method: "POST" }),
   fleetUsteerPreflight: () =>
     request<import("./types").UsteerFleetReport>("/api/fleet/usteer/preflight"),
   fleetUsteerApply: (nodes: string[], settings: import("./types").UsteerSettings) =>

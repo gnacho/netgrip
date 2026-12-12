@@ -326,6 +326,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
 	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
 	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.handleUsteerSetConfig))
+	s.mux.HandleFunc("POST /api/usteer/start", s.requireAuth(s.handleUsteerStart))
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
 	s.mux.HandleFunc("GET /api/clients/blocked", s.requireAuth(s.handleClientsBlocked))
@@ -3092,6 +3093,15 @@ func (s *Server) handleUsteerProfile(w http.ResponseWriter, _ *http.Request) {
 // handleFleetUsteerPreflight compares the steering setup of every fleet node
 // before anything is written. Read only: it logs into the peers and reads
 // their profiles.
+func (s *Server) handleUsteerStart(w http.ResponseWriter, _ *http.Request) {
+	probe, err := modules.StartUsteer()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, probe)
+}
+
 func (s *Server) handleUsteerSetConfig(w http.ResponseWriter, r *http.Request) {
 	var settings modules.UsteerSettings
 	if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {

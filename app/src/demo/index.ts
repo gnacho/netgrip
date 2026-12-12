@@ -1564,6 +1564,14 @@ export const demoApi: typeof api = {
   // almacenamiento
   storage: () => get(state.storage),
   usteerProfile: async () => demoUsteerProfile(),
+  setUsteerConfig: async () => {
+    await wait(300, 700);
+    return { status: "applied" as const, rolled_back: false, state: demoUsteerProfile() };
+  },
+  startUsteer: async () => {
+    await wait(300, 700);
+    return { ...demoUsteerProfile(), running: true };
+  },
   fleetUsteerPreflight: async () => {
     const profile = demoUsteerProfile();
     return {
