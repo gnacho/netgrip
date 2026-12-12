@@ -540,7 +540,7 @@ export default {
     },
   },
   apps: {
-    catalogTitle: "Router features and apps",
+    catalogTitle: "Router features",
     catalogBody: "Services the panel drives end to end: installing one brings its packages and its page. One click.",
     allTitle: "All packages",
     allBody: "Any package in the firmware feed, by name. What you install here is just installed: it has no panel page.",
@@ -1008,7 +1008,7 @@ export default {
     tabAccess: "Access",
     tabDevice: "Device",
     tabUpdates: "Updates",
-    tabApps: "Apps",
+    tabApps: "Software",
     tabServices: "Services",
     tabsLabel: "Settings sections",
     identityTitle: "Identity and reboot",
