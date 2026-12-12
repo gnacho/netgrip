@@ -536,10 +536,9 @@ export default {
   },
   clientLimits: {
     title: "Per-device limit",
-    intro: "Cap one device's speed, in Mbit/s. For the usual case: the TV is eating the line and everything else crawls.",
-    ip: "Device address",
-    mbps: "Mbit/s",
-    add: "Add limit",
+    intro: "Cap one device's speed, in Mbit/s, from its card in Clients. For the usual case: the TV is eating the line and everything else crawls.",
+    summaryPair: "{{down}} / {{up}} Mbit/s",
+    manageInClients: "The limit is set and removed from the device's card, in Clients.",
     count_one: "{{count}} limit",
     count_other: "{{count}} limits",
     empty: "No device has a limit right now.",

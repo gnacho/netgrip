@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Ban, MoreVertical, Pencil, Pin, Search
 import { api } from "../api";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePolling } from "../hooks/usePolling";
-import type { Client, DeviceType, NftQoSProbe, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
+import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { IlluDevices } from "../components/ui/illustrations";
@@ -184,7 +184,7 @@ export function ClientsPage() {
   const [detailTarget, setDetailTarget] = useState<Client>();
   const [blockTarget, setBlockTarget] = useState<Client>();
   const [actionError, setActionError] = useState<string>();
-  const [qos, setQos] = useState<NftQoSProbe>();
+  const [limits, setLimits] = useState<ClientLimitsProbe>();
   const [parental, setParental] = useState<ParentalProbe>();
   const [quota, setQuota] = useState<QuotaProbe>();
   // One list for the current viewport instead of both: below md the table
@@ -196,7 +196,7 @@ export function ClientsPage() {
 
   const loadQos = useCallback(async () => {
     try {
-      setQos(await api.nftqos());
+      setLimits(await api.clientLimits());
     } catch {
       // non-fatal
     }
@@ -580,8 +580,8 @@ export function ClientsPage() {
       <DetailClientModal
         client={detailTarget}
         rate={detailTarget ? rates[detailTarget.mac] : undefined}
-        qos={qos}
-        onUpdateQos={setQos}
+        limits={limits}
+        onUpdateLimits={setLimits}
         parental={parental}
         onUpdateParental={loadParental}
         quota={quota}
@@ -671,11 +671,11 @@ function DeviceTypeSelect({ value, onChange }: { value: string; onChange: (v: st
 
 /** Modal de detalle: editar nombre y tipo, y ver la info del cliente. */
 /** Modal de detalle (solo lectura): info del cliente estilo GL. */
-function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateParental, quota, onUpdateQuota, onClose }: {
+function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onUpdateParental, quota, onUpdateQuota, onClose }: {
   client?: Client;
   rate?: { rx: number; tx: number };
-  qos?: NftQoSProbe;
-  onUpdateQos?: (q: NftQoSProbe) => void;
+  limits?: ClientLimitsProbe;
+  onUpdateLimits?: (p: ClientLimitsProbe) => void;
   parental?: ParentalProbe;
   onUpdateParental?: () => void;
   quota?: QuotaProbe;
@@ -689,14 +689,16 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
   const [upload, setUpload] = useState("");
   const [enabled, setEnabled] = useState(false);
 
-  const limit = client ? qos?.limits?.[client.mac] : undefined;
-  const canLimit = qos?.applicable && client?.ip;
+  const limit = client ? limits?.limits.find((l) => l.mac === client.mac) : undefined;
+  // The cap is applied by IP on the bridge, so a device without an address
+  // cannot be shaped even when it has a MAC.
+  const canLimit = Boolean(limits?.applicable && client?.ip);
 
   useEffect(() => {
     if (limit) {
       setEnabled(true);
-      setDownload(limit.download > 0 ? String(limit.download) : "");
-      setUpload(limit.upload > 0 ? String(limit.upload) : "");
+      setDownload(limit.down > 0 ? String(limit.down) : "");
+      setUpload(limit.up > 0 ? String(limit.up) : "");
     } else {
       setEnabled(false);
       setDownload("");
@@ -707,13 +709,20 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
   if (!client) return null;
 
   const saveLimit = async () => {
-    if (!client.ip || !onUpdateQos) return;
+    if (!client.ip || !onUpdateLimits) return;
     setBusy(true);
+    setError("");
     try {
-      const dl = enabled ? parseInt(download || "0", 10) : 0;
-      const ul = enabled ? parseInt(upload || "0", 10) : 0;
-      const next = await api.setNftqos({ mac: client.mac, ip: client.ip, download: dl, upload: ul });
-      onUpdateQos(next);
+      const down = enabled ? parseInt(download || "0", 10) : 0;
+      const up = enabled ? parseInt(upload || "0", 10) : 0;
+      if (down <= 0 && up <= 0) { await removeLimit(); return; }
+      // The API replaces the whole set, so keep every other device and swap
+      // this one in. Keyed by MAC when known, else by IP.
+      const others = (limits?.limits ?? [])
+        .filter((l) => l.mac !== client.mac && l.ip !== client.ip)
+        .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
+      const res = await api.setClientLimits([...others, { mac: client.mac, ip: client.ip, down, up, name: client.name }]);
+      if (res.state) onUpdateLimits(res.state);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -722,11 +731,15 @@ function DetailClientModal({ client, rate, qos, onUpdateQos, parental, onUpdateP
   };
 
   const removeLimit = async () => {
-    if (!onUpdateQos) return;
+    if (!onUpdateLimits) return;
     setBusy(true);
+    setError("");
     try {
-      const next = await api.removeNftqos(client.mac);
-      onUpdateQos(next);
+      const others = (limits?.limits ?? [])
+        .filter((l) => l.mac !== client.mac && l.ip !== client.ip)
+        .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
+      const res = await api.setClientLimits(others);
+      if (res.state) onUpdateLimits(res.state);
       setEnabled(false);
       setDownload("");
       setUpload("");

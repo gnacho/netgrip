@@ -55,6 +55,7 @@ func main() {
 	listen := flag.String("listen", "0.0.0.0", "listen address")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	restoreFdb := flag.Bool("restore-fdb", false, "re-apply the static FDB entries from fdb.conf and exit (called by netgrip-restore-rules at boot)")
+	restoreClientLimits := flag.Bool("restore-client-limits", false, "re-apply the per-client tc limits and exit (called by netgrip-restore-rules at boot)")
 	port := flag.Int("port", 8090, "listen port")
 	rpcdURL := flag.String("rpcd-url", auth.DefaultRPCdURL, "rpcd JSON-RPC endpoint used for login validation")
 	useTLS := flag.Bool("https", false, "serve the panel over HTTPS on the listen port")
@@ -74,6 +75,13 @@ func main() {
 			os.Exit(1)
 		}
 		log.Printf("netgrip: restore-fdb: static FDB entries applied")
+		return
+	}
+	// Modo restore de los límites por equipo (tc): los vuelve a poner y sale.
+	// Es la segunda vía del arranque, además del init() del paquete.
+	if *restoreClientLimits {
+		modules.ApplyClientLimitsAtBoot()
+		log.Printf("netgrip: restore-client-limits: per-client limits applied")
 		return
 	}
 

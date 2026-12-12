@@ -16,8 +16,7 @@ import (
 // a notify or throttle action on exceed. User intent lives in
 // /etc/netgrip/quotas.json; the persisted counters/period markers live in
 // /etc/netgrip/quota_state.json. Accounting reads nftables counters from a
-// NetGrip-owned table (inet netgrip_quota) keyed by client IP, mirroring how
-// nftqos.go builds and applies its own table.
+// NetGrip-owned table (inet netgrip_quota) keyed by client IP.
 
 var (
 	quotaConfigFile = "/etc/netgrip/quotas.json"
@@ -221,9 +220,9 @@ func buildQuotaRuleset(quotas map[string]Quota, throttle map[string]bool) string
 	return b.String()
 }
 
-// throttleRate converts kbps to the kbytes/second token nftables expects,
-// matching nftqos.go's decimal convention (Mbps * 125). A floor of 1 avoids
-// a degenerate zero-rate drop that would block everything.
+// throttleRate converts kbps to the kbytes/second token nftables expects
+// (decimal convention, Mbps * 125). A floor of 1 avoids a degenerate
+// zero-rate drop that would block everything.
 func throttleRate(kbps int) int {
 	rate := kbps / 8
 	if rate < 1 {
