@@ -219,6 +219,14 @@ function speedTestProbe(): T.SpeedTestProbe {
   // En AP no hay WAN que medir: el escenario sigue al modo del equipo, igual
   // que el backend.
   const applicable = state.mode.mode !== "ap";
+  // Historial de ejemplo para la gráfica: una serie con bajada/subida realistas.
+  const history: T.SpeedTestResult[] = Array.from({ length: 8 }, (_, i) => {
+    const daysAgo = 7 - i;
+    const t = Math.floor(Date.now() / 1000) - daysAgo * 86400;
+    const down = 540 + Math.round(Math.sin(i) * 45) + i * 6;
+    const up = 560 + Math.round(Math.cos(i) * 30);
+    return { state: "done", down_mbps: down, up_mbps: up, ping_ms: 9 + (i % 4), server: "speed.cloudflare.com", origin: "scheduled", started_at: t - 15, finished_at: t };
+  });
   return {
     ...st.result,
     state: running ? "running" : st.result.state,
@@ -228,6 +236,7 @@ function speedTestProbe(): T.SpeedTestProbe {
     applicable,
     next_run: cfg.enabled && applicable ? next : undefined,
     data_usage_mb: 1038,
+    history,
   };
 }
 

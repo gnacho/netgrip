@@ -1332,6 +1332,8 @@ export interface SpeedTestProbe extends SpeedTestResult {
   data_usage_mb: number;
   last_error?: string;
   last_error_at?: number;
+  /** Recent good measurements for the chart, oldest first. */
+  history?: SpeedTestResult[];
 }
 
 export interface DPIProbe {
