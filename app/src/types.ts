@@ -425,6 +425,8 @@ export interface MultiWanProbe {
   applicable: boolean;
   candidates: WanCandidate[];
   multi_wan_possible: boolean;
+  /** mwan3 installed and 2+ usable uplinks: the Balance mode is offered only then. */
+  balance_supported: boolean;
   installed: boolean;
   enabled: boolean;
   running: boolean;

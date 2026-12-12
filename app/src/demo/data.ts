@@ -217,6 +217,7 @@ export const demoFwd: T.FwdProbe = {
 export const demoMultiWan: T.MultiWanProbe = {
   applicable: true,
   multi_wan_possible: true,
+  balance_supported: true,
   installed: true,
   enabled: true,
   running: true,

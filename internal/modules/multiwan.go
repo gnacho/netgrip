@@ -118,15 +118,19 @@ type MultiWanProbe struct {
 	Applicable       bool           `json:"applicable"`
 	Candidates       []WanCandidate `json:"candidates"`
 	MultiWanPossible bool           `json:"multi_wan_possible"`
-	Installed        bool           `json:"installed"`
-	Enabled          bool           `json:"enabled"`
-	Running          bool           `json:"running"`
-	Mode             string         `json:"mode"`
-	Managed          bool           `json:"managed"`
-	Foreign          bool           `json:"foreign"`
-	ForeignSections  []string       `json:"foreign_sections"`
-	PrimaryIface     string         `json:"primary_iface,omitempty"`
-	ActivePolicy     string         `json:"active_policy,omitempty"`
+	// BalanceSupported: mwan3 is installed and there are at least two usable
+	// uplinks, which is what balancing needs. The UI only offers the Balance
+	// mode when it is true; failover and off are always offered.
+	BalanceSupported bool     `json:"balance_supported"`
+	Installed        bool     `json:"installed"`
+	Enabled          bool     `json:"enabled"`
+	Running          bool     `json:"running"`
+	Mode             string   `json:"mode"`
+	Managed          bool     `json:"managed"`
+	Foreign          bool     `json:"foreign"`
+	ForeignSections  []string `json:"foreign_sections"`
+	PrimaryIface     string   `json:"primary_iface,omitempty"`
+	ActivePolicy     string   `json:"active_policy,omitempty"`
 	// Sticky: each device stays on one connection while balancing.
 	Sticky        bool     `json:"sticky"`
 	DefaultTrack  []string `json:"default_track"`
@@ -545,6 +549,7 @@ func buildMultiWanProbe(
 		Applicable:       len(candidates) > 0,
 		Candidates:       candidates,
 		MultiWanPossible: len(candidates) >= 2,
+		BalanceSupported: installed && len(candidates) >= 2,
 		Installed:        installed,
 		Enabled:          enabled,
 		Running:          running,
