@@ -1478,7 +1478,7 @@ export interface DiagnosticsTools {
  *  something that could not be proven but is not a fault — a provider that
  *  does not answer pings is the usual case. */
 export interface SelfTestCheck {
-  key: "gateway" | "wan" | "dns" | "ntp";
+  key: "gateway" | "wan" | "dns" | "ntp" | "fleet_roaming";
   ok: boolean;
   info?: boolean;
   detail?: string;
@@ -1860,6 +1860,8 @@ export interface UsteerFleetNode {
   reachable: boolean;
   error?: string;
   profile?: UsteerProfile;
+  /** Settings this node differs in from the local one, as stable keys. */
+  drift?: string[];
 }
 
 export interface UsteerFleetIssue {
