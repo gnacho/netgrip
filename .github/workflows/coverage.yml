@@ -40,6 +40,12 @@ jobs:
         working-directory: app
         run: npm run build
 
+      # #1190 cut the initial load from 411 KB to 117 KB gzip; nothing
+      # stopped it from creeping back up chunk by chunk (#1221).
+      - name: Initial bundle stays under budget
+        working-directory: app
+        run: npm run check:bundle-budget
+
       - name: Run tests with coverage
         run: go test -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
 
