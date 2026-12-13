@@ -784,6 +784,7 @@ export interface UCIChange {
   action: "set" | "delete" | "add" | "remove";
   staged?: string;
   current?: string;
+  section_type?: string;
 }
 
 /** GET /api/uci/changes */

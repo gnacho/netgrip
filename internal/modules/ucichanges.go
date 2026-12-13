@@ -25,6 +25,11 @@ type UCIChange struct {
 	// Current is the committed value the option holds right now. Empty when
 	// the option does not exist yet or the lookup was skipped.
 	Current string `json:"current,omitempty"`
+	// SectionType is the UCI section type (e.g. "interface", "wifi-iface",
+	// "redirect"), used to turn a raw key like network.lan.ipaddr into a
+	// readable label ("Network interface: IP address") instead of the key
+	// itself (#1224). Empty when the lookup was skipped or failed.
+	SectionType string `json:"section_type,omitempty"`
 }
 
 // UCIChangesProbe is what GET /api/uci/changes returns.
@@ -65,6 +70,7 @@ func ProbeUCIChanges() UCIChangesProbe {
 		truncated = true
 	}
 	fillCurrentValues(changes)
+	fillSectionTypes(changes)
 	sortUCIChanges(changes)
 	return UCIChangesProbe{
 		Changes:   changes,
@@ -165,6 +171,56 @@ func fillCurrentValues(changes []UCIChange) {
 			continue
 		}
 		c.Current = strings.TrimRight(string(out), "\r\n")
+	}
+}
+
+// fillSectionTypes resolves the UCI section type of each change, so the
+// panel can turn "network.lan.ipaddr" into "Network interface: IP address"
+// instead of the raw key.
+//
+// Two sources, no extra lookup needed for either: a brand new anonymous
+// section reaches here as "@host[0]" (the type is already in the name), and
+// a brand new named section is reported by `uci changes` as
+// "config.section=type" (Option is empty, Staged holds the type). Only an
+// existing named section with a changed option needs an actual `uci get`,
+// and that result is cached per config.section so editing three options of
+// the same wifi-iface costs one lookup, not three.
+func fillSectionTypes(changes []UCIChange) {
+	cache := map[string]string{}
+	lookups := 0
+	for i := range changes {
+		c := &changes[i]
+		if strings.HasPrefix(c.Section, "@") {
+			if end := strings.Index(c.Section, "["); end > 1 {
+				c.SectionType = c.Section[1:end]
+			}
+			continue
+		}
+		if c.Option == "" && c.Staged != "" {
+			// New named section: "network.wwan2=interface".
+			c.SectionType = c.Staged
+			cache[c.Config+"."+c.Section] = c.Staged
+			continue
+		}
+		key := c.Config + "." + c.Section
+		if t, ok := cache[key]; ok {
+			c.SectionType = t
+			continue
+		}
+		if lookups >= uciChangesValueLookup {
+			continue
+		}
+		lookups++
+		// Cache the result even on failure: the point of caching by section
+		// is to pay for one `uci get` per section, not one per changed
+		// option in it, and a failed lookup is just as repeatable as a
+		// successful one.
+		t := ""
+		if out, err := uciExec("-q", "get", key); err == nil {
+			t = strings.TrimRight(string(out), "\r\n")
+		}
+		cache[key] = t
+		c.SectionType = t
 	}
 }
 
