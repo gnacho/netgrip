@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EyeOff, KeyRound, Link2, RadioTower, Shuffle, Wifi } from "lucide-react";
 import { api } from "../api";
-import type { WifiUI } from "../types";
+import type { WifiImpactReport, WifiUI } from "../types";
 import {
   ActionBanner, Banner, Button, Field, Input, Modal, Pill, SegmentedControl, SettingRow,
 } from "./ui";
@@ -98,6 +98,37 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
   const saveDisabled = perBand
     ? group.some((g) => !bandSsids[g.section]?.trim()) || !!keyError
     : !ssid.trim() || !!keyError;
+
+  // Does this edit drop the network this page is connected through? (#1226)
+  // The server answers from the live association of the request's own address,
+  // so the panel does not have to guess from the browser. Recomputed as the
+  // form changes, debounced to one call per pause, and a failure is silent:
+  // this is an extra warning, not a gate.
+  const targetSections = target.map((i) => i.section);
+  const nextSSID = perBand ? "" : ssid.trim();
+  const securityChanges = key.length > 0 || sec !== toSec(iface.encryption);
+  const disables = !emitting;
+  const impactKey = `${targetSections.join(",")}|${nextSSID}|${securityChanges}|${disables}`;
+  const [impact, setImpact] = useState<{ key: string; report?: WifiImpactReport }>();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      api.assessWifi({
+        sections: targetSections,
+        next_ssid: nextSSID || undefined,
+        security_changes: securityChanges,
+        disables,
+      })
+        .then((report) => setImpact({ key: impactKey, report }))
+        .catch(() => setImpact({ key: impactKey }));
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // impactKey is the whole input of the request, in one string.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impactKey]);
+
+  const cut = impact?.key === impactKey ? impact.report : undefined;
+  const showsCut = !!cut?.cuts_link;
 
   const segments: { value: Sec; label: string }[] = [
     { value: "psk2", label: "WPA2" },
@@ -263,6 +294,15 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
             onChange={setEmitting}
           />
         </div>
+
+        {showsCut && (
+          <Banner tone="warn">
+            {t("wifi.impactCuts", {
+              ssid: cut?.ssid ?? "",
+              reasons: (cut?.reasons ?? []).map((r) => t(`wifi.impact.${r}`)).join(", "),
+            })}
+          </Banner>
+        )}
 
         <Banner tone="warn">{t("wifi.saveRestartWarn")}</Banner>
 

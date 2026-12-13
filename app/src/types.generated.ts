@@ -43,6 +43,7 @@
 //   ThermalProbe             GET /api/thermal
 //   LANRiskReport            POST /api/lan/assess
 //   ModeRiskReport           POST /api/mode/assess
+//   WifiImpactReport         POST /api/wifi/assess
 //   Capabilities             GET /api/capabilities
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
@@ -915,6 +916,15 @@ export interface WifiChanSuggestion {
   htmode: string;
   reason: string;
   confidence: "high" | "medium" | "low";
+}
+
+/** POST /api/wifi/assess */
+export interface WifiImpactReport {
+  on_wifi: boolean;
+  section?: string;
+  ssid?: string;
+  cuts_link: boolean;
+  reasons: string[];
 }
 
 /** GET /api/wifi */

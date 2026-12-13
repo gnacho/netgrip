@@ -295,6 +295,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/apk/pin", s.requireAuth(s.handleApkPinSet))
 	s.mux.HandleFunc("GET /api/wifi/key", s.requireAuth(s.handleWifiKey))
 	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.handleWifiSet))
+	// Does this WiFi edit cut the link of the browser asking? (#1226) Read
+	// only, and it answers from the live association of the request's own IP.
+	s.mux.HandleFunc("POST /api/wifi/assess", s.requireAuth(s.handleWifiAssess))
 	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.handleWifiRadioSet))
 	s.mux.HandleFunc("GET /api/wifischedule", s.requireAuth(s.handleWifiScheduleGet))
 	s.mux.HandleFunc("POST /api/wifischedule", s.requireAuth(s.handleWifiScheduleSet))
@@ -2662,6 +2665,36 @@ func (s *Server) handleWifiSet(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetWifi(req.WifiEdit)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"wireless"})
+}
+
+// handleWifiAssess answers whether the edit about to be saved drops the link
+// of the browser that is asking (#1226). The client address comes from the
+// connection, never from the body: a spoofed IP would turn a real warning
+// into silence.
+func (s *Server) handleWifiAssess(w http.ResponseWriter, r *http.Request) {
+	var req modules.WifiImpactRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	req.ClientIP = clientIPFromRequest(r)
+	writeJSON(w, modules.ProbeWifiImpact(req))
+}
+
+// clientIPFromRequest is the address the request came from, also behind the
+// reverse proxy. X-Forwarded-For is only trusted for the first hop because a
+// client can prepend anything to it.
+func clientIPFromRequest(r *http.Request) string {
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		first, _, _ := strings.Cut(v, ",")
+		if ip := strings.TrimSpace(first); ip != "" {
+			return ip
+		}
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 func (s *Server) handleWifiRadioSet(w http.ResponseWriter, r *http.Request) {

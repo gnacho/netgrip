@@ -1175,6 +1175,12 @@ export default {
     emitBand: "Emitir esta banda",
     emitBandDesc: "Si la apagas, los equipos que usan esta frecuencia se desconectan.",
     saveRestartWarn: "Al guardar, el WiFi se reiniciará unos segundos y tus dispositivos se reconectarán solos.",
+    impactCuts: "Esta página está conectada a {{ssid}} por WiFi y al guardar se corta esa conexión: {{reasons}}. El panel vuelve solo, y si no consigues llegar el cambio se revierte por su cuenta.",
+    impact: {
+      ssid_changes: "cambia el nombre de la red",
+      security_changes: "cambia la clave o el cifrado",
+      network_disabled: "la red deja de emitirse",
+    },
     rollbackNote: "No funcionó. El WiFi sigue como estaba.",
     savedOk: "Listo. El WiFi se actualizó.",
     keyMin: "Mínimo 8 caracteres",
