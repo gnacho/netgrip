@@ -20,6 +20,7 @@
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
 //   MeshProbe                GET /api/mesh
+//   TopologyNode             GET /api/topology
 //   ReleaseSupportProbe      GET /api/release-support
 //   ClientLimitsProbe        GET /api/client-limits
 //   LEDEditProbe             GET /api/leds/edit
@@ -780,6 +781,37 @@ export interface ThermalZone {
   name: string;
   temp_c: number;
   trips?: ThermalTrip[];
+}
+
+/** GET /api/topology */
+export interface TopologyNode {
+  role: "router" | "ap" | "switch";
+  ports: TopologyPort[];
+  wifi: TopologyWifiNetwork[];
+}
+
+export interface TopologyPort {
+  name: string;
+  up: boolean;
+  devices: TopologyPortDevice[];
+}
+
+export interface TopologyPortDevice {
+  mac: string;
+  name?: string;
+}
+
+export interface TopologyWifiClient {
+  mac: string;
+  name?: string;
+  signal?: number;
+}
+
+export interface TopologyWifiNetwork {
+  ssid: string;
+  band: "2g" | "5g";
+  group: "main" | "guest" | "iot";
+  clients: TopologyWifiClient[];
 }
 
 export interface TraceHop {

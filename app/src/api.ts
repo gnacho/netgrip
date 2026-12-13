@@ -1225,6 +1225,8 @@ const realApi = {
     request<import("./types").UsteerProfile>("/api/usteer/start", { method: "POST" }),
   fleetUsteerPreflight: () =>
     request<import("./types").UsteerFleetReport>("/api/fleet/usteer/preflight"),
+  fleetTopology: () =>
+    request<import("./types").FleetTopologyReport>("/api/fleet/topology"),
   fleetUsteerApply: (nodes: string[], settings: import("./types").UsteerSettings) =>
     request<import("./types").UsteerApplyReport>("/api/fleet/usteer", {
       method: "POST",

@@ -1,4 +1,4 @@
-import type { BanipFeed, DNSResult, PingResult, TCPResult, TracerouteResult, WirelessClient } from "./types.generated";
+import type { BanipFeed, DNSResult, PingResult, TCPResult, TopologyNode, TracerouteResult, WirelessClient } from "./types.generated";
 /** apk trust (#1083): claves aceptadas y world con pins. */
 
 
@@ -78,6 +78,8 @@ export type {
   UpnpLease,
   UpnpProbe,
   MeshProbe,
+  TopologyNode,
+  TopologyWifiNetwork,
   ReleaseSupportProbe,
   ClientLimitsProbe,
   LEDEditProbe,
@@ -1881,6 +1883,23 @@ export interface UsteerFleetReport {
   ok: boolean;
   nodes: UsteerFleetNode[];
   issues: UsteerFleetIssue[];
+}
+
+// Fleet-wide topology map (#1230). TopologyNode (ports/wifi) is generated
+// from the Go struct the local endpoint returns; this wrapper tags each
+// fleet member the same way UsteerFleetNode does.
+export interface TopologyFleetNode {
+  id: string;
+  name: string;
+  address?: string;
+  local: boolean;
+  reachable: boolean;
+  error?: string;
+  node?: TopologyNode;
+}
+
+export interface FleetTopologyReport {
+  nodes: TopologyFleetNode[];
 }
 
 export interface UsteerSettings {
