@@ -737,6 +737,71 @@ export const demoDiscoveredFleet: T.DiscoveredFleetPeer[] = [
   { id: "ap-jardin", name: "ap-jardin", version: "0.1.2", address: "192.168.8.4", port: 8090, seen_at: new Date().toISOString() },
 ];
 
+// Fleet-wide topology map (#1230). Same three nodes as demoFleet (gateway +
+// ap-atico + switch-garaje), with ports and wireless networks instead of
+// version/update status. The guest and IoT clients are split into their own
+// network group even though the gateway broadcasts them from the same radio
+// as the main LAN, which is the whole point of the feature.
+export const demoTopology: T.FleetTopologyReport = {
+  nodes: [
+    {
+      id: "local", name: "casa", local: true, reachable: true,
+      node: {
+        role: "router",
+        ports: [
+          { name: "lan1", up: true, devices: [
+            { mac: "70:2A:D5:44:09:E1", name: "TV Samsung Salón" },
+            { mac: "00:11:32:9A:BC:10", name: "NAS" },
+          ] },
+          { name: "lan2", up: true, devices: [] },
+          { name: "lan3", up: false, devices: [] },
+        ],
+        wifi: [
+          { ssid: "casa", band: "5g", group: "main", clients: [
+            { mac: "9C:B6:D0:12:AB:77", name: "Pixel 8 Pro (Marta)", signal: -52 },
+            { mac: "F0:18:98:5A:31:C2", name: "MacBook Air (Nacho)", signal: -47 },
+          ] },
+          { ssid: "casa", band: "2g", group: "main", clients: [] },
+          { ssid: "casa-iot", band: "2g", group: "iot", clients: [
+            { mac: "B4:E6:2D:90:14:07", name: "Echo Dot Cocina", signal: -61 },
+            { mac: "C8:2B:96:33:77:19", name: "Impresora HP", signal: -72 },
+            { mac: "DC:A6:32:08:51:90", name: "Robot aspiradora", signal: -69 },
+          ] },
+          { ssid: "casa-invitados", band: "2g", group: "guest", clients: [
+            { mac: "FA:22:9C:71:08:55", name: "Galaxy Tab S9 (invitados)", signal: -66 },
+          ] },
+        ],
+      },
+    },
+    {
+      id: "ap-atico", name: "ap-atico", address: "192.168.8.2", local: false, reachable: true,
+      node: {
+        role: "ap",
+        ports: [],
+        wifi: [
+          { ssid: "casa", band: "2g", group: "main", clients: [
+            { mac: "AE:4D:71:02:CC:63", name: "Switch Nintendo (Marta)", signal: -58 },
+          ] },
+          { ssid: "casa-invitados", band: "2g", group: "guest", clients: [] },
+        ],
+      },
+    },
+    {
+      id: "switch-garaje", name: "switch-garaje", address: "192.168.8.3", local: false, reachable: true,
+      node: {
+        role: "switch",
+        ports: [
+          { name: "lan1", up: true, devices: [{ mac: "4C:11:AE:90:7B:02", name: "Cámara garaje" }] },
+          { name: "lan2", up: true, devices: [{ mac: "4C:11:AE:90:7B:08", name: "NVR" }] },
+          { name: "lan3", up: false, devices: [] },
+          { name: "lan4", up: false, devices: [] },
+        ],
+        wifi: [],
+      },
+    },
+  ],
+};
+
 export const demoLanServices: T.LanServicesProbe = {
   services: [
     { id: "jellyfin", name: "Jellyfin", kind: "jellyfin", host: "nas", port: 8096, scheme: "http", alias: "jellyfin", enabled: true, ok: true, latency_ms: 12, http_status: 200, resolved_ip: "192.168.8.10" },

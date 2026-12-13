@@ -40,6 +40,7 @@ const StoragePage = lazy(() => import("../pages/Storage").then(m => ({ default: 
 import { SelfUpdateDialog } from "../components/system/SelfUpdateDialog";
 const ProtectionPage = lazy(() => import("../pages/Protection").then(m => ({ default: m.ProtectionPage })));
 const MeshPage = lazy(() => import("../pages/Mesh").then(m => ({ default: m.MeshPage })));
+const TopologyPage = lazy(() => import("../pages/Topology").then(m => ({ default: m.TopologyPage })));
 const DdnsPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.DdnsPage })));
 const LanServicesPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.LanServicesPage })));
 const QualityPage = lazy(() => import("../pages/ServicePages").then(m => ({ default: m.QualityPage })));
@@ -64,6 +65,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   banip: ShieldBan,
   upnp: ArrowLeftRight,
   ports: ArrowLeftRight,
+  topology: Network,
   forwards: Forward,
   diagnostics: Activity,
   repeater: Radio,
@@ -700,6 +702,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "fleet" && (
         <FleetPage />
       )}
+      {activePage === "topology" && <TopologyPage />}
       {activePage === "storage" && (
         <StoragePage />
       )}
