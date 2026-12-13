@@ -6,7 +6,7 @@ import type { FleetTopologyReport } from "../types";
 import { Button, Card, EmptyState, Pill, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { TopologyMap } from "../components/topology/TopologyMap";
-import { BAND_HEX, COLOR, layoutTopology } from "../components/topology/model";
+import { BAND_HEX, COLOR, type Band, layoutTopology } from "../components/topology/model";
 
 /**
  * Fleet topology (#1230): the whole fleet on one map, with cabling and
@@ -79,7 +79,7 @@ export function TopologyPage() {
             <div className="overflow-x-auto -mx-1 px-1">
               <TopologyMap layout={layout} />
             </div>
-            <Legend />
+            <Legend bands={layout.bands_used} />
           </>
         )}
       </Card>
@@ -103,14 +103,22 @@ export function TopologyPage() {
 
 /** Legend: the mapping from style to meaning, always on screen. Same colour
  *  code as the map, so it never depends on remembering it. */
-function Legend() {
+function Legend({ bands }: { bands: Band[] }) {
   const { t } = useTranslation();
+  // Only the bands the fleet actually uses: a legend line for 6 GHz on a
+  // network without radios there is noise.
+  const bandItems = bands
+    .filter((b) => b !== "unknown")
+    .map((b) => ({
+      key: `band-${b}`,
+      label: b === "2g" ? t("topology.legend.wifi24") : b === "5g" ? t("topology.legend.wifi5") : t("topology.legend.wifi6"),
+      color: BAND_HEX[b],
+      dash: "7 5",
+    }));
   const items = [
     { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dash: undefined },
-    { key: "wifi24", label: t("topology.legend.wifi24"), color: BAND_HEX["2g"], dash: "7 5" },
-    { key: "wifi5", label: t("topology.legend.wifi5"), color: BAND_HEX["5g"], dash: "7 5" },
+    ...bandItems,
     { key: "uplink", label: t("topology.legend.uplink"), color: COLOR.info, dash: "2 6" },
-    { key: "weak", label: t("topology.legend.weak"), color: COLOR.warn, dash: undefined },
   ];
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">

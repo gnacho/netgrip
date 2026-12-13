@@ -811,7 +811,7 @@ export interface TopologyWifiClient {
 
 export interface TopologyWifiNetwork {
   ssid: string;
-  band: "2g" | "5g";
+  band: "2g" | "5g" | "6g" | "unknown";
   group: "main" | "guest" | "iot";
   clients: TopologyWifiClient[];
 }

@@ -762,6 +762,9 @@ export const demoTopology: T.FleetTopologyReport = {
             { mac: "F0:18:98:5A:31:C2", name: "MacBook Air (Nacho)", signal: -47 },
           ] },
           { ssid: "casa", band: "2g", group: "main", clients: [] },
+          { ssid: "casa", band: "6g", group: "main", clients: [
+            { mac: "8C:85:90:2E:41:7A", name: "Portátil 6E (Nacho)", signal: -49 },
+          ] },
           { ssid: "casa-iot", band: "2g", group: "iot", clients: [
             { mac: "B4:E6:2D:90:14:07", name: "Echo Dot Cocina", signal: -61 },
             { mac: "C8:2B:96:33:77:19", name: "Impresora HP", signal: -72 },

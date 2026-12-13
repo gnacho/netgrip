@@ -33,9 +33,11 @@ type TopologyWifiClient struct {
 // purpose: the map draws a 2.4 GHz uplink and a 5 GHz uplink as different
 // links, not one generic "wifi" line.
 type TopologyWifiNetwork struct {
-	SSID    string               `json:"ssid"`
-	Band    string               `json:"band" tsenum:"2g|5g"`
-	Group   string               `json:"group" tsenum:"main|guest|iot"`
+	SSID  string `json:"ssid"`
+	// Band is 2g, 5g, 6g, or "unknown" when the driver does not say: never
+	// guessed, so the map can draw a band-less network without lying.
+	Band    string `json:"band" tsenum:"2g|5g|6g|unknown"`
+	Group   string `json:"group" tsenum:"main|guest|iot"`
 	Clients []TopologyWifiClient `json:"clients"`
 }
 
@@ -65,6 +67,23 @@ type TopologyNode struct {
 	Role  string                `json:"role" tsenum:"router|ap|switch"`
 	Ports []TopologyPort        `json:"ports"`
 	Wifi  []TopologyWifiNetwork `json:"wifi"`
+}
+
+// normBand narrows the band a radio reports to the four values the map knows
+// how to draw. OpenWrt reports 2g/5g/6g; anything else (an old driver, an
+// empty config section) becomes "unknown" instead of being folded into a
+// band it may not be, which would colour it wrong.
+func normBand(band string) string {
+	switch strings.ToLower(strings.TrimSpace(band)) {
+	case "2g", "2.4g", "2.4ghz":
+		return "2g"
+	case "5g", "5ghz":
+		return "5g"
+	case "6g", "6ghz":
+		return "6g"
+	default:
+		return "unknown"
+	}
 }
 
 // classifyWifiSection groups a wifi-iface UCI section by the kind of
@@ -127,7 +146,7 @@ func topologyWifi() []TopologyWifiNetwork {
 			}
 			net := TopologyWifiNetwork{
 				SSID:    iface.SSID,
-				Band:    radio.Band,
+				Band:    normBand(radio.Band),
 				Group:   classifyWifiSection(iface.RFaceName),
 				Clients: []TopologyWifiClient{},
 			}

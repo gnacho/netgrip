@@ -19,6 +19,23 @@ func TestClassifyWifiSectionGroupsByTheSectionThatCreatedIt(t *testing.T) {
 	}
 }
 
+func TestNormBandNeverInventsABand(t *testing.T) {
+	cases := map[string]string{
+		"2g":   "2g",
+		"5g":   "5g",
+		"6g":   "6g",
+		"5GHz": "5g",
+		"":     "unknown",
+		"60g":  "unknown",
+		"foo":  "unknown",
+	}
+	for in, want := range cases {
+		if got := normBand(in); got != want {
+			t.Fatalf("normBand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestProbeTopologyNeverReturnsNilSlices(t *testing.T) {
 	node := ProbeTopology()
 	if node.Ports == nil {

@@ -3,18 +3,21 @@ import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { EthernetPort, Network, Radio, Router, Wifi } from "lucide-react";
 import { deviceTypeIcon } from "../clients/catalog";
-import type { Layout, NodeRole, TopoChip, TopoLink, TopoNetBlock, TopoNode, TopoPortBlock } from "./model";
-import { CHIP_LAYOUT, COLOR, bandColor, truncate } from "./model";
+import type {
+  Band, Layout, NodeRole, TopoBandRow, TopoChip, TopoLink, TopoNetGroup, TopoNode, TopoPortRow, TopoSection,
+} from "./model";
+import { BAND_HEX, BAND_LABEL, COLOR, ROW_LABEL_W, bandColor, truncate } from "./model";
 
 /**
- * The fleet topology map (#1230), drawn with NetPulse's visual language: a
- * round node per device with a status ring, one square chip per client with
- * its device icon and a band badge, links coloured by medium (green cable,
- * orange 2.4 GHz, cyan 5 GHz), and a travelling dot on every live link.
+ * The fleet topology map (#1230), drawn with NetPulse's visual language.
  *
- * SVG only, no animation library: NetGrip does not ship one and the movement
- * here is a dot along a path, which SMIL does without a runtime. Reduced
- * motion turns the dots off and keeps the map static.
+ * The member sits on top; under it the two columns of its own traffic — cable
+ * on the left, Wi-Fi on the right — and inside Wi-Fi the main network first
+ * (one row per band, each band in its own colour) followed by the extra SSIDs
+ * the member broadcasts.
+ *
+ * SVG only, no animation library: the movement here is a dot along a path,
+ * which SMIL does without a runtime. Reduced motion parks the dots.
  */
 export function TopologyMap({ layout }: { layout: Layout }) {
   const { t } = useTranslation();
@@ -55,38 +58,30 @@ export function TopologyMap({ layout }: { layout: Layout }) {
           y={b.y}
           width={b.w}
           height={b.h}
-          rx={14}
+          rx={16}
           fill={b.alt ? "var(--color-fill)" : "var(--color-surface)"}
-          opacity={b.alt ? 0.9 : 0.6}
+          opacity={b.alt ? 0.9 : 0.55}
         />
       ))}
 
-      {/* Column headers: the network kinds are places, not colours. */}
-      {layout.headers.map((h) => (
-        <text
-          key={`h-${h.group}`}
-          x={h.x}
-          y={18}
-          fill="var(--color-faint)"
-          fontSize={10}
-          fontWeight={700}
-          letterSpacing="0.08em"
-        >
-          {t(h.labelKey).toUpperCase()}
-        </text>
-      ))}
-
-      {/* Links under the boxes. */}
       {layout.links.map((l) => (
         <LinkPath key={l.key} link={l} reduce={reduce} />
       ))}
 
+      {layout.sections.map((s) => (
+        <Section key={s.key} section={s} />
+      ))}
+
       {layout.ports.map((p) => (
-        <PortBlock key={p.key} block={p} />
+        <PortRow key={p.key} row={p} />
       ))}
 
       {layout.nets.map((n) => (
-        <NetBlock key={n.key} block={n} showOwner={layout.multi} />
+        <NetGroup key={n.key} group={n} showOwner={layout.multi} />
+      ))}
+
+      {layout.bandRows.map((b) => (
+        <BandRow key={b.key} row={b} />
       ))}
 
       {layout.nodes.map((n) => (
@@ -100,10 +95,6 @@ export function TopologyMap({ layout }: { layout: Layout }) {
   );
 }
 
-function linkStroke(link: TopoLink) {
-  return link.stroke;
-}
-
 function LinkPath({ link, reduce }: { link: TopoLink; reduce: boolean }) {
   const id = `topo-link-${link.key}`;
   return (
@@ -112,7 +103,7 @@ function LinkPath({ link, reduce }: { link: TopoLink; reduce: boolean }) {
         id={id}
         d={link.d}
         fill="none"
-        stroke={linkStroke(link)}
+        stroke={link.stroke}
         strokeWidth={link.tone === "uplink" ? 1.2 : 1.7}
         strokeLinecap="round"
         strokeDasharray={link.dash}
@@ -121,7 +112,7 @@ function LinkPath({ link, reduce }: { link: TopoLink; reduce: boolean }) {
       {!reduce &&
         link.packets > 0 &&
         Array.from({ length: link.packets }, (_, i) => (
-          <circle key={i} r={2.6} fill={linkStroke(link)} opacity={0.95}>
+          <circle key={i} r={2.6} fill={link.stroke} opacity={0.95}>
             <animateMotion
               dur={`${link.dur}s`}
               begin={`${-(link.dur / link.packets) * i}s`}
@@ -153,7 +144,6 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
 
   return (
     <g transform={`translate(${node.x} ${node.y})`}>
-      {/* Gateway halo, the same pulse NetPulse puts behind its main unit. */}
       {isGateway && (
         <circle r={node.r + 12} fill={COLOR.accent} opacity={0.08}>
           {!reduce && <animate attributeName="opacity" values="0.07;0.2;0.07" dur="6s" repeatCount="indefinite" />}
@@ -185,7 +175,7 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
         stroke="var(--color-surface)"
         strokeWidth={3}
       >
-        {truncate(node.name, 18)}
+        {truncate(node.name, 20)}
       </text>
       <text
         y={node.r + 30}
@@ -196,109 +186,124 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
         stroke="var(--color-surface)"
         strokeWidth={3}
       >
-        {truncate(sub, 22)}
+        {truncate(sub, 24)}
       </text>
     </g>
   );
 }
 
-function PortBlock({ block }: { block: TopoPortBlock }) {
+function Section({ section }: { section: TopoSection }) {
   const { t } = useTranslation();
-  const tone = block.up ? COLOR.ok : "var(--color-faint)";
+  const label = section.kind === "cable" ? t("topology.section.cable") : t("topology.section.wifi");
+  const Icon: LucideIcon = section.kind === "cable" ? EthernetPort : Wifi;
+  const tone = section.kind === "cable" ? COLOR.ok : BAND_HEX["5g"];
   return (
     <g>
       <rect
-        x={block.x}
-        y={block.y}
-        width={block.w}
-        height={block.h}
-        rx={10}
+        x={section.x}
+        y={section.y}
+        width={section.w}
+        height={section.h}
+        rx={12}
         fill="var(--color-surface)"
         stroke="var(--color-border)"
       />
-      <EthernetPort x={block.x + 8} y={block.y + 5} width={11} height={11} style={{ color: tone }} aria-hidden />
-      <text x={block.x + 23} y={block.y + 14} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
-        {block.name}
-      </text>
-      {block.count === 0 ? (
-        <text x={block.x + 8} y={block.y + 30} fontSize={9.5} fill="var(--color-faint)">
-          {t("topology.noDevices")}
-        </text>
-      ) : (
-        <>
-          <text x={block.x + block.w - 8} y={block.y + 14} textAnchor="end" fontSize={9.5} fill="var(--color-faint)">
-            {block.count}
-          </text>
-          <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
-        </>
-      )}
-    </g>
-  );
-}
-
-/** Thin spine that ties the chips of a block together, so they read as "all
- *  of these hang from that port / that network" without a line each. */
-function Spine({ x, y0, rows, rowH }: { x: number; y0: number; rows: number; rowH: number }) {
-  if (rows < 1) return null;
-  return (
-    <line
-      x1={x}
-      y1={y0}
-      x2={x}
-      y2={y0 + 8 + (rows - 1) * rowH}
-      stroke="var(--color-border-strong)"
-      strokeWidth={1}
-      opacity={0.8}
-    />
-  );
-}
-
-function NetBlock({ block, showOwner }: { block: TopoNetBlock; showOwner: boolean }) {
-  const { t } = useTranslation();
-  const accent = bandColor(block.band, false);
-  return (
-    <g>
-      <rect
-        x={block.x}
-        y={block.y}
-        width={block.w}
-        height={block.h}
-        rx={10}
-        fill="var(--color-surface)"
-        stroke="var(--color-border)"
-      />
-      <rect x={block.x} y={block.y + 4} width={3} height={block.h - 8} rx={1.5} fill={accent} />
-      <Radio x={block.x + 10} y={block.y + 5} width={11} height={11} style={{ color: accent }} aria-hidden />
-      <text x={block.x + 25} y={block.y + 14} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
-        {truncate(block.ssid, 17)}
-      </text>
-      <BandBadge x={block.x + 25 + Math.min(block.ssid.length, 17) * 6 + 8} y={block.y + 13} band={block.band} />
-      {showOwner && (
-        <text x={block.x + block.w - 8} y={block.y + 14} textAnchor="end" fontSize={9} fill="var(--color-faint)">
-          {truncate(block.owner, 12)}
-        </text>
-      )}
-      {block.count === 0 ? (
-        <text x={block.x + 12} y={block.y + 32} fontSize={9.5} fill="var(--color-faint)">
-          {t("topology.noClients")}
-        </text>
-      ) : (
-        <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
-      )}
-    </g>
-  );
-}
-
-/** Band pill, same shape as NetPulse's chip badge: colour + band, always. */
-function BandBadge({ x, y, band }: { x: number; y: number; band: "2g" | "5g" }) {
-  const color = bandColor(band, false);
-  const label = band === "5g" ? "5G" : "2.4G";
-  const w = band === "5g" ? 17 : 26;
-  return (
-    <g>
-      <rect x={x} y={y - 7} width={w} height={11} rx={5.5} fill={color} opacity={0.14} />
-      <text x={x + w / 2} y={y + 1.2} textAnchor="middle" fontSize={8} fontWeight={800} fill={color} letterSpacing="0.02em">
+      <circle cx={section.x + 16} cy={section.y + 15} r={9} fill={tone} opacity={0.14} />
+      <Icon x={section.x + 10} y={section.y + 9} width={12} height={12} style={{ color: tone }} aria-hidden />
+      <text x={section.x + 32} y={section.y + 18} fontSize={11} fontWeight={700} fill="var(--color-text)">
         {label}
+      </text>
+      <text x={section.x + section.w - 10} y={section.y + 18} textAnchor="end" fontSize={9.5} fill="var(--color-faint)">
+        {section.count === 0
+          ? t("topology.none")
+          : t("topology.clientsCount", { count: section.count })}
+      </text>
+      <line
+        x1={section.x + 8}
+        y1={section.y + SECTION_RULE}
+        x2={section.x + section.w - 8}
+        y2={section.y + SECTION_RULE}
+        stroke="var(--color-border)"
+        strokeWidth={1}
+      />
+    </g>
+  );
+}
+const SECTION_RULE = 24;
+
+function PortRow({ row }: { row: TopoPortRow }) {
+  const { t } = useTranslation();
+  const tone = row.up ? COLOR.ok : "var(--color-faint)";
+  return (
+    <g>
+      <EthernetPort x={row.x + 12} y={row.y + 5} width={12} height={12} style={{ color: tone }} aria-hidden />
+      <text x={row.x + 30} y={row.y + 15} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
+        {row.name}
+      </text>
+      <text x={row.x + ROW_LABEL_W - 6} y={row.y + 15} textAnchor="end" fontSize={9.5} fill="var(--color-faint)">
+        {row.count === 0 ? t("topology.none") : row.count}
+      </text>
+    </g>
+  );
+}
+
+function NetGroup({ group, showOwner }: { group: TopoNetGroup; showOwner: boolean }) {
+  const { t } = useTranslation();
+  const tone = group.group === "main" ? COLOR.accent : group.group === "guest" ? COLOR.warn : COLOR.tunnel;
+  // One soft box per SSID: the extra networks are separate places, not just
+  // another line inside the Wi-Fi column.
+  return (
+    <g>
+      <rect
+        x={group.x + 6}
+        y={group.y - 2}
+        width={group.w - 12}
+        height={group.h - 2}
+        rx={9}
+        fill={group.primary ? "var(--color-surface)" : "var(--color-fill)"}
+      />
+      <rect x={group.x + 6} y={group.y - 2} width={3} height={group.h - 2} rx={1.5} fill={tone} opacity={0.75} />
+      <Radio x={group.x + 16} y={group.y + 3} width={11} height={11} style={{ color: tone }} aria-hidden />
+      <text x={group.x + 31} y={group.y + 12} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
+        {truncate(group.ssid, 24)}
+      </text>
+      <GroupTag
+        x={group.x + 36 + Math.min(group.ssid.length, 24) * 5.9}
+        y={group.y + 11}
+        label={t(`topology.group.${group.group}`)}
+        color={tone}
+      />
+      {showOwner && (
+        <text x={group.x + group.w - 10} y={group.y + 12} textAnchor="end" fontSize={9} fill="var(--color-faint)">
+          {truncate(group.owner, 14)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+function GroupTag({ x, y, label, color }: { x: number; y: number; label: string; color: string }) {
+  const w = label.length * 5.2 + 12;
+  return (
+    <g>
+      <rect x={x} y={y - 8} width={w} height={12} rx={6} fill={color} opacity={0.14} />
+      <text x={x + w / 2} y={y + 1.2} textAnchor="middle" fontSize={8} fontWeight={800} fill={color} letterSpacing="0.02em">
+        {label.toUpperCase()}
+      </text>
+    </g>
+  );
+}
+
+function BandRow({ row }: { row: TopoBandRow }) {
+  const color = BAND_HEX[row.band];
+  return (
+    <g>
+      <rect x={row.x + ROW_LABEL_W - 4} y={row.y + 2} width={3} height={row.h - 10} rx={1.5} fill={color} />
+      <text x={row.x + 12} y={row.y + 15} fontSize={9.5} fontWeight={700} fill={color}>
+        {BAND_LABEL[row.band]}
+      </text>
+      <text x={row.x + 12} y={row.y + 27} fontSize={9} fill="var(--color-faint)">
+        {row.count}
       </text>
     </g>
   );
@@ -334,12 +339,12 @@ function Chip({ chip }: { chip: TopoChip }) {
           cx={half - 2}
           cy={half - 2}
           r={3.8}
-          fill={bandColor(chip.band, chip.weak)}
+          fill={bandColor(chip.band as Band, chip.weak)}
           stroke="var(--color-surface)"
           strokeWidth={1.4}
         />
       )}
-      <title>{`${chip.name}${chip.weak ? " · señal débil" : ""}`}</title>
+      <title>{chip.name}</title>
     </g>
   );
 }

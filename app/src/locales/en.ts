@@ -623,6 +623,10 @@ export default {
   topology: {
     title: "Network map",
     refresh: "Refresh",
+    section: { cable: "Cable", wifi: "Wi-Fi" },
+    none: "none",
+    clientsCount_one: "{{count}} client",
+    clientsCount_other: "{{count}} clients",
     mapLabel: "Map of the fleet and its clients",
     thisDevice: "This device",
     unreachable: "Unreachable",
@@ -638,7 +642,7 @@ export default {
     moreClients_one: "+{{count}} more",
     moreClients_other: "+{{count}} more",
     group: {
-      main: "Main network",
+      main: "Main",
       guest: "Guest",
       iot: "IoT",
     },
@@ -646,6 +650,7 @@ export default {
       cable: "Cable",
       wifi24: "2.4 GHz",
       wifi5: "5 GHz",
+      wifi6: "6 GHz",
       uplink: "Fleet uplink (unknown)",
       weak: "Weak signal",
     },
@@ -761,7 +766,7 @@ export default {
     },
     topology: {
       title: "Network map",
-      body: "One picture of every NetGrip device in the fleet and the clients each one reports. Cabling, 2.4 GHz and 5 GHz are drawn as different lines, and wireless clients sit in separate columns by the kind of network they are on: main, guest or IoT. The line between two devices is not derived from data, so it is drawn as an uplink of unknown kind instead of guessed.",
+      body: "One picture of every NetGrip device in the fleet. Each device sits on top, then its wired clients and its Wi-Fi clients in two columns: inside Wi-Fi, one row per band (2.4, 5 and 6 GHz, each in its own colour) for the main network, followed by any extra SSID the device broadcasts, so guests and IoT are in their own box and not mixed in. The line between two devices is not derived from any read, so it is drawn as an uplink of unknown kind instead of guessed.",
     },
     topologyUnreachable: {
       title: "Devices that did not answer",

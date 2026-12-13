@@ -623,6 +623,10 @@ export default {
   topology: {
     title: "Mapa de red",
     refresh: "Actualizar",
+    section: { cable: "Cable", wifi: "Wi-Fi" },
+    none: "nada",
+    clientsCount_one: "{{count}} cliente",
+    clientsCount_other: "{{count}} clientes",
     mapLabel: "Mapa de la flota y sus clientes",
     thisDevice: "Este equipo",
     unreachable: "No responde",
@@ -638,7 +642,7 @@ export default {
     moreClients_one: "+{{count}} más",
     moreClients_other: "+{{count}} más",
     group: {
-      main: "Red principal",
+      main: "Principal",
       guest: "Invitados",
       iot: "IoT",
     },
@@ -646,6 +650,7 @@ export default {
       cable: "Cable",
       wifi24: "2,4 GHz",
       wifi5: "5 GHz",
+      wifi6: "6 GHz",
       uplink: "Enlace de flota (sin dato)",
       weak: "Señal débil",
     },
@@ -761,7 +766,7 @@ export default {
     },
     topology: {
       title: "Mapa de red",
-      body: "Una sola imagen con todos los equipos NetGrip de la flota y los clientes que reporta cada uno. El cableado, los 2,4 GHz y los 5 GHz se dibujan como líneas distintas, y los clientes wifi van en columnas separadas según el tipo de red en el que están: principal, invitados o IoT. La línea entre dos equipos no sale de ningún dato, así que se dibuja como un enlace de tipo desconocido en vez de suponerlo.",
+      body: "Una sola imagen con todos los equipos NetGrip de la flota. Cada equipo va arriba y debajo sus clientes cableados y sus clientes wifi en dos columnas: dentro de wifi, una fila por banda (2,4, 5 y 6 GHz, cada una con su color) para la red principal, y después los SSID adicionales que emita el equipo, así los invitados y el IoT tienen su propia caja y no se mezclan. La línea entre dos equipos no sale de ningún dato, así que se dibuja como un enlace de tipo desconocido en vez de suponerlo.",
     },
     topologyUnreachable: {
       title: "Equipos que no respondieron",
