@@ -945,6 +945,10 @@ export default {
       body: "Guest, IoT, Kids and Servers are starting points: they set the VLAN number, the subnet and whether it reaches the internet. Picking one opens the form already filled, and any value can be changed before saving.",
     },
     diagnostics: {
+      fleetRoaming: {
+        title: "Roaming between nodes",
+        body: "Compares the fleet nodes with this router: whether they see each other on the same network, have roaming running and share the same settings. A drifted node is a warning and can be matched from Wi-Fi.",
+      },
       title: "Network diagnostics",
       body: "These tests run from the device itself. Ping measures latency, traceroute shows the path, DNS lookup resolves names, and the port test checks whether a service responds.",
     },
@@ -3050,6 +3054,7 @@ export default {
     wan: "Internet (WAN)",
     dns: "DNS",
     ntp: "Time (NTP)",
+    fleet_roaming: "Roaming between nodes",
     ntpApprox: "approximate",
     ok: "OK",
     fail: "Fail",

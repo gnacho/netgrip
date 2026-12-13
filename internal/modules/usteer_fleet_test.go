@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const testUsteerShow = `usteer.@usteer[0]=usteer
@@ -266,5 +268,178 @@ func TestFetchUsteerPeerReportsOldPanels(t *testing.T) {
 	}
 	if !strings.Contains(got.Error, "update this node first") {
 		t.Fatalf("mensaje poco claro: %q", got.Error)
+	}
+}
+
+func TestUsteerDrift(t *testing.T) {
+	ref := &UsteerProfile{
+		Aggressiveness:      2,
+		BandSteeringMinSNR:  -55,
+		RoamScanSNR:         -65,
+		SignalDiffThreshold: 8,
+		SSIDList:            []string{"temiscira", "invitados"},
+	}
+	same := &UsteerProfile{
+		Aggressiveness:      2,
+		BandSteeringMinSNR:  -55,
+		RoamScanSNR:         -65,
+		SignalDiffThreshold: 8,
+		SSIDList:            []string{"invitados", "temiscira"},
+	}
+	if got := usteerDrift(ref, same); len(got) != 0 {
+		t.Fatalf("same setup should not drift (list order is not a change): %v", got)
+	}
+
+	other := *same
+	other.RoamScanSNR = -75
+	other.Aggressiveness = 1
+	other.SSIDList = []string{"temiscira"}
+	got := usteerDrift(ref, &other)
+	want := []string{"aggressiveness", "roam_scan_snr", "ssid_list"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("drift = %v, want %v", got, want)
+	}
+}
+
+func TestFleetRoamingCheckNeedsAFleet(t *testing.T) {
+	resetUsteerPreflightCache()
+	defer resetUsteerPreflightCache()
+
+	// Only this node: no row at all, there is nothing to steer between.
+	if _, ok := fleetRoamingCheck(); ok {
+		t.Fatal("a single node must not emit a roaming check")
+	}
+}
+
+func TestFleetRoamingCheckReportsDriftAsInfo(t *testing.T) {
+	resetUsteerPreflightCache()
+	defer resetUsteerPreflightCache()
+
+	local := UsteerFleetNode{ID: "local", Name: "casa", Local: true, Reachable: true}
+	peer := UsteerFleetNode{
+		ID: "n2", Name: "AP salón", Address: "192.168.8.2",
+		Reachable: true,
+		Drift:     []string{"aggressiveness", "roam_scan_snr"},
+	}
+	fleetPreflightCache.store(UsteerFleetReport{Nodes: []UsteerFleetNode{local, peer}, OK: true})
+
+	check, ok := fleetRoamingCheck()
+	if !ok {
+		t.Fatal("expected a check for a fleet with a second node")
+	}
+	if check.OK || !check.Info {
+		t.Fatalf("drift is a warning, not an error: %+v", check)
+	}
+	if !strings.Contains(check.Detail, "AP salón") || !strings.Contains(check.Detail, "roaming threshold") {
+		t.Fatalf("detail should name the node and the field: %q", check.Detail)
+	}
+}
+
+func TestFleetRoamingCheckTreatsAnErrorAsFault(t *testing.T) {
+	resetUsteerPreflightCache()
+	defer resetUsteerPreflightCache()
+
+	local := UsteerFleetNode{ID: "local", Name: "casa", Local: true, Reachable: true}
+	peer := UsteerFleetNode{ID: "n2", Name: "AP salón", Address: "192.168.8.2"}
+	fleetPreflightCache.store(UsteerFleetReport{
+		Nodes:  []UsteerFleetNode{local, peer},
+		Issues: []UsteerFleetIssue{{Code: "node-unreachable", Severity: "error", NodeID: "n2", Detail: "AP salón: dial tcp: i/o timeout"}},
+	})
+
+	check, ok := fleetRoamingCheck()
+	if !ok {
+		t.Fatal("expected a check")
+	}
+	if check.OK || check.Info {
+		t.Fatalf("an unreachable node is a fault, not a warning: %+v", check)
+	}
+}
+
+func TestUsteerPreflightCacheServesWhileRefreshing(t *testing.T) {
+	var calls int32
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	c := &usteerPreflightCache{
+		ttl: time.Minute,
+		run: func() (UsteerFleetReport, error) {
+			atomic.AddInt32(&calls, 1)
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-release
+			return UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "fresh", Local: true, Reachable: true}}}, nil
+		},
+	}
+
+	// A fresh cache answers with what it has and does not touch the network.
+	c.store(UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "cached", Local: true, Reachable: true}}})
+	if got := c.get(); got == nil || got.Nodes[0].ID != "cached" {
+		t.Fatalf("fresh cache should serve itself, got %+v", got)
+	}
+	if n := atomic.LoadInt32(&calls); n != 0 {
+		t.Fatalf("fresh cache started %d refreshes, want 0", n)
+	}
+
+	// A stale cache still answers immediately, with the old data, and starts
+	// exactly one refresh even if asked several times while it is in flight.
+	c.mu.Lock()
+	c.at = time.Now().Add(-2 * time.Minute)
+	c.mu.Unlock()
+	if got := c.get(); got == nil || got.Nodes[0].ID != "cached" {
+		t.Fatalf("stale cache should answer with what it has, got %+v", got)
+	}
+	<-started
+	c.get()
+	c.get()
+	if n := atomic.LoadInt32(&calls); n != 1 {
+		t.Fatalf("refresh ran %d times, want 1", n)
+	}
+
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		got := c.get()
+		if got != nil && got.Nodes[0].ID == "fresh" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("refresh never populated the cache: %+v", got)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestUsteerPreflightCacheIgnoresARefreshStartedBeforeAReset(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	c := &usteerPreflightCache{
+		ttl: time.Minute,
+		run: func() (UsteerFleetReport, error) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-release
+			return UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "old", Local: true, Reachable: true}}}, nil
+		},
+	}
+
+	c.store(UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "old", Local: true, Reachable: true}}})
+	c.mu.Lock()
+	c.at = time.Now().Add(-2 * time.Minute)
+	c.mu.Unlock()
+	c.get()
+	<-started
+
+	// The fleet changed while the refresh was running: the answer belongs to
+	// the old fleet and must not overwrite the new one.
+	c.reset()
+	c.store(UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "new", Local: true, Reachable: true}}})
+	close(release)
+	time.Sleep(50 * time.Millisecond)
+
+	if got := c.get(); got == nil || got.Nodes[0].ID != "new" {
+		t.Fatalf("an in-flight refresh overwrote a newer answer: %+v", got)
 	}
 }

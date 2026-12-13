@@ -86,9 +86,15 @@ func SaveFleetConfig(cfg FleetConfig) error {
 	return SaveFleetConfigFromBytes(data)
 }
 
-// SaveFleetConfigFromBytes writes raw fleet JSON to the current path.
+// SaveFleetConfigFromBytes writes raw fleet JSON to the current path. The
+// cached preflight belongs to the previous fleet, so it is dropped here rather
+// than serving comparisons against nodes that are no longer configured.
 func SaveFleetConfigFromBytes(data []byte) error {
-	return os.WriteFile(fleetConfigPath, data, 0600)
+	if err := os.WriteFile(fleetConfigPath, data, 0600); err != nil {
+		return err
+	}
+	resetUsteerPreflightCache()
+	return nil
 }
 
 func AddFleetNode(node FleetNode) error {

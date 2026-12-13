@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, RefreshCw, Users, XCircle } from "lucide-react";
 import { api } from "../../api";
-import type { UsteerFleetNode, UsteerFleetReport, UsteerProfile } from "../../types";
+import type { UsteerFleetNode, UsteerFleetReport } from "../../types";
 import { Button, Card, Pill, SkeletonRows, useToast } from "../ui";
 
 /**
@@ -16,24 +16,15 @@ import { Button, Card, Pill, SkeletonRows, useToast } from "../ui";
  * El "gateway" es el nodo local: su perfil es la referencia. Con un solo nodo
  * (o sin flota configurada) la tarjeta lo dice y no inventa comparaciones.
  */
-const DRIFT_FIELDS: { key: keyof UsteerProfile; labelKey: string }[] = [
-  { key: "aggressiveness", labelKey: "aps.fieldAggressiveness" },
-  { key: "band_steering_min_snr", labelKey: "aps.fieldBandSnr" },
-  { key: "roam_scan_snr", labelKey: "aps.fieldRoamScan" },
-  { key: "signal_diff_threshold", labelKey: "aps.fieldSignalDiff" },
-];
-
-function drifts(ref: UsteerProfile | undefined, node: UsteerProfile | undefined): string[] {
-  if (!ref || !node) return [];
-  const out: string[] = [];
-  for (const f of DRIFT_FIELDS) {
-    if (ref[f.key] !== node[f.key]) out.push(f.labelKey);
-  }
-  const a = [...(ref.ssid_list ?? [])].sort().join(",");
-  const b = [...(node.ssid_list ?? [])].sort().join(",");
-  if (a !== b) out.push("aps.fieldSsids");
-  return out;
-}
+// Drift comes from the backend as stable keys (the same comparison feeds the
+// alert bell), so here it is only labelled.
+const DRIFT_LABELS: Record<string, string> = {
+  aggressiveness: "aps.fieldAggressiveness",
+  band_steering_min_snr: "aps.fieldBandSnr",
+  roam_scan_snr: "aps.fieldRoamScan",
+  signal_diff_threshold: "aps.fieldSignalDiff",
+  ssid_list: "aps.fieldSsids",
+};
 
 export function NetworkStatusCard({ index = 1 }: { index?: number }) {
   const { t } = useTranslation();
@@ -101,7 +92,7 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
 
   // The backend's ok only covers its own findings; a node drifting from the
   // reference is ours, so the headline counts it too.
-  const anyDrift = others.some((n) => drifts(reference, n.profile).length > 0);
+  const anyDrift = others.some((n) => (n.drift?.length ?? 0) > 0);
   const allOk = report.ok && !anyDrift;
 
   return (
@@ -120,7 +111,7 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
         {report.nodes.map((node) => {
           const nodeIssues = report.issues.filter((i) => i.node_id === node.id);
           const globalIssues = report.issues.filter((i) => !i.node_id);
-          const nodeDrift = node.local ? [] : drifts(reference, node.profile);
+          const nodeDrift = node.local ? [] : (node.drift ?? []);
           const ok = node.reachable && nodeIssues.length === 0 && nodeDrift.length === 0 && globalIssues.length === 0;
           return (
             <div key={node.id} className="flex flex-wrap items-start gap-2 py-2.5 first:pt-0 last:pb-0">
@@ -141,7 +132,7 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
                 ))}
                 {nodeDrift.length > 0 && (
                   <p className="text-caption text-warn">
-                    {t("aps.drift", { fields: nodeDrift.map((k) => t(k)).join(", ") })}
+                    {t("aps.drift", { fields: nodeDrift.map((k) => t(DRIFT_LABELS[k] ?? k)).join(", ") })}
                   </p>
                 )}
                 {ok && <p className="text-caption text-muted">{t("aps.matches")}</p>}
