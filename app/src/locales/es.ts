@@ -46,6 +46,17 @@ export default {
     consequence: "Si sales ahora, este formulario pierde lo que has cambiado y no se aplicará nada al router.",
     discard: "Salir sin guardar",
   },
+  palette: {
+    open: "Buscar (Ctrl+K)",
+    title: "Buscar en el panel",
+    placeholder: "¿A dónde quieres ir? Prueba «dhcp», «puertos», «horarios»…",
+    results: "Resultados",
+    hint: "↑↓ para moverte, Enter para abrir, Esc para cerrar.",
+    empty: "Ninguna página coincide. Prueba con otra palabra: «vpn», «trafico», «backup».",
+    action: "acción",
+    actionTheme: "Cambiar entre tema claro y oscuro",
+    actionSettings: "Abrir Ajustes",
+  },
   nav: {
     logout: "Salir",
     refresh: "Refrescar",

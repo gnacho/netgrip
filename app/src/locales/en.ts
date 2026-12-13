@@ -46,6 +46,17 @@ export default {
     consequence: "Leaving now drops the edits in this form and nothing is applied to the router.",
     discard: "Leave without saving",
   },
+  palette: {
+    open: "Search (Ctrl+K)",
+    title: "Search the panel",
+    placeholder: "Where do you want to go? Try \"dhcp\", \"ports\", \"schedule\"…",
+    results: "Results",
+    hint: "↑↓ to move, Enter to open, Esc to close.",
+    empty: "No page matches. Try another word: \"vpn\", \"traffic\", \"backup\".",
+    action: "action",
+    actionTheme: "Switch between light and dark",
+    actionSettings: "Open Settings",
+  },
   nav: {
     logout: "Log out",
     refresh: "Refresh",
