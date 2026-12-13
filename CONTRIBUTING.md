@@ -27,6 +27,28 @@ npm ci
 npm run build
 ```
 
+### Working against a lab device
+
+Bench routers sit on one switch and their addresses come from DHCP, so the
+box answering an address today may not be the one that answered it last week.
+Before a script or a manual session sends a `sysupgrade`, a `uci commit` or a
+reboot to a device, identify it:
+
+```bash
+ci/bench-check.sh <alias>
+```
+
+It reads `ci/bench-devices.conf` (one pipe-separated row per device: alias,
+address, SSH host key fingerprint, model, target, interface), then checks, all
+read only, that the route goes out the expected interface, that the SSH host
+key matches the recorded fingerprint, and that the device reports the expected
+model and target. A mismatch is a refusal with both values, not a warning. A
+device missing from the inventory is refused too: an empty field skips a check,
+a wrong one fails it.
+
+Record the host key while you know which device it is:
+`ssh-keyscan -t ed25519 <address> | ssh-keygen -lf - -E sha256`.
+
 ## Ground rules for code
 
 - **Reads are cheap, forks are not.** The panel is polled every few seconds
