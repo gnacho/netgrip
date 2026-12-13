@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, CheckCircle2, TriangleAlert, X, XCircle } from "lucide-react";
+import { Bell, CheckCircle2, TriangleAlert, Wand2, X, XCircle } from "lucide-react";
 import { api } from "../api";
+import { settingsFromProfile } from "../lib/usteerSettings";
 import type { SelfTestResult } from "../types";
+import { useToast } from "./ui";
 
 /**
  * Alertas de la barra superior. Una campana con el número de avisos de salud de
@@ -29,12 +31,20 @@ function loadDismissed(): Record<string, string> {
 }
 function alertId(a: Alert): string { return a.key; }
 
+// Where fixing an alert actually happens, when it is not the general health
+// page. fleet_roaming's home is the roaming card, not the diagnostics tab.
+const ALERT_LINK: Partial<Record<string, string>> = {
+  fleet_roaming: "#/mesh",
+};
+
 export function AlertBell() {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<SelfTestResult>();
   const rootRef = useRef<HTMLSpanElement>(null);
   const [dismissed, setDismissed] = useState<Record<string, string>>(() => loadDismissed());
+  const [matching, setMatching] = useState(false);
 
   const load = useCallback(() => {
     api.selftest().then(setResult).catch(() => { /* keep the last known state */ });
@@ -73,6 +83,37 @@ export function AlertBell() {
   const recall = () => {
     setDismissed({});
     try { localStorage.removeItem(DISMISS_KEY); } catch { /* ignore */ }
+  };
+
+  // Matches every drifted node to this router in one go, from the alert
+  // itself. It asks for a live preflight (not the cache) because it is a
+  // deliberate click, not a poll, and the fresh node list is what decides
+  // who gets the push; the fleet apply underneath is the same the status
+  // card uses, just scoped to all drifted nodes instead of one.
+  const matchAll = async () => {
+    setMatching(true);
+    try {
+      const report = await api.fleetUsteerPreflight();
+      const local = report.nodes.find((n) => n.local)?.profile;
+      const drifted = report.nodes.filter((n) => !n.local && (n.drift?.length ?? 0) > 0);
+      if (!local || drifted.length === 0) {
+        push({ tone: "ok", text: t("alerts.nothingToMatch") });
+        return;
+      }
+      const res = await api.fleetUsteerApply(drifted.map((n) => n.id), settingsFromProfile(local));
+      const failed = res.results.filter((r) => !r.ok).length;
+      push({
+        tone: failed === 0 ? "ok" : "danger",
+        text: failed === 0
+          ? t("alerts.matchedAll", { count: drifted.length })
+          : t("alerts.matchedSome", { ok: drifted.length - failed, total: drifted.length }),
+      });
+      load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : t("aps.adoptFailed") });
+    } finally {
+      setMatching(false);
+    }
   };
 
   const critical = alerts.filter((a) => a.critical).length;
@@ -123,7 +164,13 @@ export function AlertBell() {
               </p>
             ) : (
               <ul className="max-h-72 divide-y divide-border/50 overflow-y-auto">
-                {alerts.map((a) => (
+                {alerts.map((a) => {
+                  const link = ALERT_LINK[a.key];
+                  // Offering to match every node only makes sense for the
+                  // drift case: a node that is down or has usteer stopped
+                  // needs fixing there, not a settings push.
+                  const canMatchAll = a.key === "fleet_roaming" && !a.critical;
+                  return (
                   <li key={a.key} className="flex items-start gap-2 px-3 py-2">
                     {a.critical
                       ? <XCircle size={15} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
@@ -131,6 +178,27 @@ export function AlertBell() {
                     <div className="min-w-0 flex-1">
                       <p className="text-small font-medium">{t(`diagnostics.${a.key}`)}</p>
                       {a.detail && <p className="truncate text-caption text-muted" title={a.detail}>{a.detail}</p>}
+                      {(link || canMatchAll) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+                          {link && (
+                            <a href={link} onClick={() => setOpen(false)}
+                              className="text-caption text-accent ring-focus hover:underline">
+                              {t("alerts.viewHere")}
+                            </a>
+                          )}
+                          {canMatchAll && (
+                            <button
+                              type="button"
+                              onClick={() => void matchAll()}
+                              disabled={matching}
+                              className="inline-flex items-center gap-1 text-caption text-accent ring-focus hover:underline disabled:opacity-60"
+                            >
+                              <Wand2 size={12} aria-hidden="true" />
+                              {matching ? t("alerts.matching") : t("alerts.matchAll")}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -146,7 +214,8 @@ export function AlertBell() {
                       <X size={14} aria-hidden="true" />
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
 
