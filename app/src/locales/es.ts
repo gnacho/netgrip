@@ -773,7 +773,7 @@ export default {
     },
     topology: {
       title: "Mapa de red",
-      body: "Una sola imagen con todos los equipos NetGrip de la flota: el router arriba y, debajo, una tarjeta por cada cosa que expone cada equipo. Primero sus bocas de red, después una tarjeta por SSID, así los invitados y el IoT tienen su propia tarjeta y no se mezclan con la red principal. Cada cliente wifi lleva el color de su banda: naranja 2,4 GHz, cian 5 GHz, fucsia 6 GHz. El enlace entre dos equipos no sale de ningún dato, así que el mapa lo dice en vez de suponer si es cable o radio.",
+      body: "Una sola imagen con todos los equipos NetGrip de la flota. Cada equipo sale con sus bocas de red y sus redes wifi repartidas por tipo: principal, invitados e IoT, cada una en su columna. Solo el cable se dibuja como línea, de la boca a su equipo. Las redes wifi no se conectan con líneas: su banda se lee en el color del icono, de la etiqueta y del punto de cada cliente (naranja 2,4 GHz, cian 5 GHz, fucsia 6 GHz). El enlace entre dos equipos no sale de ningún dato, así que el mapa lo dice en vez de suponer si es cable o radio.",
     },
     topologyUnreachable: {
       title: "Equipos que no respondieron",

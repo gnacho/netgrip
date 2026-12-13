@@ -773,7 +773,7 @@ export default {
     },
     topology: {
       title: "Network map",
-      body: "One picture of every NetGrip device in the fleet: the router on top, and under it one card per thing each device exposes. Its wired ports come first, then one card per SSID, so guests and IoT are in their own card and not mixed into the main network. Every Wi-Fi client carries the colour of the band it is on: orange 2.4 GHz, cyan 5 GHz, fuchsia 6 GHz. The link between two devices is not derived from any read, so the map says so instead of guessing whether it is a cable or a radio.",
+      body: "One picture of every NetGrip device in the fleet. Each device is drawn with its wired ports and its Wi-Fi networks split by kind: main, guest and IoT, each in its own column. Only a cable is drawn as a line, from the port to its device. Wi-Fi networks are never joined with lines: the band is read from the colour of the icon, the tag and each client's dot (orange 2.4 GHz, cyan 5 GHz, fuchsia 6 GHz). The link between two devices is not derived from any read, so the map says so instead of guessing whether it is a cable or a radio.",
     },
     topologyUnreachable: {
       title: "Devices that did not answer",

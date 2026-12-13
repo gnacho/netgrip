@@ -9,11 +9,9 @@ import { TopologyMap } from "../components/topology/TopologyMap";
 import { BAND_HEX, COLOR, type Band, layoutTopology } from "../components/topology/model";
 
 /**
- * Fleet topology (#1230): the whole fleet on one map. Each member shows its
- * wired ports and its Wi-Fi apart, every band in its own colour (2.4, 5 and
- * 6 GHz), and each extra SSID in its own box, so guests and IoT are separate
- * places instead of one pile. Nothing is joined with a line: the map says
- * where things are, it does not claim a cable that was never read.
+ * Fleet topology (#1230): the whole fleet on one map, wired ports joined to
+ * their device with a cable and wireless clients grouped by the kind of
+ * network they are on. Wi-Fi is told by colour, never by a line.
  *
  * Read-only: it draws what every node reports about itself and never guesses
  * the link between two nodes, so nothing here can change a router.
@@ -103,10 +101,11 @@ export function TopologyPage() {
 }
 
 /** Legend: the mapping from style to meaning, always on screen. Same colour
- *  code as the map, so it never depends on remembering it. */
+ *  code as the map, so it never depends on remembering it. Bands are dots
+ *  because no band is drawn as a line: only cables and the fleet uplink are. */
 function Legend({ bands }: { bands: Band[] }) {
   const { t } = useTranslation();
-  // Only the bands the fleet actually uses: a legend line for 6 GHz on a
+  // Only the bands the fleet actually uses: a legend entry for 6 GHz on a
   // network without radios there is noise.
   const bandItems = bands
     .filter((b) => b !== "unknown")
@@ -114,23 +113,30 @@ function Legend({ bands }: { bands: Band[] }) {
       key: `band-${b}`,
       label: b === "2g" ? t("topology.legend.wifi24") : b === "5g" ? t("topology.legend.wifi5") : t("topology.legend.wifi6"),
       color: BAND_HEX[b],
-      dash: "7 5",
+      dot: true,
+      dash: undefined as string | undefined,
     }));
   const items = [
-    { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dash: undefined },
+    { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dot: false, dash: undefined as string | undefined },
     ...bandItems,
+    { key: "uplink", label: t("topology.legend.uplink"), color: COLOR.info, dot: false, dash: "2 6" },
+    { key: "weak", label: t("topology.legend.weak"), color: COLOR.warn, dot: true, dash: undefined as string | undefined },
   ];
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
       {items.map((it) => (
         <span key={it.key} className="flex items-center gap-1.5 text-small text-muted">
           <svg width="26" height="8" aria-hidden="true">
-            <line
-              x1="0" y1="4" x2="26" y2="4"
-              stroke={it.color} strokeWidth="1.8"
-              strokeDasharray={it.dash}
-              strokeLinecap="round"
-            />
+            {it.dot ? (
+              <circle cx="13" cy="4" r="3.4" fill={it.color} />
+            ) : (
+              <line
+                x1="0" y1="4" x2="26" y2="4"
+                stroke={it.color} strokeWidth="1.8"
+                strokeDasharray={it.dash}
+                strokeLinecap="round"
+              />
+            )}
           </svg>
           {it.label}
         </span>

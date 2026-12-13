@@ -3,16 +3,19 @@ import type { TopologyFleetNode, TopologyWifiNetwork } from "../../types";
 /**
  * Deterministic layout for the fleet topology map (#1230).
  *
- * Shape, as asked: the member sits on top, then two columns under it — the
- * wired side on the left, Wi-Fi on the right — and inside Wi-Fi, the main
- * network first (one row per band, each band with its own colour) followed by
- * the extra SSIDs when the member broadcasts any. A guest or IoT network is
- * therefore its own box in its own place, not a colour buried in one pile.
+ * The scheme is NetGrip's own: one row per fleet member and wireless clients
+ * grouped in columns by the kind of network they are on (main, guest, IoT),
+ * so a guest device is in a different place and not merely a different colour
+ * in the same pile.
  *
- * Visual language is NetPulse's map: a round node with its status ring and
- * halo, one square chip per client with its device icon and a band badge,
- * link colours by medium (green cable, orange 2.4 GHz, cyan 5 GHz, fuchsia
- * 6 GHz) and a travelling dot on every live link.
+ * The visual language is NetPulse's topology map: round router nodes with the
+ * status ring, one square chip per client with its device icon and a band
+ * badge, and a travelling packet dot on the links that exist. Same details on
+ * purpose, so the two maps read the same way.
+ *
+ * Only cables are drawn. A line into a Wi-Fi block reads as a cable towards a
+ * network that is wireless by definition, and the panel never read that link:
+ * the band is told by the colour of the badge and the block, not by a line.
  *
  * Everything is computed, never simulated: the same fleet always draws the
  * same picture.
@@ -38,7 +41,8 @@ export const COLOR = {
 } as const;
 
 /** One colour family per band so they differ at a glance and nothing else on
- *  the map uses them: orange 2.4, cyan 5, fuchsia 6, slate when unknown. */
+ *  the map uses them: orange 2.4, cyan 5, fuchsia 6, slate when unknown.
+ *  Weak signal is always amber. */
 export const BAND_HEX: Record<Band, string> = {
   "2g": "#F97316",
   "5g": "#06B6D4",
@@ -46,6 +50,7 @@ export const BAND_HEX: Record<Band, string> = {
   unknown: "#94A3B8",
 };
 
+/** Short label for the chip badge and the block tag. */
 export const BAND_LABEL: Record<Band, string> = {
   "2g": "2.4G",
   "5g": "5G",
@@ -53,38 +58,43 @@ export const BAND_LABEL: Record<Band, string> = {
   unknown: "Wi-Fi",
 };
 
-const BAND_ORDER: Band[] = ["2g", "5g", "6g", "unknown"];
+/** Reading order, so the legend never reshuffles between loads. */
+export const BAND_ORDER: Band[] = ["2g", "5g", "6g", "unknown"];
 
 export function bandColor(band: Band, weak: boolean): string {
   return weak ? COLOR.warn : BAND_HEX[band];
 }
 
-/** Below this the chip badge turns amber, same threshold as the clients table. */
+/** Below this the link is drawn amber, same threshold the clients table uses. */
 const WEAK_SIGNAL = -72;
 
 export const VB_W = 1240;
-const MARGIN = 40;
-const COL_CABLE_X = MARGIN;
-const COL_CABLE_W = 540;
-const COL_WIFI_X = COL_CABLE_X + COL_CABLE_W + MARGIN;
-const COL_WIFI_W = VB_W - MARGIN - COL_WIFI_X;
-/** The member sits over the seam between the two columns. */
-const NODE_CX = VB_W / 2;
-const NODE_R = 30;
-const NODE_TOP = 40;
-/** Space between the node's label and the top of the columns. */
-const STACK_GAP = 48;
+export const LANE_W = 260;
 
+/** Columns for the network kinds, in reading order. */
+export const GROUP_COLUMNS: { group: WifiGroup; x: number; labelKey: string }[] = [
+  { group: "main", x: 470, labelKey: "topology.group.main" },
+  { group: "guest", x: 750, labelKey: "topology.group.guest" },
+  { group: "iot", x: 1030, labelKey: "topology.group.iot" },
+];
+
+const NODE_R = 30;
+const NODE_X = 84;
+const PORT_X = 190;
+/** Chips per row inside a block: (8 * (24 + 6)) + 2 * 11 = 262, fits a lane. */
+const CHIPS_PER_ROW = 8;
+const PORT_CHIPS_PER_ROW = 4;
 const CHIP_WIFI = 24;
 const CHIP_WIRED = 26;
 const CHIP_GAP = 6;
-const CELL = CHIP_WIFI + CHIP_GAP;
-const SECTION_HEAD = 24;
-const NET_HEAD = 20;
-const BAND_LABEL_W = 78;
-const ROW_PAD = 8;
-
-const chipsPerRow = (w: number) => Math.max(1, Math.floor((w - BAND_LABEL_W - ROW_PAD * 2) / CELL));
+const BLOCK_HEAD = 22;
+const ROW_H = CHIP_WIFI + 8;
+/** A port block only as wide as its chips: a fixed width left a dead half.
+ *  Empty ports still need room for "no devices", so they keep a floor. */
+const portWidth = (n: number) =>
+  n === 0 ? 118 : 14 + Math.min(n, PORT_CHIPS_PER_ROW) * (CHIP_WIRED + CHIP_GAP);
+const BAND_PAD_TOP = 44;
+const BAND_PAD_BOTTOM = 30;
 
 export interface BandRect {
   id: string;
@@ -106,21 +116,13 @@ export interface TopoNode {
   x: number;
   y: number;
   r: number;
+  /** Bottom of the label, under the circle (NetPulse AP rule: never sideways). */
+  labelY: number;
+  /** Networks + wired devices this node reports, for the label subtitle. */
   clients: number;
 }
 
-export interface TopoSection {
-  key: string;
-  nodeID: string;
-  kind: "cable" | "wifi";
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  count: number;
-}
-
-export interface TopoPortRow {
+export interface TopoPortBlock {
   key: string;
   nodeID: string;
   name: string;
@@ -130,27 +132,17 @@ export interface TopoPortRow {
   w: number;
   h: number;
   count: number;
+  /** Chip rows, so the render can draw the spine that ties them together. */
   rows: number;
 }
 
-export interface TopoNetGroup {
+export interface TopoNetBlock {
   key: string;
   nodeID: string;
   owner: string;
   ssid: string;
-  group: WifiGroup;
-  primary: boolean;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  count: number;
-}
-
-export interface TopoBandRow {
-  key: string;
-  nodeID: string;
   band: Band;
+  group: WifiGroup;
   x: number;
   y: number;
   w: number;
@@ -173,20 +165,39 @@ export interface TopoChip {
   y: number;
 }
 
+/**
+ * Only two things are drawn as a line: a cable to a port block, and the fleet
+ * uplink (medium unknown). Never Wi-Fi: a line into a wireless network claims
+ * a cable the panel did not read.
+ */
+export type LinkTone = "cable" | "uplink";
+
+export interface TopoLink {
+  key: string;
+  tone: LinkTone;
+  /** Ready-made SVG path. */
+  d: string;
+  stroke: string;
+  dash?: string;
+  /** Travelling dots: without traffic figures, one is the honest "alive". */
+  packets: number;
+  dur: number;
+}
+
 export interface Layout {
   width: number;
   height: number;
   nodes: TopoNode[];
   bands: BandRect[];
-  sections: TopoSection[];
-  ports: TopoPortRow[];
-  nets: TopoNetGroup[];
-  bandRows: TopoBandRow[];
+  ports: TopoPortBlock[];
+  nets: TopoNetBlock[];
   chips: TopoChip[];
+  links: TopoLink[];
+  headers: { group: WifiGroup; x: number; labelKey: string }[];
+  /** Bands the fleet really uses, in reading order: the legend only lists these. */
+  bands_used: Band[];
   empty: boolean;
   multi: boolean;
-  /** Bands actually present, so the legend never lists one the map lacks. */
-  bands_used: Band[];
 }
 
 /** Visible nodes: a fleet member the panel could not read still draws, so
@@ -195,35 +206,40 @@ function realNodes(report: { nodes: TopologyFleetNode[] }): TopologyFleetNode[] 
   return report.nodes.filter((n) => n.reachable || n.local);
 }
 
-/** Network kinds in reading order: main first, then the extra SSIDs. */
-const GROUP_ORDER: Record<WifiGroup, number> = { main: 0, guest: 1, iot: 2 };
+function curved(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  const dx = Math.max(24, Math.abs(to.x - from.x) * 0.4);
+  return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+}
+
 
 export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
   const nodes = realNodes(report);
   const out: Layout = {
     width: VB_W,
-    height: 200,
+    height: 140,
     nodes: [],
     bands: [],
-    sections: [],
     ports: [],
     nets: [],
-    bandRows: [],
     chips: [],
+    links: [],
+    headers: GROUP_COLUMNS.map((c) => ({ group: c.group, x: c.x, labelKey: c.labelKey })),
+    bands_used: [],
     empty: nodes.length === 0,
     multi: nodes.length > 1,
-    bands_used: [],
   };
   if (out.empty) {
     return out;
   }
 
-  const usedBands = new Set<Band>();
-  let y = 24;
+  let y = 26;
   let bandIndex = 0;
-
   for (const fleetNode of nodes) {
     const bandTop = y;
+    const nodeX = NODE_X + NODE_R;
+    const nodeY = bandTop + BAND_PAD_TOP + NODE_R;
+    const wifiClients = (fleetNode.node?.wifi ?? []).reduce((a, n) => a + n.clients.length, 0);
+    const wiredClients = (fleetNode.node?.ports ?? []).reduce((a, p) => a + p.devices.length, 0);
     const node: TopoNode = {
       id: fleetNode.id,
       name: fleetNode.name,
@@ -232,162 +248,114 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
       address: fleetNode.address,
       error: fleetNode.error,
       reachable: fleetNode.reachable,
-      x: NODE_CX,
-      y: bandTop + NODE_TOP,
+      x: nodeX,
+      y: nodeY,
       r: NODE_R,
-      clients: 0,
+      labelY: nodeY + NODE_R + 17,
+      clients: wifiClients + wiredClients,
     };
     out.nodes.push(node);
 
-    const stackTop = node.y + NODE_R + STACK_GAP;
-    const ports = fleetNode.node?.ports ?? [];
-    const nets = [...(fleetNode.node?.wifi ?? [])].sort(
-      (a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || a.ssid.localeCompare(b.ssid) || BAND_ORDER.indexOf(a.band) - BAND_ORDER.indexOf(b.band),
-    );
-    const primarySSID = (nets.find((n) => n.group === "main") ?? nets[0])?.ssid ?? "";
-    const wiredCount = ports.reduce((a, p) => a + p.devices.length, 0);
-    const wifiCount = nets.reduce((a, n) => a + n.clients.length, 0);
-    node.clients = wiredCount + wifiCount;
+    const from = { x: node.x + NODE_R, y: node.y };
 
-    // ---- Columns ----------------------------------------------------------
-    // A member with nothing on one side does not get an empty box: the other
-    // column takes the whole width instead.
-    const hasWifi = nets.length > 0;
-    const hasCable = ports.length > 0 || !hasWifi;
-    const cableX = COL_CABLE_X;
-    const cableW = hasCable && hasWifi ? COL_CABLE_W : VB_W - 2 * MARGIN;
-    const wifiX = hasCable && hasWifi ? COL_WIFI_X : MARGIN;
-    const wifiW = hasCable && hasWifi ? COL_WIFI_W : VB_W - 2 * MARGIN;
-
-    const cable: TopoSection = {
-      key: `${fleetNode.id}-cable`,
-      nodeID: fleetNode.id,
-      kind: "cable",
-      x: cableX,
-      y: stackTop,
-      w: cableW,
-      h: 0,
-      count: wiredCount,
-    };
-    let cy = cable.y + SECTION_HEAD;
-    for (const port of ports) {
-      const per = chipsPerRow(cable.w);
-      const rows = Math.max(1, Math.ceil(port.devices.length / per));
-      const h = rows * CELL + 6;
-      const row: TopoPortRow = {
-        key: `${cable.key}-${port.name}`,
+    // Wired side: one block per physical port, chips of its devices inside.
+    let blockY = bandTop + BAND_PAD_TOP;
+    for (const port of fleetNode.node?.ports ?? []) {
+      const rows = Math.ceil(port.devices.length / PORT_CHIPS_PER_ROW);
+      const h = port.devices.length === 0 ? BLOCK_HEAD + 16 : BLOCK_HEAD + rows * ROW_H + 6;
+      const block: TopoPortBlock = {
+        key: `${fleetNode.id}-port-${port.name}`,
         nodeID: fleetNode.id,
         name: port.name,
         up: port.up,
-        x: cable.x,
-        y: cy,
-        w: cable.w,
+        x: PORT_X,
+        y: blockY,
+        w: portWidth(port.devices.length),
         h,
         count: port.devices.length,
-        rows,
+        rows: Math.max(1, rows),
       };
-      out.ports.push(row);
+      out.ports.push(block);
+      out.links.push({
+        key: `${block.key}-link`,
+        tone: "cable",
+        d: curved(from, { x: block.x, y: block.y + BLOCK_HEAD / 2 }),
+        stroke: COLOR.ok,
+        packets: 1,
+        dur: 5.5,
+      });
       port.devices.forEach((dev, i) => {
-        const col = i % per;
-        const r = Math.floor(i / per);
+        const col = i % PORT_CHIPS_PER_ROW;
+        const row = Math.floor(i / PORT_CHIPS_PER_ROW);
         out.chips.push({
-          key: `${row.key}-${dev.mac}`,
+          key: `${block.key}-${dev.mac}`,
           mac: dev.mac,
           name: dev.name || dev.mac,
           kind: dev.kind ?? "",
           wired: true,
-          band: "unknown",
+          band: "2g",
           weak: false,
           size: CHIP_WIRED,
-          x: cable.x + BAND_LABEL_W + ROW_PAD + col * CELL + CHIP_WIRED / 2,
-          y: cy + r * CELL + CHIP_WIRED / 2 + 3,
+          x: block.x + 7 + col * (CHIP_WIRED + CHIP_GAP) + CHIP_WIRED / 2,
+          y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIRED / 2 + 2,
         });
       });
-      cy += h;
+      blockY += h + 10;
     }
-    cable.h = cy - cable.y + (ports.length === 0 ? 18 : 6);
-    if (hasCable) out.sections.push(cable);
 
-    // ---- Wi-Fi column -----------------------------------------------------
-    const wifi: TopoSection = {
-      key: `${fleetNode.id}-wifi`,
-      nodeID: fleetNode.id,
-      kind: "wifi",
-      x: wifiX,
-      y: stackTop,
-      w: wifiW,
-      h: 0,
-      count: wifiCount,
-    };
-    let wy = wifi.y + SECTION_HEAD;
-    let lastSSID = "";
-    let openGroup: TopoNetGroup | undefined;
-    for (const net of nets) {
-      const band = net.band as Band;
-      usedBands.add(band);
-      if (net.ssid !== lastSSID) {
-        if (openGroup) openGroup.h = wy - openGroup.y;
-        lastSSID = net.ssid;
-        const groupCount = nets.filter((n) => n.ssid === net.ssid).reduce((a, n) => a + n.clients.length, 0);
-        openGroup = {
-          key: `${wifi.key}-${net.ssid}`,
+    // Wireless side: one block per SSID per radio, stacked in its lane.
+    const lanes: Record<WifiGroup, TopologyWifiNetwork[]> = { main: [], guest: [], iot: [] };
+    for (const net of fleetNode.node?.wifi ?? []) {
+      lanes[net.group]?.push(net);
+    }
+    let tallest = blockY;
+    for (const column of GROUP_COLUMNS) {
+      let laneY = bandTop + BAND_PAD_TOP;
+      for (const net of lanes[column.group] ?? []) {
+        const rows = Math.max(1, Math.ceil(net.clients.length / CHIPS_PER_ROW));
+        const h = BLOCK_HEAD + rows * ROW_H + 6;
+        const block: TopoNetBlock = {
+          key: `${fleetNode.id}-${net.band}-${column.group}-${net.ssid}`,
           nodeID: fleetNode.id,
           owner: fleetNode.name,
           ssid: net.ssid,
+          band: net.band,
           group: net.group,
-          primary: net.ssid === primarySSID,
-          x: wifi.x,
-          y: wy,
-          w: wifi.w,
-          h: NET_HEAD,
-          count: groupCount,
+          x: column.x,
+          y: laneY,
+          w: LANE_W,
+          h,
+          count: net.clients.length,
+          rows,
         };
-        out.nets.push(openGroup);
-        wy += NET_HEAD;
-      }
-      const per = chipsPerRow(wifi.w);
-      const rows = Math.max(1, Math.ceil(net.clients.length / per));
-      const h = rows * CELL + 4;
-      const bandRow: TopoBandRow = {
-        key: `${wifi.key}-${net.ssid}-${band}`,
-        nodeID: fleetNode.id,
-        band,
-        x: wifi.x,
-        y: wy,
-        w: wifi.w,
-        h,
-        count: net.clients.length,
-        rows,
-      };
-      out.bandRows.push(bandRow);
-      net.clients.forEach((c, i) => {
-        const col = i % per;
-        const r = Math.floor(i / per);
-        out.chips.push({
-          key: `${bandRow.key}-${c.mac}`,
-          mac: c.mac,
-          name: c.name || c.mac,
-          kind: c.kind ?? "",
-          wired: false,
-          band,
-          weak: (c.signal ?? 0) < WEAK_SIGNAL,
-          size: CHIP_WIFI,
-          x: wifi.x + BAND_LABEL_W + ROW_PAD + col * CELL + CHIP_WIFI / 2,
-          y: wy + r * CELL + CHIP_WIFI / 2 + 2,
+        out.nets.push(block);
+        net.clients.forEach((c, i) => {
+          const col = i % CHIPS_PER_ROW;
+          const row = Math.floor(i / CHIPS_PER_ROW);
+          out.chips.push({
+            key: `${block.key}-${c.mac}`,
+            mac: c.mac,
+            name: c.name || c.mac,
+            kind: c.kind ?? "",
+            wired: false,
+            band: net.band,
+            weak: (c.signal ?? 0) < WEAK_SIGNAL,
+            size: CHIP_WIFI,
+            x: block.x + 10 + col * (CHIP_WIFI + CHIP_GAP) + CHIP_WIFI / 2,
+            y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIFI / 2 + 2,
+          });
         });
-      });
-      wy += h;
+        laneY += h + 10;
+        tallest = Math.max(tallest, laneY - 10);
+      }
     }
-    if (openGroup) openGroup.h = wy - openGroup.y;
-    wifi.h = wy - wifi.y + (nets.length === 0 ? 18 : 8);
-    if (hasWifi) out.sections.push(wifi);
 
-    const bottom = Math.max(hasCable ? cable.y + cable.h : 0, hasWifi ? wifi.y + wifi.h : 0);
-    const bandH = bottom - bandTop + 26;
+    const bottom = Math.max(tallest, blockY - 10, node.labelY + 16);
+    const bandH = bottom - bandTop + BAND_PAD_BOTTOM;
     out.bands.push({
       id: fleetNode.id,
       x: 20,
-      y: bandTop - 12,
+      y: bandTop - 10,
       w: VB_W - 40,
       h: bandH,
       alt: bandIndex % 2 === 1,
@@ -396,16 +364,36 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
     y = bandTop + bandH;
   }
 
-  out.bands_used = BAND_ORDER.filter((b) => usedBands.has(b));
+  // Fleet uplinks: joined to the gateway through the left margin, so "this
+  // box reached that one" is readable without pretending to know the medium.
+  const gateway = out.nodes.find((n) => n.role === "router") ?? out.nodes[0];
+  if (gateway) {
+    for (const n of out.nodes) {
+      if (n.id === gateway.id) continue;
+      out.links.push({
+        key: `uplink-${n.id}`,
+        tone: "uplink",
+        d: `M ${gateway.x - gateway.r} ${gateway.y} C 34 ${gateway.y}, 34 ${n.y}, ${n.x - n.r} ${n.y}`,
+        stroke: COLOR.info,
+        dash: "2 6",
+        packets: 1,
+        dur: 7,
+      });
+    }
+  }
+
+  const seen = new Set<Band>();
+  for (const net of out.nets) seen.add(net.band);
+  out.bands_used = BAND_ORDER.filter((b) => seen.has(b));
+
   out.height = y + 16;
   return out;
 }
+
+/** Geometry the render needs to tie chips to their block. */
+export const CHIP_LAYOUT = { wifi: CHIP_WIFI, wired: CHIP_WIRED, gap: CHIP_GAP, head: BLOCK_HEAD, row: ROW_H };
 
 /** Keeps one line inside its box: SVG text has no ellipsis of its own. */
 export function truncate(s: string, n: number): string {
   return s.length <= n ? s : `${s.slice(0, n - 1)}…`;
 }
-
-/** Geometry the render needs to place labels next to a band row. */
-export const ROW_LABEL_W = BAND_LABEL_W;
-export const ROW_CHIP_CELL = CELL;
