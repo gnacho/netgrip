@@ -627,6 +627,13 @@ export default {
     none: "nada",
     clientsCount_one: "{{count}} cliente",
     clientsCount_other: "{{count}} clientes",
+    role: { router: "Router", ap: "Punto de acceso", switch: "Switch" },
+    nothingReported: "Este equipo no reportó nada",
+    portsLinked: "{{used}} de {{total}} bocas enlazadas",
+    bandsMixed: "Varias bandas",
+    legendTitle: "Leyenda",
+    uplinkNote: "Los demás equipos se dibujan al lado del router: el panel no sabe si su enlace es cable o radio.",
+    band: { "2g": "2,4 GHz", "5g": "5 GHz", "6g": "6 GHz", unknown: "Banda desconocida" },
     mapLabel: "Mapa de la flota y sus clientes",
     thisDevice: "Este equipo",
     unreachable: "No responde",
@@ -766,7 +773,7 @@ export default {
     },
     topology: {
       title: "Mapa de red",
-      body: "Una sola imagen con todos los equipos NetGrip de la flota. Cada equipo va arriba y debajo sus clientes cableados y sus clientes wifi en dos columnas: dentro de wifi, una fila por banda (2,4, 5 y 6 GHz, cada una con su color) para la red principal, y después los SSID adicionales que emita el equipo, así los invitados y el IoT tienen su propia caja y no se mezclan. La línea entre dos equipos no sale de ningún dato, así que se dibuja como un enlace de tipo desconocido en vez de suponerlo.",
+      body: "Una sola imagen con todos los equipos NetGrip de la flota: el router arriba y, debajo, una tarjeta por cada cosa que expone cada equipo. Primero sus bocas de red, después una tarjeta por SSID, así los invitados y el IoT tienen su propia tarjeta y no se mezclan con la red principal. Cada cliente wifi lleva el color de su banda: naranja 2,4 GHz, cian 5 GHz, fucsia 6 GHz. El enlace entre dos equipos no sale de ningún dato, así que el mapa lo dice en vez de suponer si es cable o radio.",
     },
     topologyUnreachable: {
       title: "Equipos que no respondieron",

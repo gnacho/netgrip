@@ -750,28 +750,28 @@ export const demoTopology: T.FleetTopologyReport = {
         role: "router",
         ports: [
           { name: "lan1", up: true, devices: [
-            { mac: "70:2A:D5:44:09:E1", name: "TV Samsung Salón" },
-            { mac: "00:11:32:9A:BC:10", name: "NAS" },
+            { mac: "70:2A:D5:44:09:E1", ip: "192.168.8.131", name: "TV Samsung Salón" },
+            { mac: "00:11:32:9A:BC:10", ip: "192.168.8.10", name: "NAS" },
           ] },
           { name: "lan2", up: true, devices: [] },
           { name: "lan3", up: false, devices: [] },
         ],
         wifi: [
           { ssid: "casa", band: "5g", group: "main", clients: [
-            { mac: "9C:B6:D0:12:AB:77", name: "Pixel 8 Pro (Marta)", signal: -52 },
-            { mac: "F0:18:98:5A:31:C2", name: "MacBook Air (Nacho)", signal: -47 },
+            { mac: "9C:B6:D0:12:AB:77", ip: "192.168.8.112", name: "Pixel 8 Pro (Marta)", signal: -52 },
+            { mac: "F0:18:98:5A:31:C2", ip: "192.168.8.120", name: "MacBook Air (Nacho)", signal: -47 },
           ] },
           { ssid: "casa", band: "2g", group: "main", clients: [] },
           { ssid: "casa", band: "6g", group: "main", clients: [
-            { mac: "8C:85:90:2E:41:7A", name: "Portátil 6E (Nacho)", signal: -49 },
+            { mac: "8C:85:90:2E:41:7A", ip: "192.168.8.118", name: "Portátil 6E (Nacho)", signal: -49 },
           ] },
           { ssid: "casa-iot", band: "2g", group: "iot", clients: [
-            { mac: "B4:E6:2D:90:14:07", name: "Echo Dot Cocina", signal: -61 },
-            { mac: "C8:2B:96:33:77:19", name: "Impresora HP", signal: -72 },
-            { mac: "DC:A6:32:08:51:90", name: "Robot aspiradora", signal: -69 },
+            { mac: "B4:E6:2D:90:14:07", ip: "192.168.8.172", name: "Echo Dot Cocina", signal: -61 },
+            { mac: "C8:2B:96:33:77:19", ip: "192.168.8.180", name: "Impresora HP", signal: -72 },
+            { mac: "DC:A6:32:08:51:90", ip: "192.168.8.183", name: "Robot aspiradora", signal: -69 },
           ] },
           { ssid: "casa-invitados", band: "2g", group: "guest", clients: [
-            { mac: "FA:22:9C:71:08:55", name: "Galaxy Tab S9 (invitados)", signal: -66 },
+            { mac: "FA:22:9C:71:08:55", ip: "192.168.9.108", name: "Galaxy Tab S9 (invitados)", signal: -66 },
           ] },
         ],
       },
@@ -783,7 +783,7 @@ export const demoTopology: T.FleetTopologyReport = {
         ports: [],
         wifi: [
           { ssid: "casa", band: "2g", group: "main", clients: [
-            { mac: "AE:4D:71:02:CC:63", name: "Switch Nintendo (Marta)", signal: -58 },
+            { mac: "AE:4D:71:02:CC:63", ip: "192.168.8.141", name: "Switch Nintendo (Marta)", signal: -58 },
           ] },
           { ssid: "casa-invitados", band: "2g", group: "guest", clients: [] },
         ],
@@ -794,8 +794,8 @@ export const demoTopology: T.FleetTopologyReport = {
       node: {
         role: "switch",
         ports: [
-          { name: "lan1", up: true, devices: [{ mac: "4C:11:AE:90:7B:02", name: "Cámara garaje" }] },
-          { name: "lan2", up: true, devices: [{ mac: "4C:11:AE:90:7B:08", name: "NVR" }] },
+          { name: "lan1", up: true, devices: [{ mac: "4C:11:AE:90:7B:02", ip: "192.168.8.61", name: "Cámara garaje" }] },
+          { name: "lan2", up: true, devices: [{ mac: "4C:11:AE:90:7B:08", ip: "192.168.8.62", name: "NVR" }] },
           { name: "lan3", up: false, devices: [] },
           { name: "lan4", up: false, devices: [] },
         ],

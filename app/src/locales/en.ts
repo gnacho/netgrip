@@ -627,6 +627,13 @@ export default {
     none: "none",
     clientsCount_one: "{{count}} client",
     clientsCount_other: "{{count}} clients",
+    role: { router: "Router", ap: "Access point", switch: "Switch" },
+    nothingReported: "Nothing reported by this device",
+    portsLinked: "{{used}} of {{total}} ports linked",
+    bandsMixed: "Several bands",
+    legendTitle: "Legend",
+    uplinkNote: "Members other than the router are drawn beside it: the panel does not know whether their uplink is a cable or a radio.",
+    band: { "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz", unknown: "Unknown band" },
     mapLabel: "Map of the fleet and its clients",
     thisDevice: "This device",
     unreachable: "Unreachable",
@@ -766,7 +773,7 @@ export default {
     },
     topology: {
       title: "Network map",
-      body: "One picture of every NetGrip device in the fleet. Each device sits on top, then its wired clients and its Wi-Fi clients in two columns: inside Wi-Fi, one row per band (2.4, 5 and 6 GHz, each in its own colour) for the main network, followed by any extra SSID the device broadcasts, so guests and IoT are in their own box and not mixed in. The line between two devices is not derived from any read, so it is drawn as an uplink of unknown kind instead of guessed.",
+      body: "One picture of every NetGrip device in the fleet: the router on top, and under it one card per thing each device exposes. Its wired ports come first, then one card per SSID, so guests and IoT are in their own card and not mixed into the main network. Every Wi-Fi client carries the colour of the band it is on: orange 2.4 GHz, cyan 5 GHz, fuchsia 6 GHz. The link between two devices is not derived from any read, so the map says so instead of guessing whether it is a cable or a radio.",
     },
     topologyUnreachable: {
       title: "Devices that did not answer",

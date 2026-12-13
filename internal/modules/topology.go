@@ -21,6 +21,7 @@ const (
 type TopologyWifiClient struct {
 	MAC    string `json:"mac"`
 	Name   string `json:"name,omitempty"`
+	IP     string `json:"ip,omitempty"`
 	Signal int    `json:"signal,omitempty"`
 	// Kind is the device type the user assigned to this MAC (phone, laptop,
 	// tv...), empty when none: the panel falls back to guessing from the name
@@ -33,11 +34,11 @@ type TopologyWifiClient struct {
 // purpose: the map draws a 2.4 GHz uplink and a 5 GHz uplink as different
 // links, not one generic "wifi" line.
 type TopologyWifiNetwork struct {
-	SSID  string `json:"ssid"`
+	SSID string `json:"ssid"`
 	// Band is 2g, 5g, 6g, or "unknown" when the driver does not say: never
 	// guessed, so the map can draw a band-less network without lying.
-	Band    string `json:"band" tsenum:"2g|5g|6g|unknown"`
-	Group   string `json:"group" tsenum:"main|guest|iot"`
+	Band    string               `json:"band" tsenum:"2g|5g|6g|unknown"`
+	Group   string               `json:"group" tsenum:"main|guest|iot"`
 	Clients []TopologyWifiClient `json:"clients"`
 }
 
@@ -45,6 +46,7 @@ type TopologyWifiNetwork struct {
 type TopologyPortDevice struct {
 	MAC  string `json:"mac"`
 	Name string `json:"name,omitempty"`
+	IP   string `json:"ip,omitempty"`
 	Kind string `json:"kind,omitempty"`
 }
 
@@ -86,6 +88,44 @@ func normBand(band string) string {
 	}
 }
 
+// topologyIdentity is the name and address of one MAC, gathered once per
+// request: a name without an address makes a client list hard to match
+// against the clients table, and both come from reads this panel already
+// does for that table.
+type topologyIdentity struct {
+	name string
+	ip   string
+	kind string
+}
+
+// topologyIdentities resolves name, address and device type for the MACs a
+// map request will draw. Leases come first (they carry the name the user
+// recognises) and the ARP table fills the ones without a lease.
+func topologyIdentities() map[string]topologyIdentity {
+	out := map[string]topologyIdentity{}
+	meta := clientMeta()
+	leases, _, _ := leasesForClients()
+	for _, l := range leases {
+		mac := strings.ToLower(l.MAC)
+		id := out[mac]
+		id.name = l.Hostname
+		id.ip = l.IP
+		out[mac] = id
+	}
+	for mac, ip := range localArp() {
+		id := out[mac]
+		if id.ip == "" {
+			id.ip = ip
+			out[mac] = id
+		}
+	}
+	for mac, id := range out {
+		id.kind = meta[mac].DeviceType
+		out[mac] = id
+	}
+	return out
+}
+
 // classifyWifiSection groups a wifi-iface UCI section by the kind of
 // network it is.
 func classifyWifiSection(section string) string {
@@ -111,7 +151,7 @@ func ProbeTopology() TopologyNode {
 // topologyPorts reuses EthPorts (link state + FDB already read there) and
 // drops the WAN port, which is not part of the LAN map.
 func topologyPorts() []TopologyPort {
-	meta := clientMeta()
+	ids := topologyIdentities()
 	ports := EthPorts()
 	out := make([]TopologyPort, 0, len(ports))
 	for _, p := range ports {
@@ -121,10 +161,16 @@ func topologyPorts() []TopologyPort {
 		devices := make([]TopologyPortDevice, 0, len(p.Devices))
 		for _, d := range p.Devices {
 			mac := strings.ToLower(d.MAC)
+			id := ids[mac]
+			name := d.Name
+			if name == "" {
+				name = id.name
+			}
 			devices = append(devices, TopologyPortDevice{
 				MAC:  mac,
-				Name: d.Name,
-				Kind: meta[mac].DeviceType,
+				Name: name,
+				IP:   id.ip,
+				Kind: id.kind,
 			})
 		}
 		out = append(out, TopologyPort{Name: p.Name, Up: p.Up, Devices: devices})
@@ -135,8 +181,7 @@ func topologyPorts() []TopologyPort {
 // topologyWifi lists every AP interface this node has enabled, one entry
 // per radio even for the same SSID, with its associated stations.
 func topologyWifi() []TopologyWifiNetwork {
-	names := leaseNames()
-	meta := clientMeta()
+	ids := topologyIdentities()
 	radios, _ := ubus.DefaultBackend.WirelessStatus()
 	out := []TopologyWifiNetwork{}
 	for _, radio := range radios {
@@ -152,11 +197,13 @@ func topologyWifi() []TopologyWifiNetwork {
 			}
 			for _, wc := range iface.Clients {
 				mac := strings.ToLower(wc.MAC)
+				id := ids[mac]
 				net.Clients = append(net.Clients, TopologyWifiClient{
 					MAC:    mac,
-					Name:   names[mac],
+					Name:   id.name,
+					IP:     id.ip,
 					Signal: wc.Signal,
-					Kind:   meta[mac].DeviceType,
+					Kind:   id.kind,
 				})
 			}
 			out = append(out, net)

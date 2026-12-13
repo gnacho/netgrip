@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CloudOff, Network, RefreshCw } from "lucide-react";
+import { ChevronDown, CloudOff, Network, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import type { FleetTopologyReport } from "../types";
-import { Button, Card, EmptyState, Pill, SkeletonRows } from "../components/ui";
+import { Button, Card, EmptyState, HelpTip, Pill, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
-import { TopologyMap } from "../components/topology/TopologyMap";
-import { BAND_HEX, COLOR, type Band, layoutTopology } from "../components/topology/model";
+import { TopologyTree } from "../components/topology/TopologyTree";
+import { BAND_HEX, buildTopologyTree, type Band } from "../components/topology/model";
 
 /**
- * Fleet topology (#1230): the whole fleet on one map, with cabling and
- * wireless uplinks as different links (2.4 GHz and 5 GHz apart, because one
- * AP usually serves both) and wireless clients grouped by the kind of
- * network they are on.
+ * Fleet topology (#1230): the whole fleet as a tree of cards — the member on
+ * top, its wired and wireless clients under it, and every extra SSID in its
+ * own card, so guests and IoT are separate places.
  *
  * Read-only: it draws what every node reports about itself and never guesses
  * the link between two nodes, so nothing here can change a router.
@@ -22,6 +21,7 @@ export function TopologyPage() {
   const [report, setReport] = useState<FleetTopologyReport>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     setError(false);
@@ -34,6 +34,14 @@ export function TopologyPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // The tree is wider than the card on most screens: open it with the member
+  // centred, so the first thing on screen is the device the rest hangs from.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+  }, [report]);
 
   const refresh = async () => {
     setBusy(true);
@@ -56,33 +64,35 @@ export function TopologyPage() {
     return <Card index={0} icon={Network} title={t("topology.title")}><SkeletonRows rows={4} /></Card>;
   }
 
-  const layout = layoutTopology(report);
+  const tree = buildTopologyTree(report);
   const unreachable = report.nodes.filter((n) => !n.reachable);
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
-      <Card
-        index={0}
-        icon={Network}
-        title={t("topology.title")}
-        help="topology"
-        action={
-          <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => void refresh()} loading={busy}>
-            {t("topology.refresh")}
-          </Button>
-        }
-      >
-        {layout.empty ? (
+      <section className="flex flex-col gap-3">
+        <header className="flex flex-wrap items-center gap-2">
+          <Network size={16} className="text-accent" aria-hidden />
+          <h2 className="text-h3">{t("topology.title")}</h2>
+          <HelpTip title={t("help.topology.title")} body={t("help.topology.body")} />
+          <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => void refresh()} loading={busy}>
+              {t("topology.refresh")}
+            </Button>
+          </div>
+        </header>
+        {tree.empty ? (
           <EmptyState small title={t("topology.emptyTitle")} body={t("topology.emptyBody")} />
         ) : (
           <>
-            <div className="overflow-x-auto -mx-1 px-1">
-              <TopologyMap layout={layout} />
+            <div ref={scroller} className="overflow-x-auto pb-1">
+              <div className="flex min-w-max justify-center">
+                <TopologyTree tree={tree} />
+              </div>
             </div>
-            <Legend bands={layout.bands_used} />
+            <Legend bands={tree.bands} />
           </>
         )}
-      </Card>
+      </section>
 
       {unreachable.length > 0 && (
         <Card index={1} icon={CloudOff} title={t("topology.unreachableTitle")} help="topologyUnreachable">
@@ -101,40 +111,36 @@ export function TopologyPage() {
   );
 }
 
-/** Legend: the mapping from style to meaning, always on screen. Same colour
- *  code as the map, so it never depends on remembering it. */
+/** Legend: the mapping from colour to band, plus the two things the map
+ *  cannot know (an unnamed band and the medium of a fleet uplink). */
 function Legend({ bands }: { bands: Band[] }) {
   const { t } = useTranslation();
-  // Only the bands the fleet actually uses: a legend line for 6 GHz on a
-  // network without radios there is noise.
-  const bandItems = bands
-    .filter((b) => b !== "unknown")
-    .map((b) => ({
-      key: `band-${b}`,
-      label: b === "2g" ? t("topology.legend.wifi24") : b === "5g" ? t("topology.legend.wifi5") : t("topology.legend.wifi6"),
-      color: BAND_HEX[b],
-      dash: "7 5",
-    }));
-  const items = [
-    { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dash: undefined },
-    ...bandItems,
-    { key: "uplink", label: t("topology.legend.uplink"), color: COLOR.info, dash: "2 6" },
-  ];
+  const [open, setOpen] = useState(true);
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
-      {items.map((it) => (
-        <span key={it.key} className="flex items-center gap-1.5 text-small text-muted">
-          <svg width="26" height="8" aria-hidden="true">
-            <line
-              x1="0" y1="4" x2="26" y2="4"
-              stroke={it.color} strokeWidth="1.8"
-              strokeDasharray={it.dash}
-              strokeLinecap="round"
-            />
-          </svg>
-          {it.label}
-        </span>
-      ))}
+    <div className="mt-4 border-t border-border pt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex items-center gap-1.5 text-[11px] font-semibold text-muted hover:text-text"
+      >
+        <ChevronDown size={12} className={open ? "rotate-180 transition-transform" : "transition-transform"} aria-hidden />
+        {t("topology.legendTitle")}
+      </button>
+      {open && (
+        <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {bands.map((b) => (
+            <li key={b} className="flex items-center gap-1.5 text-[11px] text-muted">
+              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: BAND_HEX[b] }} aria-hidden />
+              {b === "2g" ? t("topology.band.2g") : b === "5g" ? t("topology.band.5g") : b === "6g" ? t("topology.band.6g") : t("topology.band.unknown")}
+            </li>
+          ))}
+          <li className="flex items-center gap-1.5 text-[11px] text-muted">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--color-success)" }} aria-hidden />
+            {t("topology.legend.cable")}
+          </li>
+        </ul>
+      )}
     </div>
   );
 }
