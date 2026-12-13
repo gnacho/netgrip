@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CloudOff, Network, RefreshCw } from "lucide-react";
+import { CloudOff, EthernetPort, Network, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../api";
 import type { FleetTopologyReport } from "../types";
-import { Button, Card, EmptyState, Pill, SkeletonRows } from "../components/ui";
+import { Button, Card, EmptyState, IconTile, KeyValue, Pill, SidePanel, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
+import { DEVICE_TYPES, deviceTypeIcon } from "../components/clients/catalog";
 import { TopologyMap } from "../components/topology/TopologyMap";
-import { BAND_HEX, COLOR, type Band, layoutTopology } from "../components/topology/model";
+import {
+  BAND_HEX, BAND_LABEL, COLOR, type Band, type TopoChip, bandColor, layoutTopology,
+} from "../components/topology/model";
 
 /**
  * Fleet topology (#1230): the whole fleet on one map, wired ports joined to
@@ -21,6 +24,33 @@ export function TopologyPage() {
   const [report, setReport] = useState<FleetTopologyReport>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The map is laid out at the width it has, so it never shrinks into an
+  // unreadable thumbnail nor forces a sideways scroll.
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  // Every port and every network starts collapsed; a block's key joins this
+  // set while its devices are on screen. The device inspector is separate:
+  // picking a device never collapses the block it came from.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<TopoChip>();
+  const toggleBlock = useCallback((key: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width);
+      if (w > 0) setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [report]);
 
   const load = useCallback(async () => {
     setError(false);
@@ -55,7 +85,7 @@ export function TopologyPage() {
     return <Card index={0} icon={Network} title={t("topology.title")}><SkeletonRows rows={4} /></Card>;
   }
 
-  const layout = layoutTopology(report);
+  const layout = layoutTopology(report, width || 1240, expanded);
   const unreachable = report.nodes.filter((n) => !n.reachable);
 
   return (
@@ -75,8 +105,10 @@ export function TopologyPage() {
           <EmptyState small title={t("topology.emptyTitle")} body={t("topology.emptyBody")} />
         ) : (
           <>
-            <div className="overflow-x-auto -mx-1 px-1">
-              <TopologyMap layout={layout} />
+            <div ref={box} className="-mx-1 px-1">
+              {width > 0 && (
+                <TopologyMap layout={layout} onToggleBlock={toggleBlock} onSelectChip={setSelected} />
+              )}
             </div>
             <Legend bands={layout.bands_used} />
           </>
@@ -96,7 +128,66 @@ export function TopologyPage() {
           </ul>
         </Card>
       )}
+
+      <DeviceInspector chip={selected} onClose={() => setSelected(undefined)} />
     </div>
+  );
+}
+
+/**
+ * Device inspector: read-only, same spirit as the map itself ("nothing here
+ * can change a router"). It shows exactly what the map already knows about
+ * that one chip — which equipo it hangs from, how (a port or an SSID), its
+ * address and its band — nothing fetched separately, so it never claims more
+ * than the fleet reported.
+ */
+function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => void }) {
+  const { t } = useTranslation();
+  const Icon = chip ? deviceTypeIcon(chip.kind, chip.name) : Network;
+  const typeLabel = chip?.kind && chip.kind in DEVICE_TYPES
+    ? t(DEVICE_TYPES[chip.kind as keyof typeof DEVICE_TYPES].labelKey)
+    : t("clients.type.other");
+
+  const items = chip
+    ? [
+        { label: t("topology.inspector.owner"), value: chip.owner },
+        {
+          label: t("topology.inspector.connection"),
+          value: chip.wired ? (
+            <span className="inline-flex items-center gap-1.5">
+              <EthernetPort size={13} style={{ color: COLOR.ok }} />
+              {t("topology.inspector.cableVia", { port: chip.via })}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <Wifi size={13} style={{ color: bandColor(chip.band, chip.weak) }} />
+              {chip.via} · {BAND_LABEL[chip.band]}
+            </span>
+          ),
+        },
+        ...(chip.ip ? [{ label: t("topology.inspector.ip"), value: chip.ip, mono: true }] : []),
+        ...(!chip.wired ? [{ label: t("topology.inspector.signal"), value: chip.weak ? t("topology.inspector.weak") : t("topology.inspector.good") }] : []),
+        { label: t("topology.inspector.type"), value: typeLabel },
+        { label: t("topology.inspector.mac"), value: chip.mac, mono: true },
+      ]
+    : [];
+
+  return (
+    <SidePanel open={!!chip} onClose={onClose} title={t("topology.inspector.title")}>
+      {chip && (
+        <>
+          <div className="flex items-center gap-3 mb-4">
+            <IconTile icon={Icon} tone={chip.wired ? "success" : "accent"} size={40} />
+            <div className="min-w-0">
+              <p className="text-body font-semibold truncate">{chip.name}</p>
+              <p className="text-small text-muted font-mono truncate">{chip.mac}</p>
+            </div>
+          </div>
+          <KeyValue items={items} />
+          <p className="mt-4 text-small text-muted">{t("topology.inspector.readonly")}</p>
+        </>
+      )}
+    </SidePanel>
   );
 }
 

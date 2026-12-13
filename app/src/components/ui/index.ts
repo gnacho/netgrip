@@ -11,7 +11,7 @@ export { EmptyState } from "./EmptyState";
 export { Banner } from "./Banner";
 export { Stepper } from "./Stepper";
 export { Skeleton, SkeletonRows, SkeletonChart } from "./Skeleton";
-export { Modal, Drawer, ConfirmDialog } from "./overlay";
+export { Modal, Drawer, SidePanel, ConfirmDialog } from "./overlay";
 export { ToastProvider, useToast, type ToastTone } from "./Toast";
 export { SegmentedControl, type Segment } from "./SegmentedControl";
 export { ThemeToggle, LangToggle, DensityToggle, useDensity, useLang } from "./controls";

@@ -3,10 +3,17 @@ import type { TopologyFleetNode, TopologyWifiNetwork } from "../../types";
 /**
  * Deterministic layout for the fleet topology map (#1230).
  *
- * The scheme is NetGrip's own: one row per fleet member and wireless clients
- * grouped in columns by the kind of network they are on (main, guest, IoT),
- * so a guest device is in a different place and not merely a different colour
- * in the same pile.
+ * The scheme is NetGrip's own: one row per fleet member, split into its
+ * wired ports and its Wi-Fi networks grouped by kind (main, guest, IoT), so a
+ * guest device is in a different place and not merely a different colour in
+ * the same pile.
+ *
+ * Every port and every network is a block that starts COLLAPSED: a header
+ * and a count badge, nothing else. Clicking the badge reveals that one
+ * block's device chips; the caller (the page) keeps the set of expanded
+ * block keys and re-lays out on every change, so the map never shows every
+ * device of every network at once by default — that was the clutter the
+ * fleet map used to drown in.
  *
  * The visual language is NetPulse's topology map: round router nodes with the
  * status ring, one square chip per client with its device icon and a band
@@ -17,8 +24,11 @@ import type { TopologyFleetNode, TopologyWifiNetwork } from "../../types";
  * network that is wireless by definition, and the panel never read that link:
  * the band is told by the colour of the badge and the block, not by a line.
  *
- * Everything is computed, never simulated: the same fleet always draws the
- * same picture.
+ * The map is measured, not scaled down: the caller passes the width it has,
+ * the layout uses it (wide: ports on the left, one lane per network kind that
+ * the fleet really has; narrow: everything stacked full width) and every
+ * block is sized from its content. Same fleet, same width and same expanded
+ * set always draw the same picture.
  *
  * The link between two fleet members is NOT inferred: this panel only knows
  * each node's own ports and radios, never whether the peer's uplink is a
@@ -65,36 +75,53 @@ export function bandColor(band: Band, weak: boolean): string {
   return weak ? COLOR.warn : BAND_HEX[band];
 }
 
-/** Below this the link is drawn amber, same threshold the clients table uses. */
-const WEAK_SIGNAL = -72;
+/** Below this the two-lane canvas no longer fits and the map stacks. */
+export const NARROW_MAX = 760;
 
-export const VB_W = 1240;
-export const LANE_W = 260;
-
-/** Columns for the network kinds, in reading order. */
-export const GROUP_COLUMNS: { group: WifiGroup; x: number; labelKey: string }[] = [
-  { group: "main", x: 470, labelKey: "topology.group.main" },
-  { group: "guest", x: 750, labelKey: "topology.group.guest" },
-  { group: "iot", x: 1030, labelKey: "topology.group.iot" },
-];
-
+const GAP = 16;
+const PAD = 16;
+const PAD_TOP = 40;
+const PAD_BOTTOM = 18;
+const BLOCK_GAP = 8;
+const SECTION_GAP = 14;
 const NODE_R = 30;
+/** Node and ports share this column in every mode: keeping it fixed is what
+ *  keeps the cable and the uplink line short instead of wandering. */
 const NODE_X = 84;
 const PORT_X = 190;
-/** Chips per row inside a block: (8 * (24 + 6)) + 2 * 11 = 262, fits a lane. */
-const CHIPS_PER_ROW = 8;
-const PORT_CHIPS_PER_ROW = 4;
+const LANE_MIN = 210;
+const LANE_MAX = 340;
+/** Narrow: one column of full-width cards, capped so a phone-wide block is
+ *  not stretched across a desktop. */
+const CARD_MAX = 560;
+
 const CHIP_WIFI = 24;
 const CHIP_WIRED = 26;
 const CHIP_GAP = 6;
 const BLOCK_HEAD = 22;
+/** Height of a collapsed block: just its header row. */
+const COLLAPSED_H = BLOCK_HEAD + 16;
 const ROW_H = CHIP_WIFI + 8;
-/** A port block only as wide as its chips: a fixed width left a dead half.
- *  Empty ports still need room for "no devices", so they keep a floor. */
-const portWidth = (n: number) =>
-  n === 0 ? 118 : 14 + Math.min(n, PORT_CHIPS_PER_ROW) * (CHIP_WIRED + CHIP_GAP);
-const BAND_PAD_TOP = 44;
-const BAND_PAD_BOTTOM = 30;
+
+/** Below this the chip badge turns amber, same threshold as the clients table. */
+const WEAK_SIGNAL = -72;
+
+/** Columns for the network kinds, in reading order. */
+const GROUP_COLUMNS: { group: WifiGroup; labelKey: string }[] = [
+  { group: "main", labelKey: "topology.group.main" },
+  { group: "guest", labelKey: "topology.group.guest" },
+  { group: "iot", labelKey: "topology.group.iot" },
+];
+
+/** Chips that fit in a block of that width, one row. */
+const chipsPerRow = (w: number, size: number, inset: number) =>
+  Math.max(1, Math.floor((w - inset) / (size + CHIP_GAP)));
+
+/** A port block is only as wide as its chips: a fixed width left a dead half.
+ *  Empty ports still need room for "no devices", so they keep a floor. A
+ *  collapsed block (just a header and a count badge) needs far less. */
+const portWidth = (n: number, perRow: number, expanded: boolean) =>
+  n === 0 || !expanded ? 128 : 14 + Math.min(n, perRow) * (CHIP_WIRED + CHIP_GAP);
 
 export interface BandRect {
   id: string;
@@ -132,6 +159,7 @@ export interface TopoPortBlock {
   w: number;
   h: number;
   count: number;
+  expanded: boolean;
   /** Chip rows, so the render can draw the spine that ties them together. */
   rows: number;
 }
@@ -148,6 +176,7 @@ export interface TopoNetBlock {
   w: number;
   h: number;
   count: number;
+  expanded: boolean;
   rows: number;
 }
 
@@ -157,12 +186,18 @@ export interface TopoChip {
   name: string;
   /** Device type assigned by the user; empty falls back to the name guess. */
   kind: string;
+  ip?: string;
   wired: boolean;
   band: Band;
   weak: boolean;
   size: number;
   x: number;
   y: number;
+  /** Context for the device inspector: whose device it is and how it hangs
+   *  off that device (a port name, or an SSID + which kind of network). */
+  owner: string;
+  via: string;
+  group?: WifiGroup;
 }
 
 /**
@@ -184,16 +219,28 @@ export interface TopoLink {
   dur: number;
 }
 
+/** Column headings: network kinds in the wide canvas, its sections when the
+ *  map stacks. `anchor` is the SVG text-anchor. */
+export interface TopoHeader {
+  key: string;
+  labelKey: string;
+  x: number;
+  y: number;
+  anchor: "start" | "middle";
+}
+
 export interface Layout {
   width: number;
   height: number;
+  /** True when the map stacked instead of using the two-lane canvas. */
+  narrow: boolean;
   nodes: TopoNode[];
   bands: BandRect[];
   ports: TopoPortBlock[];
   nets: TopoNetBlock[];
   chips: TopoChip[];
   links: TopoLink[];
-  headers: { group: WifiGroup; x: number; labelKey: string }[];
+  headers: TopoHeader[];
   /** Bands the fleet really uses, in reading order: the legend only lists these. */
   bands_used: Band[];
   empty: boolean;
@@ -211,19 +258,32 @@ function curved(from: { x: number; y: number }, to: { x: number; y: number }): s
   return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
 }
 
+/** Groups that at least one member really has: an empty column is a hole, not
+ *  information. `main` stays first because it is the one every member has. */
+function usedGroups(nodes: TopologyFleetNode[]): WifiGroup[] {
+  const seen = new Set<WifiGroup>();
+  for (const n of nodes) for (const w of n.node?.wifi ?? []) seen.add(w.group);
+  return GROUP_COLUMNS.filter((c) => seen.has(c.group)).map((c) => c.group);
+}
 
-export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
+export function layoutTopology(
+  report: { nodes: TopologyFleetNode[] },
+  width = 1240,
+  expanded: ReadonlySet<string> = new Set(),
+): Layout {
   const nodes = realNodes(report);
+  const W = Math.max(280, Math.round(width));
   const out: Layout = {
-    width: VB_W,
+    width: W,
     height: 140,
+    narrow: false,
     nodes: [],
     bands: [],
     ports: [],
     nets: [],
     chips: [],
     links: [],
-    headers: GROUP_COLUMNS.map((c) => ({ group: c.group, x: c.x, labelKey: c.labelKey })),
+    headers: [],
     bands_used: [],
     empty: nodes.length === 0,
     multi: nodes.length > 1,
@@ -232,14 +292,59 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
     return out;
   }
 
-  let y = 26;
+  const groups = usedGroups(nodes);
+  const wide = W >= NARROW_MAX;
+  out.narrow = !wide;
+
+  // Wide geometry, decided once for the whole map so the lanes line up across
+  // members. Falls back to stacking when the lanes would not fit.
+  const right = W - PAD;
+  const portLaneW = Math.max(
+    128,
+    ...nodes.flatMap((n) =>
+      (n.node?.ports ?? []).map((p) => portWidth(p.devices.length, 4, expanded.has(`${n.id}-port-${p.name}`))),
+    ),
+  );
+  const laneStart = PORT_X + portLaneW + GAP * 2;
+  const avail = right - laneStart - GAP * Math.max(0, groups.length - 1);
+  const laneW = groups.length === 0 ? 0 : Math.min(LANE_MAX, Math.floor(avail / groups.length));
+  const fits = wide && (groups.length === 0 || laneW >= LANE_MIN);
+  const canvas = fits;
+
+  // Narrow geometry: one capped column of cards, in the SAME column the
+  // ports use on the canvas. The node never moves off that column: a node
+  // centred mid-page with a corridor pinned to the left margin is exactly
+  // what used to draw the long, wandering curves.
+  const cardX = PORT_X;
+  const cardW = Math.min(Math.max(160, right - cardX), CARD_MAX);
+
+  // Wide: centre the whole row when the lanes hit their cap.
+  const laneX = (i: number) => laneStart + i * (laneW + GAP);
+  const contentRight = groups.length === 0 ? PORT_X + portLaneW : laneX(groups.length - 1) + laneW;
+  const shift = canvas ? Math.max(0, Math.round((W - (contentRight + PAD)) / 2)) : 0;
+  /** The uplink corridor always hugs the node's own column, never a fixed
+   *  page-left margin: that is what kept it short in every mode. */
+  const uplinkX = Math.max(10, NODE_X + shift - 56);
+
+  if (canvas) {
+    groups.forEach((g, i) => {
+      const column = GROUP_COLUMNS.find((c) => c.group === g);
+      out.headers.push({
+        key: `head-${g}`,
+        labelKey: column?.labelKey ?? "topology.group.main",
+        x: laneX(i) + shift,
+        y: 18,
+        anchor: "start",
+      });
+    });
+  }
+
+  let y = 20;
   let bandIndex = 0;
   for (const fleetNode of nodes) {
     const bandTop = y;
-    const nodeX = NODE_X + NODE_R;
-    const nodeY = bandTop + BAND_PAD_TOP + NODE_R;
-    const wifiClients = (fleetNode.node?.wifi ?? []).reduce((a, n) => a + n.clients.length, 0);
-    const wiredClients = (fleetNode.node?.ports ?? []).reduce((a, p) => a + p.devices.length, 0);
+    const nodeX = NODE_X + NODE_R + shift;
+    const nodeY = bandTop + PAD_TOP + NODE_R;
     const node: TopoNode = {
       id: fleetNode.id,
       name: fleetNode.name,
@@ -252,111 +357,184 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
       y: nodeY,
       r: NODE_R,
       labelY: nodeY + NODE_R + 17,
-      clients: wifiClients + wiredClients,
+      clients:
+        (fleetNode.node?.wifi ?? []).reduce((a, n) => a + n.clients.length, 0) +
+        (fleetNode.node?.ports ?? []).reduce((a, p) => a + p.devices.length, 0),
     };
     out.nodes.push(node);
-
     const from = { x: node.x + NODE_R, y: node.y };
 
-    // Wired side: one block per physical port, chips of its devices inside.
-    let blockY = bandTop + BAND_PAD_TOP;
-    for (const port of fleetNode.node?.ports ?? []) {
-      const rows = Math.ceil(port.devices.length / PORT_CHIPS_PER_ROW);
-      const h = port.devices.length === 0 ? BLOCK_HEAD + 16 : BLOCK_HEAD + rows * ROW_H + 6;
+    let bodyY: number;
+    if (canvas) {
+      bodyY = bandTop + PAD_TOP;
+    } else {
+      // Stacked: a section heading, then the cards of that section.
+      bodyY = node.labelY + SECTION_GAP;
+      out.headers.push({
+        key: `head-cable-${fleetNode.id}`,
+        labelKey: "topology.section.cable",
+        x: cardX,
+        y: bodyY + 9,
+        anchor: "start",
+      });
+      bodyY += 18;
+    }
+
+    // Wired side: one block per physical port, collapsed to a header and a
+    // count badge until its key is in `expanded`.
+    let blockY = bodyY;
+    const ports = fleetNode.node?.ports ?? [];
+    for (const port of ports) {
+      const key = `${fleetNode.id}-port-${port.name}`;
+      const isOpen = expanded.has(key) && port.devices.length > 0;
+      const w = canvas ? portWidth(port.devices.length, 4, isOpen) : cardW;
+      const perRow = chipsPerRow(w, CHIP_WIRED, 14);
+      const rows = Math.max(1, Math.ceil(port.devices.length / perRow));
+      const h = isOpen ? BLOCK_HEAD + rows * ROW_H + 6 : COLLAPSED_H;
       const block: TopoPortBlock = {
-        key: `${fleetNode.id}-port-${port.name}`,
+        key,
         nodeID: fleetNode.id,
         name: port.name,
         up: port.up,
-        x: PORT_X,
+        x: (canvas ? PORT_X : cardX) + shift,
         y: blockY,
-        w: portWidth(port.devices.length),
+        w,
         h,
         count: port.devices.length,
-        rows: Math.max(1, rows),
+        expanded: isOpen,
+        rows,
       };
       out.ports.push(block);
-      out.links.push({
-        key: `${block.key}-link`,
-        tone: "cable",
-        d: curved(from, { x: block.x, y: block.y + BLOCK_HEAD / 2 }),
-        stroke: COLOR.ok,
-        packets: 1,
-        dur: 5.5,
-      });
-      port.devices.forEach((dev, i) => {
-        const col = i % PORT_CHIPS_PER_ROW;
-        const row = Math.floor(i / PORT_CHIPS_PER_ROW);
-        out.chips.push({
-          key: `${block.key}-${dev.mac}`,
-          mac: dev.mac,
-          name: dev.name || dev.mac,
-          kind: dev.kind ?? "",
-          wired: true,
-          band: "2g",
-          weak: false,
-          size: CHIP_WIRED,
-          x: block.x + 7 + col * (CHIP_WIRED + CHIP_GAP) + CHIP_WIRED / 2,
-          y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIRED / 2 + 2,
+      // Stacked has its own single heading for the section: one line there,
+      // one per port on the canvas.
+      if (canvas || out.ports.filter((p) => p.nodeID === fleetNode.id).length === 1) {
+        out.links.push({
+          key: `${block.key}-link`,
+          tone: "cable",
+          d: curved(from, { x: block.x, y: block.y + BLOCK_HEAD / 2 }),
+          stroke: COLOR.ok,
+          packets: 1,
+          dur: 5.5,
         });
-      });
-      blockY += h + 10;
+      }
+      if (isOpen) {
+        port.devices.forEach((dev, i) => {
+          const col = i % perRow;
+          const row = Math.floor(i / perRow);
+          out.chips.push({
+            key: `${block.key}-${dev.mac}`,
+            mac: dev.mac,
+            name: dev.name || dev.mac,
+            kind: dev.kind ?? "",
+            ip: dev.ip,
+            wired: true,
+            band: "2g",
+            weak: false,
+            size: CHIP_WIRED,
+            x: block.x + 7 + col * (CHIP_WIRED + CHIP_GAP) + CHIP_WIRED / 2,
+            y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIRED / 2 + 2,
+            owner: fleetNode.name,
+            via: port.name,
+          });
+        });
+      }
+      blockY += h + BLOCK_GAP;
     }
 
-    // Wireless side: one block per SSID per radio, stacked in its lane.
+    // Wireless side: one block per SSID per radio. On the canvas the blocks
+    // stack inside their kind's lane; stacked they follow one another, each
+    // kind announced by its own heading.
     const lanes: Record<WifiGroup, TopologyWifiNetwork[]> = { main: [], guest: [], iot: [] };
     for (const net of fleetNode.node?.wifi ?? []) {
       lanes[net.group]?.push(net);
     }
+    const laneY: Record<WifiGroup, number> = {
+      main: bodyY,
+      guest: bodyY,
+      iot: bodyY,
+    };
     let tallest = blockY;
+    const narrowY = canvas ? 0 : Math.max(blockY, bodyY);
+    let stackedY = narrowY;
     for (const column of GROUP_COLUMNS) {
-      let laneY = bandTop + BAND_PAD_TOP;
-      for (const net of lanes[column.group] ?? []) {
-        const rows = Math.max(1, Math.ceil(net.clients.length / CHIPS_PER_ROW));
-        const h = BLOCK_HEAD + rows * ROW_H + 6;
+      const nets = lanes[column.group] ?? [];
+      if (nets.length === 0 || !groups.includes(column.group)) continue;
+      if (!canvas) {
+        if (stackedY > narrowY) stackedY += SECTION_GAP - BLOCK_GAP;
+        out.headers.push({
+          key: `head-${column.group}-${fleetNode.id}`,
+          labelKey: column.labelKey,
+          x: cardX,
+          y: stackedY + 9,
+          anchor: "start",
+        });
+        stackedY += 18;
+      }
+      for (const net of nets) {
+        const key = `${fleetNode.id}-${net.band}-${column.group}-${net.ssid}`;
+        const isOpen = expanded.has(key) && net.clients.length > 0;
+        const x = canvas ? laneX(groups.indexOf(column.group)) + shift : cardX;
+        const w = canvas ? laneW : cardW;
+        const perRow = chipsPerRow(w, CHIP_WIFI, 20);
+        const rows = Math.max(1, Math.ceil(net.clients.length / perRow));
+        const h = isOpen ? BLOCK_HEAD + rows * ROW_H + 6 : COLLAPSED_H;
         const block: TopoNetBlock = {
-          key: `${fleetNode.id}-${net.band}-${column.group}-${net.ssid}`,
+          key,
           nodeID: fleetNode.id,
           owner: fleetNode.name,
           ssid: net.ssid,
           band: net.band,
           group: net.group,
-          x: column.x,
-          y: laneY,
-          w: LANE_W,
+          x,
+          y: canvas ? laneY[column.group] : stackedY,
+          w,
           h,
           count: net.clients.length,
+          expanded: isOpen,
           rows,
         };
         out.nets.push(block);
-        net.clients.forEach((c, i) => {
-          const col = i % CHIPS_PER_ROW;
-          const row = Math.floor(i / CHIPS_PER_ROW);
-          out.chips.push({
-            key: `${block.key}-${c.mac}`,
-            mac: c.mac,
-            name: c.name || c.mac,
-            kind: c.kind ?? "",
-            wired: false,
-            band: net.band,
-            weak: (c.signal ?? 0) < WEAK_SIGNAL,
-            size: CHIP_WIFI,
-            x: block.x + 10 + col * (CHIP_WIFI + CHIP_GAP) + CHIP_WIFI / 2,
-            y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIFI / 2 + 2,
+        let bottom: number;
+        if (canvas) {
+          laneY[column.group] += h + BLOCK_GAP;
+          bottom = laneY[column.group] - BLOCK_GAP;
+        } else {
+          stackedY += h + BLOCK_GAP;
+          bottom = stackedY - BLOCK_GAP;
+        }
+        tallest = Math.max(tallest, bottom);
+        if (isOpen) {
+          net.clients.forEach((c, i) => {
+            const col = i % perRow;
+            const row = Math.floor(i / perRow);
+            out.chips.push({
+              key: `${block.key}-${c.mac}`,
+              mac: c.mac,
+              name: c.name || c.mac,
+              kind: c.kind ?? "",
+              ip: c.ip,
+              wired: false,
+              band: net.band,
+              weak: (c.signal ?? 0) < WEAK_SIGNAL,
+              size: CHIP_WIFI,
+              x: block.x + 10 + col * (CHIP_WIFI + CHIP_GAP) + CHIP_WIFI / 2,
+              y: block.y + BLOCK_HEAD + row * ROW_H + CHIP_WIFI / 2 + 2,
+              owner: fleetNode.name,
+              via: net.ssid,
+              group: net.group,
+            });
           });
-        });
-        laneY += h + 10;
-        tallest = Math.max(tallest, laneY - 10);
+        }
       }
     }
 
-    const bottom = Math.max(tallest, blockY - 10, node.labelY + 16);
-    const bandH = bottom - bandTop + BAND_PAD_BOTTOM;
+    const bottom = Math.max(tallest, blockY - BLOCK_GAP, node.labelY + 16);
+    const bandH = bottom - bandTop + PAD_BOTTOM;
     out.bands.push({
       id: fleetNode.id,
-      x: 20,
+      x: 8,
       y: bandTop - 10,
-      w: VB_W - 40,
+      w: W - 16,
       h: bandH,
       alt: bandIndex % 2 === 1,
     });
@@ -373,7 +551,7 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
       out.links.push({
         key: `uplink-${n.id}`,
         tone: "uplink",
-        d: `M ${gateway.x - gateway.r} ${gateway.y} C 34 ${gateway.y}, 34 ${n.y}, ${n.x - n.r} ${n.y}`,
+        d: `M ${gateway.x - gateway.r} ${gateway.y} C ${uplinkX} ${gateway.y}, ${uplinkX} ${n.y}, ${n.x - n.r} ${n.y}`,
         stroke: COLOR.info,
         dash: "2 6",
         packets: 1,
@@ -386,7 +564,7 @@ export function layoutTopology(report: { nodes: TopologyFleetNode[] }): Layout {
   for (const net of out.nets) seen.add(net.band);
   out.bands_used = BAND_ORDER.filter((b) => seen.has(b));
 
-  out.height = y + 16;
+  out.height = y + 10;
   return out;
 }
 

@@ -16,11 +16,20 @@ import { BAND_LABEL, CHIP_LAYOUT, COLOR, bandColor, truncate } from "./model";
  * network that is wireless by definition. The band is told by the colour of
  * the badge, the block icon and the chip dot.
  *
+ * Every port and every network starts collapsed behind a count badge — a map
+ * with every device chip always on screen turns into noise the moment a
+ * fleet has more than a handful of clients. Clicking the badge reveals that
+ * one block; clicking a revealed device opens its read-only detail.
+ *
  * SVG only, no animation library: NetGrip does not ship one and the movement
  * here is a dot along a path, which SMIL does without a runtime. Reduced
  * motion turns the dots off and keeps the map static.
  */
-export function TopologyMap({ layout }: { layout: Layout }) {
+export function TopologyMap({ layout, onToggleBlock, onSelectChip }: {
+  layout: Layout;
+  onToggleBlock: (key: string) => void;
+  onSelectChip: (chip: TopoChip) => void;
+}) {
   const { t } = useTranslation();
   const reduce = usePrefersReducedMotion();
 
@@ -34,7 +43,6 @@ export function TopologyMap({ layout }: { layout: Layout }) {
       aria-label={t("topology.mapLabel")}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       className="w-full h-auto"
-      style={{ minWidth: 900 }}
     >
       <defs>
         <pattern id="topo-dots" width="22" height="22" patternUnits="userSpaceOnUse">
@@ -65,12 +73,14 @@ export function TopologyMap({ layout }: { layout: Layout }) {
         />
       ))}
 
-      {/* Column headers: the network kinds are places, not colours. */}
+      {/* Headings: network kinds as places on the canvas, sections when the
+          map is stacked. */}
       {layout.headers.map((h) => (
         <text
-          key={`h-${h.group}`}
+          key={h.key}
           x={h.x}
-          y={18}
+          y={h.y}
+          textAnchor={h.anchor}
           fill="var(--color-faint)"
           fontSize={10}
           fontWeight={700}
@@ -86,11 +96,11 @@ export function TopologyMap({ layout }: { layout: Layout }) {
       ))}
 
       {layout.ports.map((p) => (
-        <PortBlock key={p.key} block={p} />
+        <PortBlock key={p.key} block={p} onToggle={onToggleBlock} />
       ))}
 
       {layout.nets.map((n) => (
-        <NetBlock key={n.key} block={n} showOwner={layout.multi} />
+        <NetBlock key={n.key} block={n} showOwner={layout.multi} onToggle={onToggleBlock} />
       ))}
 
       {layout.nodes.map((n) => (
@@ -98,7 +108,7 @@ export function TopologyMap({ layout }: { layout: Layout }) {
       ))}
 
       {layout.chips.map((c) => (
-        <Chip key={c.key} chip={c} />
+        <Chip key={c.key} chip={c} onSelect={onSelectChip} />
       ))}
     </svg>
   );
@@ -206,7 +216,56 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
   );
 }
 
-function PortBlock({ block }: { block: TopoPortBlock }) {
+/** Count badge: the collapsed state of a block is this pill, and clicking it
+ *  is the only way in or out of the expanded state. Keyboard-reachable like
+ *  any other control, not just a mouse target. */
+function CountBadge({ x, y, count, open, onToggle, labelKey }: {
+  x: number;
+  y: number;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  labelKey: string;
+}) {
+  const { t } = useTranslation();
+  const w = Math.max(18, 9 + String(count).length * 6.5);
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      aria-label={t(labelKey, { count })}
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); }
+      }}
+      style={{ cursor: "pointer" }}
+      className="topo-badge"
+    >
+      <rect
+        x={x - w}
+        y={y - 7.5}
+        width={w}
+        height={15}
+        rx={7.5}
+        fill={open ? "var(--color-accent-soft)" : "var(--color-fill)"}
+        stroke={open ? "var(--color-accent)" : "var(--color-border)"}
+      />
+      <text
+        x={x - w / 2}
+        y={y + 3}
+        textAnchor="middle"
+        fontSize={9.5}
+        fontWeight={700}
+        fill={open ? "var(--color-accent)" : "var(--color-text)"}
+      >
+        {count}
+      </text>
+    </g>
+  );
+}
+
+function PortBlock({ block, onToggle }: { block: TopoPortBlock; onToggle: (key: string) => void }) {
   const { t } = useTranslation();
   const tone = block.up ? COLOR.ok : "var(--color-faint)";
   return (
@@ -230,10 +289,17 @@ function PortBlock({ block }: { block: TopoPortBlock }) {
         </text>
       ) : (
         <>
-          <text x={block.x + block.w - 8} y={block.y + 14} textAnchor="end" fontSize={9.5} fill="var(--color-faint)">
-            {block.count}
-          </text>
-          <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
+          <CountBadge
+            x={block.x + block.w - 8}
+            y={block.y + 14}
+            count={block.count}
+            open={block.expanded}
+            onToggle={() => onToggle(block.key)}
+            labelKey="topology.togglePort"
+          />
+          {block.expanded && (
+            <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
+          )}
         </>
       )}
     </g>
@@ -257,9 +323,14 @@ function Spine({ x, y0, rows, rowH }: { x: number; y0: number; rows: number; row
   );
 }
 
-function NetBlock({ block, showOwner }: { block: TopoNetBlock; showOwner: boolean }) {
+function NetBlock({ block, showOwner, onToggle }: {
+  block: TopoNetBlock;
+  showOwner: boolean;
+  onToggle: (key: string) => void;
+}) {
   const { t } = useTranslation();
   const accent = bandColor(block.band, false);
+  const badgeX = showOwner ? block.x + block.w - 8 - Math.min(block.owner.length, 12) * 5.2 - 6 : block.x + block.w - 8;
   return (
     <g>
       <rect
@@ -286,7 +357,19 @@ function NetBlock({ block, showOwner }: { block: TopoNetBlock; showOwner: boolea
           {t("topology.noClients")}
         </text>
       ) : (
-        <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
+        <>
+          <CountBadge
+            x={badgeX}
+            y={block.y + 14}
+            count={block.count}
+            open={block.expanded}
+            onToggle={() => onToggle(block.key)}
+            labelKey="topology.toggleNetwork"
+          />
+          {block.expanded && (
+            <Spine x={block.x + 5} y0={block.y + CHIP_LAYOUT.head - 4} rows={block.rows} rowH={CHIP_LAYOUT.row} />
+          )}
+        </>
       )}
     </g>
   );
@@ -307,12 +390,23 @@ function BandBadge({ x, y, band }: { x: number; y: number; band: Band }) {
   );
 }
 
-function Chip({ chip }: { chip: TopoChip }) {
+function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) => void }) {
+  const { t } = useTranslation();
   const Icon = deviceTypeIcon(chip.kind, chip.name);
   const half = chip.size / 2;
   const stroke = chip.wired ? COLOR.ok : "var(--color-border-strong)";
   return (
-    <g transform={`translate(${chip.x} ${chip.y})`}>
+    <g
+      transform={`translate(${chip.x} ${chip.y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={t("topology.inspect", { name: chip.name })}
+      onClick={(e) => { e.stopPropagation(); onSelect(chip); }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(chip); }
+      }}
+      style={{ cursor: "pointer" }}
+    >
       <rect
         x={-half}
         y={-half}
