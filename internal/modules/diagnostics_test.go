@@ -209,6 +209,7 @@ func TestRunDiagnosticsInvalidHost(t *testing.T) {
 // A provider that drops ICMP on its end of the link is the common case, and
 // it used to turn a working connection red with no explanation.
 func TestSelfTestChecksCarryTheirReason(t *testing.T) {
+	keepUsteerFleetCacheQuiet(t)
 	res := RunSelfTest()
 	if len(res.Checks) != 4 {
 		t.Fatalf("expected one entry per check: %+v", res.Checks)

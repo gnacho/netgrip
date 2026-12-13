@@ -301,9 +301,20 @@ func TestUsteerDrift(t *testing.T) {
 	}
 }
 
+// keepUsteerFleetCacheQuiet is for any test that calls RunSelfTest or
+// fleetRoamingCheck without caring about the fleet: a nil or stale cache
+// starts a real background refresh (real LoadFleetConfig, real network),
+// which can outlive the test and race with every other test in this package
+// that pokes fleetConfigPath. Storing an empty, fresh report keeps the cache
+// from ever doing that during the call.
+func keepUsteerFleetCacheQuiet(t *testing.T) {
+	t.Helper()
+	fleetPreflightCache.store(UsteerFleetReport{Nodes: []UsteerFleetNode{{ID: "local", Local: true, Reachable: true}}})
+	t.Cleanup(resetUsteerPreflightCache)
+}
+
 func TestFleetRoamingCheckNeedsAFleet(t *testing.T) {
-	resetUsteerPreflightCache()
-	defer resetUsteerPreflightCache()
+	keepUsteerFleetCacheQuiet(t)
 
 	// Only this node: no row at all, there is nothing to steer between.
 	if _, ok := fleetRoamingCheck(); ok {
@@ -441,5 +452,40 @@ func TestUsteerPreflightCacheIgnoresARefreshStartedBeforeAReset(t *testing.T) {
 
 	if got := c.get(); got == nil || got.Nodes[0].ID != "new" {
 		t.Fatalf("an in-flight refresh overwrote a newer answer: %+v", got)
+	}
+}
+
+func TestUsteerFleetMonitorTickSkipsWithoutAFleet(t *testing.T) {
+	old := fleetConfigPath
+	dir := t.TempDir()
+	fleetConfigPath = dir + "/fleet.json"
+	t.Cleanup(func() { fleetConfigPath = old })
+	t.Cleanup(resetUsteerPreflightCache)
+
+	var ran int32
+	prevRun := fleetPreflightCache.swapRun(func() (UsteerFleetReport, error) {
+		atomic.StoreInt32(&ran, 1)
+		return UsteerFleetReport{}, nil
+	})
+	t.Cleanup(func() { fleetPreflightCache.swapRun(prevRun) })
+
+	// No fleet.json at all: nothing to compare against, so the tick must not
+	// even read the local steering setup.
+	usteerFleetMonitorTick()
+	if atomic.LoadInt32(&ran) != 0 {
+		t.Fatal("tick ran the preflight with no fleet configured")
+	}
+
+	data, err := json.Marshal(FleetConfig{Nodes: []FleetNode{{ID: "n2", Name: "AP salón", Address: "192.168.8.2"}}})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := SaveFleetConfigFromBytes(data); err != nil {
+		t.Fatalf("SaveFleetConfigFromBytes: %v", err)
+	}
+	atomic.StoreInt32(&ran, 0)
+	usteerFleetMonitorTick()
+	if atomic.LoadInt32(&ran) == 0 {
+		t.Fatal("tick did not run the preflight with a fleet configured")
 	}
 }
