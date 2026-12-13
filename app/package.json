@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "lint": "tsc --noEmit && eslint src --max-warnings=0",
     "lint:eslint": "eslint src --max-warnings=0",
+    "test": "node --test \"src/**/*.test.mjs\"",
     "schema:generate": "cd .. && go run ./tools/tsgen",
     "schema:check": "cd .. && go run ./tools/tsgen -check"
   },

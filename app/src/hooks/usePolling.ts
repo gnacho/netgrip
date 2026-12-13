@@ -1,7 +1,9 @@
 import { useEffect } from "react";
+import { startPollLoop } from "./pollLoop";
 
 /**
- * Runs `fn` now and then every `ms`, but only while the document is visible.
+ * Runs `fn` now and then every `ms`, but only while the document is visible,
+ * and never calls `fn` again before the previous call has settled (#1227).
  *
  * A panel left open on a phone kept polling and re-rendering the device lists
  * in the background, and kept asking the router for data nobody was looking
@@ -10,25 +12,12 @@ import { useEffect } from "react";
  */
 export function usePolling(fn: () => void | Promise<void>, ms: number) {
   useEffect(() => {
-    // The hook owns the timer, so it owns the rejection: a poll that fails
-    // must not become an unhandled promise. Callers pass loaders that
-    // already set their own error state, so there is nothing to report here.
-    const run = () => { void fn(); };
-    let id: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      run();
-      id = setInterval(run, ms);
-    };
-    const stop = () => {
-      if (id) clearInterval(id);
-      id = undefined;
-    };
-    const onVisibility = () => (document.hidden ? stop() : start());
+    const loop = startPollLoop(fn, ms);
+    const onVisibility = () => (document.hidden ? loop.pause() : loop.resume());
 
-    start();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      stop();
+      loop.stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [fn, ms]);
