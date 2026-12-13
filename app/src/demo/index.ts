@@ -1318,7 +1318,8 @@ export const demoApi: typeof api = {
       demoConfirm = "demo-rollback";
       demoConfirmShown = true;
     }
-    if (demoConfirm) return get({ pending: true, id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 90 });
+    // 30s, same window the router really uses now (matches LuCI's own default).
+    if (demoConfirm) return get({ pending: true, id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 30 });
     return get({ pending: false });
   },
   confirmKeep: async () => {
