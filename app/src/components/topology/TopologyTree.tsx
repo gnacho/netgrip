@@ -55,20 +55,35 @@ export function TopologyTree({ tree }: { tree: TopologyTree }) {
   );
 }
 
-/** One branch of the tree: a member's card and its group cards stacked under
- *  it, so a device and everything it reports stay in one column. */
+/** One branch of the tree: a member's card and its cards stacked under it.
+ *
+ *  Only the wired card is joined to the device with a line: a line into a
+ *  Wi-Fi card would read as a cable to a network that is by definition not
+ *  wired. The wireless cards sit under the same column, sorted after the
+ *  wired one, with the "Wi-Fi" label saying what they are. */
 function Column({ member, cards }: { member?: TopoMember; cards: TopoGroup[] }) {
+  const { t } = useTranslation();
+  const wired = cards.filter((g) => g.kind === "cable");
+  const wireless = cards.filter((g) => g.kind !== "cable");
   return (
     <div className="flex flex-col items-stretch gap-2.5">
-      {member && (
-        <>
-          <MemberCard member={member} />
-          {cards.length > 0 && <span className="mx-auto h-2 w-px bg-border-strong" aria-hidden />}
-        </>
-      )}
-      {cards.map((g) => (
-        <GroupCard key={g.key} group={g} />
+      {member && <MemberCard member={member} />}
+      {wired.map((g) => (
+        <div key={g.key} className="flex flex-col">
+          {member && <span className="mx-auto h-2 w-px bg-border-strong" aria-hidden />}
+          <GroupCard group={g} />
+        </div>
       ))}
+      {wireless.length > 0 && (
+        <div className="mt-0.5 flex flex-col gap-2">
+          <span className="px-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-faint">
+            {t("topology.section.wifi")}
+          </span>
+          {wireless.map((g) => (
+            <GroupCard key={g.key} group={g} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
