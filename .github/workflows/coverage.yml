@@ -32,9 +32,13 @@ jobs:
       - name: Generated API types are current
         run: go run ./tools/tsgen -check
 
+      - name: Frontend tests
+        working-directory: app
+        run: npm ci && npm run test
+
       - name: Build frontend
         working-directory: app
-        run: npm ci && npm run build
+        run: npm run build
 
       - name: Run tests with coverage
         run: go test -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
