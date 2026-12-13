@@ -514,6 +514,16 @@ const realApi = {
       body: JSON.stringify(edit),
     }),
   lan: () => request<import("./types").LANConfig>("/api/lan"),
+  // Per-change history with undo (#1223). The journal is what the panel
+  // itself changed, with the state it overwrote; undo re-applies that state
+  // through the same confirm window as a normal save.
+  changes: () => request<import("./types").ChangeJournal>("/api/changes"),
+  undoChange: (id: string) =>
+    request<{ status: string; configs: string[]; confirm?: { id: string; expires: number } }>("/api/changes/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }),
   assessLan: (req: {
     prev_ip: string; prev_mask: string; next_ip: string; next_mask: string;
     prev_dhcp: boolean; next_dhcp: boolean; start: number; end: number;

@@ -1762,6 +1762,26 @@ export const demoApi: typeof api = {
         since: Math.floor(Date.now() / 1000) - 3600,
       })),
     }),
+  // Demo: two changes already recorded, one of them already undone, so the
+  // card shows every state without the visitor having to make a change.
+  changes: () =>
+    get({
+      capped: false,
+      changes: [
+        { id: "demo-2", time: Math.floor(Date.now() / 1000) - 300, configs: ["wireless"], reloads: ["wireless"], blobs: {} },
+        { id: "demo-1", time: Math.floor(Date.now() / 1000) - 5400, configs: ["network", "firewall"], reloads: ["network", "firewall"], blobs: {}, undone: true },
+      ],
+    }),
+  undoChange: async (_id) => {
+    await wait(400, 800);
+    // Keep a window pending, the way the real server does: otherwise the
+    // confirm poller immediately reports "nothing pending" and the ribbon
+    // that undo is supposed to open never shows in the demo.
+    // A fresh id per window, like the server's confirm ids: reusing one makes
+    // the panel think the dialog was already dismissed for that window.
+    demoConfirm = `demo-undo-${Date.now()}`;
+    return { status: "applied", configs: ["network"], confirm: { id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 120 } };
+  },
   audit: () =>
     get({
       entries: [

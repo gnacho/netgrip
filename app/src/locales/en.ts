@@ -2742,6 +2742,23 @@ export default {
     saved: "Email settings saved",
     sent: "Test email sent",
   },
+  changes: {
+    title: "Change history",
+    help: "What the panel changed in the configuration and how it was before. Undo puts that state back and opens the same revert window as a normal save.",
+    empty: "No changes saved from the panel yet.",
+    undo: "Undo",
+    undone: "undone",
+    capped: "The 100 most recent changes are kept; older ones were dropped.",
+    error: "Could not load the history.",
+    config: {
+      network: "Network",
+      wireless: "WiFi",
+      firewall: "Firewall",
+      dhcp: "DHCP",
+      ddns: "Dynamic DNS",
+      system: "System",
+    },
+  },
   audit: {
     title: "Activity",
     help: "Who changed what and with which token. Only the owner can see it; a read-only token is refused.",

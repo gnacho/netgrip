@@ -49,6 +49,7 @@
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 //   UCIChangesProbe          GET /api/uci/changes
+//   ChangeJournal            GET /api/changes
 //   EthPort                  GET /api/ethports
 
 export interface AcmeCert {
@@ -216,6 +217,21 @@ export interface Capabilities {
   binaries: Record<string, boolean>;
   files: Record<string, boolean>;
   features: Record<string, boolean>;
+}
+
+export interface Change {
+  id: string;
+  time: number;
+  configs: string[];
+  reloads: string[];
+  blobs: Record<string, string>;
+  undone?: boolean;
+}
+
+/** GET /api/changes */
+export interface ChangeJournal {
+  changes: Change[];
+  capped: boolean;
 }
 
 export interface ChannelPlan {
