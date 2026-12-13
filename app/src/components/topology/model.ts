@@ -91,11 +91,11 @@ const HUB_ROW_TARGET = 820;
 const HUB_GAP_MIN = 70;
 const HUB_GAP_MAX = 210;
 const HUB_LABEL_GAP = 22;
-const CHIP_WIFI = 30;
-const CHIP_WIRED = 32;
-const CHIP_GAP = 24;
-const CHIP_ROW_H = CHIP_WIFI + 34;
-const FAN_GAP = 30;
+const CHIP_WIFI = 45;
+const CHIP_WIRED = 48;
+const CHIP_GAP = 26;
+const CHIP_ROW_H = CHIP_WIFI + 40;
+const FAN_GAP = 44;
 const BAND_PAD_BOTTOM = 40;
 /** Breathing room between one equipo's band and the next, so the stack does
  *  not read as a single unbroken wall. */
@@ -265,9 +265,11 @@ export function layoutTopology(
     chipSize: number;
     owner: string;
     expandable: boolean;
+    /** The fleet hub counts equipos, not chips: it has no devices. */
+    count?: number;
   }): number {
     const { nodeID, kind, hx, hy, from, devices, chipSize, owner, expandable } = args;
-    const count = devices.length;
+    const count = args.count ?? devices.length;
     const isOpen = expandable && expanded.has(`${nodeID}-${kind}`) && count > 0;
     const tint = HUB_HEX[kind];
     out.hubs.push({
@@ -413,20 +415,7 @@ export function layoutTopology(
       // The fleet hub expands to the other equipos, names only: their own
       // clients hang from their own row, never from here.
       const devices: HubDevice[] =
-        kind === "cable"
-          ? cableDevices
-          : kind === "fleet"
-            ? nodes
-                .filter((n) => n.id !== fleetNode.id)
-                .map((n) => ({
-                  mac: n.id,
-                  name: n.name,
-                  via: "",
-                  band: "unknown" as const,
-                  wired: false,
-                  role: (n.node?.role ?? "router") as NodeRole,
-                }))
-            : byBand[kind];
+        kind === "cable" ? cableDevices : kind === "fleet" ? [] : byBand[kind];
       const bottom = placeHub({
         nodeID: fleetNode.id,
         kind,
@@ -436,7 +425,11 @@ export function layoutTopology(
         devices,
         chipSize: kind === "cable" ? CHIP_WIRED : CHIP_WIFI,
         owner: fleetNode.name,
-        expandable: true,
+        // Fleet only counts the other equipos. They are already drawn on
+        // this map, each in its own row: listing them again under the pill
+        // would be the same information twice.
+        expandable: kind !== "fleet",
+        count: kind === "fleet" ? otherEquipos : undefined,
       });
       tallest = Math.max(tallest, bottom);
     });

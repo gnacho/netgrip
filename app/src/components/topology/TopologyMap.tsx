@@ -278,28 +278,28 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
     >
       <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.4 : 1.2} />
       <Icon
-        x={-9}
-        y={-9}
-        width={18}
-        height={18}
+        x={-13.5}
+        y={-13.5}
+        width={27}
+        height={27}
         style={{ color: chip.wired ? COLOR.ok : "var(--color-text)" }}
-        strokeWidth={1.9}
+        strokeWidth={1.7}
         aria-hidden
       />
       {!chip.wired && !chip.role && (
         <circle
-          cx={half - 1}
-          cy={half - 1}
-          r={4}
+          cx={half - 2}
+          cy={half - 2}
+          r={5.5}
           fill={bandTint}
           stroke="var(--color-surface)"
           strokeWidth={1.4}
         />
       )}
       <text
-        y={half + 13}
+        y={half + 15}
         textAnchor="middle"
-        fontSize={9}
+        fontSize={10}
         fill="var(--color-faint)"
         style={{ paintOrder: "stroke" }}
         stroke="var(--color-surface)"
