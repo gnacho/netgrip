@@ -2976,6 +2976,13 @@ export default {
     none: "No network health alerts.",
     loading: "Checking…",
     openHealth: "Open network health",
+    viewHere: "View here",
+    matchAll: "Match every drifted node",
+    matching: "Matching…",
+    matchedAll_one: "{{count}} node matched",
+    matchedAll_other: "{{count}} nodes matched",
+    matchedSome: "{{ok}} of {{total}} matched, check the rest",
+    nothingToMatch: "No node is drifted right now",
   },
   logs: {
     kindAria: "Log type",
