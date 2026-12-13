@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CloudOff, Link2, Network, RefreshCw, Wifi } from "lucide-react";
+import { CloudOff, Network, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import type { FleetTopologyReport } from "../types";
 import { Button, Card, EmptyState, Pill, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { TopologyMap } from "../components/topology/TopologyMap";
-import { layoutTopology } from "../components/topology/model";
+import { BAND_HEX, COLOR, layoutTopology } from "../components/topology/model";
 
 /**
  * Fleet topology (#1230): the whole fleet on one map, with cabling and
@@ -101,14 +101,16 @@ export function TopologyPage() {
   );
 }
 
-/** Legend: the mapping from style to meaning, always on screen. */
+/** Legend: the mapping from style to meaning, always on screen. Same colour
+ *  code as the map, so it never depends on remembering it. */
 function Legend() {
   const { t } = useTranslation();
   const items = [
-    { key: "cable", label: t("topology.legend.cable"), icon: Link2, color: "var(--color-muted)", dashed: false },
-    { key: "wifi24", label: t("topology.legend.wifi24"), icon: Wifi, color: "var(--color-warn)", dashed: true },
-    { key: "wifi5", label: t("topology.legend.wifi5"), icon: Wifi, color: "var(--color-accent)", dashed: true },
-    { key: "uplink", label: t("topology.legend.uplink"), icon: Network, color: "var(--color-faint)", dashed: true },
+    { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dash: undefined },
+    { key: "wifi24", label: t("topology.legend.wifi24"), color: BAND_HEX["2g"], dash: "7 5" },
+    { key: "wifi5", label: t("topology.legend.wifi5"), color: BAND_HEX["5g"], dash: "7 5" },
+    { key: "uplink", label: t("topology.legend.uplink"), color: COLOR.info, dash: "2 6" },
+    { key: "weak", label: t("topology.legend.weak"), color: COLOR.warn, dash: undefined },
   ];
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
@@ -117,12 +119,11 @@ function Legend() {
           <svg width="26" height="8" aria-hidden="true">
             <line
               x1="0" y1="4" x2="26" y2="4"
-              stroke={it.color} strokeWidth="1.6"
-              strokeDasharray={it.dashed ? "5 4" : undefined}
+              stroke={it.color} strokeWidth="1.8"
+              strokeDasharray={it.dash}
               strokeLinecap="round"
             />
           </svg>
-          <it.icon size={12} style={{ color: it.color }} />
           {it.label}
         </span>
       ))}

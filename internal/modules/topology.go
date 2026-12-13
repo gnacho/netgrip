@@ -22,6 +22,10 @@ type TopologyWifiClient struct {
 	MAC    string `json:"mac"`
 	Name   string `json:"name,omitempty"`
 	Signal int    `json:"signal,omitempty"`
+	// Kind is the device type the user assigned to this MAC (phone, laptop,
+	// tv...), empty when none: the panel falls back to guessing from the name
+	// for the icon, same rule the clients table already uses.
+	Kind string `json:"kind,omitempty"`
 }
 
 // TopologyWifiNetwork is one SSID this node broadcasts, on one radio. A
@@ -39,6 +43,7 @@ type TopologyWifiNetwork struct {
 type TopologyPortDevice struct {
 	MAC  string `json:"mac"`
 	Name string `json:"name,omitempty"`
+	Kind string `json:"kind,omitempty"`
 }
 
 // TopologyPort is one physical LAN port with the wired devices the switch
@@ -87,6 +92,7 @@ func ProbeTopology() TopologyNode {
 // topologyPorts reuses EthPorts (link state + FDB already read there) and
 // drops the WAN port, which is not part of the LAN map.
 func topologyPorts() []TopologyPort {
+	meta := clientMeta()
 	ports := EthPorts()
 	out := make([]TopologyPort, 0, len(ports))
 	for _, p := range ports {
@@ -95,7 +101,12 @@ func topologyPorts() []TopologyPort {
 		}
 		devices := make([]TopologyPortDevice, 0, len(p.Devices))
 		for _, d := range p.Devices {
-			devices = append(devices, TopologyPortDevice{MAC: strings.ToLower(d.MAC), Name: d.Name})
+			mac := strings.ToLower(d.MAC)
+			devices = append(devices, TopologyPortDevice{
+				MAC:  mac,
+				Name: d.Name,
+				Kind: meta[mac].DeviceType,
+			})
 		}
 		out = append(out, TopologyPort{Name: p.Name, Up: p.Up, Devices: devices})
 	}
@@ -106,6 +117,7 @@ func topologyPorts() []TopologyPort {
 // per radio even for the same SSID, with its associated stations.
 func topologyWifi() []TopologyWifiNetwork {
 	names := leaseNames()
+	meta := clientMeta()
 	radios, _ := ubus.DefaultBackend.WirelessStatus()
 	out := []TopologyWifiNetwork{}
 	for _, radio := range radios {
@@ -125,6 +137,7 @@ func topologyWifi() []TopologyWifiNetwork {
 					MAC:    mac,
 					Name:   names[mac],
 					Signal: wc.Signal,
+					Kind:   meta[mac].DeviceType,
 				})
 			}
 			out = append(out, net)

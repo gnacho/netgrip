@@ -647,6 +647,7 @@ export default {
       wifi24: "2,4 GHz",
       wifi5: "5 GHz",
       uplink: "Enlace de flota (sin dato)",
+      weak: "Señal débil",
     },
   },
   apps: {

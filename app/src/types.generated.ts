@@ -799,12 +799,14 @@ export interface TopologyPort {
 export interface TopologyPortDevice {
   mac: string;
   name?: string;
+  kind?: string;
 }
 
 export interface TopologyWifiClient {
   mac: string;
   name?: string;
   signal?: number;
+  kind?: string;
 }
 
 export interface TopologyWifiNetwork {
