@@ -4,14 +4,15 @@ import type { LucideIcon } from "lucide-react";
 import { Network, Router, Wifi } from "lucide-react";
 import { deviceTypeIcon } from "../clients/catalog";
 import type { Layout, NodeRole, TopoChip, TopoHub, TopoLink, TopoNode } from "./model";
-import { COLOR, HUB_R, bandColor, truncate } from "./model";
+import { BAND_LABEL, COLOR, HUB_R, bandColor, truncate } from "./model";
 
 /**
- * The fleet topology map (#1230): a round node per equipo, and a small round
- * HUB per port or Wi-Fi network — same family, a quarter the size, the count
- * written big inside. A hub starts collapsed; tapping it fans its devices
- * out underneath, each on its own short curved line, same gesture
- * throughout the map: tap a hub to expand.
+ * The fleet topology map (#1230): a round node per equipo and, under it, big
+ * round hubs — one for Cable, one per Wi-Fi band it broadcasts (2.4 / 5 /
+ * 6 GHz) and, on the gateway's row, one for the rest of the fleet. Each hub
+ * carries the count written big inside; tapping it fans its devices out
+ * underneath, each on its own short curved line, and tapping one of those
+ * opens its read-only detail.
  *
  * SVG only, no animation library: NetGrip does not ship one and the movement
  * here is a dot along a path, which SMIL does without a runtime. Reduced
@@ -86,24 +87,23 @@ export function TopologyMap({ layout, onToggleHub, onSelectChip }: {
 }
 
 function LinkPath({ link, reduce }: { link: TopoLink; reduce: boolean }) {
-  const id = `topo-link-${link.key}`;
   const faint = link.tone !== "cable";
   return (
     <g>
       <path
-        id={id}
+        id={`topo-link-${link.key}`}
         d={link.d}
         fill="none"
         stroke={link.stroke}
-        strokeWidth={faint ? 1.3 : 1.7}
+        strokeWidth={faint ? 1.4 : 1.9}
         strokeLinecap="round"
         strokeDasharray={link.dash}
-        opacity={faint ? 0.7 : 0.9}
+        opacity={faint ? 0.75 : 0.95}
       />
       {!reduce &&
         link.packets > 0 &&
         Array.from({ length: link.packets }, (_, i) => (
-          <circle key={i} r={2.6} fill={link.stroke} opacity={0.95}>
+          <circle key={i} r={2.8} fill={link.stroke} opacity={0.95}>
             <animateMotion
               dur={`${link.dur}s`}
               begin={`${-(link.dur / link.packets) * i}s`}
@@ -184,63 +184,70 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
 }
 
 /**
- * A hub: round, minimal, the count written big inside — same family as the
- * equipo node, a quarter its size. Clicking it is the only way in or out of
- * its expanded state; keyboard-reachable like any other control.
+ * A hub: big round pill with the count inside. Tapping it is the only way in
+ * or out of its expanded state; keyboard-reachable like any other control.
+ * The fleet hub is not expandable (its devices are the other equipos, each
+ * already drawn on this map) and says so by not being a button.
  */
 function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void }) {
   const { t } = useTranslation();
   const r = HUB_R;
-  const canOpen = hub.count > 0;
-  const stroke = hub.dim ? "var(--color-border)" : hub.tint;
-  const kindLabel = t(hub.labelKey);
-  const label = canOpen
-    ? t(hub.kind === "cable" ? "topology.toggleCable" : "topology.toggleWifi", { count: hub.count, kind: kindLabel })
-    : undefined;
+  const label = t(hub.labelKey);
+  const count = String(hub.count);
+
+  const inner = (
+    <>
+      <circle
+        r={r}
+        fill={hub.expanded ? `color-mix(in srgb, ${hub.tint} 16%, var(--color-surface))` : hub.dim ? "var(--color-surface)" : `color-mix(in srgb, ${hub.tint} 10%, var(--color-surface))`}
+        stroke={hub.dim ? "var(--color-border)" : hub.tint}
+        strokeWidth={hub.expanded ? 3 : hub.dim ? 1.5 : 2.5}
+        opacity={hub.dim ? 0.55 : 1}
+      />
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        y={1}
+        fontSize={count.length >= 3 ? 18 : count.length === 2 ? 24 : 27}
+        fontWeight={800}
+        fill={hub.dim ? "var(--color-faint)" : hub.tint}
+        style={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        {count}
+      </text>
+    </>
+  );
 
   return (
     <g transform={`translate(${hub.x} ${hub.y})`}>
-      <g
-        role={canOpen ? "button" : undefined}
-        tabIndex={canOpen ? 0 : undefined}
-        aria-expanded={canOpen ? hub.expanded : undefined}
-        aria-label={label}
-        onClick={canOpen ? (e) => { e.stopPropagation(); onToggle(hub.key); } : undefined}
-        onKeyDown={
-          canOpen
-            ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(hub.key); } }
-            : undefined
-        }
-        style={canOpen ? { cursor: "pointer" } : undefined}
-      >
-        <circle
-          r={r}
-          fill={hub.expanded ? `color-mix(in srgb, ${hub.tint} 16%, var(--color-surface))` : "var(--color-surface)"}
-          stroke={stroke}
-          strokeWidth={hub.expanded ? 2 : 1.5}
-          opacity={hub.dim ? 0.55 : 1}
-        />
-        <text
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize={hub.count >= 10 ? 16 : 18}
-          fontWeight={800}
-          fill={hub.dim ? "var(--color-faint)" : hub.tint}
+      {hub.expandable ? (
+        <g
+          role="button"
+          tabIndex={0}
+          aria-expanded={hub.expanded}
+          aria-label={t("topology.toggleHub", { count: hub.count, kind: label })}
+          onClick={(e) => { e.stopPropagation(); onToggle(hub.key); }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(hub.key); }
+          }}
+          style={{ cursor: "pointer" }}
         >
-          {hub.count}
-        </text>
-      </g>
+          {inner}
+        </g>
+      ) : (
+        <g role="img" aria-label={`${hub.count} · ${label}`}>{inner}</g>
+      )}
       <text
-        y={r + 18}
+        y={r + 20}
         textAnchor="middle"
-        fontSize={11}
+        fontSize={11.5}
         fontWeight={600}
         fill="var(--color-text)"
         style={{ paintOrder: "stroke" }}
         stroke="var(--color-surface)"
         strokeWidth={3}
       >
-        {truncate(kindLabel, 15)}
+        {truncate(label, 15)}
       </text>
     </g>
   );
@@ -251,6 +258,7 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
   const Icon = deviceTypeIcon(chip.kind, chip.name);
   const half = chip.size / 2;
   const stroke = chip.wired ? COLOR.ok : "var(--color-border-strong)";
+  const bandTint = chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak);
   return (
     <g
       transform={`translate(${chip.x} ${chip.y})`}
@@ -263,12 +271,12 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
       }}
       style={{ cursor: "pointer" }}
     >
-      <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.3 : 1.1} />
+      <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.4 : 1.2} />
       <Icon
-        x={-8}
-        y={-8}
-        width={16}
-        height={16}
+        x={-9}
+        y={-9}
+        width={18}
+        height={18}
         style={{ color: chip.wired ? COLOR.ok : "var(--color-text)" }}
         strokeWidth={1.9}
         aria-hidden
@@ -277,16 +285,16 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
         <circle
           cx={half - 1}
           cy={half - 1}
-          r={3.6}
-          fill={bandColor(chip.band, chip.weak)}
+          r={4}
+          fill={bandTint}
           stroke="var(--color-surface)"
           strokeWidth={1.4}
         />
       )}
       <text
-        y={half + 12}
+        y={half + 13}
         textAnchor="middle"
-        fontSize={8.5}
+        fontSize={9}
         fill="var(--color-faint)"
         style={{ paintOrder: "stroke" }}
         stroke="var(--color-surface)"
@@ -294,7 +302,7 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
       >
         {truncate(chip.name, 11)}
       </text>
-      <title>{`${chip.name}${chip.weak ? " · señal débil" : ""}`}</title>
+      <title>{`${chip.name}${chip.wired ? "" : ` · ${chip.band === "unknown" ? "Wi-Fi" : BAND_LABEL[chip.band]}`}${chip.weak ? " · señal débil" : ""}`}</title>
     </g>
   );
 }

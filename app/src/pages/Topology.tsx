@@ -8,13 +8,14 @@ import { IlluFleet } from "../components/ui/illustrations";
 import { DEVICE_TYPES, deviceTypeIcon } from "../components/clients/catalog";
 import { TopologyMap } from "../components/topology/TopologyMap";
 import {
-  BAND_HEX, BAND_LABEL, COLOR, type Band, type TopoChip, bandColor, layoutTopology,
+  BAND_LABEL, COLOR, HUB_HEX, type Band, type TopoChip, bandColor, layoutTopology,
 } from "../components/topology/model";
 
 /**
- * Fleet topology (#1230): the whole fleet on one map, wired ports joined to
- * their device with a cable and wireless clients grouped by the kind of
- * network they are on. Wi-Fi is told by colour, never by a line.
+ * Fleet topology (#1230): the whole fleet on one page — one equipo per band
+ * with its Cable, 2.4, 5 and 6 GHz counts and, on the gateway, the rest of
+ * the fleet. Tapping a hub fans its devices out on the map; tapping one of
+ * those opens its read-only detail.
  *
  * Read-only: it draws what every node reports about itself and never guesses
  * the link between two nodes, so nothing here can change a router.
@@ -28,9 +29,9 @@ export function TopologyPage() {
   // unreadable thumbnail nor forces a sideways scroll.
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  // Every port and every network starts collapsed behind its hub; a hub's
-  // key joins this set while its devices are fanned out on screen. The
-  // device inspector is separate: picking a device never collapses its hub.
+  // Every hub starts collapsed; a hub's key joins this set while its devices
+  // are fanned out. The inspector is separate: picking a device never
+  // collapses its hub.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<TopoChip>();
   const toggleHub = useCallback((key: string) => {
@@ -110,7 +111,7 @@ export function TopologyPage() {
                 <TopologyMap layout={layout} onToggleHub={toggleHub} onSelectChip={setSelected} />
               )}
             </div>
-            <Legend bands={layout.bands_used} />
+            <Legend bands={layout.bands_used} multi={layout.multi} />
           </>
         )}
       </Card>
@@ -147,6 +148,7 @@ function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => vo
   const typeLabel = chip?.kind && chip.kind in DEVICE_TYPES
     ? t(DEVICE_TYPES[chip.kind as keyof typeof DEVICE_TYPES].labelKey)
     : t("clients.type.other");
+  const bandLabel = chip && chip.band !== "unknown" ? BAND_LABEL[chip.band] : t("topology.bandUnknown");
 
   const items = chip
     ? [
@@ -155,13 +157,13 @@ function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => vo
           label: t("topology.inspector.connection"),
           value: chip.wired ? (
             <span className="inline-flex items-center gap-1.5">
-              <EthernetPort size={13} style={{ color: COLOR.ok }} />
+              <EthernetPort size={13} style={{ color: HUB_HEX.cable }} />
               {t("topology.inspector.cableVia", { port: chip.via })}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5">
-              <Wifi size={13} style={{ color: bandColor(chip.band, chip.weak) }} />
-              {chip.via} · {BAND_LABEL[chip.band]}
+              <Wifi size={13} style={{ color: chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak) }} />
+              {chip.via} · {bandLabel}
             </span>
           ),
         },
@@ -194,24 +196,22 @@ function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => vo
 /** Legend: the mapping from style to meaning, always on screen. Same colour
  *  code as the map, so it never depends on remembering it. Bands are dots
  *  because no band is drawn as a line: only cables and the fleet uplink are. */
-function Legend({ bands }: { bands: Band[] }) {
+function Legend({ bands, multi }: { bands: Band[]; multi: boolean }) {
   const { t } = useTranslation();
   // Only the bands the fleet actually uses: a legend entry for 6 GHz on a
   // network without radios there is noise.
-  const bandItems = bands
-    .filter((b) => b !== "unknown")
-    .map((b) => ({
-      key: `band-${b}`,
-      label: b === "2g" ? t("topology.legend.wifi24") : b === "5g" ? t("topology.legend.wifi5") : t("topology.legend.wifi6"),
-      color: BAND_HEX[b],
-      dot: true,
-      dash: undefined as string | undefined,
-    }));
+  const bandItems = bands.map((b) => ({
+    key: `band-${b}`,
+    label: t(`topology.band.${b}`),
+    color: HUB_HEX[b],
+    dot: true,
+    dash: undefined as string | undefined,
+  }));
   const items = [
-    { key: "cable", label: t("topology.legend.cable"), color: COLOR.ok, dot: false, dash: undefined as string | undefined },
+    { key: "cable", label: t("topology.legend.cable"), color: HUB_HEX.cable, dot: false, dash: undefined as string | undefined },
     ...bandItems,
+    ...(multi ? [{ key: "fleet", label: t("topology.section.fleet"), color: HUB_HEX.fleet, dot: true, dash: undefined as string | undefined }] : []),
     { key: "uplink", label: t("topology.legend.uplink"), color: COLOR.info, dot: false, dash: "2 6" },
-    { key: "weak", label: t("topology.legend.weak"), color: COLOR.warn, dot: true, dash: undefined as string | undefined },
   ];
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
