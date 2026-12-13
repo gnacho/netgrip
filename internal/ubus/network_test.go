@@ -395,3 +395,86 @@ func TestPreferredModemUplinkCarriesItsChildsAddress(t *testing.T) {
 		t.Fatalf("status = %+v", status)
 	}
 }
+
+func TestPickWanIPv6InterfaceSkipsLinkLocalAndLAN(t *testing.T) {
+	const raw = `{
+		"interface": [
+			{
+				"interface": "lan",
+				"up": true,
+				"l3_device": "br-lan",
+				"ipv6-address": [
+					{"address": "2001:db8:1234:5600::1", "mask": 64},
+					{"address": "fd00:1234:5678::1", "mask": 60}
+				]
+			},
+			{
+				"interface": "isp",
+				"up": true,
+				"proto": "pppoe",
+				"l3_device": "pppoe-isp",
+				"metric": 1,
+				"ipv4-address": [{"address": "203.0.113.10", "mask": 32}],
+				"ipv6-address": [{"address": "fe80::1234:5678:9abc:def0", "mask": 128}],
+				"route": [{"target": "0.0.0.0", "mask": 0, "nexthop": "198.51.100.1", "metric": 1}]
+			},
+			{
+				"interface": "wan6",
+				"up": true,
+				"proto": "dhcpv6",
+				"l3_device": "pppoe-isp",
+				"metric": 10,
+				"ipv6-address": [{"address": "2001:db8:1234:1::55", "mask": 128}],
+				"route": [{"target": "::", "mask": 0, "nexthop": "fe80::1", "metric": 10}]
+			}
+		]
+	}`
+	var dump interfaceDump
+	if err := json.Unmarshal([]byte(raw), &dump); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	iface, ip, ok := pickWanIPv6Interface(dump.Interface, "")
+	if !ok || iface != "wan6" || ip != "2001:db8:1234:1::55" {
+		t.Fatalf("got (%q, %q, %v), want (wan6, 2001:db8:1234:1::55, true)", iface, ip, ok)
+	}
+	status, err := buildWanStatus([]byte(raw))
+	if err != nil {
+		t.Fatalf("buildWanStatus: %v", err)
+	}
+	if len(status.IPv6) != 1 || status.IPv6[0] != "2001:db8:1234:1::55" {
+		t.Fatalf("status.IPv6 = %v, want [2001:db8:1234:1::55]", status.IPv6)
+	}
+}
+
+func TestPickWanIPv6InterfacePrefersLowestDefaultRouteMetric(t *testing.T) {
+	const raw = `{
+		"interface": [
+			{
+				"interface": "backup_v6",
+				"up": true,
+				"proto": "dhcpv6",
+				"l3_device": "eth2",
+				"metric": 20,
+				"ipv6-address": [{"address": "2001:db8:9999::20", "mask": 128}],
+				"route": [{"target": "::", "mask": 0, "nexthop": "fe80::20", "metric": 20}]
+			},
+			{
+				"interface": "fiber_v6",
+				"up": true,
+				"proto": "dhcpv6",
+				"l3_device": "pppoe-fiber",
+				"metric": 10,
+				"ipv6-address": [{"address": "2001:db8:1111::10", "mask": 128}],
+				"route": [{"target": "::", "mask": 0, "nexthop": "fe80::10", "metric": 10}]
+			}
+		]
+	}`
+	var dump interfaceDump
+	if err := json.Unmarshal([]byte(raw), &dump); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	iface, ip, ok := pickWanIPv6Interface(dump.Interface, "")
+	if !ok || iface != "fiber_v6" || ip != "2001:db8:1111::10" {
+		t.Fatalf("got (%q, %q, %v), want (fiber_v6, 2001:db8:1111::10, true)", iface, ip, ok)
+	}
+}

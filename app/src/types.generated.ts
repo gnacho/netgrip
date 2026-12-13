@@ -848,6 +848,7 @@ export interface WanStatus {
   up: boolean;
   uptime: number;
   ipv4: string[];
+  ipv6: string[];
   gateway?: string;
   dns: string[];
 }

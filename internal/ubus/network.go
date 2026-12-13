@@ -3,6 +3,8 @@ package ubus
 import (
 	"encoding/json"
 	"math"
+	"net"
+	"strings"
 )
 
 // WanStatus is the state of the currently active WAN uplink. Present is
@@ -13,6 +15,7 @@ type WanStatus struct {
 	Up      bool     `json:"up"`
 	Uptime  int64    `json:"uptime"`
 	IPv4    []string `json:"ipv4"`
+	IPv6    []string `json:"ipv6"`
 	Gateway string   `json:"gateway,omitempty"`
 	DNS     []string `json:"dns"`
 }
@@ -45,6 +48,10 @@ type interfaceStatus struct {
 		Address string `json:"address"`
 		Mask    int    `json:"mask"`
 	} `json:"ipv4-address"`
+	IPv6 []struct {
+		Address string `json:"address"`
+		Mask    int    `json:"mask"`
+	} `json:"ipv6-address"`
 	Route []struct {
 		Target  string `json:"target"`
 		Mask    int    `json:"mask"`
@@ -54,13 +61,21 @@ type interfaceStatus struct {
 	DNS []string `json:"dns-server"`
 }
 
-func (s interfaceStatus) hasDefaultRoute() bool {
+func (s interfaceStatus) defaultRouteFor(target string) (int, bool) {
 	for _, r := range s.Route {
-		if r.Target == "0.0.0.0" && r.Mask == 0 && r.Nexthop != "" {
-			return true
+		if r.Target == target && r.Mask == 0 && r.Nexthop != "" {
+			if r.Metric > 0 {
+				return r.Metric, true
+			}
+			return s.Metric, true
 		}
 	}
-	return false
+	return math.MaxInt, false
+}
+
+func (s interfaceStatus) hasDefaultRoute() bool {
+	_, ok := s.defaultRouteFor("0.0.0.0")
+	return ok
 }
 
 func (s interfaceStatus) defaultGateway() string {
@@ -77,15 +92,22 @@ func (s interfaceStatus) defaultGateway() string {
 // Lower wins, and an interface without a default route is not in the running
 // at all, so it reports the largest value.
 func (s interfaceStatus) defaultRouteMetric() int {
-	for _, r := range s.Route {
-		if r.Target == "0.0.0.0" && r.Mask == 0 && r.Nexthop != "" {
-			if r.Metric > 0 {
-				return r.Metric
-			}
-			return s.Metric
+	m, _ := s.defaultRouteFor("0.0.0.0")
+	return m
+}
+
+func isGlobalUnicastIPv6(addr string) bool {
+	ip := net.ParseIP(strings.TrimSpace(addr))
+	return ip != nil && ip.To4() == nil && ip.IsGlobalUnicast() && !ip.IsPrivate()
+}
+
+func (s interfaceStatus) globalIPv6() string {
+	for _, a := range s.IPv6 {
+		if isGlobalUnicastIPv6(a.Address) {
+			return a.Address
 		}
 	}
-	return math.MaxInt
+	return ""
 }
 
 // pickWanInterface picks the interface that best represents "the WAN".
@@ -210,19 +232,24 @@ func buildWanStatusPreferring(raw []byte, preferred string) (*WanStatus, error) 
 		return nil, err
 	}
 	iface, ok := pickWanInterfacePreferring(dump.Interface, preferred)
+	_, ipv6Addr, hasIPv6 := pickWanIPv6Interface(dump.Interface, preferred)
 	if !ok {
-		return &WanStatus{Present: false, IPv4: []string{}, DNS: []string{}}, nil
+		return &WanStatus{Present: false, IPv4: []string{}, IPv6: []string{}, DNS: []string{}}, nil
 	}
 	status := &WanStatus{
 		Present: true,
 		Up:      iface.Up,
 		Uptime:  iface.Uptime,
 		IPv4:    []string{},
+		IPv6:    []string{},
 		Gateway: iface.defaultGateway(),
 		DNS:     iface.DNS,
 	}
 	for _, a := range iface.IPv4 {
 		status.IPv4 = append(status.IPv4, a.Address)
+	}
+	if hasIPv6 && ipv6Addr != "" {
+		status.IPv6 = append(status.IPv6, ipv6Addr)
 	}
 	if status.DNS == nil {
 		status.DNS = []string{}
@@ -302,7 +329,7 @@ func DumpInterfaces() ([]InterfaceState, error) {
 func GetWanStatus() (*WanStatus, error) {
 	raw, err := Call("network.interface", "dump")
 	if err != nil {
-		return &WanStatus{Present: false, IPv4: []string{}, DNS: []string{}}, nil
+		return &WanStatus{Present: false, IPv4: []string{}, IPv6: []string{}, DNS: []string{}}, nil
 	}
 	return buildWanStatusPreferring(raw, preferredUplink())
 }
@@ -365,4 +392,127 @@ func ActiveWANDevice() string {
 		return ""
 	}
 	return iface.Device
+}
+
+// pickWanIPv6Interface resolves the active IPv6 uplink name and global IPv6
+// address from a `network.interface dump` slice using the same default-route
+// and metric rules as IPv4 pickWanInterfacePreferring. It skips LAN/loopback
+// interfaces so delegated LAN prefixes are never mistaken for the WAN address.
+func pickWanIPv6Interface(ifaces []interfaceStatus, preferred string) (ifaceName, ip string, ok bool) {
+	isLAN := func(name string) bool {
+		return name == "loopback" || name == "lan" || strings.HasPrefix(name, "lan_") || name == "guest"
+	}
+
+	l3Of := func(s interfaceStatus) string {
+		if s.L3Device != "" {
+			return s.L3Device
+		}
+		return s.Device
+	}
+
+	// 1. If a preferred uplink is specified (e.g. policy routing), look for an
+	// up IPv6 interface on it or sharing its L3 device.
+	if preferred != "" {
+		var prefL3 string
+		for _, i := range ifaces {
+			if i.Interface == preferred {
+				prefL3 = l3Of(i)
+				break
+			}
+		}
+		bestName, bestIP, bestMetric, found := "", "", math.MaxInt, false
+		for _, i := range ifaces {
+			if !i.Up || isLAN(i.Interface) {
+				continue
+			}
+			matchesPref := i.Interface == preferred || (prefL3 != "" && l3Of(i) == prefL3) || i.Device == "@"+preferred
+			if !matchesPref {
+				continue
+			}
+			gip := i.globalIPv6()
+			if gip == "" {
+				continue
+			}
+			m, _ := i.defaultRouteFor("::")
+			if !found || m < bestMetric {
+				bestName, bestIP, bestMetric, found = i.Interface, gip, m, true
+			}
+		}
+		if found {
+			return bestName, bestIP, true
+		}
+	}
+
+	// 2. Pick whichever up non-LAN interface carries the lowest-metric IPv6
+	// default route ("::/0") and a global unicast IPv6 address.
+	bestName, bestIP, bestMetric, found := "", "", math.MaxInt, false
+	for _, i := range ifaces {
+		if !i.Up || isLAN(i.Interface) {
+			continue
+		}
+		m, ok := i.defaultRouteFor("::")
+		if !ok {
+			continue
+		}
+		gip := i.globalIPv6()
+		if gip == "" {
+			continue
+		}
+		if !found || m < bestMetric {
+			bestName, bestIP, bestMetric, found = i.Interface, gip, m, true
+		}
+	}
+	if found {
+		return bestName, bestIP, true
+	}
+
+	// 3. Fallback: an up non-LAN interface with a global IPv6 address (e.g.
+	// dhcpv6 alias without an explicit "::/0" route entry in ubus).
+	for _, i := range ifaces {
+		if !i.Up || isLAN(i.Interface) {
+			continue
+		}
+		if gip := i.globalIPv6(); gip != "" {
+			return i.Interface, gip, true
+		}
+	}
+
+	// 4. Down fallback: match the conventional "wan6" section (mirroring IPv4's
+	// "wan" fallback) or any configured dhcpv6 uplink.
+	for _, i := range ifaces {
+		if i.Interface == "wan6" {
+			return i.Interface, "", true
+		}
+	}
+	for _, i := range ifaces {
+		if !isLAN(i.Interface) && i.Proto == "dhcpv6" {
+			return i.Interface, "", true
+		}
+	}
+	return "", "", false
+}
+
+// ActiveWANIPv6 returns the interface name and global unicast IPv6 address of
+// the active IPv6 WAN uplink (e.g. "wan6" or a DHCPv6 alias interface).
+func ActiveWANIPv6() (iface string, ip string) {
+	raw, err := Call("network.interface", "dump")
+	if err != nil {
+		return "", ""
+	}
+	var dump interfaceDump
+	if err := json.Unmarshal(raw, &dump); err != nil {
+		return "", ""
+	}
+	name, addr, ok := pickWanIPv6Interface(dump.Interface, preferredUplink())
+	if !ok {
+		return "", ""
+	}
+	return name, addr
+}
+
+// ActiveWANIPv6InterfaceName returns the active IPv6 WAN interface name when
+// present, or "" if none was found in ubus.
+func ActiveWANIPv6InterfaceName() string {
+	name, _ := ActiveWANIPv6()
+	return name
 }

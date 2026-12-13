@@ -131,10 +131,20 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
 
   const stats = useMemo(() => ({
     ip: status?.ipv4?.join(", ") ?? "—",
+    ipv4First: status?.ipv4?.[0] ?? "",
+    ipv6: status?.ipv6?.join(", ") ?? "",
     gateway: status?.gateway ?? "—",
     dns: status?.dns?.join(", ") || t("wan.dhcpDns"),
     uptime: status?.uptime ? fmtDur(status.uptime) : "—",
   }), [status, t]);
+
+  const ipv4Mismatch = !!(
+    status?.up &&
+    stats.ipv4First &&
+    publicIp?.ip &&
+    !publicIp.ip.includes(":") &&
+    publicIp.ip !== stats.ipv4First
+  );
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
@@ -161,6 +171,9 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
                 {status.up && <span className="text-small text-ok font-medium">{t("wan.allGood")}</span>}
               </div>
               <p className="font-mono text-h2 mt-1.5 break-all">{stats.ip}</p>
+              {stats.ipv6 && (
+                <p className="font-mono text-h2 mt-0.5 break-all">{stats.ipv6}</p>
+              )}
               <dl className="mt-1 grid sm:grid-cols-2 gap-x-6 gap-y-0.5 text-small">
                 <div className="flex gap-3"><dt className="text-muted">{t("lan.gateway")}</dt><dd className="font-mono text-right break-all">{stats.gateway}</dd></div>
                 <div className="flex gap-3"><dt className="text-muted">{t("wan.dns")}</dt><dd className="font-mono text-right break-all">{stats.dns}</dd></div>
@@ -194,6 +207,11 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
                         ? t("wan.publicShared")
                         : ""}
                   </span>
+                  {ipv4Mismatch && publicIp && (
+                    <Banner tone="warn" className="mt-1.5">
+                      {t("wan.cgnatWarn", { local: stats.ipv4First, public: publicIp.ip })}
+                    </Banner>
+                  )}
                 </div>
               )}
             </div>
