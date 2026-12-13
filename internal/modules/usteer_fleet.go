@@ -53,6 +53,10 @@ type UsteerFleetNode struct {
 	Reachable bool           `json:"reachable"`
 	Error     string         `json:"error,omitempty"`
 	Profile   *UsteerProfile `json:"profile,omitempty"`
+	// Drift names the settings this node differs from the local one in, so
+	// the card and the alert bell tell the same story without one of them
+	// recomputing the comparison in another language.
+	Drift []string `json:"drift,omitempty"`
 }
 
 // UsteerFleetIssue is one finding of the preflight. Severity "error" means
@@ -240,6 +244,13 @@ func UsteerFleetPreflight() (UsteerFleetReport, error) {
 		return strings.ToLower(nodeLabel(nodes[i])) < strings.ToLower(nodeLabel(nodes[j]))
 	})
 
+	for i := range nodes {
+		if nodes[i].Local || nodes[i].Profile == nil || local.Profile == nil {
+			continue
+		}
+		nodes[i].Drift = usteerDrift(local.Profile, nodes[i].Profile)
+	}
+
 	report := UsteerFleetReport{Nodes: nodes}
 	report.Issues = evaluateUsteerFleet(nodes, local.Address)
 	report.OK = true
@@ -249,6 +260,11 @@ func UsteerFleetPreflight() (UsteerFleetReport, error) {
 			break
 		}
 	}
+
+	// A live check is also the freshest thing the cache can hold: the panel
+	// opening the tab warms the alert bell instead of the two disagreeing.
+	fleetPreflightCache.store(report)
+
 	return report, nil
 }
 
@@ -290,6 +306,132 @@ func fetchUsteerPeer(node FleetNode) UsteerFleetNode {
 	status.Profile = &profile
 	return status
 }
+
+// usteerDrift returns the settings in which node differs from ref, as stable
+// keys the panel translates. It is the same list the Fleet page used to
+// compute in TypeScript, moved here so there is one answer.
+func usteerDrift(ref, node *UsteerProfile) []string {
+	if ref == nil || node == nil {
+		return nil
+	}
+	drift := []string{}
+	if ref.Aggressiveness != node.Aggressiveness {
+		drift = append(drift, "aggressiveness")
+	}
+	if ref.BandSteeringMinSNR != node.BandSteeringMinSNR {
+		drift = append(drift, "band_steering_min_snr")
+	}
+	if ref.RoamScanSNR != node.RoamScanSNR {
+		drift = append(drift, "roam_scan_snr")
+	}
+	if ref.SignalDiffThreshold != node.SignalDiffThreshold {
+		drift = append(drift, "signal_diff_threshold")
+	}
+	if !sameStrings(ref.SSIDList, node.SSIDList) {
+		drift = append(drift, "ssid_list")
+	}
+	return drift
+}
+
+// sameStrings compares two lists ignoring order: the SSID list is a set, and
+// a node that lists the same names in another order is not drifting.
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]int, len(a))
+	for _, v := range a {
+		seen[v]++
+	}
+	for _, v := range b {
+		if seen[v] == 0 {
+			return false
+		}
+		seen[v]--
+	}
+	return true
+}
+
+// The fleet preflight logs into every node, which has the peer validate a
+// password against rpcd. That is not something to repeat every few seconds
+// for an indicator: the result is cached, and a stale one is refreshed in the
+// background without ever blocking the caller.
+type usteerPreflightCache struct {
+	mu     sync.Mutex
+	report *UsteerFleetReport
+	at     time.Time
+	busy   bool
+	// gen makes a refresh that was in flight when the fleet changed write
+	// nothing: its answer belongs to a configuration that no longer exists.
+	gen int
+	ttl time.Duration
+	run func() (UsteerFleetReport, error)
+}
+
+// get returns the last known preflight, starting a refresh in the background
+// when it is older than the TTL. It returns nil when nothing has been measured
+// yet, and never waits for the network.
+func (c *usteerPreflightCache) get() *UsteerFleetReport {
+	c.mu.Lock()
+	report := c.report
+	stale := report == nil || time.Since(c.at) >= c.ttl
+	start := stale && !c.busy
+	gen := c.gen
+	if start {
+		c.busy = true
+	}
+	c.mu.Unlock()
+
+	if start {
+		go func() {
+			r, err := c.run()
+			c.mu.Lock()
+			if gen == c.gen {
+				if err == nil {
+					c.report = &r
+					c.at = time.Now()
+				}
+				c.busy = false
+			}
+			c.mu.Unlock()
+		}()
+	}
+	return report
+}
+
+// store keeps a report that was just measured, so a live check also freshens
+// the cache instead of leaving the bell a TTL behind the tab.
+func (c *usteerPreflightCache) store(r UsteerFleetReport) {
+	c.mu.Lock()
+	c.report = &r
+	c.at = time.Now()
+	c.mu.Unlock()
+}
+
+// reset drops what is known. A refresh in flight is invalidated by bumping
+// the generation, so it cannot write an answer about the old fleet.
+func (c *usteerPreflightCache) reset() {
+	c.mu.Lock()
+	c.report = nil
+	c.at = time.Time{}
+	c.gen++
+	c.busy = false
+	c.mu.Unlock()
+}
+
+var fleetPreflightCache = &usteerPreflightCache{ttl: 15 * time.Minute}
+
+// run is wired here, not in the literal: the preflight can save the fleet
+// config, which resets this cache, and a literal would be an init cycle.
+func init() { fleetPreflightCache.run = UsteerFleetPreflight }
+
+// UsteerFleetPreflightCached returns the cached preflight for the fleet of
+// this router.
+func UsteerFleetPreflightCached() *UsteerFleetReport { return fleetPreflightCache.get() }
+
+// resetUsteerPreflightCache clears the cache, which is what a changed fleet
+// configuration calls.
+func resetUsteerPreflightCache() { fleetPreflightCache.reset() }
 
 // localSteeringAddress returns the LAN address peers should see in their
 // remote_hosts list. Empty when it cannot be determined, in which case the

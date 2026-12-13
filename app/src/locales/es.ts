@@ -945,6 +945,10 @@ export default {
       body: "Invitados, Domótica, Niños y Servidores son puntos de partida: fijan el número de VLAN, la subred y si tienen internet. Al elegir una se abre el formulario ya relleno y puedes cambiar cualquier valor antes de guardar.",
     },
     diagnostics: {
+      fleetRoaming: {
+        title: "Itinerancia entre equipos",
+        body: "Compara los equipos de la flota con este router: si se ven por la misma red, si tienen la itinerancia en marcha y si comparten los mismos ajustes. Un equipo desviado se avisa en ámbar y se puede igualar desde Wi-Fi.",
+      },
       title: "Diagnóstico de red",
       body: "Estas pruebas se ejecutan desde el propio dispositivo. El ping mide latencia, el traceroute muestra el camino, la consulta DNS resuelve dominios y el test de puerto comprueba si un servicio responde.",
     },
@@ -3049,6 +3053,7 @@ export default {
     wan: "Internet (WAN)",
     dns: "DNS",
     ntp: "Hora (NTP)",
+    fleet_roaming: "Itinerancia entre equipos",
     ntpApprox: "aproximado",
     ok: "OK",
     fail: "Fallo",

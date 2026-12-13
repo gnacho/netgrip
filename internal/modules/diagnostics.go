@@ -31,7 +31,7 @@ type DiagnosticsTools struct {
 // A red dot that does not say what was tried, or what came back, leaves the
 // reader no better off than before running the test.
 type SelfTestCheck struct {
-	Key string `json:"key"` // gateway | wan | dns | ntp
+	Key string `json:"key"` // gateway | wan | dns | ntp | fleet_roaming
 	OK  bool   `json:"ok"`
 	// Info marks something that could not be proven but is not a fault.
 	// The clearest case is a provider that does not answer pings on the
@@ -438,6 +438,77 @@ func ntpRunning() bool {
 	return false
 }
 
+// driftLabel is the English name of a drift key, used in the selftest detail.
+// The panel translates the key itself; this is the one-line reason a person
+// reads in the bell.
+func driftLabel(key string) string {
+	switch key {
+	case "aggressiveness":
+		return "aggressiveness"
+	case "band_steering_min_snr":
+		return "5 GHz signal"
+	case "roam_scan_snr":
+		return "roaming threshold"
+	case "signal_diff_threshold":
+		return "difference to move"
+	case "ssid_list":
+		return "networks"
+	default:
+		return key
+	}
+}
+
+// fleetRoamingCheck turns the cached fleet preflight into one selftest row.
+// The row is not emitted when there is no second node: with nothing to steer
+// between there is nothing to check, and an empty "roaming" line would only
+// teach people to ignore the list.
+//
+// A node that is down or has usteer stopped is an error. A node that simply
+// differs in its numbers is info: roaming may still work, it is just not the
+// same setup, so it warns without turning the bell red.
+func fleetRoamingCheck() (SelfTestCheck, bool) {
+	report := UsteerFleetPreflightCached()
+	if report == nil {
+		return SelfTestCheck{}, false
+	}
+	others := 0
+	drifts := []string{}
+	for _, n := range report.Nodes {
+		if n.Local {
+			continue
+		}
+		others++
+		if len(n.Drift) > 0 {
+			name := n.Name
+			if name == "" {
+				name = n.Address
+			}
+			labels := make([]string, 0, len(n.Drift))
+			for _, k := range n.Drift {
+				labels = append(labels, driftLabel(k))
+			}
+			drifts = append(drifts, name+" differs in "+strings.Join(labels, ", "))
+		}
+	}
+	if others == 0 {
+		return SelfTestCheck{}, false
+	}
+
+	problems := []string{}
+	for _, is := range report.Issues {
+		if is.Severity == "error" {
+			problems = append(problems, is.Detail)
+		}
+	}
+	switch {
+	case len(problems) > 0:
+		return SelfTestCheck{Key: "fleet_roaming", OK: false, Detail: strings.Join(problems, "; ")}, true
+	case len(drifts) > 0:
+		return SelfTestCheck{Key: "fleet_roaming", OK: false, Info: true, Detail: strings.Join(drifts, "; ")}, true
+	}
+	return SelfTestCheck{Key: "fleet_roaming", OK: true, Detail: "every node matches this router"}, true
+}
+
 // RunSelfTest reports gateway reachability, WAN up, DNS resolution and NTP in
 // one green/red summary, plus tool availability. On AP mode the WAN/gateway
 // checks report their honest state (no WAN interface).
@@ -501,6 +572,9 @@ func RunSelfTest() *SelfTestResult {
 		{Key: "wan", OK: res.Wan, Detail: wanDetail},
 		{Key: "dns", OK: res.DNS, Detail: dnsDetail},
 		{Key: "ntp", OK: res.NTP, Detail: ntpDetail},
+	}
+	if roaming, ok := fleetRoamingCheck(); ok {
+		res.Checks = append(res.Checks, roaming)
 	}
 	res.AllOk = true
 	for _, c := range res.Checks {
