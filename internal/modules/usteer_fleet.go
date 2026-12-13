@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"sort"
@@ -377,6 +378,10 @@ func (c *usteerPreflightCache) get() *UsteerFleetReport {
 	stale := report == nil || time.Since(c.at) >= c.ttl
 	start := stale && !c.busy
 	gen := c.gen
+	// run is read inside the lock and closed over by value, so a caller that
+	// swaps it afterwards (tests do, to inject a stub) cannot race with the
+	// goroutine this starts: it never touches the field again.
+	run := c.run
 	if start {
 		c.busy = true
 	}
@@ -384,7 +389,7 @@ func (c *usteerPreflightCache) get() *UsteerFleetReport {
 
 	if start {
 		go func() {
-			r, err := c.run()
+			r, err := run()
 			c.mu.Lock()
 			if gen == c.gen {
 				if err == nil {
@@ -397,6 +402,17 @@ func (c *usteerPreflightCache) get() *UsteerFleetReport {
 		}()
 	}
 	return report
+}
+
+// swapRun replaces the refresh function under the lock and returns the
+// previous one, so a test can restore it without racing a goroutine `get`
+// may have started with the old value.
+func (c *usteerPreflightCache) swapRun(f func() (UsteerFleetReport, error)) (prev func() (UsteerFleetReport, error)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	prev = c.run
+	c.run = f
+	return prev
 }
 
 // store keeps a report that was just measured, so a live check also freshens
@@ -428,6 +444,51 @@ func init() { fleetPreflightCache.run = UsteerFleetPreflight }
 // UsteerFleetPreflightCached returns the cached preflight for the fleet of
 // this router.
 func UsteerFleetPreflightCached() *UsteerFleetReport { return fleetPreflightCache.get() }
+
+// StartUsteerFleetMonitor keeps the roaming status warm in the background, so
+// the alert bell's first load already has an answer instead of waiting for
+// someone to open Wi-Fi or press Comprobar. It waits a minute after boot, like
+// the fleet reachability monitor, so it is not one more thing forking uci and
+// ubus while the router is still settling other services.
+//
+// A router with no fleet configured, which is most of them, costs only a
+// periodic file read here: the preflight is not run at all when there is
+// nobody to compare against, so this is not a tax on single-router setups.
+var usteerFleetMonitorOnce sync.Once
+
+func StartUsteerFleetMonitor() {
+	usteerFleetMonitorOnce.Do(func() {
+		go func() {
+			time.Sleep(time.Minute)
+			usteerFleetMonitorTick()
+			ticker := time.NewTicker(fleetPreflightCache.ttl)
+			defer ticker.Stop()
+			for range ticker.C {
+				usteerFleetMonitorTick()
+			}
+		}()
+	})
+}
+
+// usteerFleetMonitorTick is the body of one monitor pass, separated out so a
+// test can call it directly instead of waiting on a real ticker. It goes
+// through the cache's run func rather than calling UsteerFleetPreflight by
+// name, so a test can swap it the same way it swaps the lazy refresh path.
+func usteerFleetMonitorTick() {
+	cfg, err := LoadFleetConfig()
+	if err != nil || len(cfg.Nodes) == 0 {
+		return
+	}
+	fleetPreflightCache.mu.Lock()
+	run := fleetPreflightCache.run
+	fleetPreflightCache.mu.Unlock()
+	report, err := run()
+	if err != nil {
+		log.Printf("usteer fleet monitor: %v", err)
+		return
+	}
+	fleetPreflightCache.store(report)
+}
 
 // resetUsteerPreflightCache clears the cache, which is what a changed fleet
 // configuration calls.
