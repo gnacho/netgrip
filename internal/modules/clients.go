@@ -51,6 +51,16 @@ type Client struct {
 	QuotaPeriod    string `json:"quota_period,omitempty" tsenum:"daily|monthly"`
 	QuotaThrottled bool   `json:"quota_throttled,omitempty"`
 	QuotaExceeded  bool   `json:"quota_exceeded,omitempty"`
+	// Via says how this client is reached when the medium Type implies is not
+	// what is happening. "wireless-ap" means it is a wireless client of
+	// another node: it only appears in this router's bridge FDB because it
+	// sits behind that node's uplink, so calling it wired is wrong. Type
+	// stays "cable" on purpose, because blocking it from here goes through
+	// the firewall and that is the mechanism that actually works for a
+	// client the router does not terminate itself (#1243).
+	Via string `json:"via,omitempty" tsenum:"wireless-ap"`
+	// ViaBand is the band that other node sees it on ("2g" / "5g" / "6g").
+	ViaBand string `json:"via_band,omitempty"`
 }
 
 var reMac = regexp.MustCompile(`^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$`)
@@ -144,6 +154,14 @@ func ListClients(requesterIP string) []Client {
 		}
 		sort.Strings(fdbPorts)
 		cableBlk := cableBlockedFn()
+		// A wireless client of another node is learned on the port towards
+		// that node, so the FDB alone makes it look wired. usteer knows every
+		// association in the network, so it can say which MACs are wireless
+		// and on which band (#1243).
+		wifiElsewhere := map[string]string{}
+		if !isAP {
+			wifiElsewhere = usteerWirelessByBand()
+		}
 		seenWired := map[string]bool{}
 		for _, port := range fdbPorts {
 			if wifiPorts[port] {
@@ -156,6 +174,10 @@ func ListClients(requesterIP string) []Client {
 				}
 				seenWired[mac] = true
 				c := Client{MAC: mac, Type: "cable", Iface: port, Blocked: len(denied[mac]) > 0 || cableBlk[mac]}
+				if band, ok := wifiElsewhere[mac]; ok {
+					c.Via = "wireless-ap"
+					c.ViaBand = band
+				}
 				fillIdentity(&c, mac, requesterIP, leaseSource, byMac, arp, reservations)
 				_, c.Reserved = reservations[mac]
 				c.Reservable = c.IP != ""

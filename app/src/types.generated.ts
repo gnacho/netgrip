@@ -271,6 +271,8 @@ export interface Client {
   quota_period?: "daily" | "monthly";
   quota_throttled?: boolean;
   quota_exceeded?: boolean;
+  via?: "wireless-ap";
+  via_band?: string;
 }
 
 export interface ClientLimit {

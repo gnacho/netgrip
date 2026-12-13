@@ -1230,6 +1230,7 @@ export default {
     filterAll: "Todos",
     filterWifi: "Wi-Fi",
     filterCable: "Cable",
+    viaWifi: "WiFi {{band}} · en otro equipo",
     filterRules: "Con reglas",
     filterBlocked: "Bloqueados",
     filterEmpty: "Ningún dispositivo con este filtro",
