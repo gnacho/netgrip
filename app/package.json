@@ -8,7 +8,9 @@
     "build": "tsc && vite build",
     "lint": "tsc --noEmit && eslint src --max-warnings=0",
     "lint:eslint": "eslint src --max-warnings=0",
-    "test": "node --test \"src/**/*.test.mjs\"",
+    "test": "node --test \"src/**/*.test.mjs\" \"scripts/**/*.test.mjs\"",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
+    "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
     "schema:generate": "cd .. && go run ./tools/tsgen",
     "schema:check": "cd .. && go run ./tools/tsgen -check"
   },
