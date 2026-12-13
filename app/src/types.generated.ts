@@ -610,6 +610,7 @@ export interface PublicIP {
   iface: string;
   source: string;
   checked_at: number;
+  exposure: WanExposure;
 }
 
 /** GET /api/release-support */
@@ -840,6 +841,15 @@ export interface WANConfig {
   username?: string;
   password?: string;
   vlanid?: string;
+}
+
+export interface WanExposure {
+  kind: string;
+  address?: string;
+  public_address?: string;
+  mismatch: boolean;
+  inbound_blocked: boolean;
+  ipv4_ddns_useless: boolean;
 }
 
 /** WAN status (ubus) */

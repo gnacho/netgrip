@@ -1084,8 +1084,14 @@ export default {
     publicSeen: "Las webs ven",
     publicVia: "consultado a {{source}}",
     publicSame: "la misma de esta conexión",
-    publicShared: "Esta conexión tiene una dirección de la red de tu operador, así que las webs mostrarán otra distinta.",
-    cgnatWarn: "Tu red está en CGNAT (la IPv4 del router {{local}} es distinta a la que ve internet: {{public}}).",
+    // El diagnóstico dice la CAUSA y lo que rompe (#1222). CGNAT y doble NAT
+    // tienen el mismo efecto pero arreglos distintos, así que no se llaman igual.
+    exposure: {
+      cgnat: "Esta conexión está detrás de CGNAT: la dirección {{local}} es del operador y él hace la traducción. Lo que ves desde internet es {{public}}. Mientras siga así, una redirección de puerto o un servidor VPN en este router no serán alcanzables desde fuera, y un DDNS en IPv4 publicaría una dirección que este router no tiene. Se resuelve con el operador (dirección pública o IPv6), no desde aquí.",
+      private: "Esta conexión está en doble NAT: el router tiene {{local}}, una dirección privada, así que hay otro router por delante en esta misma red y es él quien tiene la dirección pública ({{public}}). Mientras siga así, una redirección de puerto o un servidor VPN configurados aquí no serán alcanzables desde fuera. Se arregla en el router de delante: o se pone este en su DMZ, o se deja este como único router.",
+      publicMismatch: "La dirección de este router es pública ({{local}}), pero internet ve {{public}}. No se puede saber desde aquí cuál de las dos causas es, así que no se afirma ninguna: un DDNS en IPv4 publicaría {{public}}, que no es la dirección de este router.",
+      unknown: "No se ha podido clasificar la dirección de salida ({{local}}), así que no se dice nada sobre lo que se puede alcanzar desde fuera.",
+    },
     editingIface: "Ajustes de {{iface}}, la conexión en uso",
     configTitle: "Configuración de la conexión",
     proto: "Protocolo",
@@ -1723,6 +1729,12 @@ export default {
     editEntry: "Editar",
     editTitle: "Editar entrada DDNS",
     editSaved: "Entrada actualizada.",
+    ddnsExposure: {
+      cgnat: "Tu red está en CGNAT (la IPv4 del router {{local}} es del operador; internet ve {{public}}). Una entrada DDNS en IPv4 publicaría una dirección que este router no tiene, así que no funcionaría. Activa Usar IPv6.",
+      private: "Tu red está en doble NAT (el router tiene {{local}} y hay otro router por delante, que es quien tiene la dirección pública {{public}}). Una entrada DDNS en IPv4 apuntaría a ese otro router, no a este. Activa Usar IPv6, o pon este router en la DMZ del de delante.",
+      mismatch: "Este router tiene {{local}} pero internet ve {{public}}. Una entrada DDNS en IPv4 publicaría {{public}}, que no es la dirección de este router.",
+    },
+    noIpv6Available: "Este router no tiene una dirección IPv6 global ahora mismo, así que IPv4 es lo único que hay para actualizar.",
     useIpv6: "Usar IPv6",
     useIpv6Hint: "Actualiza el registro AAAA en lugar de IPv4.",
     targetIpv4: "Actualizará IPv4: {{ip}}",

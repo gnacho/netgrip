@@ -40,20 +40,6 @@ function ConnRing({ up }: { up: boolean }) {
   );
 }
 
-/** True for the address ranges a provider hands out behind its own NAT.
- *  Seeing one of these on an uplink is why a website reports a different
- *  address than the panel does. */
-function providerAddress(ip: string): boolean {
-  const p = ip.split(".").map(Number);
-  if (p.length !== 4 || p.some((n) => Number.isNaN(n))) return false;
-  if (p[0] === 10) return true;
-  if (p[0] === 192 && p[1] === 168) return true;
-  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
-  // 100.64.0.0/10, the range reserved for exactly this arrangement.
-  if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
-  return false;
-}
-
 function fmtDur(s: number): string {
   if (!s || s <= 0) return "—";
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -138,13 +124,19 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
     uptime: status?.uptime ? fmtDur(status.uptime) : "—",
   }), [status, t]);
 
-  const ipv4Mismatch = !!(
-    status?.up &&
-    stats.ipv4First &&
-    publicIp?.ip &&
-    !publicIp.ip.includes(":") &&
-    publicIp.ip !== stats.ipv4First
-  );
+  // Which exposure paragraph applies, if any. The server classified the
+  // uplink; this only picks the wording. A public address the internet
+  // agrees with says nothing, and an unclassifiable one says it could not be
+  // classified instead of guessing (#1222).
+  const exposure = publicIp?.exposure;
+  const exposureKey = (() => {
+    if (!exposure) return undefined;
+    if (exposure.kind === "cgnat") return "cgnat";
+    if (exposure.kind === "private") return "private";
+    if (exposure.kind === "public" && exposure.mismatch) return "publicMismatch";
+    if (exposure.kind === "unknown" && exposure.address) return "unknown";
+    return undefined;
+  })();
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
@@ -203,13 +195,17 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
                       ? (publicIp.ip === stats.ip
                           ? t("wan.publicSame")
                           : t("wan.publicVia", { source: publicIp.source }))
-                      : stats.ip !== "—" && providerAddress(stats.ip)
-                        ? t("wan.publicShared")
-                        : ""}
+                      : ""}
                   </span>
-                  {ipv4Mismatch && publicIp && (
-                    <Banner tone="warn" className="mt-1.5">
-                      {t("wan.cgnatWarn", { local: stats.ipv4First, public: publicIp.ip })}
+                  {/* What the uplink address IS, and what that breaks (#1222).
+                      The classification comes from the server with the answer,
+                      so CGNAT and a router in front are not confused. */}
+                  {exposureKey && (
+                    <Banner tone={exposureKey === "unknown" ? "info" : "warn"} className="mt-1.5">
+                      {t(`wan.exposure.${exposureKey}`, {
+                        local: publicIp?.exposure?.address || stats.ipv4First,
+                        public: publicIp?.exposure?.public_address || "—",
+                      })}
                     </Banner>
                   )}
                 </div>

@@ -260,7 +260,23 @@ export const demoApi: typeof api = {
   wanConfig: async () => ({ iface: "wan", proto: "dhcp", device: "wan", mtu: "1500" }),
   checkPublicIp: async () => {
     await wait(600, 1200);
-    return { ip: "203.0.113.45", iface: "wan", source: "api.ipify.org", checked_at: Math.floor(Date.now() / 1000) };
+    // Demo: a public uplink the internet agrees with, so the exposure banner
+    // stays out of the way. Setting state.wan.ipv4 to a private or CGNAT
+    // address in the console makes it appear, classified by kind.
+    const wan = D.demoWan.ipv4[0] ?? "";
+    const pub = wan.startsWith("100.") || wan.startsWith("192.168.") ? "203.0.113.45" : wan;
+    const kind = wan.startsWith("100.") ? "cgnat" : wan.startsWith("192.168.") || wan.startsWith("10.") ? "private" : "public";
+    return {
+      ip: pub, iface: "wan", source: "api.ipify.org", checked_at: Math.floor(Date.now() / 1000),
+      exposure: {
+        kind,
+        address: wan,
+        public_address: pub,
+        mismatch: wan !== pub,
+        inbound_blocked: kind === "cgnat" || kind === "private",
+        ipv4_ddns_useless: kind !== "public" || wan !== pub,
+      },
+    };
   },
   setWanConfig: async (cfg) => { await wait(300, 600); return cfg; },
   wireless: () => get(state.wireless),
