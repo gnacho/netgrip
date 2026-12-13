@@ -28,12 +28,12 @@ export function TopologyPage() {
   // unreadable thumbnail nor forces a sideways scroll.
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  // Every port and every network starts collapsed; a block's key joins this
-  // set while its devices are on screen. The device inspector is separate:
-  // picking a device never collapses the block it came from.
+  // Every port and every network starts collapsed behind its hub; a hub's
+  // key joins this set while its devices are fanned out on screen. The
+  // device inspector is separate: picking a device never collapses its hub.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<TopoChip>();
-  const toggleBlock = useCallback((key: string) => {
+  const toggleHub = useCallback((key: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
@@ -107,7 +107,7 @@ export function TopologyPage() {
           <>
             <div ref={box} className="-mx-1 px-1">
               {width > 0 && (
-                <TopologyMap layout={layout} onToggleBlock={toggleBlock} onSelectChip={setSelected} />
+                <TopologyMap layout={layout} onToggleHub={toggleHub} onSelectChip={setSelected} />
               )}
             </div>
             <Legend bands={layout.bands_used} />
