@@ -34,12 +34,10 @@ export function TopologyPage() {
   // collapses its hub.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<TopoChip>();
+  // One hub open at a time: opening another replaces the previous one, so
+  // the map never grows into a pile of every device of every band at once.
   const toggleHub = useCallback((key: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
+    setExpanded((prev) => (prev.has(key) ? new Set() : new Set([key])));
   }, []);
 
   useEffect(() => {

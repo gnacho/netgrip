@@ -255,21 +255,26 @@ function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void 
 
 function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) => void }) {
   const { t } = useTranslation();
-  const Icon = deviceTypeIcon(chip.kind, chip.name);
+  // An equipo under the fleet hub is a label: it has no address, no band and
+  // no detail sheet of its own — it is already drawn on this map.
+  const roleIcon = chip.role ? ROLE_ICON[chip.role] : undefined;
+  const Icon = roleIcon ?? deviceTypeIcon(chip.kind, chip.name);
   const half = chip.size / 2;
-  const stroke = chip.wired ? COLOR.ok : "var(--color-border-strong)";
+  const stroke = chip.role ? "var(--color-border-strong)" : chip.wired ? COLOR.ok : "var(--color-border-strong)";
   const bandTint = chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak);
   return (
     <g
       transform={`translate(${chip.x} ${chip.y})`}
-      role="button"
-      tabIndex={0}
-      aria-label={t("topology.inspect", { name: chip.name })}
-      onClick={(e) => { e.stopPropagation(); onSelect(chip); }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(chip); }
-      }}
-      style={{ cursor: "pointer" }}
+      role={chip.role ? "img" : "button"}
+      tabIndex={chip.role ? undefined : 0}
+      aria-label={chip.role ? chip.name : t("topology.inspect", { name: chip.name })}
+      onClick={chip.role ? undefined : (e) => { e.stopPropagation(); onSelect(chip); }}
+      onKeyDown={
+        chip.role
+          ? undefined
+          : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(chip); } }
+      }
+      style={chip.role ? undefined : { cursor: "pointer" }}
     >
       <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.4 : 1.2} />
       <Icon
@@ -281,7 +286,7 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
         strokeWidth={1.9}
         aria-hidden
       />
-      {!chip.wired && (
+      {!chip.wired && !chip.role && (
         <circle
           cx={half - 1}
           cy={half - 1}
@@ -302,7 +307,7 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
       >
         {truncate(chip.name, 11)}
       </text>
-      <title>{`${chip.name}${chip.wired ? "" : ` · ${chip.band === "unknown" ? "Wi-Fi" : BAND_LABEL[chip.band]}`}${chip.weak ? " · señal débil" : ""}`}</title>
+      <title>{`${chip.name}${chip.role || chip.wired ? "" : ` · ${chip.band === "unknown" ? "Wi-Fi" : BAND_LABEL[chip.band]}`}${chip.weak ? " · señal débil" : ""}`}</title>
     </g>
   );
 }

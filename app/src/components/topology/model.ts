@@ -115,6 +115,10 @@ interface HubDevice {
   via: string;
   band: Band | "unknown";
   wired: boolean;
+  /** Set only for the fleet hub's entries, which are equipos, not clients:
+   *  the map already draws each of them, so a chip here is a label, not a
+   *  device with an address, a band or a detail sheet. */
+  role?: NodeRole;
 }
 
 export interface BandRect {
@@ -177,6 +181,8 @@ export interface TopoChip {
    *  off that device (a port name, or an SSID). */
   owner: string;
   via: string;
+  /** Equipos shown under the fleet hub: a label, not a clickable device. */
+  role?: NodeRole;
 }
 
 /**
@@ -259,12 +265,9 @@ export function layoutTopology(
     chipSize: number;
     owner: string;
     expandable: boolean;
-    /** Overrides `devices.length`: the fleet hub counts other equipos, not
-     *  device chips (it has none). */
-    count?: number;
   }): number {
     const { nodeID, kind, hx, hy, from, devices, chipSize, owner, expandable } = args;
-    const count = args.count ?? devices.length;
+    const count = devices.length;
     const isOpen = expandable && expanded.has(`${nodeID}-${kind}`) && count > 0;
     const tint = HUB_HEX[kind];
     out.hubs.push({
@@ -317,6 +320,7 @@ export function layoutTopology(
           y: py,
           owner,
           via: dev.via,
+          role: dev.role,
         });
         out.links.push({
           key: `${nodeID}-${kind}-fan-${dev.mac}`,
@@ -406,9 +410,23 @@ export function layoutTopology(
       const rowIdx = Math.floor(i / hubsPerRow);
       const hx = hubsPerRow === 1 ? nodeX : rowX0 + col * (HUB_R * 2 + gap);
       const hy = rowTop + rowIdx * (HUB_R * 2 + HUB_LABEL_GAP + FAN_GAP) + HUB_R;
-      // The fleet hub is not expandable: its "devices" are the other equipos
-      // already drawn on this map.
-      const devices: HubDevice[] = kind === "cable" ? cableDevices : kind === "fleet" ? [] : byBand[kind];
+      // The fleet hub expands to the other equipos, names only: their own
+      // clients hang from their own row, never from here.
+      const devices: HubDevice[] =
+        kind === "cable"
+          ? cableDevices
+          : kind === "fleet"
+            ? nodes
+                .filter((n) => n.id !== fleetNode.id)
+                .map((n) => ({
+                  mac: n.id,
+                  name: n.name,
+                  via: "",
+                  band: "unknown" as const,
+                  wired: false,
+                  role: (n.node?.role ?? "router") as NodeRole,
+                }))
+            : byBand[kind];
       const bottom = placeHub({
         nodeID: fleetNode.id,
         kind,
@@ -418,8 +436,7 @@ export function layoutTopology(
         devices,
         chipSize: kind === "cable" ? CHIP_WIRED : CHIP_WIFI,
         owner: fleetNode.name,
-        expandable: kind !== "fleet",
-        count: kind === "fleet" ? otherEquipos : undefined,
+        expandable: true,
       });
       tallest = Math.max(tallest, bottom);
     });
