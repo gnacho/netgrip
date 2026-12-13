@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AtSign, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../../api";
+import type { PublicIP } from "../../api";
 import type { DDNSProbe, DDNSEntry } from "../../types";
 import {
-  ActionBanner, AdvancedDisclosure, Button, Card, Field, Modal, Pill,
-  SkeletonRows, Toggle,
+  ActionBanner, AdvancedDisclosure, Banner, Button, Card, Field, Modal, Pill,
+  SettingRow, SkeletonRows, Toggle,
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
 import { TechName } from "./shared";
@@ -23,9 +24,10 @@ function useRelativeUpdate(iso: string | undefined): { text: string; valid: bool
   return { text: t("ddns.agoDays", { count: Math.floor(hours / 24) }), valid: true };
 }
 
-function EntryRow({ entry, wanIp, busySection, onToggle, onDelete, onForce, onEdit }: {
+function EntryRow({ entry, wanIp, wanIpv6, busySection, onToggle, onDelete, onForce, onEdit }: {
   entry: DDNSEntry;
   wanIp: string;
+  wanIpv6: string;
   busySection: string | null;
   onToggle: (domain: string, enabled: boolean) => void;
   onDelete: (section: string) => void;
@@ -35,13 +37,15 @@ function EntryRow({ entry, wanIp, busySection, onToggle, onDelete, onForce, onEd
   const { t } = useTranslation();
   const lastUpdate = useRelativeUpdate(entry.last_update);
   const busy = busySection === entry.section;
-  const diverged = !!(entry.registered_ip && wanIp && entry.registered_ip !== wanIp);
+  const currentIp = entry.use_ipv6 ? wanIpv6 : wanIp;
+  const diverged = !!(entry.registered_ip && currentIp && entry.registered_ip !== currentIp);
 
   return (
     <div className="flex items-start gap-3 py-3 border-b border-border/60 last:border-0">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-medium text-foreground truncate">{entry.domain}</span>
+          {entry.use_ipv6 && <Pill tone="muted">IPv6</Pill>}
           <Pill tone={entry.running ? "ok" : entry.enabled ? "warn" : "muted"}>
             {entry.running ? t("ddns.running") : entry.enabled ? t("ddns.configured") : t("ddns.off")}
           </Pill>
@@ -49,7 +53,7 @@ function EntryRow({ entry, wanIp, busySection, onToggle, onDelete, onForce, onEd
         <div className="text-small text-muted mt-0.5 flex flex-wrap gap-x-3">
           <span>{entry.service_name}</span>
           {entry.registered_ip && <span>{t("ddns.registeredIp")}: <code>{entry.registered_ip}</code></span>}
-          {wanIp && <span>{t("ddns.currentIp")}: <code>{wanIp}</code></span>}
+          {currentIp && <span>{t("ddns.currentIp")}: <code>{currentIp}</code></span>}
           <span>{t("ddns.lastUpdate")}: {lastUpdate.valid ? lastUpdate.text : <span title={entry.last_update}>—</span>}</span>
         </div>
         {diverged && (
@@ -99,6 +103,37 @@ function EntryRow({ entry, wanIp, busySection, onToggle, onDelete, onForce, onEd
   );
 }
 
+function DdnsIpVersionControl({ useIpv6, onChange, wanIp, wanIpv6, publicIp, ipv4Cgnat }: {
+  useIpv6: boolean;
+  onChange: (next: boolean) => void;
+  wanIp: string;
+  wanIpv6: string;
+  publicIp?: PublicIP;
+  ipv4Cgnat: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <SettingRow
+        title={t("ddns.useIpv6")}
+        description={t("ddns.useIpv6Hint")}
+        checked={useIpv6}
+        onChange={onChange}
+      />
+      <p className="text-caption font-mono text-muted break-all px-1">
+        {useIpv6
+          ? t("ddns.targetIpv6", { ip: wanIpv6 || "—" })
+          : t("ddns.targetIpv4", { ip: wanIp || "—" })}
+      </p>
+      {!useIpv6 && ipv4Cgnat && publicIp && (
+        <Banner tone="warn">
+          {t("ddns.cgnatWarn", { local: wanIp, public: publicIp.ip })}
+        </Banner>
+      )}
+    </div>
+  );
+}
+
 /**
  * DDNS — "Un nombre fijo para tu casa" (services.md §5). Ahora soporta
  * varias entradas: cada una se crea, activa/desactiva o borra por separado.
@@ -124,12 +159,26 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
   const [eLookup, setELookup] = useState("");
   const [eUser, setEUser] = useState("");
   const [ePass, setEPass] = useState("");
+  const [eUseIpv6, setEUseIpv6] = useState(false);
 
   const [serviceName, setServiceName] = useState("");
   const [domain, setDomain] = useState("");
   const [lookupHost, setLookupHost] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [useIpv6, setUseIpv6] = useState(false);
+  const [publicIp, setPublicIp] = useState<PublicIP>();
+
+  useEffect(() => {
+    api.checkPublicIp(false).then(setPublicIp).catch(() => {});
+  }, []);
+
+  const ipv4Cgnat = !!(
+    probe?.wan_ip &&
+    publicIp?.ip &&
+    !publicIp.ip.includes(":") &&
+    publicIp.ip !== probe.wan_ip
+  );
 
   const entries = useMemo(() => probe?.entries ?? [], [probe]);
 
@@ -139,6 +188,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
     setLookupHost("");
     setUsername("");
     setPassword("");
+    setUseIpv6(false);
   }, [entries.length]);
 
   const handleResult = (res: { state: DDNSProbe; status: string; error?: string } | undefined, successMsg?: string) => {
@@ -167,6 +217,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
       lookup_host: lookupHost.trim(),
       username: username.trim(),
       password: password.trim(),
+      use_ipv6: useIpv6,
     }));
     if (res?.status === "applied") {
       setPassword("");
@@ -181,6 +232,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
     setELookup(entry.lookup_host);
     setEUser(entry.username);
     setEPass("");
+    setEUseIpv6(entry.use_ipv6);
   };
 
   const saveEdit = async () => {
@@ -194,6 +246,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
       lookup_host: eLookup.trim(),
       username: eUser.trim(),
       password: ePass.trim(),
+      use_ipv6: eUseIpv6,
     }));
     setBusyDomain(null);
     handleResult(res, t("ddns.editSaved"));
@@ -244,6 +297,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
                   key={entry.section}
                   entry={entry}
                   wanIp={probe.wan_ip}
+                  wanIpv6={probe.wan_ipv6}
                   busySection={busyDomain}
                   onToggle={toggle}
                   onDelete={remove}
@@ -277,6 +331,14 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
                 inputProps={{ value: eUser, onChange: (e) => setEUser(e.target.value), autoComplete: "off" }} />
               <Field label={t("ddns.password")} hint={t("ddns.passwordKeep")}
                 inputProps={{ type: "password", value: ePass, onChange: (e) => setEPass(e.target.value), autoComplete: "new-password" }} />
+              <DdnsIpVersionControl
+                useIpv6={eUseIpv6}
+                onChange={setEUseIpv6}
+                wanIp={probe.wan_ip}
+                wanIpv6={probe.wan_ipv6}
+                publicIp={publicIp}
+                ipv4Cgnat={ipv4Cgnat}
+              />
             </div>
           </Modal>
 
@@ -292,6 +354,14 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
                 inputProps={{ value: username, onChange: (e) => setUsername(e.target.value), autoComplete: "off" }} />
               <Field label={t("ddns.password")}
                 inputProps={{ type: "password", value: password, onChange: (e) => setPassword(e.target.value), autoComplete: "new-password" }} />
+              <DdnsIpVersionControl
+                useIpv6={useIpv6}
+                onChange={setUseIpv6}
+                wanIp={probe.wan_ip}
+                wanIpv6={probe.wan_ipv6}
+                publicIp={publicIp}
+                ipv4Cgnat={ipv4Cgnat}
+              />
               <Button onClick={add} loading={actionBusy} disabled={!serviceName.trim() || !domain.trim()}>
                 <Plus size={16} /> {t("ddns.addEntry")}
               </Button>

@@ -464,8 +464,10 @@ export const demoApi: typeof api = {
       if (cfg.domain) existing.domain = cfg.domain;
       if (cfg.lookup_host !== undefined) existing.lookup_host = cfg.lookup_host;
       if (cfg.username !== undefined) existing.username = cfg.username;
+      if (cfg.use_ipv6 !== undefined) existing.use_ipv6 = cfg.use_ipv6;
       existing.running = cfg.enabled;
     } else if (cfg.enabled && cfg.domain) {
+      const useIPv6 = !!cfg.use_ipv6;
       state.ddns.entries.push({
         section: cfg.domain.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^[0-9]/, "d$&") || "d",
         enabled: true,
@@ -474,7 +476,8 @@ export const demoApi: typeof api = {
         domain: cfg.domain,
         lookup_host: cfg.lookup_host || "",
         username: cfg.username || "",
-        registered_ip: D.demoWan.ipv4[0] || "",
+        use_ipv6: useIPv6,
+        registered_ip: useIPv6 ? (state.ddns.wan_ipv6 ?? "") : (D.demoWan.ipv4[0] || ""),
         last_update: new Date().toISOString(),
       });
     }
@@ -482,7 +485,7 @@ export const demoApi: typeof api = {
   },
   updateDdns: async (section, cfg) => {
     state.ddns.entries = state.ddns.entries.map((e) =>
-      e.section === section ? { ...e, ...cfg, domain: cfg.domain ?? e.domain } : e);
+      e.section === section ? { ...e, ...cfg, domain: cfg.domain ?? e.domain, use_ipv6: cfg.use_ipv6 ?? e.use_ipv6 } : e);
     return write(state.ddns);
   },
   deleteDdns: async (section) => {
@@ -494,7 +497,7 @@ export const demoApi: typeof api = {
     await wait(800, 1500);
     const e = state.ddns.entries.find((x) => x.section === section);
     if (e) {
-      e.registered_ip = state.ddns.wan_ip ?? "";
+      e.registered_ip = e.use_ipv6 ? (state.ddns.wan_ipv6 ?? "") : (state.ddns.wan_ip ?? "");
       e.last_update = new Date().toISOString();
     }
     return { status: "applied" as const, rolled_back: false, state: state.ddns };
