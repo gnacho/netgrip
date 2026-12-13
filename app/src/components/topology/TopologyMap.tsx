@@ -228,9 +228,8 @@ function NetGroup({ group, showOwner }: { group: TopoNetGroup; showOwner: boolea
         rx={9}
         fill={group.primary ? "var(--color-surface)" : "var(--color-fill)"}
       />
-      <rect x={group.x + 6} y={group.y - 2} width={3} height={group.h - 2} rx={1.5} fill={tone} opacity={0.75} />
       <Radio x={group.x + 16} y={group.y + 3} width={11} height={11} style={{ color: tone }} aria-hidden />
-      <text x={group.x + 31} y={group.y + 12} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
+      <text x={group.x + 28} y={group.y + 12} fontSize={10.5} fontWeight={600} fill="var(--color-text)">
         {truncate(group.ssid, 24)}
       </text>
       <GroupTag
@@ -264,11 +263,11 @@ function BandRow({ row }: { row: TopoBandRow }) {
   const color = BAND_HEX[row.band];
   return (
     <g>
-      <rect x={row.x + ROW_LABEL_W - 4} y={row.y + 2} width={3} height={row.h - 10} rx={1.5} fill={color} />
-      <text x={row.x + 12} y={row.y + 15} fontSize={9.5} fontWeight={700} fill={color}>
+      <circle cx={row.x + 13} cy={row.y + 11} r={3} fill={color} />
+      <text x={row.x + 20} y={row.y + 15} fontSize={9.5} fontWeight={700} fill={color}>
         {BAND_LABEL[row.band]}
       </text>
-      <text x={row.x + 12} y={row.y + 27} fontSize={9} fill="var(--color-faint)">
+      <text x={row.x + 20} y={row.y + 27} fontSize={9} fill="var(--color-faint)">
         {row.count}
       </text>
     </g>
