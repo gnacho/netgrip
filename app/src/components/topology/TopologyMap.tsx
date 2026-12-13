@@ -4,7 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Network, Router, Wifi } from "lucide-react";
 import { deviceTypeIcon } from "../clients/catalog";
 import type { Layout, NodeRole, TopoChip, TopoHub, TopoLink, TopoNode } from "./model";
-import { COLOR, bandColor, truncate } from "./model";
+import { COLOR, HUB_R, bandColor, truncate } from "./model";
 
 /**
  * The fleet topology map (#1230): a round node per equipo, and a small round
@@ -190,7 +190,7 @@ function NodeView({ node, reduce }: { node: TopoNode; reduce: boolean }) {
  */
 function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void }) {
   const { t } = useTranslation();
-  const r = 19;
+  const r = HUB_R;
   const canOpen = hub.count > 0;
   const stroke = hub.dim ? "var(--color-border)" : hub.tint;
   const kindLabel = t(hub.labelKey);
@@ -223,7 +223,7 @@ function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void 
         <text
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={hub.count >= 10 ? 13 : 15}
+          fontSize={hub.count >= 10 ? 16 : 18}
           fontWeight={800}
           fill={hub.dim ? "var(--color-faint)" : hub.tint}
         >
@@ -231,9 +231,9 @@ function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void 
         </text>
       </g>
       <text
-        y={r + 15}
+        y={r + 18}
         textAnchor="middle"
-        fontSize={10}
+        fontSize={11}
         fontWeight={600}
         fill="var(--color-text)"
         style={{ paintOrder: "stroke" }}
@@ -265,10 +265,10 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
     >
       <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.3 : 1.1} />
       <Icon
-        x={-7}
-        y={-7}
-        width={14}
-        height={14}
+        x={-8}
+        y={-8}
+        width={16}
+        height={16}
         style={{ color: chip.wired ? COLOR.ok : "var(--color-text)" }}
         strokeWidth={1.9}
         aria-hidden

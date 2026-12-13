@@ -86,18 +86,27 @@ const HUB_LABEL_KEY: Record<"cable" | WifiGroup, string> = {
 /** Below this the single column replaces the row of equipos-wide hubs. */
 export const NARROW_MAX = 420;
 
-const PAD = 16;
-const PAD_TOP = 40;
-const ROW_GAP = 28;
-const NODE_R = 30;
-const HUB_R = 22;
-const HUB_GAP = 30;
-const HUB_LABEL_GAP = 16;
-const CHIP_WIFI = 22;
-const CHIP_WIRED = 24;
-const CHIP_GAP = 16;
-const CHIP_ROW_H = CHIP_WIFI + 24;
-const FAN_GAP = 20;
+const PAD = 24;
+const PAD_TOP = 48;
+const ROW_GAP = 40;
+const NODE_R = 34;
+export const HUB_R = 27;
+/** Target width of the hub row, before it is clamped to what the canvas
+ *  actually has: wide enough to spread the hubs apart on a roomy screen
+ *  instead of clumping them in the middle of empty space. */
+const HUB_ROW_TARGET = 760;
+const HUB_GAP_MIN = 60;
+const HUB_GAP_MAX = 190;
+const HUB_LABEL_GAP = 20;
+const CHIP_WIFI = 27;
+const CHIP_WIRED = 29;
+const CHIP_GAP = 22;
+const CHIP_ROW_H = CHIP_WIFI + 32;
+const FAN_GAP = 28;
+const BAND_PAD_BOTTOM = 36;
+/** Breathing room between one equipo's band and the next, so the stack does
+ *  not read as a single unbroken wall. */
+const MEMBER_GAP = 14;
 
 /** Below this the chip badge turns amber, same threshold as the clients table. */
 const WEAK_SIGNAL = -72;
@@ -382,17 +391,26 @@ export function layoutTopology(
       ...(hasCable ? (["cable"] as const) : []),
       ...groups.filter((g) => hasGroup[g]),
     ];
-    const hubsPerRow = kinds.length === 0 ? 1 : narrow ? Math.max(1, Math.floor(W / (HUB_R * 2 + HUB_GAP))) : kinds.length;
+    // Spread the hubs across as much of the canvas as is sensible, instead of
+    // a fixed gap that leaves a roomy screen mostly empty on both sides: the
+    // gap grows with the available width, between a floor (still a row, not
+    // a wall) and a ceiling (so three hubs on an ultrawide screen do not end
+    // up a field apart).
+    const contentW = Math.min(W - PAD * 2, HUB_ROW_TARGET);
+    const gap = kinds.length > 1
+      ? Math.max(HUB_GAP_MIN, Math.min(HUB_GAP_MAX, (contentW - kinds.length * HUB_R * 2) / (kinds.length - 1)))
+      : HUB_GAP_MIN;
+    const hubsPerRow = kinds.length === 0 ? 1 : narrow ? Math.max(1, Math.floor(W / (HUB_R * 2 + gap))) : kinds.length;
 
     const rowTop = node.labelY + ROW_GAP;
-    const rowW = Math.min(hubsPerRow, kinds.length) * (HUB_R * 2 + HUB_GAP) - HUB_GAP;
+    const rowW = Math.min(hubsPerRow, kinds.length) * (HUB_R * 2 + gap) - gap;
     const rowX0 = nodeX - rowW / 2 + HUB_R;
 
     let tallest = rowTop;
     kinds.forEach((kind, i) => {
       const col = i % hubsPerRow;
       const rowIdx = Math.floor(i / hubsPerRow);
-      const hx = hubsPerRow === 1 ? nodeX : rowX0 + col * (HUB_R * 2 + HUB_GAP);
+      const hx = hubsPerRow === 1 ? nodeX : rowX0 + col * (HUB_R * 2 + gap);
       const hy = rowTop + rowIdx * (HUB_R * 2 + HUB_LABEL_GAP + FAN_GAP) + HUB_R;
       const devices = kind === "cable" ? cableDevices : wifiByGroup[kind];
       const bottom = placeHub({
@@ -412,10 +430,10 @@ export function layoutTopology(
     });
 
     const bottom = Math.max(tallest, node.labelY + 16);
-    const bandH = bottom - bandTop + 24;
+    const bandH = bottom - bandTop + BAND_PAD_BOTTOM;
     out.bands.push({ id: fleetNode.id, x: 8, y: bandTop - 10, w: W - 16, h: bandH, alt: bandIndex % 2 === 1 });
     bandIndex += 1;
-    y = bandTop + bandH;
+    y = bandTop + bandH + MEMBER_GAP;
   }
 
   // Fleet uplinks: joined to the gateway through a corridor beside its own
