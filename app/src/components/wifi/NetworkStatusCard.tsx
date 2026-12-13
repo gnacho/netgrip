@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCircle2, RefreshCw, Users, XCircle } from "lucide-react";
 import { api } from "../../api";
 import type { UsteerFleetNode, UsteerFleetReport } from "../../types";
+import { settingsFromProfile } from "../../lib/usteerSettings";
 import { Button, Card, Pill, SkeletonRows, useToast } from "../ui";
 
 /**
@@ -53,16 +54,7 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
     if (!reference) return;
     setApplying(node.id);
     try {
-      const res = await api.fleetUsteerApply([node.id], {
-        aggressiveness: reference.aggressiveness,
-        band_steering_threshold: reference.band_steering_threshold,
-        band_steering_interval: reference.band_steering_interval,
-        band_steering_min_snr: reference.band_steering_min_snr,
-        signal_diff_threshold: reference.signal_diff_threshold,
-        roam_scan_snr: reference.roam_scan_snr,
-        ssid_list: reference.ssid_list,
-        aggressiveness_mac_list: reference.aggressiveness_mac_list,
-      });
+      const res = await api.fleetUsteerApply([node.id], settingsFromProfile(reference));
       const ok = res.results.find((r) => r.id === node.id)?.ok;
       push({
         tone: ok ? "ok" : "danger",

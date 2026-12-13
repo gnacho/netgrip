@@ -2975,6 +2975,13 @@ export default {
     none: "No hay avisos de salud de la red.",
     loading: "Comprobando…",
     openHealth: "Ver la salud de la red",
+    viewHere: "Ver aquí",
+    matchAll: "Igualar todos los desviados",
+    matching: "Igualando…",
+    matchedAll_one: "{{count}} equipo igualado",
+    matchedAll_other: "{{count}} equipos igualados",
+    matchedSome: "{{ok}} de {{total}} igualados, revisa el resto",
+    nothingToMatch: "Ningún equipo está desviado ahora mismo",
   },
   logs: {
     kindAria: "Tipo de registro",
