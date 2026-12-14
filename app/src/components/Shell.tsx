@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Search, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -9,8 +9,10 @@ import { useMode } from "../hooks/useMode";
 import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { Banner, Button, ConfirmDialog, Drawer, Pill, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
+import { useTheme } from "../hooks/useTheme";
 import { Logo } from "./ui/illustrations";
 import { NAV_GROUPS, VALID_PAGES, hubById, hubOfPage, type Page } from "../lib/nav";
+import { CommandPalette, usePaletteShortcut } from "./CommandPalette";
 import { ExternalChangesBanner } from "./system/ExternalChangesBanner";
 import { clearUnsaved, hasUnsaved, useUnsavedCount } from "../lib/unsaved";
 import { Overview } from "../pages/Overview";
@@ -141,6 +143,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // changes (a restart resets its timer).
   const effectPageRef = useRef<Page>(page);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Command palette (#1241): Ctrl/Cmd+K from anywhere, so a page is reached
+  // by what it does instead of by which hub it hides in.
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [board, setBoard] = useState<Board>();
   const [system, setSystem] = useState<SystemInfo>();
   const [wan, setWan] = useState<WanStatus>();
@@ -463,6 +468,15 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     setMenuOpen(false);
   }, [navigateTo, page, unsaved]);
 
+  // Palette wiring: the shortcut opens it from any page, and the entries it
+  // offers are the ones the current role may actually open.
+  const { toggle: toggleTheme } = useTheme();
+  usePaletteShortcut(() => setPaletteOpen((v) => !v));
+  const paletteActions = [
+    { id: "theme", labelKey: "palette.actionTheme", run: toggleTheme },
+    { id: "settings", labelKey: "palette.actionSettings", run: () => navigate("system") },
+  ];
+
   const navList = (compact: boolean, onPick?: () => void) => (
     <div className="flex flex-col gap-0.5">
       {NAV_GROUPS.map((g, gi) => {
@@ -582,6 +596,15 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <h1 className="text-h1">{activeHub ? t(activeHub.labelKey) : t(`nav.${activePage}`)}</h1>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => setPaletteOpen(true)}
+        title={t("palette.open")}
+        aria-label={t("palette.open")}
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:text-text hover:bg-surface-2 ring-focus transition-colors"
+      >
+        <Search size={18} />
+      </button>
       <AlertBell />
       <div className="hidden md:block"><ThemeToggle /></div>
       <button
@@ -694,6 +717,13 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="min-h-screen">
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        visible={visible}
+        onNavigate={(page) => navigate(page)}
+        actions={paletteActions}
+      />
       <div className="w-full max-w-[1280px] mx-auto md:flex">
         {/* Sidebar §7.1: 240px desktop, 64px tablet §7.5, oculta en móvil */}
         <nav aria-label={t("app.name")} className="hidden md:flex md:flex-col md:w-16 lg:w-60 md:shrink-0 md:min-h-screen border-r border-border bg-surface/40 p-2 lg:p-3 sticky top-0 max-h-screen overflow-y-auto">
