@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Gauge } from "lucide-react";
 import { api } from "../../api";
 import type { SpeedTestProbe } from "../../types";
-import { Button, Card, Pill, SkeletonRows } from "../ui";
+import { Button, Card, HelpTip, Pill, SkeletonRows } from "../ui";
 import { fmtDate } from "../../lib/format";
 
 /** Estado de la línea medida, compartido por la tarjeta suelta del AP y por
@@ -95,10 +95,21 @@ export function SpeedtestBody({ state }: { state: SpeedtestState }) {
       ) : (
         <span className="text-small text-muted">{t("speedtest.never")}</span>
       )}
-      {(actionError || (probe.state === "error" && probe.error)) && (
-        <span className="text-caption text-danger min-w-0 break-words" role="alert">
-          {actionError ?? probe.error}
-        </span>
+      {/* One line, not the raw Go error: with a previous good measurement the
+          failure is a note next to it (the detail lives in the chip); the raw
+          text only shows when nothing was ever measured. */}
+      {actionError && (
+        <span className="text-caption text-danger min-w-0 break-words" role="alert">{actionError}</span>
+      )}
+      {!actionError && probe.state === "error" && (
+        last ? (
+          <span className="inline-flex items-center gap-1 text-caption text-warn" role="status">
+            {t("speedtest.failedAt", { when: fmtDate(probe.last_error_at ?? 0) })}
+            <HelpTip title={t("speedtest.failedTitle")} body={probe.error || probe.last_error || t("speedtest.failedUnknown")} />
+          </span>
+        ) : (
+          <span className="text-caption text-danger min-w-0 break-words" role="alert">{probe.error || probe.last_error}</span>
+        )
       )}
       {probe.running && (
         <span className="text-caption text-muted" role="status">

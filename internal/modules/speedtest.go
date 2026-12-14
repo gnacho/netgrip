@@ -775,6 +775,16 @@ func speedTestDue(cfg SpeedTestConfig, rec speedTestRecord, now time.Time) bool 
 	return now.Sub(time.Unix(rec.LastAttempt, 0)) >= time.Duration(cfg.IntervalH)*time.Hour
 }
 
+// speedTestRetryDelay is how long to wait before the single retry of a ping
+// failure. A variable so tests do not wait.
+var speedTestRetryDelay = 10 * time.Second
+
+// isTransientPingFailure says whether an error came from the ping phase, the
+// only one cheap enough to repeat without moving bulk traffic.
+func isTransientPingFailure(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "ping: ")
+}
+
 // runSpeedTest runs one measurement assuming the running slot is taken, and
 // releases it on the way out, whatever happens.
 func runSpeedTest(origin string) {
@@ -795,11 +805,26 @@ func runSpeedTest(origin string) {
 	cfg := ReadSpeedTestConfig()
 	ctx, cancel := context.WithTimeout(context.Background(), speedTestTimeout)
 	defer cancel()
-	res, err := speedTestRunner(ctx, cfg.Provider, func(phase string) {
-		speedTest.Lock()
-		speedTest.phase = phase
-		speedTest.Unlock()
-	})
+	run := func() (SpeedTestResult, error) {
+		return speedTestRunner(ctx, cfg.Provider, func(phase string) {
+			speedTest.Lock()
+			speedTest.phase = phase
+			speedTest.Unlock()
+		})
+	}
+	res, err := run()
+	// A failure in the ping phase is five tiny requests: cheap enough to try
+	// once more before recording a failure that would hide a healthy line.
+	// A download/upload failure already moved real traffic, so it is not
+	// retried blindly.
+	if err != nil && isTransientPingFailure(err) {
+		log.Printf("netgrip: speed test (%s) ping failed, retrying once: %v", origin, err)
+		select {
+		case <-time.After(speedTestRetryDelay):
+		case <-ctx.Done():
+		}
+		res, err = run()
+	}
 
 	speedTest.Lock()
 	defer speedTest.Unlock()
