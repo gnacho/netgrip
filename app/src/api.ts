@@ -887,6 +887,8 @@ const realApi = {
     request<import("./types").DeviceLogs>(`/api/logs?kind=${kind}&lines=${lines}&filter=${encodeURIComponent(filter)}&level=${encodeURIComponent(level)}`),
   releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
+  clientLimitsInstall: () =>
+    request<{ job: InstallJob }>("/api/client-limits/install", { method: "POST" }),
   setClientLimits: (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) =>
     request<import("./types").ModuleResult<import("./types").ClientLimitsProbe>>("/api/client-limits", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limits }),

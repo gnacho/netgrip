@@ -21,8 +21,9 @@ import (
 // needs no kmod-ifb.
 //
 // Two honest constraints, both surfaced in the probe rather than hidden:
-//   - tc must exist. On OpenWrt 25.12 ip-tiny ships ip but not tc; the panel
-//     installs ip-full (which carries tc) before applying a limit.
+//   - tc must exist. On OpenWrt 25.12 ip-tiny ships ip but not tc, and the
+//     qdiscs are kernel modules. ShapingPackages below is the smallest set
+//     that makes it work; the UI offers to install it.
 //   - with flow offload on, the fast path forwards before the tc hooks, so a
 //     limit can be bypassed. The probe says so where both are configured
 //     (#1047); it does not pretend the limit holds.
@@ -208,9 +209,13 @@ func clientLimitOps(bridge string, limits []clientLimit) []string {
 
 // ApplyClientLimits validates, stores and applies. It fails closed on a bad
 // limit rather than writing half of them.
+// tcReady is tcInstalled, swapped by tests so the guard can be checked on a
+// machine that happens to have tc.
+var tcReady = tcInstalled
+
 func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
-	if !tcInstalled() {
-		return ProbeClientLimits(), false, fmt.Errorf("tc is not installed: install ip-full first")
+	if !tcReady() {
+		return ProbeClientLimits(), false, fmt.Errorf("tc is not installed: shaping support has to be installed first")
 	}
 	clean := make([]clientLimit, 0, len(limits))
 	for _, l := range limits {
@@ -324,4 +329,25 @@ func migrateNftQoSLimits() {
 func init() {
 	migrateNftQoSLimits()
 	ApplyClientLimitsAtBoot()
+}
+
+// ShapingPackages is what an OpenWrt 25.12 box needs for per-device shaping,
+// verified against openwrt-25.12/package/kernel/linux/modules/netsupport.mk:
+// tc-tiny provides the tc binary, kmod-sched-core builds sch_htb, sch_ingress
+// and cls_u32 in, and act_police (the ingress policer used for the upload
+// cap) is its own package. ip-full would also carry tc, but it is 150 KiB
+// bigger and replaces the ip the firmware already ships.
+var ShapingPackages = []string{"tc-tiny", "kmod-sched-core", "kmod-sched-act-police"}
+
+// StartShapingInstall installs the shaping support asynchronously, the same
+// job the optional-package flows use. Availability is checked first so the
+// answer is a reason instead of a half-installed router.
+func StartShapingInstall() (InstallProgress, error) {
+	avail := availablePackages(ShapingPackages)
+	for _, p := range ShapingPackages {
+		if !avail[p] {
+			return InstallProgress{}, fmt.Errorf("%s is not available in this firmware's feeds", p)
+		}
+	}
+	return StartInstallPackages(ShapingPackages), nil
 }
