@@ -1300,6 +1300,7 @@ export default {
     filterAll: "All",
     filterWifi: "Wi-Fi",
     filterCable: "Wired",
+    viaWifi: "WiFi {{band}} · on another node",
     filterRules: "With rules",
     filterBlocked: "Blocked",
     filterEmpty: "No device matches this filter",

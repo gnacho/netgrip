@@ -18,8 +18,8 @@ type ClientFilter = "all" | "wifi" | "cable" | "rules" | "blocked";
 
 function matchesFilter(c: Client, filter: ClientFilter): boolean {
   switch (filter) {
-    case "wifi": return c.type !== "cable";
-    case "cable": return c.type === "cable";
+    case "wifi": return c.type !== "cable" || c.via === "wireless-ap";
+    case "cable": return c.type === "cable" && c.via !== "wireless-ap";
     // Any per-device rule: parental schedule, quota or a temporary block.
     case "rules": return Boolean(c.parental_next || c.parental_blocked || c.quota_limit);
     case "blocked": return Boolean(c.blocked || c.blocked_on?.length || c.parental_blocked);
@@ -145,7 +145,19 @@ function QuotaPill({ c }: { c: Client }) {
   return <Pill tone="muted">{t("clients.quotaRemaining", { amount: fmtBytes(c.quota_remaining ?? 0) })}</Pill>;
 }
 
+/** A wireless client of another node is reached through the wire, but it is
+ *  not wired (#1243): the chip says the band it is on, not "Cable". */
+function viaBandLabel(c: Client): string | undefined {
+  if (c.via !== "wireless-ap") return undefined;
+  if (c.via_band === "5g") return "5G";
+  if (c.via_band === "2g") return "2.4G";
+  if (c.via_band === "6g") return "6G";
+  return "WiFi";
+}
+
 function connectionKey(c: Client): string {
+  const via = viaBandLabel(c);
+  if (via) return via;
   return c.type === "wifi5" ? "5G" : c.type === "wifi24" ? "2.4G" : "Cable";
 }
 
@@ -153,9 +165,13 @@ function connectionKey(c: Client): string {
 function ConnectionChip({ c }: { c: Client }) {
   const { t } = useTranslation();
   const key = connectionKey(c);
-  const label = c.type === "wifi5" ? t("overview.band5") : c.type === "wifi24" ? t("overview.band24") : t("overview.cable");
-  const Icon = c.type === "cable" ? Cable : Wifi;
-  const tone = c.type === "cable" ? "muted" : c.type === "wifi5" ? "accent" : "ok";
+  const via = viaBandLabel(c);
+  const wireless = c.type !== "cable" || !!via;
+  const label = via
+    ? t("clients.viaWifi", { band: key === "WiFi" ? "" : key }).trim()
+    : c.type === "wifi5" ? t("overview.band5") : c.type === "wifi24" ? t("overview.band24") : t("overview.cable");
+  const Icon = wireless ? Wifi : Cable;
+  const tone = wireless ? (c.type === "wifi5" || c.via_band === "5g" ? "accent" : "ok") : "muted";
   return (
     <span className="inline-flex items-center gap-1.5">
       <Icon size={14} className="text-muted shrink-0" aria-hidden="true" />
@@ -263,7 +279,7 @@ export function ClientsPage() {
     const out = { all: 0, wifi: 0, cable: 0, rules: 0, blocked: 0 };
     for (const c of clients ?? []) {
       out.all += 1;
-      if (c.type === "cable") out.cable += 1;
+      if (c.type === "cable" && c.via !== "wireless-ap") out.cable += 1;
       else out.wifi += 1;
       if (matchesFilter(c, "rules")) out.rules += 1;
       if (matchesFilter(c, "blocked")) out.blocked += 1;
