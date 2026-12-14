@@ -168,7 +168,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// vetting, export of what is served.
 	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
 	s.mux.HandleFunc("POST /api/tls/import", s.requireAuth(s.handleTLSImport))
-	s.mux.HandleFunc("GET /api/tls/export", s.requireAuth(s.handleTLSExport))
+	s.mux.HandleFunc("GET /api/tls/export", s.requireOwner(s.handleTLSExport))
 	// ACME (#1104): configure OpenWrt's acme package and adopt what it issues.
 	s.mux.HandleFunc("GET /api/acme", s.requireAuth(s.handleACMEGet))
 	s.mux.HandleFunc("POST /api/acme/issue", s.requireAuth(s.handleACMEIssue))

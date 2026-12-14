@@ -184,6 +184,9 @@ func TestViewerCannotReadCredentials(t *testing.T) {
 		"/api/push-config",
 		"/api/mcp",
 		"/api/config/snapshot/export?id=x",
+		// The export hands out the active TLS private key in plain text: a
+		// read-only token has no business reading a credential.
+		"/api/tls/export",
 	} {
 		rec := doAs(t, s, http.MethodGet, target, "", viewer)
 		if rec.Code != http.StatusForbidden {
@@ -191,6 +194,9 @@ func TestViewerCannotReadCredentials(t *testing.T) {
 		}
 		if strings.Contains(rec.Body.String(), "token\":\"") {
 			t.Errorf("viewer GET %s leaked a token: %s", target, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "PRIVATE KEY") {
+			t.Errorf("viewer GET %s leaked a private key: %s", target, rec.Body.String())
 		}
 	}
 }
