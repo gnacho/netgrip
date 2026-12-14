@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Gauge } from "lucide-react";
 import { api } from "../../api";
 import type { SpeedTestConfig, SpeedTestProbe, SpeedTestResult } from "../../types";
-import { Button, Field, Pill, SkeletonRows, Toggle } from "../ui";
+import { Button, Field, HelpTip, Pill, SkeletonRows, Toggle } from "../ui";
 import { fmtDate } from "../../lib/format";
 
 /**
@@ -88,10 +88,6 @@ export function SpeedTestCard() {
         <p className="text-small text-muted" role="status">
           {probe.phase === "upload" ? t("diagnostics.speedUploading") : t("diagnostics.speedDownloading")}
         </p>
-      ) : probe.state === "error" ? (
-        <p className="text-small text-danger">
-          {probe.last_error || probe.error || t("diagnostics.speedFailed")}
-        </p>
       ) : last ? (
         <>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -116,9 +112,22 @@ export function SpeedTestCard() {
               {fmtDate(last.finished_at!)} {t(last.origin === "scheduled" ? "speedtest.bySchedule" : "speedtest.byHand")}
             </Pill>
           </div>
+          {probe.state === "error" && (
+            <p className="text-caption text-warn">
+              {t("diagnostics.speedFailedAt", { when: fmtDate(Math.floor((probe.last_error_at ?? 0))) })}{" "}
+              <HelpTip
+                title={t("diagnostics.speedFailedTitle")}
+                body={`${probe.last_error || probe.error || t("diagnostics.speedFailed")}\n\n${t("diagnostics.speedFailedRetried")}`}
+              />
+            </p>
+          )}
           <p className="text-caption text-faint">{t("diagnostics.speedNote")}</p>
           <SpeedHistoryChart history={probe?.history ?? []} />
         </>
+      ) : probe.state === "error" ? (
+        <p className="text-small text-danger">
+          {probe.last_error || probe.error || t("diagnostics.speedFailed")}
+        </p>
       ) : (
         <p className="text-small text-muted">{t("diagnostics.speedIdle")}</p>
       )}
