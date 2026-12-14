@@ -1656,6 +1656,7 @@ export const demoApi: typeof api = {
       issues: [],
     };
   },
+  fleetTopology: () => get(structuredClone(D.demoTopology)),
   fleetUsteerApply: async (nodes: string[]) => {
     await wait(1200, 1800);
     const names: Record<string, string> = { local: "Casa", n2: "AP salón", n3: "AP estudio" };

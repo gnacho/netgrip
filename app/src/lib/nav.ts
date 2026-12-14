@@ -19,6 +19,7 @@ export type Page =
   | "banip"
   | "upnp"
   | "ports"
+  | "topology"
   | "forwards"
   | "diagnostics"
   | "repeater"
@@ -70,7 +71,7 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
   { group: null, items: [{ page: "overview" }, { page: "clients" }] },
   {
     group: "nav.group.connection",
-    items: [{ hub: "internet" }, { hub: "wifi" }, { page: "lan" }, { page: "ports" }, { hub: "security" }, { hub: "vpn" }, { hub: "services" }],
+    items: [{ hub: "internet" }, { hub: "wifi" }, { page: "lan" }, { page: "ports" }, { page: "topology" }, { hub: "security" }, { hub: "vpn" }, { hub: "services" }],
   },
   {
     group: "nav.group.system",
