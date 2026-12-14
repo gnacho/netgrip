@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { FilePenLine } from "lucide-react";
 import { api } from "../../api";
 import type { UCIChange, UCIChangesProbe } from "../../types";
+import { prettifyOption, uciChangeCategoryKey, uciChangeFieldKey } from "../../lib/uciChangeLabels";
 import { Banner, Button, Modal } from "../ui";
 
 /** Pending UCI changes left by another session (LuCI, a shell, another
@@ -68,10 +69,18 @@ export function ExternalChangesBanner() {
       >
         <p className="text-small text-muted mb-3">{t("uciChanges.hint")}</p>
         <ul className="flex flex-col gap-1.5">
-          {changes.map((c, i) => (
+          {changes.map((c, i) => {
+            const categoryKey = uciChangeCategoryKey(c.config, c.section_type);
+            const fieldKey = uciChangeFieldKey(c.option);
+            const field = fieldKey ? t(fieldKey) : c.option ? prettifyOption(c.option) : undefined;
+            return (
             <li key={`${c.config}.${c.section}.${c.option}.${i}`}
               className="rounded-md bg-surface-2/60 px-2.5 py-2">
-              <div className="font-mono text-caption text-text break-all">
+              <div className="text-caption text-text">
+                {categoryKey ? t(categoryKey) : t("uciChanges.category.fallback", { config: c.config })}
+                {field && <span className="text-muted">{" · "}{field}</span>}
+              </div>
+              <div className="font-mono text-faint text-[11px] break-all">
                 {changeKey(c)}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-caption">
@@ -89,7 +98,8 @@ export function ExternalChangesBanner() {
                 ) : null}
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
         {probe.truncated && (
           <p className="mt-3 text-caption text-warn">{t("uciChanges.truncated")}</p>
