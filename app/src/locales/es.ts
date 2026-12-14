@@ -2740,6 +2740,23 @@ export default {
     saved: "Ajustes de correo guardados",
     sent: "Correo de prueba enviado",
   },
+  changes: {
+    title: "Historial de cambios",
+    help: "Lo que el panel cambió en la configuración y cómo estaba antes. Deshacer vuelve a ese estado y abre la misma ventana de reversión que un guardado normal.",
+    empty: "Todavía no hay cambios guardados desde el panel.",
+    undo: "Deshacer",
+    undone: "deshecho",
+    capped: "Se guardan los 100 cambios más recientes; los anteriores se han descartado.",
+    error: "No se ha podido cargar el historial.",
+    config: {
+      network: "Red",
+      wireless: "WiFi",
+      firewall: "Firewall",
+      dhcp: "DHCP",
+      ddns: "DNS dinámico",
+      system: "Sistema",
+    },
+  },
   audit: {
     title: "Actividad",
     help: "Quién cambió qué y con qué token. Solo lo ve el propietario; un token de solo lectura no puede leerla.",

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // confirmTimeout is how long a connectivity-risky apply stays pending before
@@ -143,10 +144,18 @@ func revertSnapshots(snapshots map[string]string, reloads []string) error {
 // apply succeeded and the request asked for one. Connectivity-risky handlers
 // (LAN, WAN, WiFi, firewall) route through it so their revert shares the same
 // single-flight window as the LAN change (#557).
+//
+// It is also the single place every risky apply passes through, so it is
+// where the change journal records what was overwritten (#1223): the entry
+// exists for the user to undo, and undo goes back through this same window.
 func (s *Server) finishRiskyApply(w http.ResponseWriter, probe any, rolledBack bool, err error, confirm bool, snapshots map[string]string, reloads []string) {
 	if err != nil {
 		writeModuleResult(w, probe, rolledBack, err)
 		return
+	}
+	// A change that rolled itself back left nothing to undo.
+	if !rolledBack {
+		modules.RecordChange(snapshots, reloads)
 	}
 	if confirm {
 		id, expires := s.armConfirm(func() error {
