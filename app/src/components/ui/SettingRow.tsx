@@ -5,11 +5,13 @@ import { Toggle } from "./Toggle";
 import { HelpTip } from "./HelpTip";
 
 /**
- * SettingRow (design-rev2 §3) — SIEMPRE una única línea horizontal:
+ * SettingRow (design-rev2 §3) — una única línea horizontal:
  * [IconTile?] [título + descripción (flex-1 min-w-0)] [control].
  * El título hace ellipsis (con title del texto completo); la descripción va
  * debajo, dentro del mismo bloque, con line-clamp-1 en <640px, y NUNCA
- * empuja el control a otra fila.
+ * empuja el control a otra fila. Si el control en sí es más ancho que la
+ * fila (por ejemplo el clúster de IPv6 con passthrough), la fila envuelve y
+ * el control baja a su propia línea en lugar de aplastar el título a cero.
  */
 export function SettingRow({ icon, iconTone = "accent", title, description, help, helpTitle, checked, onChange, busy = false, disabled = false, disabledReason, control }: {
   icon?: LucideIcon;
@@ -31,7 +33,7 @@ export function SettingRow({ icon, iconTone = "accent", title, description, help
 }) {
   return (
     <div
-      className={`flex items-center gap-3 ${busy ? "opacity-70" : ""}`}
+      className={`flex flex-wrap items-center gap-3 ${busy ? "opacity-70" : ""}`}
       style={{ minHeight: "var(--row-min-h)", paddingBlock: "var(--row-pad-y)" }}
     >
       {icon && <IconTile icon={icon} tone={iconTone} />}
@@ -49,7 +51,7 @@ export function SettingRow({ icon, iconTone = "accent", title, description, help
           <p className="text-small text-faint mt-0.5 line-clamp-1">{disabledReason}</p>
         )}
       </div>
-      <div className="shrink-0">
+      <div className="min-w-0">
         {control ?? (
           <Toggle
             checked={!!checked}
