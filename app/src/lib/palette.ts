@@ -38,6 +38,7 @@ const ALIASES: Record<Page, string> = {
   certificate: "certificado tls https ssl acme letsencrypt renovar importar",
   thermal: "temperatura termico ventilador fan calor",
   fleet: "flota equipos otros routers aps agentes actualizaciones remotas",
+  topology: "mapa topologia red diagrama flota nodos",
   storage: "almacenamiento disco flash overlay espacio usb limpieza",
   system: "ajustes sistema configuracion usuario contrasena idioma tema backup copia",
   dpi: "dpi netifyd trafico aplicaciones categorias analisis",

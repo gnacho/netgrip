@@ -329,6 +329,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/dns/hosts", s.requireAuth(s.handleDNSHostsSet))
 	s.mux.HandleFunc("GET /api/netdev", s.requireAuth(s.handleNetDev))
 	s.mux.HandleFunc("GET /api/ethports", s.requireAuth(s.handleEthPorts))
+	s.mux.HandleFunc("GET /api/topology", s.requireAuth(s.handleTopologyGet))
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
 	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
 	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.handleUsteerSetConfig))
@@ -468,6 +469,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/adopt", s.requireAuth(s.handleFleetAdopt))
 	s.mux.HandleFunc("GET /api/fleet/usteer/preflight", s.requireAuth(s.handleFleetUsteerPreflight))
 	s.mux.HandleFunc("POST /api/fleet/usteer", s.requireAuth(s.handleFleetUsteerApply))
+	s.mux.HandleFunc("GET /api/fleet/topology", s.requireAuth(s.handleFleetTopologyGet))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -3173,6 +3175,19 @@ func (s *Server) handleUsteer(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleUsteerProfile(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeUsteerProfile())
+}
+
+func (s *Server) handleTopologyGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeTopology())
+}
+
+func (s *Server) handleFleetTopologyGet(w http.ResponseWriter, _ *http.Request) {
+	report, err := modules.FleetTopology()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, report)
 }
 
 // handleFleetUsteerPreflight compares the steering setup of every fleet node
