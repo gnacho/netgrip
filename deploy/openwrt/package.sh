@@ -177,6 +177,10 @@ chmod 755 "$PKG_DIR/usr/libexec/netgrip-heal-register"
 # be in the staging tree or every SDK build dies at .pkgdir (#889).
 cp "$REPO_ROOT/deploy/openwrt/netgrip/files/etc/init.d/webdav" "$PKG_DIR/etc/init.d/webdav"
 chmod 755 "$PKG_DIR/etc/init.d/webdav"
+# Parental schedules in nftables (#1225): its own service so the schedules
+# survive the panel being stopped.
+cp "$REPO_ROOT/deploy/openwrt/netgrip/files/etc/init.d/netgrip-parental" "$PKG_DIR/etc/init.d/netgrip-parental"
+chmod 755 "$PKG_DIR/etc/init.d/netgrip-parental"
 
 # CONTROL files
 printf "/etc/config/netgrip\n" > "$PKG_DIR/CONTROL/conffiles"
@@ -231,11 +235,12 @@ if [ -f /etc/netpulse-agent.env ] || [ -f /usr/sbin/netpulse-agent ] || [ -f /et
   fi
 fi
 /etc/init.d/netgrip enable 2>/dev/null || true
+/etc/init.d/netgrip-parental enable 2>/dev/null || true
 /etc/init.d/netgrip restart 2>/dev/null || true
 # Survive sysupgrades: the apk registry does not survive, but the
 # preserved files do, so procd starts the panel on first boot.
 # /etc/netgrip/ keeps the netpulse embedded-agent env across upgrades.
-for f in /usr/sbin/netgrip /etc/init.d/netgrip /etc/rc.d/S99netgrip /usr/libexec/netgrip-restore-rules /usr/libexec/netgrip-heal-register /etc/netgrip/; do
+for f in /usr/sbin/netgrip /etc/init.d/netgrip /etc/rc.d/S99netgrip /etc/init.d/netgrip-parental /etc/rc.d/S21netgrip-parental /usr/libexec/netgrip-restore-rules /usr/libexec/netgrip-heal-register /etc/netgrip/; do
   grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
 done
 exit 0
