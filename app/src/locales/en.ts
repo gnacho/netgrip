@@ -1129,8 +1129,15 @@ export default {
     publicSeen: "Sites see",
     publicVia: "asked {{source}}",
     publicSame: "same as this connection",
-    publicShared: "This connection has an address from your provider's own network, so websites will show a different one.",
-    cgnatWarn: "Your network is CGNAT (router IPv4 {{local}} differs from what the internet sees: {{public}}).",
+    // The diagnosis names the CAUSE and what it breaks (#1222). CGNAT and
+    // double NAT have the same effect but different fixes, so they are not
+    // called the same thing.
+    exposure: {
+      cgnat: "This connection is behind CGNAT: {{local}} belongs to the provider and it does the translation. The internet sees {{public}}. While that holds, a port forward or a VPN server on this router cannot be reached from outside, and a DDNS entry on IPv4 would publish an address this router does not hold. It is fixed with the provider (a public address or IPv6), not from here.",
+      private: "This connection is double NAT: the router holds {{local}}, a private address, so another router sits in front on this same network and holds the public address ({{public}}). While that holds, a port forward or a VPN server configured here cannot be reached from outside. The fix is on the router in front: put this one in its DMZ, or leave this one as the only router.",
+      publicMismatch: "This router's address is public ({{local}}), but the internet sees {{public}}. Which of the two causes it is cannot be decided from here, so this does not claim one: a DDNS entry on IPv4 would publish {{public}}, which is not this router's address.",
+      unknown: "The uplink address could not be classified ({{local}}), so nothing is claimed about what can be reached from outside.",
+    },
     editingIface: "Settings for {{iface}}, the connection in use",
     configTitle: "Connection settings",
     proto: "Protocol",
@@ -1775,6 +1782,12 @@ export default {
     editEntry: "Edit",
     editTitle: "Edit DDNS entry",
     editSaved: "Entry updated.",
+    ddnsExposure: {
+      cgnat: "Your network is behind CGNAT (the router's IPv4 {{local}} belongs to the provider, the internet sees {{public}}). A DDNS entry on IPv4 would publish an address this router does not hold, so it would not work. Turn on Use IPv6.",
+      private: "Your network is double NAT (the router holds {{local}} and another router in front holds the public address {{public}}). A DDNS entry on IPv4 would point at that other router, not this one. Turn on Use IPv6, or put this router in the front router's DMZ.",
+      mismatch: "This router holds {{local}} but the internet sees {{public}}. A DDNS entry on IPv4 would publish {{public}}, which is not this router's address.",
+    },
+    noIpv6Available: "This router has no global IPv6 address right now, so IPv4 is all there is to update.",
     useIpv6: "Use IPv6",
     useIpv6Hint: "Update the AAAA record instead of IPv4.",
     targetIpv4: "Will update IPv4: {{ip}}",

@@ -120,6 +120,10 @@ type PublicIP struct {
 	// Source: who was asked, named rather than hidden.
 	Source    string `json:"source"`
 	CheckedAt int64  `json:"checked_at"`
+	// Exposure: what the uplink address actually is (public, provider NAT or
+	// another router in front) and what that breaks. Facts only; the wording
+	// lives in the UI (#1222).
+	Exposure WanExposure `json:"exposure"`
 }
 
 // publicIPServices are asked in order until one answers with an address.
@@ -197,6 +201,10 @@ func CheckPublicIPFresh(force bool) (*PublicIP, error) {
 			Iface:     ubus.ActiveWANInterfaceName(),
 			Source:    host,
 			CheckedAt: time.Now().Unix(),
+			// The classification belongs with the answer: the caller asked
+			// what address the internet sees, and the useful part is whether
+			// that is the address this router holds (#1222).
+			Exposure: AssessExposure(wanIPv4(), ip),
 		}
 		publicIPCache.mu.Lock()
 		publicIPCache.res = res

@@ -49,6 +49,7 @@ export type {
   ProcessEntry,
   ProcessesProbe,
   PublicIP,
+  WanExposure,
   RepeaterProbe,
   RepeaterScan,
   RepeaterUplink,

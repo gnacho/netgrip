@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AtSign, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../../api";
 import type { PublicIP } from "../../api";
-import type { DDNSProbe, DDNSEntry } from "../../types";
+import type { DDNSProbe, DDNSEntry, WanExposure } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Banner, Button, Card, Field, Modal, Pill,
   SettingRow, SkeletonRows, Toggle,
@@ -103,13 +103,12 @@ function EntryRow({ entry, wanIp, wanIpv6, busySection, onToggle, onDelete, onFo
   );
 }
 
-function DdnsIpVersionControl({ useIpv6, onChange, wanIp, wanIpv6, publicIp, ipv4Cgnat }: {
+function DdnsIpVersionControl({ useIpv6, onChange, wanIp, wanIpv6, exposure }: {
   useIpv6: boolean;
   onChange: (next: boolean) => void;
   wanIp: string;
   wanIpv6: string;
-  publicIp?: PublicIP;
-  ipv4Cgnat: boolean;
+  exposure?: WanExposure;
 }) {
   const { t } = useTranslation();
   return (
@@ -125,10 +124,19 @@ function DdnsIpVersionControl({ useIpv6, onChange, wanIp, wanIpv6, publicIp, ipv
           ? t("ddns.targetIpv6", { ip: wanIpv6 || "—" })
           : t("ddns.targetIpv4", { ip: wanIp || "—" })}
       </p>
-      {!useIpv6 && ipv4Cgnat && publicIp && (
+      {/* An IPv4 entry would publish an address this router does not hold.
+          The cause is named (provider NAT or a router in front) because the
+          two are fixed differently (#1222). */}
+      {!useIpv6 && exposure?.ipv4_ddns_useless && (
         <Banner tone="warn">
-          {t("ddns.cgnatWarn", { local: wanIp, public: publicIp.ip })}
+          {t(`ddns.ddnsExposure.${exposure.kind === "cgnat" ? "cgnat" : exposure.kind === "private" ? "private" : "mismatch"}`, {
+            local: exposure.address || wanIp,
+            public: exposure.public_address || "—",
+          })}
         </Banner>
+      )}
+      {!useIpv6 && !exposure && wanIpv6 === "" && (
+        <Banner tone="info">{t("ddns.noIpv6Available")}</Banner>
       )}
     </div>
   );
@@ -173,12 +181,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
     api.checkPublicIp(false).then(setPublicIp).catch(() => {});
   }, []);
 
-  const ipv4Cgnat = !!(
-    probe?.wan_ip &&
-    publicIp?.ip &&
-    !publicIp.ip.includes(":") &&
-    publicIp.ip !== probe.wan_ip
-  );
+  const exposure = publicIp?.exposure;
 
   const entries = useMemo(() => probe?.entries ?? [], [probe]);
 
@@ -336,8 +339,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
                 onChange={setEUseIpv6}
                 wanIp={probe.wan_ip}
                 wanIpv6={probe.wan_ipv6}
-                publicIp={publicIp}
-                ipv4Cgnat={ipv4Cgnat}
+                exposure={exposure}
               />
             </div>
           </Modal>
@@ -359,8 +361,7 @@ export function DdnsCard({ probe, onChange, index = 0 }: {
                 onChange={setUseIpv6}
                 wanIp={probe.wan_ip}
                 wanIpv6={probe.wan_ipv6}
-                publicIp={publicIp}
-                ipv4Cgnat={ipv4Cgnat}
+                exposure={exposure}
               />
               <Button onClick={add} loading={actionBusy} disabled={!serviceName.trim() || !domain.trim()}>
                 <Plus size={16} /> {t("ddns.addEntry")}
