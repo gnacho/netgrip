@@ -112,44 +112,6 @@ export function Drawer({ open, onClose, title, children }: {
   );
 }
 
-/**
- * SidePanel: detail docked to the right edge, full height, for inspecting one
- * item while the page behind stays visible and scrollable at its own
- * position (unlike Modal/Drawer, which cover the page). Desktop only in
- * spirit; on narrow screens it simply takes the full width, same as Drawer.
- */
-export function SidePanel({ open, onClose, title, children }: {
-  open: boolean;
-  onClose: () => void;
-  title?: ReactNode;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useOverlayA11y(open, onClose, ref);
-  if (!open) return null;
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-bg/60 backdrop-blur-[4px]" onClick={onClose} />
-      <div
-        ref={ref}
-        className="relative h-full w-full sm:w-[380px] max-w-full overflow-y-auto bg-surface border-l border-border shadow-elevated p-4 animate-fade-up"
-      >
-        {title && (
-          <div className="flex items-center gap-2 mb-3">
-            <h2 className="text-h2 flex-1 min-w-0">{title}</h2>
-            <button type="button" onClick={onClose} aria-label="×"
-              className="ml-auto shrink-0 text-muted hover:text-text ring-focus rounded-sm">
-              <X size={18} />
-            </button>
-          </div>
-        )}
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 /** ConfirmDialog §6.17: destructivas con consecuencia explicada. */
 export function ConfirmDialog({ open, onClose, onConfirm, title, consequence, confirmLabel, busy = false, details }: {
   open: boolean;

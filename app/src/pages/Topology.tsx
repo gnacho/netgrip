@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CloudOff, EthernetPort, Network, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../api";
 import type { FleetTopologyReport } from "../types";
-import { Button, Card, EmptyState, IconTile, KeyValue, Pill, SidePanel, SkeletonRows } from "../components/ui";
+import { Button, Card, EmptyState, IconTile, KeyValue, Modal, Pill, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { DEVICE_TYPES, deviceTypeIcon } from "../components/clients/catalog";
 import { TopologyMap } from "../components/topology/TopologyMap";
@@ -139,6 +139,10 @@ export function TopologyPage() {
  * that one chip — which equipo it hangs from, how (a port or an SSID), its
  * address and its band — nothing fetched separately, so it never claims more
  * than the fleet reported.
+ *
+ * It opens centred over the map on desktop (the Modal turns into a bottom
+ * sheet on a phone), so the device being inspected keeps its place on screen
+ * behind it.
  */
 function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => void }) {
   const { t } = useTranslation();
@@ -173,7 +177,7 @@ function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => vo
     : [];
 
   return (
-    <SidePanel open={!!chip} onClose={onClose} title={t("topology.inspector.title")}>
+    <Modal open={!!chip} onClose={onClose} title={t("topology.inspector.title")}>
       {chip && (
         <>
           <div className="flex items-center gap-3 mb-4">
@@ -187,7 +191,7 @@ function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => vo
           <p className="mt-4 text-small text-muted">{t("topology.inspector.readonly")}</p>
         </>
       )}
-    </SidePanel>
+    </Modal>
   );
 }
 
