@@ -482,6 +482,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ratelimit", s.requireAuth(s.handleRateSet))
 	s.mux.HandleFunc("GET /api/client-limits", s.requireAuth(s.handleClientLimitsGet))
 	s.mux.HandleFunc("POST /api/client-limits", s.requireAuth(s.handleClientLimitsSet))
+	// Installing what shaping needs changes the firmware: owner only, and a
+	// separate route so the limits form never installs anything by surprise.
+	s.mux.HandleFunc("POST /api/client-limits/install", s.requireOwner(s.handleClientLimitsInstall))
 	s.mux.HandleFunc("GET /api/port-isolation", s.requireAuth(s.handlePortIsolationGet))
 	s.mux.HandleFunc("POST /api/port-isolation", s.requireAuth(s.handlePortIsolationSet))
 	s.mux.HandleFunc("GET /api/port-security", s.requireAuth(s.handlePortSecurityGet))
@@ -4849,6 +4852,17 @@ func (s *Server) handleMirrorSet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRateGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeRateLimit())
+}
+
+// handleClientLimitsInstall starts the async install of the shaping support
+// (tc + the qdisc modules) and returns the job the UI polls.
+func (s *Server) handleClientLimitsInstall(w http.ResponseWriter, _ *http.Request) {
+	job, err := modules.StartShapingInstall()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"job": job})
 }
 
 func (s *Server) handleClientLimitsGet(w http.ResponseWriter, _ *http.Request) {
