@@ -196,7 +196,7 @@ export default {
     movedTitle: "El panel se ha movido de dirección",
     movedBodyPort: "Estás en la dirección nueva del panel. Sin confirmar en {{seconds}} s, vuelve solo a la dirección anterior.",
     movedBody: "Si no ves el panel aquí, abre la dirección nueva. Sin confirmar en {{seconds}} s, vuelve solo a donde estaba.",
-    openNew: "Abrir la dirección nueva",
+    openNew: "Abrir la URL nueva",
     cancel: "Cancelar",
     close: "Cerrar",
     retry: "Reintentar",
@@ -217,7 +217,7 @@ export default {
     rollbackPending: "Sin confirmar",
     rollbackCountdown: "Se revierte en {{seconds}} s",
     rollbackReachable: "Router accesible",
-    revertNow: "Revertir ahora",
+    revertNow: "Revertir",
     keepChanges: "Mantener cambios",
   },
   action: {
