@@ -543,7 +543,16 @@ func RevertPanelChange(id string) error {
 // RestorePanelState writes a full access state (port, scheme and certificate
 // pair) in one commit. It is used when the window cannot be armed: the change
 // must not land without the failback that window provides.
+//
+// The netgrip.main section is ensured first. The secure switch can be the
+// first write on a router that only ever ran the wizard, where
+// `uci set netgrip.main.port=443` fails with "Invalid argument" because the
+// section does not exist yet (#1261). applyNetgripConfig does the same ensure,
+// but this path writes through the executor directly and skipped it.
 func RestorePanelState(s PanelState) error {
+	if err := ensureNetgripPackage(); err != nil {
+		return err
+	}
 	return executor.Apply(panelStateOps(s), nil)
 }
 

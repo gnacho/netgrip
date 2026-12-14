@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -176,6 +177,48 @@ func TestPanelWatchdogScriptLeavesWebAloneWhenAbsent(t *testing.T) {
 	script := panelWatchdogScript(p)
 	if strings.Contains(script, "uhttpd") {
 		t.Fatalf("a panel-only window must not touch uhttpd:\n%s", script)
+	}
+}
+
+// #1261: the secure switch can be the first write to netgrip.main on a router
+// that only ever ran the wizard. `uci set netgrip.main.port=443` fails with
+// "Invalid argument" when the section does not exist, so RestorePanelState
+// must declare it first, the same ensure applyNetgripConfig does.
+func TestRestorePanelStateDeclaresMissingMainSection(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls.log")
+	stub := "#!/bin/sh\necho \"$@\" >> " + log + "\ncase \"$1\" in -q) exit 1 ;; *) exit 0 ;; esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "uci"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	if err := RestorePanelState(PanelState{Port: 443, HTTPS: true}); err != nil {
+		t.Fatalf("RestorePanelState: %v", err)
+	}
+
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSpace(string(b)), "\n")
+	imp, set := -1, -1
+	for i, c := range calls {
+		switch {
+		case strings.Contains(c, "-m import netgrip"):
+			imp = i
+		case strings.Contains(c, "set netgrip.main.port=443"):
+			set = i
+		}
+	}
+	if imp < 0 {
+		t.Fatalf("the missing section was never declared; calls:\n%s", strings.Join(calls, "\n"))
+	}
+	if set < 0 {
+		t.Fatalf("the port was never set; calls:\n%s", strings.Join(calls, "\n"))
+	}
+	if imp > set {
+		t.Fatalf("the section must be declared before the port is set; calls:\n%s", strings.Join(calls, "\n"))
 	}
 }
 
