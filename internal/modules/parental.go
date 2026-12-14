@@ -486,11 +486,43 @@ func parentalTick() {
 		}
 	}()
 	rules := loadParentalRules()
+
+	// A schedule belongs to the clock, so the kernel enforces it (#1225):
+	// the table is written once here (and reloaded only when the rules
+	// change), and the window boundaries happen inside nftables whether this
+	// process is alive at 22:00 or not.
+	if err := SyncParentalNft(parentalRuleList(rules)); err != nil {
+		log.Printf("netgrip: parental nft sync: %v", err)
+	}
+
 	if len(rules) == 0 {
 		return
 	}
 	now, _ := routerLocalNow()
 	for mac, r := range rules {
+		if parentalIsScheduled(r) {
+			// nft owns this one. Reconciling to false here only clears what
+			// an older build applied through the firewall or the macfilter,
+			// so the two mechanisms never both hold the same client.
+			reconcileParental(mac, false)
+			continue
+		}
 		reconcileParental(mac, parentalBlocksAt(now, r))
 	}
+}
+
+// parentalIsScheduled: the rule has a real time window for nft to enforce.
+// A paused rule means "blocked now, whatever the clock says", and a disabled
+// one blocks nothing: both stay with the daemon.
+func parentalIsScheduled(r ParentalRule) bool {
+	return r.Enabled && !r.Paused && len(r.Days) > 0
+}
+
+// parentalRuleList flattens the map for the renderer, which sorts by MAC.
+func parentalRuleList(rules map[string]ParentalRule) []ParentalRule {
+	out := make([]ParentalRule, 0, len(rules))
+	for _, r := range rules {
+		out = append(out, r)
+	}
+	return out
 }

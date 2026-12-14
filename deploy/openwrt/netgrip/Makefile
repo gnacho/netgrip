@@ -39,6 +39,9 @@ define Package/netgrip/install
 	# dormant until webdav.main.enabled=1 and an htpasswd file exist.
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/webdav $(1)/etc/init.d/webdav
+	# Parental schedules live in nftables so they hold without the panel
+	# (#1225). Their own service, so stopping netgrip does not stop them.
+	$(INSTALL_BIN) ./files/etc/init.d/netgrip-parental $(1)/etc/init.d/netgrip-parental
 endef
 
 define Package/netgrip/conffiles
@@ -82,11 +85,12 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 		fi
 	fi
 	/etc/init.d/netgrip enable 2>/dev/null || true
+	/etc/init.d/netgrip-parental enable 2>/dev/null || true
 	/etc/init.d/netgrip restart 2>/dev/null || true
 	# Survive sysupgrades: the apk registry does not survive, but the
 	# preserved files do, so procd starts the panel on first boot.
 	# /etc/netgrip/ keeps the netpulse embedded-agent env across upgrades.
-	for f in /usr/sbin/netgrip /etc/init.d/netgrip /etc/rc.d/S99netgrip /usr/libexec/netgrip-restore-rules /usr/libexec/netgrip-heal-register /etc/netgrip/; do
+	for f in /usr/sbin/netgrip /etc/init.d/netgrip /etc/rc.d/S99netgrip /etc/init.d/netgrip-parental /etc/rc.d/S21netgrip-parental /usr/libexec/netgrip-restore-rules /usr/libexec/netgrip-heal-register /etc/netgrip/; do
 		grep -qxF "$$f" /etc/sysupgrade.conf 2>/dev/null || echo "$$f" >> /etc/sysupgrade.conf
 	done
 fi
