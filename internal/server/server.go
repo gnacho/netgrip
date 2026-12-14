@@ -293,7 +293,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// apk trust (#1083): the keys apk accepts and the world's pins.
 	s.mux.HandleFunc("GET /api/apk/trust", s.requireAuth(s.handleApkTrustGet))
 	s.mux.HandleFunc("POST /api/apk/pin", s.requireAuth(s.handleApkPinSet))
-	s.mux.HandleFunc("GET /api/wifi/key", s.requireAuth(s.handleWifiKey))
+	s.mux.HandleFunc("GET /api/wifi/key", s.requireOwner(s.handleWifiKey))
 	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.handleWifiSet))
 	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.handleWifiRadioSet))
 	s.mux.HandleFunc("GET /api/wifischedule", s.requireAuth(s.handleWifiScheduleGet))
