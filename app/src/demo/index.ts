@@ -1311,6 +1311,7 @@ export const demoApi: typeof api = {
   },
   releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
+  clientLimitsInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
   setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {
     await wait(300, 700);
     return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: limits.map(l => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name, active: true })) } };

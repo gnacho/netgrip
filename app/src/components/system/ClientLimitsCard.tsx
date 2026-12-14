@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Gauge, TriangleAlert } from "lucide-react";
+import { Gauge } from "lucide-react";
 import { api } from "../../api";
 import type { ClientLimitsProbe } from "../../types";
-import { Banner, Card, EmptyState, Pill, SkeletonRows } from "../ui";
+import { Banner, Button, Card, EmptyState, HelpTip, Pill, SkeletonRows, useToast } from "../ui";
+import { InstallProgress, useInstallJob } from "../wizard/common";
 
 /**
  * Per-device speed limit: a read-only summary. The limit itself is set from
@@ -13,15 +14,49 @@ import { Banner, Card, EmptyState, Pill, SkeletonRows } from "../ui";
  * points to where the per-device one is edited instead of offering a second
  * form that would drift from the device card.
  *
- * Two things it must not hide, both from the probe:
+ * Two things it must not hide, both from the probe — but said in one line,
+ * with the technical detail behind a help chip and a button that fixes it
+ * instead of a paragraph telling the operator to go and install something:
  *   - without tc there is no shaping at all (OpenWrt 25.12 ip-tiny lacks it).
  *   - with flow offload on, the fast path can bypass the cap.
  */
 export function ClientLimitsCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [probe, setProbe] = useState<ClientLimitsProbe>();
+  const [busyAccel, setBusyAccel] = useState(false);
+  const { job, running: installing, begin } = useInstallJob();
 
-  useEffect(() => { api.clientLimits().then(setProbe).catch(() => setProbe(undefined)); }, []);
+  const load = useCallback(() => {
+    api.clientLimits().then(setProbe).catch(() => setProbe(undefined));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const installShaping = async () => {
+    try {
+      const res = await begin(() => api.clientLimitsInstall());
+      if (res.phase === "error") {
+        push({ tone: "danger", text: res.error || t("clientLimits.installFailed") });
+        return;
+      }
+      push({ tone: "ok", text: t("clientLimits.installDone") });
+      load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const disableAccel = async () => {
+    setBusyAccel(true);
+    try {
+      await api.setOffload(false);
+      load();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusyAccel(false);
+    }
+  };
 
   if (!probe) {
     return <Card index={index} icon={Gauge} title={t("clientLimits.title")}><SkeletonRows rows={2} /></Card>;
@@ -41,13 +76,40 @@ export function ClientLimitsCard({ index = 0 }: { index?: number }) {
       action={limits.length > 0 ? <Pill tone="ok">{t("clientLimits.count", { count: limits.length })}</Pill> : undefined}>
       <p className="mb-3 text-small text-muted">{t("clientLimits.intro")}</p>
 
-      {!probe.tc_installed && <Banner tone="warn" className="mb-3">{t("clientLimits.noTc")}</Banner>}
+      {!probe.tc_installed && (
+        <>
+          <Banner
+            tone="warn"
+            className="mb-3"
+            action={
+              <div className="flex shrink-0 items-center gap-2">
+                <HelpTip title={t("clientLimits.noTcTitle")} body={t("clientLimits.noTcHelp")} />
+                <Button size="sm" loading={installing} onClick={() => void installShaping()}>
+                  {t("clientLimits.installShaping")}
+                </Button>
+              </div>
+            }
+          >
+            {t("clientLimits.noTcShort")}
+          </Banner>
+          {installing && <div className="mb-3"><InstallProgress job={job} /></div>}
+        </>
+      )}
+
       {probe.offload_bypasses && (
-        <Banner tone="warn" className="mb-3">
-          <span className="inline-flex items-start gap-1.5">
-            <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{t("clientLimits.offload")}</span>
-          </span>
+        <Banner
+          tone="warn"
+          className="mb-3"
+          action={
+            <div className="flex shrink-0 items-center gap-2">
+              <HelpTip title={t("clientLimits.offloadTitle")} body={t("clientLimits.offloadHelp")} />
+              <Button size="sm" variant="secondary" loading={busyAccel} onClick={() => void disableAccel()}>
+                {t("clientLimits.accelOff")}
+              </Button>
+            </div>
+          }
+        >
+          {t("clientLimits.offloadShort")}
         </Banner>
       )}
 
