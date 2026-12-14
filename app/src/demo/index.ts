@@ -834,6 +834,19 @@ export const demoApi: typeof api = {
     new_url: req.to === "router" ? "http://192.168.1.1:8080" : undefined,
     warnings: req.to === "ap" ? ["ap_dhcp", "dnsmasq_off", "firewall_off", "wan_becomes_lan"] : ["lan_static_restored"],
   }),
+  // Demo: the scenario's browser is on the main network, so editing it behaves
+  // the way a real one would and editing the guest or IoT one does not.
+  assessWifi: async (req) => {
+    const mine = state.wifi[0];
+    if (!mine || !req.sections.includes(mine.section)) {
+      return { on_wifi: !!mine, section: mine?.section, ssid: mine?.ssid, cuts_link: false, reasons: [] };
+    }
+    const reasons: string[] = [];
+    if (req.disables) reasons.push("network_disabled");
+    if (req.next_ssid && req.next_ssid !== mine.ssid) reasons.push("ssid_changes");
+    if (req.security_changes) reasons.push("security_changes");
+    return { on_wifi: true, section: mine.section, ssid: mine.ssid, cuts_link: reasons.length > 0, reasons };
+  },
   setLan: async (opts) => { Object.assign(state.lan, opts); return write(state.lan); },
   setDhcp: async (cfg) => { state.lan.dhcp = { ...cfg }; return write(state.lan); },
   updateReservation: async (old_mac, mac, ip, name) => {

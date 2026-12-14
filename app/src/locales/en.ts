@@ -1220,6 +1220,12 @@ export default {
     emitBand: "Broadcast this band",
     emitBandDesc: "Turning it off disconnects the devices using this frequency.",
     saveRestartWarn: "When you save, the Wi-Fi will restart for a few seconds and your devices will reconnect on their own.",
+    impactCuts: "This page is connected to {{ssid}} over Wi-Fi, and saving this change drops that connection: {{reasons}}. The panel will come back on its own, and if you cannot reach it the change reverts by itself.",
+    impact: {
+      ssid_changes: "the network name changes",
+      security_changes: "the key or encryption changes",
+      network_disabled: "the network stops being emitted",
+    },
     rollbackNote: "It didn't work. The Wi-Fi is unchanged.",
     savedOk: "Done. The Wi-Fi was updated.",
     keyMin: "At least 8 characters",

@@ -108,3 +108,32 @@ func TestThermalArraysAreNeverNull(t *testing.T) {
 		}
 	}
 }
+
+// The WiFi impact assessment (#1226) runs before Save, so the route must
+// answer with the shape the dialog reads and must not depend on the body to
+// decide who is asking: the client address comes from the connection.
+func TestWifiAssessAnswers(t *testing.T) {
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+	body := `{"sections":["default_radio0"],"next_ssid":"CasaNueva","client_ip":"10.9.9.9"}`
+	rec := authedRequest(t, s, http.MethodPost, "/api/wifi/assess", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
+	}
+	// There is no router behind this test, so the honest answer is "could not
+	// place this browser on WiFi", never a claim: on_wifi false, no reasons,
+	// and reasons must be an array the UI can map over, not null.
+	var got struct {
+		OnWifi  bool     `json:"on_wifi"`
+		Cuts    bool     `json:"cuts_link"`
+		Reasons []string `json:"reasons"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if got.OnWifi || got.Cuts {
+		t.Errorf("no router in the test, expected no claim, got %s", rec.Body.String())
+	}
+	if got.Reasons == nil {
+		t.Errorf("reasons must be an array, got null: %s", rec.Body.String())
+	}
+}
