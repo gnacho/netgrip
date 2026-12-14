@@ -196,7 +196,9 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
 
   return (
     <Card index={index} icon={Network} iconTone="teal" title={t("lan.homeTitle")} help="lan">
-      {/* #707: IP, lápiz de edición, reparto y caducidad en la misma fila. */}
+      {/* #707/#1256: IP + lápiz de edición e IPv6 en la misma fila — las dos
+          direcciones de la casa, lado a lado. DHCP baja a su propia fila con
+          la caducidad y el rango, para que no compita por sitio con IPv6. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2 shrink-0">
           {/* #823: la subred se lee de un vistazo, con su máscara. */}
@@ -216,6 +218,92 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
           )}
         </div>
 
+        <div className="min-w-0 w-full sm:w-auto sm:flex-1">
+          <SettingRow
+            icon={Globe}
+            title="IPv6"
+            help={t("help.ipv6.body")}
+            helpTitle={t("help.ipv6.title")}
+            checked={ipv6?.state === "enabled"}
+            busy={busy || ipv6Busy}
+            control={
+              <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+                {ipv6 && (
+                  <span className="text-caption text-muted">{t(`ipv6.${ipv6.state}`)}</span>
+                )}
+                <Toggle
+                  checked={ipv6?.state === "enabled"}
+                  busy={busy || ipv6Busy}
+                  onChange={toggleIpv6}
+                  label="IPv6"
+                />
+                {/* Passthrough on the same line as IPv6: it is the same
+                    decision (where the LAN takes its prefix from), and it
+                    applies on change, so it needs no button of its own. The
+                    explanation lives in the (i), not in a paragraph. */}
+                {ipv6?.state === "enabled" && ipv6Pass?.available && (
+                  <span className="flex items-center gap-2 border-l border-border/60 pl-3">
+                    <span className="text-caption text-muted">{t("lan.ipv6Passthrough")}</span>
+                    <HelpTip
+                      title={t("lan.ipv6Passthrough")}
+                      body={t("lan.ipv6PassthroughDesc", { upstream: ipv6Pass.upstream ?? "" })}
+                    />
+                    <Pill tone={!ipv6Pass.enabled ? "muted" : ipv6Pass.prefix ? "ok" : "warn"}>
+                      {ipv6Pass.enabled
+                        ? (ipv6Pass.prefix ? t("lan.passChipOn", { upstream: ipv6Pass.upstream ?? "" }) : t("lan.passChipNoPrefix", { upstream: ipv6Pass.upstream ?? "" }))
+                        : t("lan.passChipOff")}
+                    </Pill>
+                    <Toggle checked={ipv6Pass.enabled} busy={passBusy} onChange={togglePassthrough} label={t("lan.ipv6Passthrough")} />
+                  </span>
+                )}
+              </span>
+            }
+          />
+        </div>
+      </div>
+
+      {ipv6?.state === "enabled" && ipv6Pass?.available && ipv6Pass.enabled && !ipv6Pass.prefix && (
+        <p className="mt-1 text-caption text-warn">{t("lan.ipv6PassthroughNoPrefix", { upstream: ipv6Pass.upstream ?? "" })}</p>
+      )}
+
+      {editingIp && (
+        <div className="mt-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip}
+              inputProps={{ value: ipaddr, onChange: (e) => setIpaddr(e.target.value), inputMode: "decimal" }} />
+            {/* #823: la máscara se edita al lado de la IP, no escondida. */}
+            <Field label={t("lan.netmask")} mono error={errors.mask}
+              hint={maskPrefix(netmask) ? t("lan.netmaskPreview", { prefix: maskPrefix(netmask) }) : undefined}>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("lan.netmask")}
+                value={maskMode}
+                onChange={(v) => setMaskMode(v)}
+                options={[
+                  { value: "24", label: `/24` },
+                  { value: "16", label: `/16` },
+                  { value: "custom", label: t("lan.netmaskCustom") },
+                ]}
+              />
+            </Field>
+          </div>
+          {maskMode === "custom" && (
+            <div className="mt-2">
+              <Field label={t("lan.netmaskValue")} mono
+                inputProps={{ value: customMask, onChange: (e) => setCustomMask(e.target.value), inputMode: "decimal" }} />
+            </div>
+          )}
+          <div className="flex gap-2 mt-2">
+            <Button variant="ghost" size="sm" onClick={() => { setEditingIp(false); setIpaddr(cfg.ipaddr); }}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* DHCP, con la caducidad y el rango cuando está activo, y el guardado
+          de toda la tarjeta (IP, IPv6 y DHCP se aplican de una vez). */}
+      <div className="mt-1 flex items-center gap-3 flex-wrap py-2.5">
         <div className="min-w-0 w-full sm:w-auto sm:flex-1">
           <SettingRow
             title={t("lan.dhcpRow")}
@@ -255,100 +343,15 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
             </div>
           </>
         )}
-      </div>
 
-      {editingIp && (
-        <div className="mt-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip}
-              inputProps={{ value: ipaddr, onChange: (e) => setIpaddr(e.target.value), inputMode: "decimal" }} />
-            {/* #823: la máscara se edita al lado de la IP, no escondida. */}
-            <Field label={t("lan.netmask")} mono error={errors.mask}
-              hint={maskPrefix(netmask) ? t("lan.netmaskPreview", { prefix: maskPrefix(netmask) }) : undefined}>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("lan.netmask")}
-                value={maskMode}
-                onChange={(v) => setMaskMode(v)}
-                options={[
-                  { value: "24", label: `/24` },
-                  { value: "16", label: `/16` },
-                  { value: "custom", label: t("lan.netmaskCustom") },
-                ]}
-              />
-            </Field>
-          </div>
-          {maskMode === "custom" && (
-            <div className="mt-2">
-              <Field label={t("lan.netmaskValue")} mono
-                inputProps={{ value: customMask, onChange: (e) => setCustomMask(e.target.value), inputMode: "decimal" }} />
-            </div>
-          )}
-          <div className="flex gap-2 mt-2">
-            <Button variant="ghost" size="sm" onClick={() => { setEditingIp(false); setIpaddr(cfg.ipaddr); }}>
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="mt-1">
-        {/* IPv6 (#635): activación aquí, sin tarjeta propia. */}
-        <div>
-          <div className="flex items-center gap-3 flex-wrap py-2.5">
-            <SettingRow
-              icon={Globe}
-              title="IPv6"
-              help={t("help.ipv6.body")}
-              helpTitle={t("help.ipv6.title")}
-              checked={ipv6?.state === "enabled"}
-              busy={busy || ipv6Busy}
-              control={
-                <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-                  {ipv6 && (
-                    <span className="text-caption text-muted">{t(`ipv6.${ipv6.state}`)}</span>
-                  )}
-                  <Toggle
-                    checked={ipv6?.state === "enabled"}
-                    busy={busy || ipv6Busy}
-                    onChange={toggleIpv6}
-                    label="IPv6"
-                  />
-                  {/* Passthrough on the same line as IPv6: it is the same
-                      decision (where the LAN takes its prefix from), and it
-                      applies on change, so it needs no button of its own. The
-                      explanation lives in the (i), not in a paragraph. */}
-                  {ipv6?.state === "enabled" && ipv6Pass?.available && (
-                    <span className="flex items-center gap-2 border-l border-border/60 pl-3">
-                      <span className="text-caption text-muted">{t("lan.ipv6Passthrough")}</span>
-                      <HelpTip
-                        title={t("lan.ipv6Passthrough")}
-                        body={t("lan.ipv6PassthroughDesc", { upstream: ipv6Pass.upstream ?? "" })}
-                      />
-                      <Pill tone={!ipv6Pass.enabled ? "muted" : ipv6Pass.prefix ? "ok" : "warn"}>
-                        {ipv6Pass.enabled
-                          ? (ipv6Pass.prefix ? t("lan.passChipOn", { upstream: ipv6Pass.upstream ?? "" }) : t("lan.passChipNoPrefix", { upstream: ipv6Pass.upstream ?? "" }))
-                          : t("lan.passChipOff")}
-                      </Pill>
-                      <Toggle checked={ipv6Pass.enabled} busy={passBusy} onChange={togglePassthrough} label={t("lan.ipv6Passthrough")} />
-                    </span>
-                  )}
-                </span>
-              }
-            />
-            {ipv6?.state === "enabled" && ipv6Pass?.available && ipv6Pass.enabled && !ipv6Pass.prefix && (
-              <p className="w-full text-caption text-warn">{t("lan.ipv6PassthroughNoPrefix", { upstream: ipv6Pass.upstream ?? "" })}</p>
-            )}
-            <Button
-              className="ml-auto shrink-0"
-              onClick={() => (ipChanged ? askRisk() : save())}
-              disabled={!dirty || hasErrors}
-              loading={busy}
-            >
-              {t("lan.save")}
-            </Button>
-          </div>
-        </div>
+        <Button
+          className="ml-auto shrink-0"
+          onClick={() => (ipChanged ? askRisk() : save())}
+          disabled={!dirty || hasErrors}
+          loading={busy}
+        >
+          {t("lan.save")}
+        </Button>
       </div>
 
       {phase && (
