@@ -1,19 +1,28 @@
-import type { MultiWanProbe } from "../types";
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import type { DNSConfig, IPv6Probe, MultiWanProbe } from "../types";
 import { WanPage } from "./Wan";
-import { DpiPage } from "./Dpi";
+import { Ipv6Card } from "../components/services/Ipv6Card";
+import { DnsCard } from "../components/lan/DnsCard";
 
 /**
  * Internet (#487): la pantalla de salida a Internet para la puerta de enlace.
- * Compone lo que antes eran cuatro entradas sueltas del menú (WAN, Reenvío de
- * puertos, Tráfico por app y BanIP) en una sola página apilada, como en el
- * mockup de rediseño (viewInternet usa tarjetas apiladas, sin pestañas).
- * Las páginas se reutilizan tal cual: nada de su funcionalidad se pierde
- * (multiWAN sigue en WanPage, los labs incluidos).
+ * Todo lo de la línea y del nombre: la WAN con su multiWAN, IPv6 y el DNS del
+ * router. El tráfico por aplicación (DPI) se fue a Tráfico y calidad, donde
+ * están las vistas de lo que pasa por la línea.
  */
 export function InternetPage({ mwan, onMwanChange }: {
   mwan?: MultiWanProbe;
   onMwanChange: (p: MultiWanProbe) => void;
 }) {
+  const [ipv6, setIpv6] = useState<IPv6Probe>();
+  const [dns, setDns] = useState<DNSConfig>();
+
+  useEffect(() => {
+    api.ipv6().then(setIpv6).catch(() => {});
+    api.dns().then(setDns).catch(() => {});
+  }, []);
+
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       {/* La tarjeta de modo del dispositivo no se repite aquí: ya vive en
@@ -21,7 +30,10 @@ export function InternetPage({ mwan, onMwanChange }: {
       {/* Cada bloque lleva id para que las tarjetas de otras páginas puedan
           enlazar a su sección concreta (#628). */}
       <div id="page-wan"><WanPage mwan={mwan} onMwanChange={onMwanChange} hideMode /></div>
-      <div id="page-dpi"><DpiPage /></div>
+      {ipv6 && <Ipv6Card probe={ipv6} onChange={setIpv6} index={5} />}
+      {/* DNS del router solo cuando AdGuard Home no lleva el DNS: con AdGuard
+          activo estos ajustes no se aplican y su tarjeta vive en Seguridad. */}
+      {dns && !dns.adguard_active && <DnsCard index={6} />}
     </div>
   );
 }
