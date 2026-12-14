@@ -837,11 +837,14 @@ function countByBand(clients: Client[], wireless?: WirelessRadio[]): { wired: nu
   let wired = 0;
   const counts = new Map<string, number>();
   for (const c of clients) {
-    if (c.type === "cable") {
+    // A wireless client of another node reaches this router over the wire,
+    // but it is not wired (#1243): it counts on its band.
+    if (c.type === "cable" && c.via !== "wireless-ap") {
       wired++;
       continue;
     }
     const band = (c.iface && bandOfIface.get(c.iface))
+      || (c.via_band && c.via === "wireless-ap" ? c.via_band : undefined)
       || (c.type === "wifi5" ? "5g" : c.type === "wifi24" ? "2g" : "other");
     counts.set(band, (counts.get(band) ?? 0) + 1);
     present.add(band);
