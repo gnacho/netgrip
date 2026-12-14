@@ -70,7 +70,7 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
   { group: null, items: [{ page: "overview" }, { page: "clients" }] },
   {
     group: "nav.group.connection",
-    items: [{ hub: "wifi" }, { hub: "internet" }, { page: "lan" }, { page: "ports" }, { hub: "security" }, { hub: "vpn" }, { hub: "services" }],
+    items: [{ hub: "internet" }, { hub: "wifi" }, { page: "lan" }, { page: "ports" }, { hub: "security" }, { hub: "vpn" }, { hub: "services" }],
   },
   {
     group: "nav.group.system",
