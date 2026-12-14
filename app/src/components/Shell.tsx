@@ -124,7 +124,7 @@ const ROLE_BADGE: Record<"router" | "ap" | "switch", { labelKey: string; cls: st
 const COMPOSED_PAGE: Partial<Record<Page, { page: Page; anchor?: string }>> = {
   wan: { page: "internet", anchor: "page-wan" },
   forwards: { page: "lanservices", anchor: "page-forwards" },
-  dpi: { page: "internet", anchor: "page-dpi" },
+  dpi: { page: "traffic", anchor: "page-dpi" },
   banip: { page: "protection", anchor: "page-banip" },
 };
 
