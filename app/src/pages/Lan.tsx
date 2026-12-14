@@ -7,7 +7,6 @@ import { Button, Card, EmptyState, SkeletonRows } from "../components/ui";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { LanConfigCard } from "../components/lan/LanConfigCard";
 import { ReservationsCard } from "../components/lan/ReservationsCard";
-import { DnsCard } from "../components/lan/DnsCard";
 
 /**
  * Red local (lan.md): "las direcciones de tu casa" y DNS en una pestaña, y
@@ -67,10 +66,7 @@ export function LanPage({ ipv6, onIpv6Change }: {
           <Card index={1}><SkeletonRows rows={4} /></Card>
         </>
       ) : tab === "net" ? (
-        <>
-          <LanConfigCard cfg={cfg} ipv6={ipv6} onChange={setCfg} onIpv6Change={onIpv6Change} index={0} />
-          <DnsCard index={1} />
-        </>
+        <LanConfigCard cfg={cfg} ipv6={ipv6} onChange={setCfg} onIpv6Change={onIpv6Change} index={0} />
       ) : (
         <ReservationsCard cfg={cfg} onChange={setCfg} index={0} />
       )}
