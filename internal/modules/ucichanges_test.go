@@ -105,9 +105,12 @@ func TestProbeUCIChangesResolvesCurrentAndSkipsLists(t *testing.T) {
 	if len(probe.Changes) != 4 {
 		t.Fatalf("changes = %d, want 4: %+v", len(probe.Changes), probe.Changes)
 	}
-	// Lists are not looked up: uci get would return one element and lie.
-	if len(lookups) != 3 {
-		t.Fatalf("lookups = %v, want 3 (ipaddr, dns delete, host name)", lookups)
+	// Lists are not looked up for their current *value*: uci get would
+	// return one element and lie. The 4th call is fillSectionTypes
+	// resolving "network.lan" once (cached across every lan.* change,
+	// including the list ones, which the section-type pass does not skip).
+	if len(lookups) != 4 {
+		t.Fatalf("lookups = %v, want 4 (ipaddr, dns delete, host name, network.lan section type)", lookups)
 	}
 	byOption := map[string]UCIChange{}
 	for _, c := range probe.Changes {
@@ -127,6 +130,61 @@ func TestProbeUCIChangesResolvesCurrentAndSkipsLists(t *testing.T) {
 	}
 	if len(probe.Configs) != 2 || probe.Configs[0] != "dhcp" || probe.Configs[1] != "network" {
 		t.Errorf("configs = %v, want [dhcp network]", probe.Configs)
+	}
+}
+
+func TestProbeUCIChangesResolvesSectionType(t *testing.T) {
+	var getCalls []string
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 1 && args[0] == "changes" {
+			return []byte(strings.Join([]string{
+				"network.lan.ipaddr='192.168.1.10'",  // existing named section: needs a lookup
+				"network.lan.netmask='255.255.255.0'", // same section: should reuse the cached lookup
+				"network.wwan2=interface",             // new named section: type comes from Staged
+				"dhcp.@host[0].name='portatil'",       // anonymous section: type comes from the name
+				"",
+			}, "\n")), nil
+		}
+		if len(args) == 3 && args[0] == "-q" && args[1] == "get" {
+			getCalls = append(getCalls, args[2])
+			switch args[2] {
+			case "network.lan.ipaddr", "network.lan.netmask":
+				return []byte("x\n"), nil
+			case "network.lan":
+				return []byte("interface\n"), nil
+			}
+			return nil, errors.New("uci: Entry not found")
+		}
+		return nil, errors.New("unexpected uci call: " + strings.Join(args, " "))
+	})
+
+	probe := ProbeUCIChanges()
+	byKey := map[string]UCIChange{}
+	for _, c := range probe.Changes {
+		byKey[c.Config+"."+c.Section+"."+c.Option] = c
+	}
+
+	if got := byKey["network.lan.ipaddr"].SectionType; got != "interface" {
+		t.Errorf("lan.ipaddr SectionType = %q, want interface", got)
+	}
+	if got := byKey["network.lan.netmask"].SectionType; got != "interface" {
+		t.Errorf("lan.netmask SectionType = %q, want interface", got)
+	}
+	if got := byKey["network.wwan2."].SectionType; got != "interface" {
+		t.Errorf("wwan2 SectionType = %q, want interface (from Staged, no lookup)", got)
+	}
+	if got := byKey["dhcp.@host[0].name"].SectionType; got != "host" {
+		t.Errorf("dhcp host SectionType = %q, want host (from the anonymous section name)", got)
+	}
+
+	sectionLookups := 0
+	for _, g := range getCalls {
+		if g == "network.lan" {
+			sectionLookups++
+		}
+	}
+	if sectionLookups != 1 {
+		t.Errorf("network.lan section-type lookups = %d, want 1 (cached across ipaddr and netmask)", sectionLookups)
 	}
 }
 
