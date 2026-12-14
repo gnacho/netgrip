@@ -259,7 +259,7 @@ export function GlobalConfirmRibbon() {
         </div>
       </div>
 
-      <Modal open={showDialog} onClose={() => setDialogDismissed(current.id)}>
+      <Modal open={showDialog} onClose={() => setDialogDismissed(current.id)} wide>
         <div className="flex items-start gap-3">
           <IconTile icon={Clock} tone="warn" />
           <div className="min-w-0 flex-1">

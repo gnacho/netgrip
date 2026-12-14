@@ -253,7 +253,7 @@ export default {
     movedTitle: "The panel has moved",
     movedBodyPort: "You are on the panel's new address. Without a confirmation in {{seconds}} s it goes back to the previous address on its own.",
     movedBody: "If the panel is not here, open the new address. Without a confirmation in {{seconds}} s it goes back on its own.",
-    openNew: "Open the new address",
+    openNew: "Open the new URL",
     cancel: "Cancel",
     close: "Close",
     retry: "Retry",
@@ -274,7 +274,7 @@ export default {
     rollbackPending: "Pending confirm",
     rollbackCountdown: "Reverting in {{seconds}}s",
     rollbackReachable: "Router reachable",
-    revertNow: "Revert now",
+    revertNow: "Revert",
     keepChanges: "Keep changes",
   },
   action: {
