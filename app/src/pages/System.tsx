@@ -5,6 +5,7 @@ import { SegmentedControl } from "../components/ui";
 import { SecurityCard } from "../components/system/SecurityCard";
 import { PhonesCard } from "../components/system/PhonesCard";
 import { AuditCard, EmailCard } from "../components/system/AuditEmailCards";
+import { ChangesCard } from "../components/system/ChangesCard";
 import { CapabilitiesCard } from "../components/system/CapabilitiesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
 import { AccessCard } from "../components/system/AccessCard";
@@ -134,6 +135,8 @@ export function System({ board, update, onUpdateChange, onLogout }: {
                 switches gestionados no aplica. */}
             {canSwitchMode && <MdnsCard probe={mdnsProbe} onChange={setMdnsProbe} index={3} />}
             <ConfigBackupCard index={4} />
+            {/* Historial de cambios del propio panel, con deshacer (#1223). */}
+            <ChangesCard index={8} />
             {/* #822: el reloj va con las preferencias del equipo, no en la
                 sección de actualizaciones: es lo que arregla las fechas. */}
             <TimeCard index={5} />

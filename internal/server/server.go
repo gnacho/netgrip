@@ -345,6 +345,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/parental", s.requireAuth(s.handleParentalSet))
 	s.mux.HandleFunc("DELETE /api/parental", s.requireAuth(s.handleParentalDelete))
 	s.mux.HandleFunc("GET /api/config/snapshots", s.requireAuth(s.handleSnapshotsList))
+	// Per-change history with undo (#1223): what the panel changed, and the
+	// state to put back. Undo goes through the same confirm window.
+	s.mux.HandleFunc("GET /api/changes", s.requireAuth(s.handleChangesList))
+	s.mux.HandleFunc("POST /api/changes/undo", s.requireAuth(s.handleChangeUndo))
 	s.mux.HandleFunc("POST /api/config/snapshot", s.requireAuth(s.handleSnapshotCreate))
 	s.mux.HandleFunc("DELETE /api/config/snapshot", s.requireAuth(s.handleSnapshotDelete))
 	s.mux.HandleFunc("GET /api/config/diff", s.requireAuth(s.handleSnapshotDiff))
@@ -3400,6 +3404,61 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func (s *Server) handleSnapshotsList(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"snapshots": modules.ListSnapshots()})
+}
+
+// handleChangesList returns the per-change journal (#1223).
+func (s *Server) handleChangesList(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ListChanges())
+}
+
+// handleChangeUndo puts back the config an earlier change overwrote. The
+// state being restored came from the device itself, and the apply goes
+// through the same confirm window as any other risky change, with the state
+// it is replacing as the revert target: pressing undo is as recoverable as
+// pressing save was.
+func (s *Server) handleChangeUndo(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
+		writeError(w, http.StatusBadRequest, "change id required")
+		return
+	}
+	before, reloads, err := modules.PrepareUndo(req.ID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	// Snapshot what is on the device now: that is what this undo would be
+	// reverting to if the user cannot confirm.
+	current := snapshotConfigs(reloads...)
+	if len(current) == 0 {
+		writeError(w, http.StatusInternalServerError, "could not snapshot the current config")
+		return
+	}
+
+	if err := revertSnapshots(before, reloads); err != nil {
+		// Put back what was there before touching anything further: a partial
+		// restore is worse than no restore.
+		if rbErr := revertSnapshots(current, reloads); rbErr != nil {
+			writeError(w, http.StatusInternalServerError, err.Error()+"; reverting also failed: "+rbErr.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	modules.MarkUndone(req.ID)
+	s.auditWrite(r, "change-undo", http.StatusOK)
+	id, expires := s.armConfirm(func() error {
+		return revertSnapshots(current, reloads)
+	}, confirmTimeout)
+	writeJSON(w, map[string]any{
+		"status":  "applied",
+		"configs": reloads,
+		"confirm": map[string]any{"id": id, "expires": expires.Unix()},
+	})
 }
 
 func (s *Server) handleSnapshotCreate(w http.ResponseWriter, _ *http.Request) {

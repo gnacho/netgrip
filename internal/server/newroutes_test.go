@@ -137,3 +137,37 @@ func TestWifiAssessAnswers(t *testing.T) {
 		t.Errorf("reasons must be an array, got null: %s", rec.Body.String())
 	}
 }
+
+// The change journal (#1223) is what the history card reads, and undo is the
+// dangerous half: it must refuse an id it does not know instead of applying
+// nothing and reporting success.
+func TestChangesListAndUndoShape(t *testing.T) {
+	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+
+	rec := authedRequest(t, s, http.MethodGet, "/api/changes", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status %d, body %s", rec.Code, rec.Body.String())
+	}
+	var journal struct {
+		Changes []struct {
+			ID string `json:"id"`
+		} `json:"changes"`
+		Capped bool `json:"capped"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &journal); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if journal.Changes == nil {
+		t.Errorf("changes must be an array, got null: %s", rec.Body.String())
+	}
+
+	rec = authedRequest(t, s, http.MethodPost, "/api/changes/undo", `{"id":"does-not-exist"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("undo of an unknown id = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = authedRequest(t, s, http.MethodPost, "/api/changes/undo", `{}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("undo without id = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+}
