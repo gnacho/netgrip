@@ -529,6 +529,14 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     }),
+  // Whether the WiFi edit about to be saved drops this browser's own link
+  // (#1226). The server resolves the client address from the connection.
+  assessWifi: (req: { sections: string[]; next_ssid?: string; security_changes?: boolean; disables?: boolean }) =>
+    request<import("./types").WifiImpactReport>("/api/wifi/assess", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
   setLan: (opts: { ipaddr?: string; netmask?: string; ap_isolation?: boolean; confirm?: boolean }) =>
     request<import("./types").ModuleResult<import("./types").LANConfig>>("/api/lan", {
       method: "POST",

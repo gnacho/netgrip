@@ -96,6 +96,7 @@ var registry = []entry{
 	{Value: modules.ThermalProbe{}, Endpoint: "GET /api/thermal"},
 	{Value: modules.LANRiskReport{}, Endpoint: "POST /api/lan/assess"},
 	{Value: modules.ModeRiskReport{}, Endpoint: "POST /api/mode/assess"},
+	{Value: modules.WifiImpactReport{}, Endpoint: "POST /api/wifi/assess"},
 	{Value: modules.Capabilities{}, Endpoint: "GET /api/capabilities"},
 	{Value: modules.FanProbe{}, Endpoint: "GET /api/fan"},
 	{Value: modules.RepeaterProbe{}, Endpoint: "GET /api/repeater"},
