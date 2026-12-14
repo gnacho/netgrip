@@ -13,7 +13,13 @@ import (
 // confirmTimeout is how long a connectivity-risky apply stays pending before
 // the router auto-reverts. It must stay strictly longer than the UI countdown
 // so a last-second "Keep" reaches the server before the timer fires.
-const confirmTimeout = 120 * time.Second
+//
+// Matches LuCI's own uci.apply() rollback window (30s, documented default in
+// luci.model.uci): an operator who knows OpenWrt's usual window should not
+// have to learn a second number for this panel. Verified 13-Dic-2026 against
+// https://openwrt.github.io/luci/api/modules/luci.model.uci.html ("The
+// current default timeout is 30s").
+const confirmTimeout = 30 * time.Second
 
 // confirmEntry is a single pending apply-rollback window. The revert closure
 // restores the pre-change UCI state; it is captured so tests can inject a
