@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -401,5 +402,58 @@ func TestSpeedTestHistoryCapped(t *testing.T) {
 	// The oldest points are dropped, the newest kept.
 	if rec.History[len(rec.History)-1].DownMbps != float64(speedTestHistoryMax+9) {
 		t.Fatalf("last = %v, want the newest", rec.History[len(rec.History)-1].DownMbps)
+	}
+}
+
+// A ping failure (the cheap phase) is retried once before it is recorded, so
+// one lost packet does not replace a whole measurement with an error.
+func TestSpeedTestRetriesOnceWhenOnlyThePingFailed(t *testing.T) {
+	stubSpeedTestState(t)
+	stubSpeedTestWan(t, true)
+	prevRunner, prevDelay := speedTestRunner, speedTestRetryDelay
+	defer func() { speedTestRunner, speedTestRetryDelay = prevRunner, prevDelay }()
+	speedTestRetryDelay = 0
+
+	calls := 0
+	speedTestRunner = func(_ context.Context, _ string, onPhase func(string)) (SpeedTestResult, error) {
+		calls++
+		if calls == 1 {
+			return SpeedTestResult{}, errors.New(`ping: Get "https://speed.cloudflare.com/__down?bytes=0": context deadline exceeded`)
+		}
+		if onPhase != nil {
+			onPhase("download")
+		}
+		return SpeedTestResult{State: "done", DownMbps: 500, UpMbps: 520, FinishedAt: time.Now().Unix()}, nil
+	}
+
+	runSpeedTest("manual")
+	if calls != 2 {
+		t.Fatalf("runner calls = %d, want 2 (one retry)", calls)
+	}
+	if probe := ProbeSpeedTest(); probe.State != "done" || probe.LastError != "" {
+		t.Fatalf("probe = %+v, want a clean measurement after the retry", probe)
+	}
+}
+
+// A failure that already moved traffic (download/upload) is not retried.
+func TestSpeedTestDoesNotRetryADownloadFailure(t *testing.T) {
+	stubSpeedTestState(t)
+	stubSpeedTestWan(t, true)
+	prevRunner, prevDelay := speedTestRunner, speedTestRetryDelay
+	defer func() { speedTestRunner, speedTestRetryDelay = prevRunner, prevDelay }()
+	speedTestRetryDelay = 0
+
+	calls := 0
+	speedTestRunner = func(context.Context, string, func(string)) (SpeedTestResult, error) {
+		calls++
+		return SpeedTestResult{}, errors.New("download: HTTP 503")
+	}
+
+	runSpeedTest("manual")
+	if calls != 1 {
+		t.Fatalf("runner calls = %d, want 1 (no retry after bulk traffic)", calls)
+	}
+	if probe := ProbeSpeedTest(); probe.State != "error" {
+		t.Fatalf("probe = %+v, want the error recorded", probe)
 	}
 }
