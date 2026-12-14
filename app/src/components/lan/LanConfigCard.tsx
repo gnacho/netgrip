@@ -242,7 +242,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
                     applies on change, so it needs no button of its own. The
                     explanation lives in the (i), not in a paragraph. */}
                 {ipv6?.state === "enabled" && ipv6Pass?.available && (
-                  <span className="flex items-center gap-2 border-l border-border/60 pl-3">
+                  <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-l border-border/60 pl-3">
                     <span className="text-caption text-muted">{t("lan.ipv6Passthrough")}</span>
                     <HelpTip
                       title={t("lan.ipv6Passthrough")}
