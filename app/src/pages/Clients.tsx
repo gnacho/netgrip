@@ -407,7 +407,7 @@ export function ClientsPage() {
             <button type="button" onClick={() => setDetailTarget(c)}
               title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
               className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
-              {c.name || <span className="font-mono text-small">{c.mac}</span>}
+              {c.name || <span className="font-mono pii text-small">{c.mac}</span>}
             </button>
             {/* Pencil next to the device: the table only had it inside the
                 row menu, and the card view had no way to rename at all. */}
@@ -574,10 +574,9 @@ export function ClientsPage() {
                     <td className="py-1.5 px-3 w-32 font-mono text-caption whitespace-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>
                       {fmtBytes(c.rx_bytes + c.tx_bytes)}
                     </td>
-                    <td className="py-1.5 px-3 w-40"><span className="font-mono text-caption">{c.ip ?? "—"}</span></td>
+                    <td className="py-1.5 px-3 w-40"><span className="font-mono pii text-caption">{c.ip ?? "—"}</span></td>
                     <td className="py-1.5 px-3 w-32 text-caption text-muted whitespace-nowrap"
-                      style={{ fontVariantNumeric: "tabular-nums" }} title={lease.title}>
-                      {lease.text}
+                      style={{ fontVariantNumeric: "tabular-nums" }} title={lease.title}><span className="pii">{lease.text}</span>
                     </td>
                     <td className="py-1.5 pl-3 w-36 text-right">{actions(c)}</td>
                   </tr>
@@ -595,7 +594,7 @@ export function ClientsPage() {
                   </div>
                   <div className="mt-1.5 flex items-center justify-between pl-12">
                     <span className="font-mono text-caption text-muted">
-                      {c.ip ?? c.mac} · {fmtBytes(c.rx_bytes + c.tx_bytes)}
+                      <span className="pii">{c.ip ?? c.mac}</span> · {fmtBytes(c.rx_bytes + c.tx_bytes)}
                       {c.lease_expiry && ` · ${leaseCell(c, t).text}`}
                     </span>
                     {actions(c)}
@@ -819,7 +818,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-h2 leading-tight">{client.name || client.mac}</p>
-            <p className="font-mono text-caption text-muted">{client.mac}</p>
+            <p className="font-mono pii text-caption text-muted">{client.mac}</p>
           </div>
           <BlockedPill c={client} />
         </div>

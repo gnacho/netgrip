@@ -217,6 +217,10 @@ export default {
     comfortable: "Comfortable view",
     compact: "Compact view",
   },
+  privacy: {
+    on: "Privacy mode: blur addresses and names for screenshots",
+    off: "Show addresses and names",
+  },
   options: {
     title: "Options",
     language: "Language",

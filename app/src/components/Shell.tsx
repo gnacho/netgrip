@@ -8,7 +8,7 @@ import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
 import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
-import { Banner, Button, ConfirmDialog, Drawer, Pill, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
+import { Banner, Button, ConfirmDialog, Drawer, Pill, PrivacyToggle, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
 import { useTheme } from "../hooks/useTheme";
 import { Logo } from "./ui/illustrations";
 import { NAV_GROUPS, VALID_PAGES, hubById, hubOfPage, type Page } from "../lib/nav";
@@ -591,7 +591,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <div className="md:hidden flex items-center gap-2">
           <span className="text-accent"><Logo size={22} /></span>
           <span className="text-body font-semibold truncate">
-            NetGrip <span className="text-muted font-normal font-mono text-small">· {board?.hostname ?? "…"}</span>
+            NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{board?.hostname ?? "…"}</span></span>
           </span>
         </div>
         <div className="hidden md:block">
@@ -608,6 +608,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <Search size={18} />
       </button>
       <AlertBell />
+      <PrivacyToggle />
       <div className="hidden md:block"><ThemeToggle /></div>
       <button
         type="button"
@@ -733,7 +734,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <div className="flex items-center gap-2 px-1.5 py-2 mb-2">
             <span className="text-accent shrink-0"><Logo size={26} /></span>
             <p className="hidden lg:block text-body font-semibold truncate">
-              NetGrip <span className="text-muted font-normal font-mono text-small">· {board?.hostname ?? "…"}</span>
+              NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{board?.hostname ?? "…"}</span></span>
             </p>
           </div>
           {/* Badge de rol (#487): debajo del nombre, solo cuando el rol es

@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
-import { Moon, Rows2, Rows3, Sun } from "lucide-react";
+import { Eye, EyeOff, Moon, Rows2, Rows3, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../hooks/useTheme";
 import { SegmentedControl } from "./SegmentedControl";
+import { PRIVACY_KEY, attributeFor } from "../../lib/privacy";
 
 /**
  * Botón único de tema (#158): alterna claro/oscuro en un clic. La elección
@@ -63,6 +64,49 @@ export function DensityToggle({ className = "" }: { className?: string }) {
       className={`inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:text-text hover:bg-surface-2 ring-focus transition-colors ${className}`}
     >
       {density === "compact" ? <Rows2 size={18} /> : <Rows3 size={18} />}
+    </button>
+  );
+}
+
+/**
+ * Privacy mode (#1278): blurs every value marked as identifying, for
+ * screenshots. Applies data-privacy on <html> and persists in
+ * localStorage("netgrip:privacy"); index.html reads the same key before the
+ * first paint so a reload never shows the addresses for a frame.
+ */
+export function usePrivacy() {
+  const [on, setOn] = useState(() => document.documentElement.dataset.privacy === "on");
+  const toggle = useCallback(() => {
+    setOn((prev) => {
+      const next = !prev;
+      if (next) {
+        document.documentElement.dataset.privacy = attributeFor("on");
+      } else {
+        delete document.documentElement.dataset.privacy;
+      }
+      try {
+        localStorage.setItem(PRIVACY_KEY, next ? "on" : "off");
+      } catch { /* sin persistencia */ }
+      return next;
+    });
+  }, []);
+  return { privacy: on, togglePrivacy: toggle };
+}
+
+export function PrivacyToggle({ className = "" }: { className?: string }) {
+  const { t } = useTranslation();
+  const { privacy, togglePrivacy } = usePrivacy();
+  const label = t(privacy ? "privacy.off" : "privacy.on");
+  return (
+    <button
+      type="button"
+      onClick={togglePrivacy}
+      title={label}
+      aria-label={label}
+      aria-pressed={privacy}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-md ring-focus transition-colors ${privacy ? "text-accent hover:bg-surface-2" : "text-muted hover:text-text hover:bg-surface-2"} ${className}`}
+    >
+      {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
     </button>
   );
 }

@@ -20,6 +20,12 @@
           if (dark) document.documentElement.classList.add("dark");
           var d = localStorage.getItem("netgrip:density");
           document.documentElement.dataset.density = d === "compact" ? "compact" : "comfortable";
+          // Privacy mode before the first paint too (#1278): a screenshot
+          // taken right after a reload must not show the addresses for the
+          // frame it takes React to mount. Only an explicit "on" counts.
+          if (localStorage.getItem("netgrip:privacy") === "on") {
+            document.documentElement.dataset.privacy = "on";
+          }
           // Language before the first paint, for the same reason as the
           // theme: the static attribute is only the fallback, and the
           // browser may read it before i18next starts. Same detection as

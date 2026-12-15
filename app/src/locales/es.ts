@@ -216,6 +216,10 @@ export default {
     comfortable: "Vista cómoda",
     compact: "Vista compacta",
   },
+  privacy: {
+    on: "Modo privacidad: difumina direcciones y nombres para capturas",
+    off: "Mostrar direcciones y nombres",
+  },
   options: {
     title: "Opciones",
     language: "Idioma",
