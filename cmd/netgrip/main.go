@@ -145,6 +145,9 @@ func main() {
 	modules.StartMonitor()
 	modules.StartNetPulseAgent(version)
 	modules.StartMQTT(version)
+	// Before anything reports a version: turn the last update from
+	// "installed" into "running", or record that it did not take (#1274).
+	modules.ConfirmSelfUpdate(version)
 	modules.StartSelfUpdateScheduler(version)
 	modules.StartSpeedTestScheduler()
 	modules.StartSysUpdateScheduler()

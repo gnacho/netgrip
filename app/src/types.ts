@@ -767,10 +767,20 @@ export interface SelfUpdateCheck {
   assets_pending?: boolean;
 }
 
+/** The last update installed a version that is not the one that came back. */
+export interface UnconfirmedUpdate {
+  expected: string;
+  running: string;
+  /** The exact command that puts the previous binary back, when there is one. */
+  recover?: string;
+  at: number;
+}
+
 export interface SelfUpdateStatus {
   phase: "idle" | "downloading" | "installing" | "restarting" | "error";
   progress: number;
   message?: string;
+  unconfirmed?: UnconfirmedUpdate;
 }
 
 export interface WizardState {

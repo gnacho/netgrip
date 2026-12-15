@@ -175,6 +175,9 @@ type SelfUpdateCheck struct {
 // selfUpdateTarget is everything runSelfUpdate needs to fetch and verify a
 // release binary: the asset itself plus its signed digest.
 type selfUpdateTarget struct {
+	// Version is the release tag being installed, which the next start
+	// has to confirm it is actually running (#1274).
+	Version      string
 	AssetURL     string
 	AssetSize    int64
 	DigestURL    string
@@ -189,6 +192,10 @@ type SelfUpdateStatus struct {
 	Phase    string `json:"phase"`
 	Progress int    `json:"progress"`
 	Message  string `json:"message,omitempty"`
+	// Unconfirmed is set when the last update installed a version that is
+	// not the one that came back (#1274). Without it the panel kept
+	// reporting an update as applied while running the old binary.
+	Unconfirmed *UnconfirmedUpdate `json:"unconfirmed,omitempty"`
 }
 
 var (
@@ -229,8 +236,12 @@ func reportSelfUpdateOutcome(ok bool, errMsg string) {
 
 func GetSelfUpdateStatus() SelfUpdateStatus {
 	updateMu.Lock()
-	defer updateMu.Unlock()
-	return updateStatus
+	out := updateStatus
+	updateMu.Unlock()
+	// Read outside the status lock: it touches the filesystem, and the
+	// record is written by the start path, not by the updater.
+	out.Unconfirmed = GetUnconfirmedUpdate()
+	return out
 }
 
 // failUpdate logs and records a terminal self-update failure. Errors used
@@ -358,6 +369,7 @@ func StartSelfUpdate(currentVersion string) error {
 	}
 
 	go runSelfUpdateF(selfUpdateTarget{
+		Version:      ck.Latest,
 		AssetURL:     ck.AssetURL,
 		AssetSize:    ck.AssetSize,
 		DigestURL:    ck.DigestURL,
@@ -527,6 +539,17 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 	// scripts the package ships, which self-update never replaces (#577).
 	syncInitScript(currentVersion)
 	syncHelperScripts("self-update", currentVersion)
+
+	// Record what the next start has to confirm, before the restart that
+	// kills this process. Without it, a binary that installs and then
+	// fails to start is remembered as applied (#1274).
+	markUpdatePending(PendingUpdate{
+		From:   currentVersion,
+		To:     target.Version,
+		Rescue: prevBinaryPath,
+		Binary: currentBin,
+		At:     time.Now().Unix(),
+	})
 
 	setUpdateStatus("restarting", 100, "")
 	reportSelfUpdateOutcome(true, "")
