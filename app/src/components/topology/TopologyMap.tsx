@@ -18,10 +18,18 @@ import { BAND_LABEL, COLOR, HUB_R, bandColor, truncate } from "./model";
  * here is a dot along a path, which SMIL does without a runtime. Reduced
  * motion turns the dots off and keeps the map static.
  */
+/** Where the user clicked a chip: its SVG group plus the offset inside it,
+ *  so the inspector can sit next to the click even after scroll or resize. */
+export interface ChipAnchor {
+  el: SVGGElement;
+  offsetX: number;
+  offsetY: number;
+}
+
 export function TopologyMap({ layout, onToggleHub, onSelectChip }: {
   layout: Layout;
   onToggleHub: (key: string) => void;
-  onSelectChip: (chip: TopoChip) => void;
+  onSelectChip: (chip: TopoChip, anchor: ChipAnchor) => void;
 }) {
   const { t } = useTranslation();
   const reduce = usePrefersReducedMotion();
@@ -268,8 +276,16 @@ function Hub({ hub, onToggle }: { hub: TopoHub; onToggle: (key: string) => void 
   );
 }
 
-function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) => void }) {
+function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip, anchor: ChipAnchor) => void }) {
   const { t } = useTranslation();
+  const select = (el: SVGGElement, clientX?: number, clientY?: number) => {
+    const rect = el.getBoundingClientRect();
+    onSelect(chip, {
+      el,
+      offsetX: typeof clientX === "number" ? clientX - rect.left : rect.width / 2,
+      offsetY: typeof clientY === "number" ? clientY - rect.top : rect.height / 2,
+    });
+  };
   // An equipo under the fleet hub is a label: it has no address, no band and
   // no detail sheet of its own — it is already drawn on this map.
   const roleIcon = chip.role ? ROLE_ICON[chip.role] : undefined;
@@ -285,11 +301,19 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
       role={chip.role ? "img" : "button"}
       tabIndex={chip.role ? undefined : 0}
       aria-label={chip.role ? chip.name : t("topology.inspect", { name: chip.name })}
-      onClick={chip.role ? undefined : (e) => { e.stopPropagation(); onSelect(chip); }}
+      onClick={chip.role ? undefined : (e) => {
+        e.stopPropagation();
+        select(e.currentTarget as SVGGElement, e.clientX, e.clientY);
+      }}
       onKeyDown={
         chip.role
           ? undefined
-          : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(chip); } }
+          : (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                select(e.currentTarget as SVGGElement);
+              }
+            }
       }
       style={chip.role ? undefined : { cursor: "pointer" }}
     >
