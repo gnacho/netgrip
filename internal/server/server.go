@@ -456,6 +456,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/pair", s.requireAuth(s.handleFleetPair))
 	s.mux.HandleFunc("POST /api/fleet", s.requireAuth(s.handleFleetAdd))
 	s.mux.HandleFunc("DELETE /api/fleet", s.requireAuth(s.handleFleetDelete))
+	s.mux.HandleFunc("POST /api/fleet/address", s.requireAuth(s.handleFleetAddressSet))
 	s.mux.HandleFunc("POST /api/fleet/check", s.requireAuth(s.handleFleetCheck))
 	s.mux.HandleFunc("POST /api/fleet/check-all", s.requireAuth(s.handleFleetCheckAll))
 	s.mux.HandleFunc("POST /api/fleet/update", s.requireAuth(s.handleFleetUpdate))
@@ -4761,6 +4762,26 @@ func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID      string `json:"id"`
+		Address string `json:"address"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.ID == "" || req.Address == "" {
+		writeError(w, http.StatusBadRequest, "id and address required")
+		return
+	}
+	if err := modules.UpdateFleetNodeAddress(req.ID, req.Address); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"status": "updated"})
 }
 
 func (s *Server) handleFleetCheck(w http.ResponseWriter, r *http.Request) {

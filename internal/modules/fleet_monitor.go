@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -39,8 +40,9 @@ type FleetMonitorNode struct {
 	Address string `json:"address"`
 	Online  bool   `json:"online"`
 	// Since is when the current state was first seen.
-	Since int64  `json:"since"`
-	Error string `json:"error,omitempty"`
+	Since            int64  `json:"since"`
+	Error            string `json:"error,omitempty"`
+	SuggestedAddress string `json:"suggested_address,omitempty"`
 }
 
 type FleetMonitorState struct {
@@ -96,22 +98,29 @@ func CheckFleetReachability() FleetMonitorState {
 	for _, node := range cfg.Nodes {
 		seen[node.ID] = true
 		online, probeErr := probeFleetNode(node.Address)
+		suggested := ""
+		if !online && node.Password != "" {
+			suggested = detectMovedFleetAddress(fleetHost(node.Address), node.Password, 2*time.Second)
+		}
 		previous, known := fleetMonitorNodes[node.ID]
 		if !known || previous.Online != online {
 			if known {
 				if online {
 					alerts = append(alerts, fmt.Sprintf("%s (%s) vuelve a responder", node.Name, node.Address))
+				} else if suggested != "" {
+					alerts = append(alerts, fmt.Sprintf("%s (%s) no responde; su panel está en %s. Actualiza su dirección en Flota.", node.Name, node.Address, suggested))
 				} else {
 					alerts = append(alerts, fmt.Sprintf("%s (%s) no responde", node.Name, node.Address))
 				}
 			}
 		}
 		entry := FleetMonitorNode{
-			ID:      node.ID,
-			Name:    node.Name,
-			Address: node.Address,
-			Online:  online,
-			Since:   now,
+			ID:               node.ID,
+			Name:             node.Name,
+			Address:          node.Address,
+			Online:           online,
+			Since:            now,
+			SuggestedAddress: suggested,
 		}
 		if known && previous.Online == online {
 			entry.Since = previous.Since
@@ -138,17 +147,41 @@ func CheckFleetReachability() FleetMonitorState {
 	return state
 }
 
-// probeFleetNode dials the panel's port. host:port when the address carries a
-// port, otherwise the panel's default 8090.
-func probeFleetNode(address string) (bool, error) {
-	host := fleetHost(address)
+// fleetProbeTarget turns the stored address into the host:port to dial. The
+// scheme picks the default port (https 443, http 8090), and an explicit port
+// always wins.
+func fleetProbeTarget(address string) (string, error) {
+	raw := strings.TrimSpace(address)
+	scheme := ""
+	switch {
+	case strings.HasPrefix(raw, "https://"):
+		scheme = "https"
+		raw = strings.TrimPrefix(raw, "https://")
+	case strings.HasPrefix(raw, "http://"):
+		scheme = "http"
+		raw = strings.TrimPrefix(raw, "http://")
+	}
+	host := strings.TrimSuffix(raw, "/")
 	if host == "" {
-		return false, fmt.Errorf("empty address")
+		return "", fmt.Errorf("empty address")
 	}
 	if _, _, err := net.SplitHostPort(host); err != nil {
-		host = net.JoinHostPort(host, "8090")
+		port := "8090"
+		if scheme == "https" {
+			port = "443"
+		}
+		host = net.JoinHostPort(host, port)
 	}
-	conn, err := net.DialTimeout("tcp", host, 3*time.Second)
+	return host, nil
+}
+
+// probeFleetNode dials the panel's port using the scheme defaults above.
+func probeFleetNode(address string) (bool, error) {
+	target, err := fleetProbeTarget(address)
+	if err != nil {
+		return false, err
+	}
+	conn, err := net.DialTimeout("tcp", target, 3*time.Second)
 	if err != nil {
 		return false, err
 	}

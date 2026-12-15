@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"sort"
 	"strconv"
@@ -30,8 +31,11 @@ type UsteerIface struct {
 // UsteerProfile is what one node tells the fleet about its steering setup.
 // It is read-only: nothing here writes UCI.
 type UsteerProfile struct {
-	Installed             bool          `json:"installed"`
-	Running               bool          `json:"running"`
+	Installed bool `json:"installed"`
+	Running   bool `json:"running"`
+	// Role is the device role (router, ap, switch) so a switch is not held
+	// to Wi-Fi steering checks it cannot satisfy.
+	Role                  string        `json:"role,omitempty"`
 	Network               []string      `json:"network"`
 	Aggressiveness        int           `json:"aggressiveness"`
 	BandSteeringThreshold int           `json:"band_steering_threshold"`
@@ -47,13 +51,15 @@ type UsteerProfile struct {
 
 // UsteerFleetNode is one node of the fleet as seen by the preflight.
 type UsteerFleetNode struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name"`
-	Address   string         `json:"address"`
-	Local     bool           `json:"local"`
-	Reachable bool           `json:"reachable"`
-	Error     string         `json:"error,omitempty"`
-	Profile   *UsteerProfile `json:"profile,omitempty"`
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	Address          string         `json:"address"`
+	Local            bool           `json:"local"`
+	Reachable        bool           `json:"reachable"`
+	Error            string         `json:"error,omitempty"`
+	Problem          string         `json:"problem,omitempty"`
+	SuggestedAddress string         `json:"suggested_address,omitempty"`
+	Profile          *UsteerProfile `json:"profile,omitempty"`
 	// Drift names the settings this node differs from the local one in, so
 	// the card and the alert bell tell the same story without one of them
 	// recomputing the comparison in another language.
@@ -103,7 +109,9 @@ func ProbeUsteerProfile() UsteerProfile {
 	usteerShow, _ := deadlineOutput("uci", "show", "usteer")
 	wirelessShow, _ := deadlineOutput("uci", "show", "wireless")
 
-	return parseUsteerProfile(string(usteerShow), string(wirelessShow), installed, running, remoteHosts)
+	profile := parseUsteerProfile(string(usteerShow), string(wirelessShow), installed, running, remoteHosts)
+	profile.Role = ProbeMode().Role
+	return profile
 }
 
 // parseUsteerProfile turns `uci show usteer` and `uci show wireless` output
@@ -246,7 +254,7 @@ func UsteerFleetPreflight() (UsteerFleetReport, error) {
 	})
 
 	for i := range nodes {
-		if nodes[i].Local || nodes[i].Profile == nil || local.Profile == nil {
+		if nodes[i].Local || nodes[i].Profile == nil || local.Profile == nil || isSwitchNode(nodes[i]) {
 			continue
 		}
 		nodes[i].Drift = usteerDrift(local.Profile, nodes[i].Profile)
@@ -280,11 +288,13 @@ func fetchUsteerPeer(node FleetNode) UsteerFleetNode {
 	}
 	client, base, err := fleetLogin(node.Address, node.Password, 6*time.Second)
 	if err != nil {
+		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()
 		return status
 	}
 	resp, err := client.Get(base + "/api/usteer/profile")
 	if err != nil {
+		status.Problem = fleetProblemUnreachable
 		status.Error = fmt.Sprintf("profile: %v", err)
 		return status
 	}
@@ -292,20 +302,55 @@ func fetchUsteerPeer(node FleetNode) UsteerFleetNode {
 	switch resp.StatusCode {
 	case 200:
 	case 404:
+		status.Problem = fleetProblemOldPanel
 		status.Error = "panel does not expose /api/usteer/profile (update this node first)"
 		return status
 	default:
+		status.Problem = fleetProblemHTTP
 		status.Error = fmt.Sprintf("profile answered HTTP %d", resp.StatusCode)
 		return status
 	}
 	var profile UsteerProfile
 	if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+		status.Problem = fleetProblemHTTP
 		status.Error = "profile decode"
 		return status
+	}
+	if profile.Role == "" {
+		profile.Role = fetchFleetPeerRole(client, base)
 	}
 	status.Reachable = true
 	status.Profile = &profile
 	return status
+}
+
+// fetchFleetPeerRole asks the peer what kind of device it is. The steering
+// profile carries its own role only from this version on, so older peers
+// (which already expose /api/mode) are classified here instead of being held
+// to usteer checks they cannot pass.
+func fetchFleetPeerRole(client *http.Client, base string) string {
+	resp, err := client.Get(base + "/api/mode")
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var mode struct {
+		Role          string `json:"role"`
+		HardwareClass string `json:"hardware_class"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&mode); err != nil {
+		return ""
+	}
+	if mode.Role != "" {
+		return mode.Role
+	}
+	if mode.HardwareClass == "switch" {
+		return "switch"
+	}
+	return ""
 }
 
 // usteerDrift returns the settings in which node differs from ref, as stable
@@ -515,7 +560,7 @@ func evaluateUsteerFleet(nodes []UsteerFleetNode, localAddress string) []UsteerF
 
 	hosts := map[string]bool{}
 	for _, n := range nodes {
-		if n.Local {
+		if n.Local || isSwitchNode(n) {
 			continue
 		}
 		h := fleetNodeHost(n.Address)
@@ -529,14 +574,10 @@ func evaluateUsteerFleet(nodes []UsteerFleetNode, localAddress string) []UsteerF
 
 	for _, n := range nodes {
 		if !n.Local && !n.Reachable {
-			detail := n.Error
-			if detail == "" {
-				detail = "unreachable"
-			}
-			add("node-unreachable", "error", n.ID, detail)
+			add("node-unreachable", "error", n.ID, unreachableDetail(n))
 			continue
 		}
-		if n.Profile == nil {
+		if n.Profile == nil || isSwitchNode(n) {
 			continue
 		}
 		p := n.Profile
@@ -592,6 +633,36 @@ func evaluateUsteerFleet(nodes []UsteerFleetNode, localAddress string) []UsteerF
 	return issues
 }
 
+func isSwitchNode(n UsteerFleetNode) bool {
+	return n.Profile != nil && n.Profile.Role == "switch"
+}
+
+// unreachableDetail is the human line shown in the card and the health bell.
+// The raw Go error stays on the node's Error field for the technical detail
+// disclosure; here the reader gets what happened and what to do next.
+func unreachableDetail(n UsteerFleetNode) string {
+	label := n.Name
+	if label == "" {
+		label = nodeLabel(n)
+	}
+	if n.SuggestedAddress != "" {
+		return fmt.Sprintf("%s no longer answers at %s; its panel is at %s (update its address in Fleet)",
+			label, n.Address, n.SuggestedAddress)
+	}
+	switch n.Problem {
+	case fleetProblemWrongPassword:
+		return fmt.Sprintf("%s rejected the saved root password (check it in Fleet)", label)
+	case fleetProblemOldPanel:
+		return fmt.Sprintf("%s runs an older NetGrip without the steering check (update that node)", label)
+	case fleetProblemTimeout:
+		return fmt.Sprintf("%s did not answer in time at %s", label, n.Address)
+	}
+	if n.Address != "" {
+		return fmt.Sprintf("%s does not answer at %s", label, n.Address)
+	}
+	return fmt.Sprintf("%s does not answer", label)
+}
+
 // compareSteeringAcrossNodes checks that every SSID is present everywhere
 // and that 802.11k/v/r and the mobility domain match, which is what makes
 // roaming work between the nodes.
@@ -605,7 +676,7 @@ func compareSteeringAcrossNodes(nodes []UsteerFleetNode) []UsteerFleetIssue {
 	ssids := map[string]map[string][]UsteerIface{}
 	order := []string{}
 	for _, n := range nodes {
-		if n.Profile == nil || !n.Reachable {
+		if n.Profile == nil || !n.Reachable || isSwitchNode(n) {
 			continue
 		}
 		for _, iface := range n.Profile.Ifaces {
@@ -626,7 +697,7 @@ func compareSteeringAcrossNodes(nodes []UsteerFleetNode) []UsteerFleetIssue {
 		missingFrom := []string{}
 		domains := map[string][]string{}
 		for _, n := range nodes {
-			if n.Profile == nil || !n.Reachable {
+			if n.Profile == nil || !n.Reachable || isSwitchNode(n) {
 				continue
 			}
 			ifaces, ok := perNode[n.ID]

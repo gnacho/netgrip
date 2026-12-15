@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../../api";
-import type { UsteerApplyReport, UsteerFleetReport, UsteerSettings } from "../../types";
+import type { UsteerApplyReport, UsteerFleetNode, UsteerFleetReport, UsteerSettings } from "../../types";
+import { fleetProblemKey } from "../../lib/fleetProblem";
 import { Button, Card, ConfirmDialog, HelpTip, Pill, Skeleton, useToast } from "../ui";
 
 /** #935: estado de usteer en la flota y ajustes comunes con rollback. */
@@ -15,6 +16,7 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [fixingAddress, setFixingAddress] = useState<string>();
   const [results, setResults] = useState<UsteerApplyReport>();
 
   const load = useCallback(async () => {
@@ -69,7 +71,25 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
     }
   };
 
-  const issuesFor = (nodeID: string) => report?.issues.filter((i) => !i.node_id || i.node_id === nodeID) ?? [];
+  const updateAddress = async (node: UsteerFleetNode) => {
+    if (!node.suggested_address) return;
+    setFixingAddress(node.id);
+    try {
+      await api.setFleetAddress(node.id, node.suggested_address);
+      toast.push({ tone: "ok", text: t("fleet.addressUpdatedOk", { name: node.name || node.address }) });
+      await load();
+    } catch (e) {
+      toast.push({
+        tone: "danger",
+        text: t("fleet.addressUpdateFailed", { name: node.name || node.address }),
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setFixingAddress(undefined);
+    }
+  };
+
+  const issuesFor = (nodeID: string) => report?.issues.filter((i) => (!i.node_id || i.node_id === nodeID) && i.code !== "node-unreachable") ?? [];
   const globalIssues = report?.issues.filter((i) => !i.node_id) ?? [];
 
   return (
@@ -103,7 +123,8 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
           <div className="divide-y divide-border/60">
             {(report?.nodes ?? []).map((node) => {
               const nodeIssues = issuesFor(node.id);
-              const bad = nodeIssues.some((i) => i.severity === "error");
+              const unreachable = !node.local && !node.reachable;
+              const bad = nodeIssues.some((i) => i.severity === "error") || unreachable;
               return (
                 <label key={node.id} className="flex items-start gap-3 py-2.5 first:pt-0">
                   <input
@@ -120,7 +141,28 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
                         {node.reachable ? `${node.profile?.remote_hosts.length ?? 0} ${t("fleet.usteerPeers")}` : t("fleet.usteerUnreachable")}
                       </Pill>
                     </div>
-                    {node.error && <p className="mt-0.5 text-caption text-danger break-all">{node.error}</p>}
+                    {unreachable && (
+                      <div className="mt-1">
+                        <p className="text-caption text-danger">
+                          {t(fleetProblemKey(node.problem), {
+                            name: node.name || node.address,
+                            address: node.address,
+                            suggested: node.suggested_address ?? "",
+                          })}
+                        </p>
+                        {node.suggested_address && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="mt-1.5"
+                            loading={fixingAddress === node.id}
+                            onClick={(e) => { e.preventDefault(); void updateAddress(node); }}
+                          >
+                            {t("fleet.useSuggestedAddress")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     {nodeIssues.map((issue, i) => (
                       <p key={i} className="mt-0.5 text-caption text-muted break-all">
                         {issue.severity === "error" ? "✕ " : "! "}{issue.detail}
