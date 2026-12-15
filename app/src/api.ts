@@ -1247,6 +1247,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     }),
+  setFleetAddress: (id: string, address: string) =>
+    request<{ status: string }>("/api/fleet/address", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, address }),
+    }),
   checkFleetNode: (id: string) =>
     request<import("./types").FleetNodeStatus>("/api/fleet/check", {
       method: "POST",

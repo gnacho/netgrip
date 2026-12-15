@@ -474,7 +474,7 @@ func fleetRoamingCheck() (SelfTestCheck, bool) {
 	others := 0
 	drifts := []string{}
 	for _, n := range report.Nodes {
-		if n.Local {
+		if n.Local || isSwitchNode(n) {
 			continue
 		}
 		others++

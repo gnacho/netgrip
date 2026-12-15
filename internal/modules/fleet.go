@@ -2,17 +2,49 @@ package modules
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 )
+
+// Fleet problem codes travel to the panel as stable strings so the UI can
+// translate them and offer the right fix instead of showing a raw Go error.
+const (
+	fleetProblemAddressChanged = "address_changed"
+	fleetProblemWrongPassword  = "wrong_password"
+	fleetProblemRPCD           = "rpcd"
+	fleetProblemTimeout        = "timeout"
+	fleetProblemUnreachable    = "unreachable"
+	fleetProblemOldPanel       = "old_panel"
+	fleetProblemHTTP           = "http_error"
+)
+
+type fleetLoginError struct {
+	problem   string
+	suggested string
+	msg       string
+}
+
+func (e *fleetLoginError) Error() string { return e.msg }
+
+func fleetErrorDetails(err error) (problem, suggested string) {
+	var fle *fleetLoginError
+	if errors.As(err, &fle) {
+		return fle.problem, fle.suggested
+	}
+	return "", ""
+}
 
 var (
 	fleetConfigPath       = "/etc/netgrip/fleet.json"
@@ -31,14 +63,16 @@ type FleetConfig struct {
 }
 
 type FleetNodeStatus struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Address         string `json:"address"`
-	Reachable       bool   `json:"reachable"`
-	CurrentVersion  string `json:"current_version"`
-	LatestVersion   string `json:"latest_version"`
-	UpdateAvailable bool   `json:"update_available"`
-	Error           string `json:"error,omitempty"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Address          string `json:"address"`
+	Reachable        bool   `json:"reachable"`
+	CurrentVersion   string `json:"current_version"`
+	LatestVersion    string `json:"latest_version"`
+	UpdateAvailable  bool   `json:"update_available"`
+	Error            string `json:"error,omitempty"`
+	Problem          string `json:"problem,omitempty"`
+	SuggestedAddress string `json:"suggested_address,omitempty"`
 }
 
 type FleetStatus struct {
@@ -76,7 +110,7 @@ func LoadFleetConfig() (FleetConfig, error) {
 }
 
 func SaveFleetConfig(cfg FleetConfig) error {
-	if err := os.MkdirAll("/etc/netgrip", 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(fleetConfigPath), 0755); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
@@ -210,12 +244,147 @@ func CheckAllFleet() ([]FleetNodeStatus, error) {
 	return nodes, nil
 }
 
+// UpdateFleetNodeAddress changes the saved panel URL of a fleet node. The
+// cached status and the monitor baseline are dropped so the next check probes
+// the new address without firing a spurious "back online" alert for a move
+// the user just made.
+func UpdateFleetNodeAddress(id, address string) error {
+	address = strings.TrimSpace(address)
+	if id == "" || address == "" {
+		return fmt.Errorf("id and address required")
+	}
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return err
+	}
+	found := false
+	for i := range cfg.Nodes {
+		if cfg.Nodes[i].ID == id {
+			cfg.Nodes[i].Address = address
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("node not found")
+	}
+	if err := SaveFleetConfig(cfg); err != nil {
+		return err
+	}
+	fleetMu.Lock()
+	delete(fleetStatuses, id)
+	fleetMu.Unlock()
+	fleetMonitorMu.Lock()
+	delete(fleetMonitorNodes, id)
+	fleetMonitorMu.Unlock()
+	return nil
+}
+
 // fleetHost strips any scheme the user typed: the address is host[:port].
 func fleetHost(address string) string {
 	address = strings.TrimSpace(address)
 	address = strings.TrimPrefix(address, "https://")
 	address = strings.TrimPrefix(address, "http://")
 	return strings.TrimSuffix(address, "/")
+}
+
+func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	insecureTLS := &http.Client{
+		Timeout: timeout,
+		Jar:     jar,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
+		},
+	}
+	plain := &http.Client{Timeout: timeout, Jar: jar}
+	return insecureTLS, plain, nil
+}
+
+func fleetPostLogin(client *http.Client, base, password string) (int, error) {
+	body, _ := json.Marshal(map[string]string{"password": password})
+	resp, err := client.Post(base+"/api/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+func fleetNetworkProblem(err error) string {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return fleetProblemTimeout
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fleetProblemTimeout
+	}
+	return fleetProblemUnreachable
+}
+
+// fleetMovedCandidates lists the bases a panel that changed scheme or port
+// may have moved to, derived from the configured host without its port.
+func fleetMovedCandidates(host string) []string {
+	bare := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		bare = h
+	}
+	bare = strings.TrimPrefix(strings.TrimSuffix(bare, "]"), "[")
+	hostForURL := bare
+	if strings.Contains(bare, ":") {
+		hostForURL = "[" + bare + "]"
+	}
+	return []string{
+		"https://" + hostForURL,
+		"http://" + hostForURL + ":8090",
+	}
+}
+
+// fleetMovedCandidateBases is replaceable in tests, where binding 443 or
+// 8090 is not an option.
+var fleetMovedCandidateBases = fleetMovedCandidates
+
+// detectMovedFleetAddress checks whether a peer's panel answers on the
+// opposite scheme or the default port. The caller only gets a suggestion; the
+// stored address is never rewritten behind the user's back.
+func detectMovedFleetAddress(host, password string, timeout time.Duration) string {
+	if strings.TrimSpace(host) == "" {
+		return ""
+	}
+	attempted := map[string]bool{
+		"https://" + host: true,
+		"http://" + host:  true,
+	}
+	probeTimeout := timeout
+	if probeTimeout <= 0 || probeTimeout > 2*time.Second {
+		probeTimeout = 2 * time.Second
+	}
+	for _, base := range fleetMovedCandidateBases(host) {
+		if attempted[base] {
+			continue
+		}
+		insecureTLS, plain, err := newFleetClients(probeTimeout)
+		if err != nil {
+			continue
+		}
+		client := plain
+		if strings.HasPrefix(base, "https://") {
+			client = insecureTLS
+		}
+		code, err := fleetPostLogin(client, base, password)
+		if err != nil {
+			continue
+		}
+		if code == http.StatusOK || code == http.StatusNoContent ||
+			code == http.StatusUnauthorized || code == http.StatusBadGateway {
+			return base
+		}
+	}
+	return ""
 }
 
 // fleetLogin opens a session against a peer panel and returns a client that
@@ -228,18 +397,13 @@ func fleetHost(address string) string {
 // sirven ahí y el certificado es autofirmado por diseño; si no hay TLS, HTTP.
 func fleetLogin(address, password string, timeout time.Duration) (*http.Client, string, error) {
 	host := fleetHost(address)
-	jar, err := cookiejar.New(nil)
+	if host == "" {
+		return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "empty address"}
+	}
+	insecureTLS, plain, err := newFleetClients(timeout)
 	if err != nil {
 		return nil, "", err
 	}
-	insecureTLS := &http.Client{
-		Timeout: timeout,
-		Jar:     jar,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
-		},
-	}
-	plain := &http.Client{Timeout: timeout, Jar: jar}
 
 	attempts := []struct {
 		base   string
@@ -249,29 +413,36 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 		{"http://" + host, plain},
 	}
 	var lastErr error
+	lastProblem := fleetProblemUnreachable
 	for _, a := range attempts {
-		body, _ := json.Marshal(map[string]string{"password": password})
-		resp, err := a.client.Post(a.base+"/api/login", "application/json", bytes.NewReader(body))
+		code, err := fleetPostLogin(a.client, a.base, password)
 		if err != nil {
 			lastErr = err
+			lastProblem = fleetNetworkProblem(err)
 			continue
 		}
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
-		switch resp.StatusCode {
+		switch code {
 		case http.StatusOK, http.StatusNoContent:
 			return a.client, a.base, nil
 		case http.StatusUnauthorized:
-			return nil, "", fmt.Errorf("login failed: wrong root password")
+			return nil, "", &fleetLoginError{problem: fleetProblemWrongPassword, msg: "login failed: wrong root password"}
 		case http.StatusBadGateway:
-			return nil, "", fmt.Errorf("login failed: the peer cannot validate passwords (rpcd unreachable)")
+			return nil, "", &fleetLoginError{problem: fleetProblemRPCD, msg: "login failed: the peer cannot validate passwords (rpcd unreachable)"}
 		}
-		lastErr = fmt.Errorf("%s answered HTTP %d on login", a.base, resp.StatusCode)
+		lastErr = fmt.Errorf("%s answered HTTP %d on login", a.base, code)
+		lastProblem = fleetProblemHTTP
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("unreachable")
 	}
-	return nil, "", lastErr
+	if suggested := detectMovedFleetAddress(host, password, timeout); suggested != "" {
+		return nil, "", &fleetLoginError{
+			problem:   fleetProblemAddressChanged,
+			suggested: suggested,
+			msg:       fmt.Sprintf("login failed: peer panel answered at %s", suggested),
+		}
+	}
+	return nil, "", &fleetLoginError{problem: lastProblem, msg: lastErr.Error()}
 }
 
 func checkNodeUpdate(node FleetNode) FleetNodeStatus {
@@ -283,24 +454,28 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 
 	client, base, err := fleetLogin(node.Address, node.Password, 5*time.Second)
 	if err != nil {
+		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()
 		return status
 	}
 
 	checkResp, err := client.Get(base + "/api/selfupdate")
 	if err != nil {
+		status.Problem = fleetProblemUnreachable
 		status.Error = fmt.Sprintf("check: %v", err)
 		return status
 	}
 	defer checkResp.Body.Close()
 
 	if checkResp.StatusCode != 200 {
+		status.Problem = fleetProblemHTTP
 		status.Error = "check failed"
 		return status
 	}
 
 	var update SelfUpdateCheck
 	if err := json.NewDecoder(checkResp.Body).Decode(&update); err != nil {
+		status.Problem = fleetProblemHTTP
 		status.Error = "check decode"
 		return status
 	}

@@ -22,13 +22,15 @@ import (
 // is. Local is this router/AP; every other entry was fetched over HTTP the
 // same way the usteer preflight fetches a peer's profile.
 type TopologyFleetNode struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	Address   string        `json:"address,omitempty"`
-	Local     bool          `json:"local"`
-	Reachable bool          `json:"reachable"`
-	Error     string        `json:"error,omitempty"`
-	Node      *TopologyNode `json:"node,omitempty"`
+	ID               string        `json:"id"`
+	Name             string        `json:"name"`
+	Address          string        `json:"address,omitempty"`
+	Local            bool          `json:"local"`
+	Reachable        bool          `json:"reachable"`
+	Error            string        `json:"error,omitempty"`
+	Problem          string        `json:"problem,omitempty"`
+	SuggestedAddress string        `json:"suggested_address,omitempty"`
+	Node             *TopologyNode `json:"node,omitempty"`
 }
 
 // FleetTopologyReport is the whole map, one entry per fleet member.
@@ -136,11 +138,13 @@ func fetchTopologyPeer(n FleetNode) TopologyFleetNode {
 	status := TopologyFleetNode{ID: n.ID, Name: n.Name, Address: n.Address}
 	client, base, err := fleetLogin(n.Address, n.Password, 6*time.Second)
 	if err != nil {
+		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()
 		return status
 	}
 	resp, err := client.Get(base + "/api/topology")
 	if err != nil {
+		status.Problem = fleetProblemUnreachable
 		status.Error = fmt.Sprintf("topology: %v", err)
 		return status
 	}
@@ -148,14 +152,17 @@ func fetchTopologyPeer(n FleetNode) TopologyFleetNode {
 	switch resp.StatusCode {
 	case 200:
 	case 404:
+		status.Problem = fleetProblemOldPanel
 		status.Error = "panel does not expose /api/topology (update this node first)"
 		return status
 	default:
+		status.Problem = fleetProblemHTTP
 		status.Error = fmt.Sprintf("topology answered HTTP %d", resp.StatusCode)
 		return status
 	}
 	var node TopologyNode
 	if err := json.NewDecoder(resp.Body).Decode(&node); err != nil {
+		status.Problem = fleetProblemHTTP
 		status.Error = "topology decode"
 		return status
 	}

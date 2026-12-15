@@ -1411,6 +1411,8 @@ export interface FleetNodeStatus {
   latest_version: string;
   update_available: boolean;
   error?: string;
+  problem?: string;
+  suggested_address?: string;
 }
 
 export interface DiscoveredFleetPeer {
@@ -1867,6 +1869,8 @@ export interface UsteerFleetNode {
   local: boolean;
   reachable: boolean;
   error?: string;
+  problem?: string;
+  suggested_address?: string;
   profile?: UsteerProfile;
   /** Settings this node differs in from the local one, as stable keys. */
   drift?: string[];
@@ -1895,6 +1899,8 @@ export interface TopologyFleetNode {
   local: boolean;
   reachable: boolean;
   error?: string;
+  problem?: string;
+  suggested_address?: string;
   node?: TopologyNode;
 }
 

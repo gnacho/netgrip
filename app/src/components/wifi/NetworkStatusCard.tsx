@@ -4,6 +4,7 @@ import { CheckCircle2, RefreshCw, Users, XCircle } from "lucide-react";
 import { api } from "../../api";
 import type { UsteerFleetNode, UsteerFleetReport } from "../../types";
 import { settingsFromProfile } from "../../lib/usteerSettings";
+import { fleetProblemKey } from "../../lib/fleetProblem";
 import { Button, Card, Pill, SkeletonRows, useToast } from "../ui";
 
 /**
@@ -33,6 +34,7 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
   const [report, setReport] = useState<UsteerFleetReport>();
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState<string>();
+  const [fixingAddress, setFixingAddress] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,6 +67,24 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
       push({ tone: "danger", text: e instanceof Error ? e.message : t("aps.adoptFailed") });
     } finally {
       setApplying(undefined);
+    }
+  };
+
+  const updateAddress = async (node: UsteerFleetNode) => {
+    if (!node.suggested_address) return;
+    setFixingAddress(node.id);
+    try {
+      await api.setFleetAddress(node.id, node.suggested_address);
+      push({ tone: "ok", text: t("fleet.addressUpdatedOk", { name: node.name || node.address }) });
+      await load();
+    } catch (e) {
+      push({
+        tone: "danger",
+        text: t("fleet.addressUpdateFailed", { name: node.name || node.address }),
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setFixingAddress(undefined);
     }
   };
 
@@ -101,9 +121,10 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
 
       <div className="flex flex-col divide-y divide-border/60">
         {report.nodes.map((node) => {
-          const nodeIssues = report.issues.filter((i) => i.node_id === node.id);
+          const nodeIssues = report.issues.filter((i) => i.node_id === node.id && i.code !== "node-unreachable");
           const globalIssues = report.issues.filter((i) => !i.node_id);
           const nodeDrift = node.local ? [] : (node.drift ?? []);
+          const unreachable = !node.local && !node.reachable;
           const ok = node.reachable && nodeIssues.length === 0 && nodeDrift.length === 0 && globalIssues.length === 0;
           return (
             <div key={node.id} className="flex flex-wrap items-start gap-2 py-2.5 first:pt-0 last:pb-0">
@@ -116,7 +137,28 @@ export function NetworkStatusCard({ index = 1 }: { index?: number }) {
                   {node.local && <Pill tone="muted">{t("aps.thisNode")}</Pill>}
                   {!node.local && !node.reachable && <Pill tone="danger">{t("aps.unreachable")}</Pill>}
                 </div>
-                {node.error && <p className="text-caption text-danger break-all">{node.error}</p>}
+                {unreachable && (
+                  <div className="mt-1">
+                    <p className="text-caption text-danger">
+                      {t(fleetProblemKey(node.problem), {
+                        name: node.name || node.address,
+                        address: node.address,
+                        suggested: node.suggested_address ?? "",
+                      })}
+                    </p>
+                    {node.suggested_address && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="mt-1.5"
+                        loading={fixingAddress === node.id}
+                        onClick={() => void updateAddress(node)}
+                      >
+                        {t("fleet.useSuggestedAddress")}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {[...nodeIssues, ...globalIssues].map((i, k) => (
                   <p key={k} className={`text-caption break-all ${i.severity === "error" ? "text-danger" : "text-warn"}`}>
                     {i.detail}
