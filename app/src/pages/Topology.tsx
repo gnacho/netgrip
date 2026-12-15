@@ -206,10 +206,10 @@ function DeviceInspectorPopover({ chip, anchor, onClose }: {
         </span>
       ),
     },
-    ...(chip.ip ? [{ label: t("topology.inspector.ip"), value: chip.ip, mono: true }] : []),
+    ...(chip.ip ? [{ label: t("topology.inspector.ip"), value: chip.ip, mono: true, pii: true }] : []),
     ...(!chip.wired ? [{ label: t("topology.inspector.signal"), value: chip.weak ? t("topology.inspector.weak") : t("topology.inspector.good") }] : []),
     { label: t("topology.inspector.type"), value: typeLabel },
-    { label: t("topology.inspector.mac"), value: chip.mac, mono: true },
+    { label: t("topology.inspector.mac"), value: chip.mac, mono: true, pii: true },
   ];
 
   // Place the popover next to the chip, preferring the side with room and
@@ -319,7 +319,7 @@ function DeviceInspectorPopover({ chip, anchor, onClose }: {
         <IconTile icon={Icon} tone={chip.wired ? "success" : "accent"} size={40} />
         <div className="min-w-0">
           <p className="truncate text-body font-semibold">{chip.name}</p>
-          <p className="truncate font-mono text-small text-muted">{chip.mac}</p>
+          <p className="truncate font-mono pii text-small text-muted">{chip.mac}</p>
         </div>
       </div>
       <KeyValue items={items} />
