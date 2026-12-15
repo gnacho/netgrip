@@ -117,6 +117,29 @@ export function SelfUpdateDialog({ open, onClose, initialCheck }: {
           <h2 className="text-h2 flex-1">{t("selfupdate.dialogTitle")}</h2>
         </div>
 
+        {/* The last update installed a version that is not the one running.
+            Shown before anything else: it explains why the panel is still on
+            the old version, which otherwise reads as an update that never
+            happened (#1274). */}
+        {!active && status.unconfirmed && (
+          <div className="flex items-start gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3.5 py-3">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" />
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="text-small text-text">
+                {t("selfupdate.unconfirmed", {
+                  expected: status.unconfirmed.expected,
+                  running: status.unconfirmed.running,
+                })}
+              </p>
+              {status.unconfirmed.recover && (
+                <code className="break-all font-mono text-caption text-muted">
+                  {status.unconfirmed.recover}
+                </code>
+              )}
+            </div>
+          </div>
+        )}
+
         {!active && !error && (
           <>
             <p className="text-body text-muted">{t("selfupdate.dialogDesc")}</p>
