@@ -550,6 +550,12 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 		Binary: currentBin,
 		At:     time.Now().Unix(),
 	})
+	// And arm the one-shot watchdog that restores the rescue copy if the
+	// new binary never starts. Best effort: without it the update still
+	// applies, it just cannot rescue itself (#1274, part A).
+	if err := armUpdateWatchdog(currentBin, prevBinaryPath, target.Version); err != nil {
+		log.Printf("netgrip: self-update: watchdog could not be armed, continuing without rollback: %v", err)
+	}
 
 	setUpdateStatus("restarting", 100, "")
 	reportSelfUpdateOutcome(true, "")
@@ -661,9 +667,10 @@ func installViaApk(target selfUpdateTarget, currentBin string) error {
 // binary, a staged copy and a backup at the same time, and that triple
 // accounting is what used to fail with ENOSPC (#528).
 //
-// The rescue copy of the old binary goes to tmpfs, best effort: it exists
-// so a bad update can be reverted by hand after a service restart, not as
-// an automatic rollback (there is none).
+// The rescue copy of the old binary goes to tmpfs, best effort: it is what
+// the detached watchdog restores when the new binary never starts (#1274,
+// part A), and what the panel names in the unconfirmed record's recovery
+// command while it is still there.
 func installSelfUpdate(tmpPath, currentBin string) error {
 	if err := copyFile(currentBin, prevBinaryPath); err != nil {
 		log.Printf("netgrip: self-update: rescue copy to %s: %v (continuing)", prevBinaryPath, err)
@@ -685,6 +692,9 @@ func installSelfUpdate(tmpPath, currentBin string) error {
 	// direction for a pre-check (a false "not enough" only fails the
 	// update; a false "enough" defers ENOSPC to the copy, which is already
 	// handled gracefully).
+	// The rescue copy is no longer only for hand recovery: right before
+	// the restart the updater arms a detached watchdog that restores this
+	// copy when the new binary never starts (#1274, part A).
 	var freed uint64
 	if cur, err := os.Stat(currentBin); err == nil && cur.Size() > 0 {
 		freed = uint64(cur.Size())
