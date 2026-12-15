@@ -8,11 +8,11 @@ import { BAND_LABEL, COLOR, HUB_R, bandColor, truncate } from "./model";
 
 /**
  * The fleet topology map (#1230): a round node per equipo and, under it, big
- * round hubs — one for Cable, one per Wi-Fi band it broadcasts (2.4 / 5 /
+ * round hubs - one for Cable, one per Wi-Fi band it broadcasts (2.4 / 5 /
  * 6 GHz) and, on the gateway's row, one for the rest of the fleet. Each hub
  * carries the count written big inside; tapping it fans its devices out
- * underneath, each on its own short curved line, and tapping one of those
- * opens its read-only detail.
+ * underneath on a full-width grid joined by a clean trunk and row rails,
+ * and tapping one of those opens its read-only detail.
  *
  * SVG only, no animation library: NetGrip does not ship one and the movement
  * here is a dot along a path, which SMIL does without a runtime. Reduced
@@ -66,6 +66,21 @@ export function TopologyMap({ layout, onToggleHub, onSelectChip }: {
         />
       ))}
 
+      {/* Tinted boxes grouping each expanded hub's full-width fan. */}
+      {layout.fans.map((f) => (
+        <rect
+          key={`fan-${f.key}`}
+          x={f.x}
+          y={f.y}
+          width={f.w}
+          height={f.h}
+          rx={16}
+          fill={`color-mix(in srgb, ${f.tint} 5%, var(--color-surface))`}
+          stroke={`color-mix(in srgb, ${f.tint} 28%, transparent)`}
+          strokeWidth={1}
+        />
+      ))}
+
       {/* Links under everything else. */}
       {layout.links.map((l) => (
         <LinkPath key={l.key} link={l} reduce={reduce} />
@@ -95,10 +110,10 @@ function LinkPath({ link, reduce }: { link: TopoLink; reduce: boolean }) {
         d={link.d}
         fill="none"
         stroke={link.stroke}
-        strokeWidth={faint ? 1.4 : 1.9}
+        strokeWidth={link.soft ? 1.15 : faint ? 1.4 : 1.9}
         strokeLinecap="round"
         strokeDasharray={link.dash}
-        opacity={faint ? 0.75 : 0.95}
+        opacity={link.soft ? 0.55 : faint ? 0.75 : 0.95}
       />
       {!reduce &&
         link.packets > 0 &&
@@ -260,6 +275,8 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
   const roleIcon = chip.role ? ROLE_ICON[chip.role] : undefined;
   const Icon = roleIcon ?? deviceTypeIcon(chip.kind, chip.name);
   const half = chip.size / 2;
+  const compact = chip.size <= 42;
+  const iconSize = compact ? 22 : 27;
   const stroke = chip.role ? "var(--color-border-strong)" : chip.wired ? COLOR.ok : "var(--color-border-strong)";
   const bandTint = chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak);
   return (
@@ -278,10 +295,10 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
     >
       <circle r={half} fill="var(--color-surface)" stroke={stroke} strokeWidth={chip.wired ? 1.4 : 1.2} />
       <Icon
-        x={-13.5}
-        y={-13.5}
-        width={27}
-        height={27}
+        x={-iconSize / 2}
+        y={-iconSize / 2}
+        width={iconSize}
+        height={iconSize}
         style={{ color: chip.wired ? COLOR.ok : "var(--color-text)" }}
         strokeWidth={1.7}
         aria-hidden
@@ -297,15 +314,15 @@ function Chip({ chip, onSelect }: { chip: TopoChip; onSelect: (chip: TopoChip) =
         />
       )}
       <text
-        y={half + 15}
+        y={half + (compact ? 13 : 15)}
         textAnchor="middle"
-        fontSize={10}
+        fontSize={compact ? 9.3 : 10}
         fill="var(--color-faint)"
         style={{ paintOrder: "stroke" }}
         stroke="var(--color-surface)"
         strokeWidth={3}
       >
-        {truncate(chip.name, 11)}
+        {truncate(chip.name, compact ? 9 : 11)}
       </text>
       <title>{`${chip.name}${chip.role || chip.wired ? "" : ` · ${chip.band === "unknown" ? "Wi-Fi" : BAND_LABEL[chip.band]}`}${chip.weak ? " · señal débil" : ""}`}</title>
     </g>
