@@ -1,19 +1,35 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
+	"log"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 const (
-	historyPath  = "/etc/netgrip/history.json"
 	historySize  = 288
 	historyEvery = 5 * time.Minute
+
+	// The ring lives in RAM and reaches the overlay every half hour. The
+	// old code wrote the whole file on every sample, which is 288 full
+	// rewrites a day of a file in /etc, the directory that survives a
+	// sysupgrade, for a chart that only covers 24 hours (#1272). On NOR
+	// flash that churn is the expensive kind. Half an hour is what an
+	// unclean stop can cost, and a clean one costs nothing because the
+	// signal handler flushes.
+	historyFlushEvery = 30 * time.Minute
 )
+
+// historyPath is a var so tests can point it at a temporary directory.
+var historyPath = "/etc/netgrip/history.json"
 
 type HistoryEntry struct {
 	Timestamp int64   `json:"ts"`
@@ -24,15 +40,17 @@ type HistoryEntry struct {
 }
 
 var (
-	historyMu   sync.Mutex
-	historyRing []HistoryEntry
-	historyOnce sync.Once
+	historyMu    sync.Mutex
+	historyRing  []HistoryEntry
+	historyDirty bool
+	historyOnce  sync.Once
 )
 
 func StartHistoryCollector() {
 	historyOnce.Do(func() {
 		loadHistory()
 		go collectLoop()
+		go flushLoop()
 	})
 }
 
@@ -42,6 +60,29 @@ func collectLoop() {
 	sample()
 	for range ticker.C {
 		sample()
+	}
+}
+
+// flushLoop writes the ring on its own cadence, and once more when procd
+// stops the panel. The agent watches the same two signals
+// (netpulse_agent.go), and several notified contexts in one process is
+// fine: the runtime delivers the signal to every subscriber.
+func flushLoop() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	ticker := time.NewTicker(historyFlushEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			flushHistory()
+		case <-ctx.Done():
+			// The process is going away: this is the only write that
+			// decides whether a restart keeps the last samples.
+			flushHistory()
+			return
+		}
 	}
 }
 
@@ -63,24 +104,25 @@ func sample() {
 	}
 	clients := len(ListClients(""))
 
-	entry := HistoryEntry{
+	appendHistory(HistoryEntry{
 		Timestamp: time.Now().Unix(),
 		RxBytes:   rx,
 		TxBytes:   tx,
 		Load:      load,
 		Clients:   clients,
-	}
+	})
+}
 
+// appendHistory adds one sample to the ring. It never touches the disk:
+// the flush is on its own schedule, so a sample costs nothing but memory.
+func appendHistory(entry HistoryEntry) {
 	historyMu.Lock()
+	defer historyMu.Unlock()
 	historyRing = append(historyRing, entry)
 	if len(historyRing) > historySize {
 		historyRing = historyRing[len(historyRing)-historySize:]
 	}
-	ringCopy := make([]HistoryEntry, len(historyRing))
-	copy(ringCopy, historyRing)
-	historyMu.Unlock()
-
-	saveHistory(ringCopy)
+	historyDirty = true
 }
 
 func GetHistory() []HistoryEntry {
@@ -89,6 +131,33 @@ func GetHistory() []HistoryEntry {
 	out := make([]HistoryEntry, len(historyRing))
 	copy(out, historyRing)
 	return out
+}
+
+// flushHistory writes the ring when it changed since the last write, and
+// reports whether it wrote. A router that is sampling nothing new (no
+// samples yet, or a flush right after another one) does not touch the
+// flash at all.
+func flushHistory() bool {
+	historyMu.Lock()
+	if !historyDirty {
+		historyMu.Unlock()
+		return false
+	}
+	ringCopy := make([]HistoryEntry, len(historyRing))
+	copy(ringCopy, historyRing)
+	historyMu.Unlock()
+
+	if err := saveHistory(ringCopy); err != nil {
+		// Keep the dirty flag: the next flush tries again with the same
+		// samples instead of dropping them because one write failed.
+		log.Printf("netgrip: history: %v", err)
+		return false
+	}
+
+	historyMu.Lock()
+	historyDirty = false
+	historyMu.Unlock()
+	return true
 }
 
 func loadHistory() {
@@ -100,15 +169,43 @@ func loadHistory() {
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return
 	}
+	if len(entries) > historySize {
+		entries = entries[len(entries)-historySize:]
+	}
 	historyMu.Lock()
 	historyRing = entries
+	historyDirty = false
 	historyMu.Unlock()
 }
 
-func saveHistory(entries []HistoryEntry) {
+// saveHistory writes through a temporary file in the same directory and
+// renames it over the old one, so a power cut leaves either the previous
+// file or the new one. Writing straight over the live file could leave a
+// truncated document, which loadHistory discards without a word, silently
+// losing the whole history.
+func saveHistory(entries []HistoryEntry) error {
 	data, err := json.Marshal(entries)
 	if err != nil {
-		return
+		return err
 	}
-	os.WriteFile(historyPath, data, 0644)
+	dir := filepath.Dir(historyPath)
+	tmp, err := os.CreateTemp(dir, ".history-*.json")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, historyPath)
 }
