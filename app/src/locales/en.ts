@@ -3339,6 +3339,7 @@ export default {
     error: "Update failed: {{msg}}",
     dialogTitle: "Update NetGrip",
     dialogDesc: "A new version is ready to install. The panel will become unavailable for a few seconds while it restarts.",
+    unconfirmed: "The last update installed {{expected}}, but the panel came back as {{running}}. It did not take.",
     changelogTitle: "What’s new",
     downtimeNotice: "I understand the panel will restart on its own and I will be offline for a few seconds.",
     cancel: "Cancel",

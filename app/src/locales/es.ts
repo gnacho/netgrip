@@ -3337,6 +3337,7 @@ export default {
     error: "Falló al actualizar: {{msg}}",
     dialogTitle: "Actualizar NetGrip",
     dialogDesc: "Hay una versión nueva lista para instalar. El panel dejará de responder unos segundos mientras se reinicia.",
+    unconfirmed: "La última actualización instaló {{expected}}, pero el panel volvió con {{running}}. No se aplicó.",
     changelogTitle: "Novedades",
     downtimeNotice: "Entiendo que el panel se reiniciará solo y estaré sin conexión unos segundos.",
     cancel: "Cancelar",
