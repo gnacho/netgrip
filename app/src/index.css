@@ -354,3 +354,25 @@ input[type="number"] {
 @media (prefers-reduced-motion: reduce) {
   [style*="whatsnew-port"], [style*="whatsnew-fade"] { animation: none !important; }
 }
+
+/* Privacy mode (#1278): one switch blurs every value that identifies a
+   network or its people, so the panel can be screenshotted for an issue or
+   a release note. Display only: the values stay in the DOM and in the API,
+   because anyone who can read the panel can read the addresses.
+
+   The selector matches the attribute's presence, so turning it off removes
+   the rule instead of overriding it. select-none while blurred keeps a
+   drag from highlighting text nobody can read anyway, and the transition
+   is the same one the rest of the panel uses for state changes. */
+html[data-privacy="on"] .pii {
+  filter: blur(5px);
+  user-select: none;
+}
+html[data-privacy="on"] .pii * {
+  /* Nested marks must not blur twice: a MAC inside an already blurred row
+     would otherwise turn into a smear wide enough to change the layout. */
+  filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pii { transition: filter 120ms ease-out; }
+}
