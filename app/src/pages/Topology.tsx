@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { CloudOff, EthernetPort, Network, RefreshCw, Wifi } from "lucide-react";
+import { CloudOff, EthernetPort, Network, RefreshCw, Wifi, X } from "lucide-react";
 import { api } from "../api";
 import type { FleetTopologyReport } from "../types";
-import { Button, Card, EmptyState, IconTile, KeyValue, Modal, Pill, SkeletonRows } from "../components/ui";
+import { Button, Card, EmptyState, IconTile, KeyValue, Pill, SkeletonRows } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { DEVICE_TYPES, deviceTypeIcon } from "../components/clients/catalog";
-import { TopologyMap } from "../components/topology/TopologyMap";
+import { type ChipAnchor, TopologyMap } from "../components/topology/TopologyMap";
 import {
   BAND_LABEL, COLOR, HUB_HEX, type Band, type TopoChip, bandColor, layoutTopology,
 } from "../components/topology/model";
@@ -33,7 +34,8 @@ export function TopologyPage() {
   // are fanned out. The inspector is separate: picking a device never
   // collapses its hub.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<TopoChip>();
+  const [selected, setSelected] = useState<{ chip: TopoChip; anchor: ChipAnchor }>();
+  const closeInspector = useCallback(() => setSelected(undefined), []);
   // One hub open at a time: opening another replaces the previous one, so
   // the map never grows into a pile of every device of every band at once.
   const toggleHub = useCallback((key: string) => {
@@ -106,7 +108,11 @@ export function TopologyPage() {
           <>
             <div ref={box} className="-mx-1 px-1">
               {width > 0 && (
-                <TopologyMap layout={layout} onToggleHub={toggleHub} onSelectChip={setSelected} />
+                <TopologyMap
+                  layout={layout}
+                  onToggleHub={toggleHub}
+                  onSelectChip={(chip, anchor) => setSelected({ chip, anchor })}
+                />
               )}
             </div>
             <Legend bands={layout.bands_used} multi={layout.multi} />
@@ -128,7 +134,7 @@ export function TopologyPage() {
         </Card>
       )}
 
-      <DeviceInspector chip={selected} onClose={() => setSelected(undefined)} />
+      <DeviceInspector selection={selected} onClose={closeInspector} />
     </div>
   );
 }
@@ -140,58 +146,186 @@ export function TopologyPage() {
  * address and its band — nothing fetched separately, so it never claims more
  * than the fleet reported.
  *
- * It opens centred over the map on desktop (the Modal turns into a bottom
- * sheet on a phone), so the device being inspected keeps its place on screen
- * behind it.
+ * It opens as a popover anchored to the clicked chip, without a backdrop, so
+ * the map stays visible and the chip keeps its place on screen. The panel is
+ * clamped to the viewport and scrolls internally when there is not enough
+ * room.
  */
-function DeviceInspector({ chip, onClose }: { chip?: TopoChip; onClose: () => void }) {
+function DeviceInspector({ selection, onClose }: {
+  selection?: { chip: TopoChip; anchor: ChipAnchor };
+  onClose: () => void;
+}) {
+  if (!selection) return null;
+  return (
+    <DeviceInspectorPopover
+      key={selection.chip.key}
+      chip={selection.chip}
+      anchor={selection.anchor}
+      onClose={onClose}
+    />
+  );
+}
+
+interface InspectorPosition {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+}
+
+function DeviceInspectorPopover({ chip, anchor, onClose }: {
+  chip: TopoChip;
+  anchor: ChipAnchor;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const Icon = chip ? deviceTypeIcon(chip.kind, chip.name) : Network;
-  const typeLabel = chip?.kind && chip.kind in DEVICE_TYPES
+  const panel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<InspectorPosition>();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const Icon = deviceTypeIcon(chip.kind, chip.name);
+  const typeLabel = chip.kind && chip.kind in DEVICE_TYPES
     ? t(DEVICE_TYPES[chip.kind as keyof typeof DEVICE_TYPES].labelKey)
     : t("clients.type.other");
-  const bandLabel = chip && chip.band !== "unknown" ? BAND_LABEL[chip.band] : t("topology.bandUnknown");
+  const bandLabel = chip.band !== "unknown" ? BAND_LABEL[chip.band] : t("topology.bandUnknown");
 
-  const items = chip
-    ? [
-        { label: t("topology.inspector.owner"), value: chip.owner },
-        {
-          label: t("topology.inspector.connection"),
-          value: chip.wired ? (
-            <span className="inline-flex items-center gap-1.5">
-              <EthernetPort size={13} style={{ color: HUB_HEX.cable }} />
-              {t("topology.inspector.cableVia", { port: chip.via })}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <Wifi size={13} style={{ color: chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak) }} />
-              {chip.via} · {bandLabel}
-            </span>
-          ),
-        },
-        ...(chip.ip ? [{ label: t("topology.inspector.ip"), value: chip.ip, mono: true }] : []),
-        ...(!chip.wired ? [{ label: t("topology.inspector.signal"), value: chip.weak ? t("topology.inspector.weak") : t("topology.inspector.good") }] : []),
-        { label: t("topology.inspector.type"), value: typeLabel },
-        { label: t("topology.inspector.mac"), value: chip.mac, mono: true },
-      ]
-    : [];
+  const items = [
+    { label: t("topology.inspector.owner"), value: chip.owner },
+    {
+      label: t("topology.inspector.connection"),
+      value: chip.wired ? (
+        <span className="inline-flex items-center gap-1.5">
+          <EthernetPort size={13} style={{ color: HUB_HEX.cable }} />
+          {t("topology.inspector.cableVia", { port: chip.via })}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1.5">
+          <Wifi size={13} style={{ color: chip.band === "unknown" ? COLOR.info : bandColor(chip.band, chip.weak) }} />
+          {chip.via} · {bandLabel}
+        </span>
+      ),
+    },
+    ...(chip.ip ? [{ label: t("topology.inspector.ip"), value: chip.ip, mono: true }] : []),
+    ...(!chip.wired ? [{ label: t("topology.inspector.signal"), value: chip.weak ? t("topology.inspector.weak") : t("topology.inspector.good") }] : []),
+    { label: t("topology.inspector.type"), value: typeLabel },
+    { label: t("topology.inspector.mac"), value: chip.mac, mono: true },
+  ];
 
-  return (
-    <Modal open={!!chip} onClose={onClose} title={t("topology.inspector.title")}>
-      {chip && (
-        <>
-          <div className="flex items-center gap-3 mb-4">
-            <IconTile icon={Icon} tone={chip.wired ? "success" : "accent"} size={40} />
-            <div className="min-w-0">
-              <p className="text-body font-semibold truncate">{chip.name}</p>
-              <p className="text-small text-muted font-mono truncate">{chip.mac}</p>
-            </div>
-          </div>
-          <KeyValue items={items} />
-          <p className="mt-4 text-small text-muted">{t("topology.inspector.readonly")}</p>
-        </>
-      )}
-    </Modal>
+  // Place the popover next to the chip, preferring the side with room and
+  // clamping both axes to the viewport. It follows the chip on scroll/resize.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = panel.current;
+      if (!el || !anchor.el.isConnected) return;
+      const rect = anchor.el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const gap = 10;
+      const width = Math.min(340, vw - margin * 2);
+      const naturalCap = Math.min(460, vh - margin * 2);
+      const contentH = Math.min(el.scrollHeight || 0, naturalCap);
+      const spaceBelow = vh - rect.bottom - gap - margin;
+      const spaceAbove = rect.top - gap - margin;
+      let below: boolean;
+      let maxHeight = naturalCap;
+      if (spaceBelow >= contentH) below = true;
+      else if (spaceAbove >= contentH) below = false;
+      else {
+        below = spaceBelow >= spaceAbove;
+        maxHeight = Math.min(naturalCap, Math.max(160, below ? spaceBelow : spaceAbove));
+      }
+      const height = Math.min(contentH, maxHeight);
+      const rawTop = below ? rect.bottom + gap : rect.top - gap - height;
+      const top = Math.max(margin, Math.min(rawTop, vh - margin - height));
+      const centerX = rect.left + anchor.offsetX;
+      const left = Math.max(margin, Math.min(centerX - width / 2, vw - margin - width));
+      setPos((prev) =>
+        prev && prev.left === left && prev.top === top && prev.width === width && prev.maxHeight === maxHeight
+          ? prev
+          : { left, top, width, maxHeight },
+      );
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor]);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | SVGElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (panel.current?.contains(target) || anchor.el.contains(target)) return;
+      onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer, true);
+    const timer = window.setTimeout(() => {
+      const target = panel.current?.querySelector<HTMLElement>(
+        "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
+      );
+      (target ?? panel.current)?.focus();
+    }, 20);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer, true);
+      window.clearTimeout(timer);
+      if (previous && typeof previous.focus === "function" && previous.isConnected) previous.focus();
+    };
+  }, [anchor]);
+
+  return createPortal(
+    <div
+      ref={panel}
+      role="dialog"
+      aria-label={t("topology.inspector.title")}
+      tabIndex={-1}
+      data-topology-inspector=""
+      style={pos
+        ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }
+        : {
+            left: 0,
+            top: 0,
+            width: "min(340px, calc(100vw - 24px))",
+            maxHeight: "min(460px, calc(100vh - 24px))",
+            visibility: "hidden",
+          }}
+      className="fixed z-50 overflow-y-auto rounded-lg border border-border bg-surface p-4 shadow-elevated outline-none"
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-h2 min-w-0 flex-1">{t("topology.inspector.title")}</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          className="ml-auto shrink-0 rounded-sm text-muted hover:text-text ring-focus"
+        >
+          <X size={18} />
+        </button>
+      </div>
+      <div className="mb-4 flex items-center gap-3">
+        <IconTile icon={Icon} tone={chip.wired ? "success" : "accent"} size={40} />
+        <div className="min-w-0">
+          <p className="truncate text-body font-semibold">{chip.name}</p>
+          <p className="truncate font-mono text-small text-muted">{chip.mac}</p>
+        </div>
+      </div>
+      <KeyValue items={items} />
+      <p className="mt-4 text-small text-muted">{t("topology.inspector.readonly")}</p>
+    </div>,
+    document.body,
   );
 }
 

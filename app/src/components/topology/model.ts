@@ -4,13 +4,15 @@ import type { TopologyFleetNode } from "../../types";
  * Deterministic layout for the fleet topology map (#1230).
  *
  * As simple as the fleet lets it go: one row per equipo (fleet member), and
- * under it a short row of BIG round HUBS — one for everything cabled, one
- * for each Wi-Fi band the equipo actually broadcasts (2.4, 5, 6 GHz — never
+ * under it a short row of BIG round HUBS - one for everything cabled, one
+ * for each Wi-Fi band the equipo actually broadcasts (2.4, 5, 6 GHz - never
  * a band it does not have) and, on the gateway's row, one for the rest of
- * the fleet. Tapping a hub fans its devices out underneath, each on its own
- * short curved line; tapping one of those devices opens its read-only
- * detail. Nothing is filtered or listed twice here: the hub is a view of
- * what this equipo reported, not a second Clients table.
+ * the fleet. Tapping a hub fans its devices out underneath on a full-width
+ * responsive grid grouped by a tinted box, joined by a clean trunk, spine
+ * and row rails instead of one crossing curve per device; tapping one of
+ * those devices opens its read-only detail. Nothing is filtered or listed
+ * twice here: the hub is a view of what this equipo reported, not a second
+ * Clients table.
  *
  * A device never loses precision for living inside an aggregate hub: every
  * fanned-out chip still carries its own real port or SSID and its own real
@@ -22,9 +24,11 @@ import type { TopologyFleetNode } from "../../types";
  * device. The fleet uplink between two equipos stays the one thing drawn as
  * "medium unknown" — that link is never inferred.
  *
- * The map is measured, not scaled down: the caller passes the width it has
- * and the hub row wraps if it does not fit. Same fleet, same width and same
- * expanded set always draw the same picture.
+ * The map is measured, not scaled down: the caller passes the width it has,
+ * hub rows spread across that full width and only wrap when the minimum
+ * readable gap no longer fits, and an expanded fan uses every column the
+ * width allows. Same fleet, same width and same expanded set always draw the
+ * same picture.
  */
 
 export type Band = "2g" | "5g" | "6g";
@@ -84,18 +88,22 @@ const NODE_R = 34;
 /** Hub radius: a deliberately big, confident circle — the point of this row
  *  is that it reads at a glance, not that it is tidy. */
 export const HUB_R = 34;
-/** Target width of the hub row, before it is clamped to the canvas: wide
- *  enough to spread the hubs apart on a roomy screen instead of clumping
- *  them in the middle of empty space. */
-const HUB_ROW_TARGET = 820;
-const HUB_GAP_MIN = 70;
-const HUB_GAP_MAX = 210;
+/** Minimum gap between hubs: tighter on a phone so three fit per row. The
+ *  row always spreads across the full content width; this is only the floor
+ *  used to decide how many hubs fit in one row. */
+const HUB_GAP_MIN = 56;
+const HUB_GAP_MIN_NARROW = 24;
 const HUB_LABEL_GAP = 22;
 const CHIP_WIFI = 45;
 const CHIP_WIRED = 48;
+const CHIP_WIFI_NARROW = 38;
+const CHIP_WIRED_NARROW = 40;
 const CHIP_GAP = 26;
-const CHIP_ROW_H = CHIP_WIFI + 40;
-const FAN_GAP = 44;
+const CHIP_GAP_NARROW = 16;
+/** Distance from the hub's bottom edge to the first row of fanned chips. */
+const FAN_GAP = 56;
+/** Space above each chip row for the horizontal rail and its drops. */
+const FAN_RAIL_OFFSET = 18;
 const BAND_PAD_BOTTOM = 40;
 /** Breathing room between one equipo's band and the next, so the stack does
  *  not read as a single unbroken wall. */
@@ -164,6 +172,19 @@ export interface TopoHub {
   expandable: boolean;
 }
 
+/** Background of an expanded hub: a soft tinted box that groups the whole
+ *  fan so it is obvious which hub the chips belong to. */
+export interface TopoFan {
+  key: string;
+  nodeID: string;
+  kind: HubKind;
+  tint: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface TopoChip {
   key: string;
   mac: string;
@@ -202,6 +223,9 @@ export interface TopoLink {
   /** Travelling dots: without traffic figures, one is the honest "alive". */
   packets: number;
   dur: number;
+  /** Thin branch of an expanded fan (rail or drop): drawn quieter than the
+   *  main link so dozens of chips do not turn into a hairball. */
+  soft?: boolean;
 }
 
 export interface Layout {
@@ -210,6 +234,7 @@ export interface Layout {
   nodes: TopoNode[];
   bands: BandRect[];
   hubs: TopoHub[];
+  fans: TopoFan[];
   chips: TopoChip[];
   links: TopoLink[];
   /** Bands the fleet really uses, in reading order: the legend only lists these. */
@@ -242,6 +267,7 @@ export function layoutTopology(
     nodes: [],
     bands: [],
     hubs: [],
+    fans: [],
     chips: [],
     links: [],
     bands_used: [],
@@ -255,59 +281,91 @@ export function layoutTopology(
   const narrow = W < NARROW_MAX;
   const nodeX = Math.round(W / 2);
 
-  function placeHub(args: {
+  /** Fans out one hub's devices on a full-width responsive grid. The hub
+   *  connects through a single curved trunk to a central spine, one thin
+   *  rail per row and a short drop per chip: clean tree, never one long
+   *  curve per device crossing all the others. */
+  function placeFan(args: {
     nodeID: string;
     kind: HubKind;
     hx: number;
     hy: number;
-    from: { x: number; y: number };
+    gridTop: number;
     devices: HubDevice[];
     chipSize: number;
     owner: string;
-    expandable: boolean;
-    /** The fleet hub counts equipos, not chips: it has no devices. */
-    count?: number;
+    tint: string;
   }): number {
-    const { nodeID, kind, hx, hy, from, devices, chipSize, owner, expandable } = args;
-    const count = args.count ?? devices.length;
-    const isOpen = expandable && expanded.has(`${nodeID}-${kind}`) && count > 0;
-    const tint = HUB_HEX[kind];
-    out.hubs.push({
-      key: `${nodeID}-${kind}`,
+    const { nodeID, kind, hx, hy, gridTop, devices, chipSize, owner, tint } = args;
+    const count = devices.length;
+    const gap = narrow ? CHIP_GAP_NARROW : CHIP_GAP;
+    const rowStep = chipSize + (narrow ? 32 : 36);
+    const availW = Math.max(chipSize, W - PAD * 2);
+    const perRow = Math.max(1, Math.floor((availW + gap) / (chipSize + gap)));
+    const rows = Math.ceil(count / perRow);
+    const lastCenterY = gridTop + (rows - 1) * rowStep + chipSize / 2;
+    const bottom = lastCenterY + chipSize / 2 + 26;
+
+    const fx = 12;
+    const fy = gridTop - FAN_RAIL_OFFSET - 8;
+    out.fans.push({
+      key: `${nodeID}-${kind}-fan`,
       nodeID,
       kind,
-      labelKey: HUB_LABEL_KEY[kind],
       tint,
-      dim: count === 0,
-      x: hx,
-      y: hy,
-      count,
-      expanded: isOpen,
-      expandable: expandable && count > 0,
-    });
-    out.links.push({
-      key: `${nodeID}-${kind}-link`,
-      tone: kind,
-      d: curved(from, { x: hx, y: hy - HUB_R }),
-      stroke: tint,
-      dash: kind === "cable" || kind === "fleet" ? undefined : "6 5",
-      packets: count > 0 ? 1 : 0,
-      dur: kind === "cable" ? 5.5 : 4.2,
+      x: fx,
+      y: fy,
+      w: Math.max(0, W - fx * 2),
+      h: bottom - fy,
     });
 
-    let bottom = hy + HUB_R + HUB_LABEL_GAP;
-    if (isOpen) {
-      const fanTop = hy + HUB_R + FAN_GAP;
-      const availW = Math.max(chipSize, Math.min(W - PAD * 2, 6 * (chipSize + CHIP_GAP)));
-      const perRow = Math.max(1, Math.floor(availW / (chipSize + CHIP_GAP)));
-      devices.forEach((dev, i) => {
-        const col = i % perRow;
-        const row = Math.floor(i / perRow);
-        const rowCount = Math.min(perRow, count - row * perRow);
-        const rowW = rowCount * chipSize + (rowCount - 1) * CHIP_GAP;
-        const rowX0 = hx - rowW / 2 + chipSize / 2;
-        const px = Math.max(PAD + chipSize / 2, Math.min(W - PAD - chipSize / 2, rowX0 + col * (chipSize + CHIP_GAP)));
-        const py = fanTop + row * CHIP_ROW_H + chipSize / 2;
+    const spineX = nodeX;
+    const firstRailY = gridTop - FAN_RAIL_OFFSET;
+    const lastRailY = firstRailY + (rows - 1) * rowStep;
+    out.links.push({
+      key: `${nodeID}-${kind}-trunk`,
+      tone: kind,
+      d: curved({ x: hx, y: hy + HUB_R }, { x: spineX, y: firstRailY }),
+      stroke: tint,
+      dash: kind === "cable" || kind === "fleet" ? undefined : "4 4",
+      packets: 0,
+      dur: 4,
+    });
+    if (rows > 1) {
+      out.links.push({
+        key: `${nodeID}-${kind}-spine`,
+        tone: kind,
+        d: `M ${spineX} ${firstRailY} L ${spineX} ${lastRailY}`,
+        stroke: tint,
+        packets: 0,
+        dur: 4,
+        soft: true,
+      });
+    }
+
+    for (let row = 0; row < rows; row++) {
+      const rowStart = row * perRow;
+      const rowCount = Math.min(perRow, count - rowStart);
+      const rowW = rowCount * chipSize + (rowCount - 1) * gap;
+      const firstCenterX = nodeX - rowW / 2 + chipSize / 2;
+      const lastCenterX = firstCenterX + (rowCount - 1) * (chipSize + gap);
+      const centerY = gridTop + row * rowStep + chipSize / 2;
+      const railY = centerY - chipSize / 2 - FAN_RAIL_OFFSET;
+      if (rowCount > 1) {
+        out.links.push({
+          key: `${nodeID}-${kind}-rail-${row}`,
+          tone: kind,
+          d: `M ${firstCenterX} ${railY} L ${lastCenterX} ${railY}`,
+          stroke: tint,
+          packets: 0,
+          dur: 4,
+          soft: true,
+        });
+      }
+      for (let col = 0; col < rowCount; col++) {
+        const dev = devices[rowStart + col];
+        const px = firstCenterX + col * (chipSize + gap);
+        const py = centerY;
         out.chips.push({
           key: `${nodeID}-${kind}-${dev.mac}`,
           mac: dev.mac,
@@ -327,15 +385,13 @@ export function layoutTopology(
         out.links.push({
           key: `${nodeID}-${kind}-fan-${dev.mac}`,
           tone: kind,
-          d: curved({ x: hx, y: hy + HUB_R }, { x: px, y: py - chipSize / 2 }),
+          d: `M ${px} ${railY} L ${px} ${py - chipSize / 2}`,
           stroke: tint,
-          dash: kind === "cable" ? undefined : "4 4",
           packets: 0,
           dur: 4,
+          soft: true,
         });
-      });
-      const rows = Math.ceil(count / perRow);
-      bottom = fanTop + rows * CHIP_ROW_H;
+      }
     }
     return bottom;
   }
@@ -390,49 +446,88 @@ export function layoutTopology(
       ...bandsHere,
       ...(isGateway && otherEquipos > 0 ? (["fleet"] as const) : []),
     ];
-
-    // Spread the hubs across as much of the canvas as is sensible, instead of
-    // a fixed gap that leaves a roomy screen mostly empty on both sides: the
-    // gap grows with the available width, between a floor (still a row, not
-    // a wall) and a ceiling (so two hubs on an ultrawide screen do not end up
-    // a field apart).
-    const contentW = Math.min(W - PAD * 2, HUB_ROW_TARGET);
-    const gap = kinds.length > 1
-      ? Math.max(HUB_GAP_MIN, Math.min(HUB_GAP_MAX, (contentW - kinds.length * HUB_R * 2) / (kinds.length - 1)))
-      : HUB_GAP_MIN;
-    const hubsPerRow = kinds.length === 0 ? 1 : narrow ? Math.max(1, Math.floor(W / (HUB_R * 2 + gap))) : kinds.length;
-
-    const rowTop = node.labelY + ROW_GAP;
-    const rowW = Math.min(hubsPerRow, kinds.length) * (HUB_R * 2 + gap) - gap;
-    const rowX0 = nodeX - rowW / 2 + HUB_R;
-
-    let tallest = rowTop;
-    kinds.forEach((kind, i) => {
-      const col = i % hubsPerRow;
-      const rowIdx = Math.floor(i / hubsPerRow);
-      const hx = hubsPerRow === 1 ? nodeX : rowX0 + col * (HUB_R * 2 + gap);
-      const hy = rowTop + rowIdx * (HUB_R * 2 + HUB_LABEL_GAP + FAN_GAP) + HUB_R;
-      // The fleet hub expands to the other equipos, names only: their own
-      // clients hang from their own row, never from here.
+    const specs = kinds.map((kind) => {
       const devices: HubDevice[] =
         kind === "cable" ? cableDevices : kind === "fleet" ? [] : byBand[kind];
-      const bottom = placeHub({
-        nodeID: fleetNode.id,
-        kind,
-        hx,
-        hy,
-        from,
-        devices,
-        chipSize: kind === "cable" ? CHIP_WIRED : CHIP_WIFI,
-        owner: fleetNode.name,
-        // Fleet only counts the other equipos. They are already drawn on
-        // this map, each in its own row: listing them again under the pill
-        // would be the same information twice.
-        expandable: kind !== "fleet",
-        count: kind === "fleet" ? otherEquipos : undefined,
-      });
-      tallest = Math.max(tallest, bottom);
+      const count = kind === "fleet" ? otherEquipos : devices.length;
+      const chipSize =
+        kind === "cable"
+          ? (narrow ? CHIP_WIRED_NARROW : CHIP_WIRED)
+          : (narrow ? CHIP_WIFI_NARROW : CHIP_WIFI);
+      return { kind, devices, count, chipSize, expandable: kind !== "fleet" && count > 0 };
     });
+
+    // Spread every hub row across the full content width. Hubs only wrap
+    // when the minimum readable gap no longer fits, so the row never leaves
+    // empty margins on a wide screen.
+    const rowTop = node.labelY + ROW_GAP;
+    const contentW = W - PAD * 2;
+    const minHubGap = narrow ? HUB_GAP_MIN_NARROW : HUB_GAP_MIN;
+    const hubsPerRow = Math.max(
+      1,
+      Math.min(specs.length || 1, Math.floor((contentW + minHubGap) / (HUB_R * 2 + minHubGap))),
+    );
+    const hubRows = Math.ceil(specs.length / hubsPerRow);
+    let cursorY = rowTop;
+    let tallest = rowTop;
+    for (let rowIdx = 0; rowIdx < hubRows; rowIdx++) {
+      const rowSpecs = specs.slice(rowIdx * hubsPerRow, (rowIdx + 1) * hubsPerRow);
+      const m = rowSpecs.length;
+      const gap = m > 1 ? Math.max(minHubGap, (contentW - m * HUB_R * 2) / (m - 1)) : 0;
+      const rowW = m * HUB_R * 2 + (m - 1) * gap;
+      const rowX0 = nodeX - rowW / 2 + HUB_R;
+      const hy = cursorY + HUB_R;
+      const rowLabelBottom = hy + HUB_R + HUB_LABEL_GAP;
+      let fanCursor = hy + HUB_R + FAN_GAP;
+      let rowEnd = rowLabelBottom;
+
+      rowSpecs.forEach((spec, i) => {
+        const hx = m === 1 ? nodeX : rowX0 + i * (HUB_R * 2 + gap);
+        const { kind, devices, count, chipSize, expandable } = spec;
+        const isOpen = expandable && expanded.has(`${fleetNode.id}-${kind}`);
+        const tint = HUB_HEX[kind];
+        out.hubs.push({
+          key: `${fleetNode.id}-${kind}`,
+          nodeID: fleetNode.id,
+          kind,
+          labelKey: HUB_LABEL_KEY[kind],
+          tint,
+          dim: count === 0,
+          x: hx,
+          y: hy,
+          count,
+          expanded: isOpen,
+          expandable,
+        });
+        out.links.push({
+          key: `${fleetNode.id}-${kind}-link`,
+          tone: kind,
+          d: curved(from, { x: hx, y: hy - HUB_R }),
+          stroke: tint,
+          dash: kind === "cable" || kind === "fleet" ? undefined : "6 5",
+          packets: count > 0 ? 1 : 0,
+          dur: kind === "cable" ? 5.5 : 4.2,
+        });
+        if (isOpen) {
+          const bottom = placeFan({
+            nodeID: fleetNode.id,
+            kind,
+            hx,
+            hy,
+            gridTop: fanCursor,
+            devices,
+            chipSize,
+            owner: fleetNode.name,
+            tint,
+          });
+          fanCursor = bottom + 18;
+          rowEnd = Math.max(rowEnd, bottom);
+        }
+      });
+
+      tallest = Math.max(tallest, rowEnd);
+      cursorY = rowEnd + 18;
+    }
 
     const bottom = Math.max(tallest, node.labelY + 16);
     const bandH = bottom - bandTop + BAND_PAD_BOTTOM;

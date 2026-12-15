@@ -727,7 +727,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         onNavigate={(page) => navigate(page)}
         actions={paletteActions}
       />
-      <div className="w-full max-w-[1280px] mx-auto md:flex">
+      <div className="w-full max-w-[1440px] mx-auto md:flex">
         {/* Sidebar §7.1: 240px desktop, 64px tablet §7.5, oculta en móvil */}
         <nav aria-label={t("app.name")} className="hidden md:flex md:flex-col md:w-16 lg:w-60 md:shrink-0 md:min-h-screen border-r border-border bg-surface/40 p-2 lg:p-3 sticky top-0 max-h-screen overflow-y-auto">
           <div className="flex items-center gap-2 px-1.5 py-2 mb-2">
