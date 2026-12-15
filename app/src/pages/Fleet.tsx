@@ -9,6 +9,7 @@ import {
 } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
+import { fleetProblemKey } from "../lib/fleetProblem";
 import { FleetActions } from "../components/fleet/FleetActions";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
@@ -369,7 +370,9 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
   onAskRemove: () => void;
 }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [checking, setChecking] = useState(false);
+  const [updatingAddress, setUpdatingAddress] = useState(false);
 
   const pulsing = checking || checkingAll;
   const open = () => window.open(panelUrl(node.address), "_blank", "noopener,noreferrer");
@@ -382,6 +385,35 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
       onChecked({ ...node, reachable: false, error: e instanceof Error ? e.message : String(e) });
     } finally {
       setChecking(false);
+    }
+  };
+
+  const updateAddress = async () => {
+    if (!node.suggested_address) return;
+    setUpdatingAddress(true);
+    try {
+      await api.setFleetAddress(node.id, node.suggested_address);
+      push({ tone: "ok", text: t("fleet.addressUpdatedOk", { name: node.name }) });
+      try {
+        onChecked(await api.checkFleetNode(node.id));
+      } catch (e) {
+        onChecked({
+          ...node,
+          address: node.suggested_address,
+          suggested_address: undefined,
+          problem: undefined,
+          reachable: false,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    } catch (e) {
+      push({
+        tone: "danger",
+        text: t("fleet.addressUpdateFailed", { name: node.name }),
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setUpdatingAddress(false);
     }
   };
 
@@ -440,6 +472,29 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
           },
         ]}
       />
+
+      {!pulsing && !node.reachable && (
+        <div className="mt-2 rounded-md bg-danger-soft px-3 py-2">
+          <p className="text-caption text-danger">
+            {t(fleetProblemKey(node.problem), {
+              name: node.name || node.address,
+              address: node.address,
+              suggested: node.suggested_address ?? "",
+            })}
+          </p>
+          {node.suggested_address && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              loading={updatingAddress}
+              onClick={() => void updateAddress()}
+            >
+              {t("fleet.useSuggestedAddress")}
+            </Button>
+          )}
+        </div>
+      )}
 
       {node.error && !pulsing && (
         <AdvancedDisclosure label={t("fleet.technicalDetail")} className="mt-1">
@@ -542,7 +597,7 @@ function AddNodeModal({ open, onClose, onAdded }: {
           inputProps={{
             value: address,
             onChange: (e) => setAddress(e.target.value),
-            placeholder: "192.168.8.2:8090",
+            placeholder: "https://192.168.8.2",
           }}
         />
         <AdvancedDisclosure label={t("common.advanced")}>
@@ -664,7 +719,7 @@ function AdoptNodeModal({ peer, open, onClose, onAdopted }: {
           inputProps={{
             value: address,
             onChange: (e) => setAddress(e.target.value),
-            placeholder: "192.168.8.2:8090",
+            placeholder: "https://192.168.8.2",
           }}
         />
         <Field

@@ -1819,6 +1819,12 @@ export const demoApi: typeof api = {
     state.fleet = state.fleet.filter((n) => n.id !== id);
     return { status: "ok" };
   },
+  setFleetAddress: async (id, address) => {
+    await wait(300, 600);
+    const n = state.fleet.find((x) => x.id === id);
+    if (n) n.address = address;
+    return { status: "ok" };
+  },
   checkFleetNode: async (id) => {
     await wait(400, 900);
     const n = state.fleet.find((x) => x.id === id);
