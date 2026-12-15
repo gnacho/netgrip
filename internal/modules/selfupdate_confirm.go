@@ -76,6 +76,11 @@ func markUpdatePending(p PendingUpdate) {
 // ConfirmSelfUpdate runs at start, before anything else reports a version.
 // It is the only place that turns "installed" into "running".
 func ConfirmSelfUpdate(currentVersion string) {
+	// Whatever came back, a start means the watchdog's decision window is
+	// over: it only spans the post-restart gap, and a stale armed marker
+	// must not survive for a later run to consume.
+	clearRollbackArmed()
+
 	data, err := os.ReadFile(pendingUpdatePath)
 	if err != nil {
 		// No update is waiting for confirmation, which is the normal
