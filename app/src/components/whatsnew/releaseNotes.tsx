@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { FolderSymlink, Network, Save, Tag, Wifi } from "lucide-react";
+import { ChartColumn, EyeOff, FolderSymlink, HardDrive, Network, Save, ShieldCheck, Stethoscope, Tag, Wifi } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -65,7 +65,60 @@ function SnapshotDemo() {
   );
 }
 
+/** Address and MAC where one is blurred: the privacy toggle's whole point. */
+function PrivacyDemo() {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-mono text-small text-text">aa:bb:cc:dd:ee:ff</span>
+      <span className="font-mono text-small text-text" style={{ filter: "blur(5px)" }}>
+        aa:bb:cc:dd:ee:ff
+      </span>
+    </div>
+  );
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "history-windows",
+    version: "0.91.0",
+    icon: ChartColumn,
+    title: "A week and a month of history",
+    body: "The traffic chart now answers 7 days and 30 days from two coarser rings folded from the same samples, so the history still fits a router's flash. 1h and 24h work as before, with live as its own button.",
+    pr: 1284,
+  },
+  {
+    id: "privacy-mode",
+    version: "0.91.0",
+    icon: EyeOff,
+    title: "Blurred screenshots",
+    body: "A toggle in the header blurs addresses, names and SSIDs across the panel for screenshots, off by default and remembered per browser. It blurs for display only: the values stay in the API.",
+    pr: 1279,
+    Demo: PrivacyDemo,
+  },
+  {
+    id: "update-guard",
+    version: "0.91.0",
+    icon: ShieldCheck,
+    title: "An update that can come back",
+    body: "The version is confirmed after the restart and recorded as not taken when it does not come back; a detached watchdog restores the previous binary once if the panel never answers.",
+    pr: 1277,
+  },
+  {
+    id: "doctor-fix",
+    version: "0.91.0",
+    icon: Stethoscope,
+    title: "The doctor says what fixes it",
+    body: "netgrip doctor now prints what each missing package enables and the exact command for the router's own package manager, instead of a list of bare names.",
+    pr: 1276,
+  },
+  {
+    id: "quiet-flash",
+    version: "0.91.0",
+    icon: HardDrive,
+    title: "Less writing on the flash",
+    body: "The history ring lives in RAM and reaches the overlay every 30 minutes and once on a clean stop, written atomically, instead of rewriting the whole file every five minutes.",
+    pr: 1273,
+  },
   {
     id: "vlan-networks",
     version: "0.87.0",
