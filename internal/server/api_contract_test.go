@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // The JSON keys a read endpoint answers are a contract: the MCP server,
@@ -44,6 +47,20 @@ var apiContractRoutes = []string{
 
 func TestAPIResponseKeysMatchTheGolden(t *testing.T) {
 	s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+
+	// The golden must not depend on the machine running it: /api/capabilities
+	// has `pm` omitempty, so a box with apk-tools answers with the key and a
+	// CI runner without either package manager answers without it. Pinning
+	// the capabilities probe to a fixed router keeps the shape stable.
+	modules.SetCapabilitySeamsForTest(t,
+		func(name string) (string, error) {
+			if name == "apk" {
+				return "/usr/bin/apk", nil
+			}
+			return "", exec.ErrNotFound
+		},
+		func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+	)
 
 	got := map[string][]string{}
 	for _, target := range apiContractRoutes {
