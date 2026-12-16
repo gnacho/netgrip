@@ -6,7 +6,6 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -49,6 +48,7 @@ var (
 func StartHistoryCollector() {
 	historyOnce.Do(func() {
 		loadHistory()
+		loadHistoryCoarser()
 		go collectLoop()
 		go flushLoop()
 	})
@@ -113,16 +113,19 @@ func sample() {
 	})
 }
 
-// appendHistory adds one sample to the ring. It never touches the disk:
-// the flush is on its own schedule, so a sample costs nothing but memory.
+// appendHistory adds one sample to the fine ring and folds it into the
+// coarse ones (#1283). It never touches the disk: the flush is on its own
+// schedule, so a sample costs nothing but memory.
 func appendHistory(entry HistoryEntry) {
 	historyMu.Lock()
-	defer historyMu.Unlock()
 	historyRing = append(historyRing, entry)
 	if len(historyRing) > historySize {
 		historyRing = historyRing[len(historyRing)-historySize:]
 	}
 	historyDirty = true
+	historyMu.Unlock()
+
+	foldIntoCoarser(entry)
 }
 
 func GetHistory() []HistoryEntry {
@@ -157,6 +160,10 @@ func flushHistory() bool {
 	historyMu.Lock()
 	historyDirty = false
 	historyMu.Unlock()
+	// Same cadence and same condition for the coarse rings: they only reach
+	// the disk when their buckets changed, which is at most once per hour
+	// and once per six hours.
+	flushCoarser()
 	return true
 }
 
@@ -184,28 +191,5 @@ func loadHistory() {
 // truncated document, which loadHistory discards without a word, silently
 // losing the whole history.
 func saveHistory(entries []HistoryEntry) error {
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(historyPath)
-	tmp, err := os.CreateTemp(dir, ".history-*.json")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0644); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, historyPath)
+	return saveHistoryTo(historyPath, entries)
 }

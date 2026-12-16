@@ -3400,6 +3400,8 @@ export default {
     peakAt: "Pico de {{rate}} a las {{time}}",
     range1h: "1 h",
     range24h: "24 h",
+    range7d: "7 d",
+    range30d: "30 d",
   },
   nlbwmon: {
     title: "Monitor de trafico",

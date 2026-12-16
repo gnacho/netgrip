@@ -1061,6 +1061,19 @@ export const demoNtfy = { server: "", topic: "", tokenSet: false, enabled: false
  * Histórico 24 h (muestras cada 5 min, contadores acumulados): día tranquilo
  * con pico de streaming a las 21:00.
  */
+/** Folds samples into one bucket per step, keeping the last counters of each
+ *  window: the same rule the panel's coarse rings use on the router (#1283),
+ *  so the demo's 7d and 30d views behave like the real thing. */
+export function foldDemoHistory(entries: T.HistoryEntry[], step: number): T.HistoryEntry[] {
+  const out: T.HistoryEntry[] = [];
+  for (const e of entries) {
+    const ts = Math.floor(e.ts / step) * step;
+    if (out.length > 0 && out[out.length - 1].ts === ts) out[out.length - 1] = { ...e, ts };
+    else out.push({ ...e, ts });
+  }
+  return out;
+}
+
 export function buildDemoHistory(): T.HistoryEntry[] {
   const entries: T.HistoryEntry[] = [];
   const n = 288; // 24h * 12 muestras/h
