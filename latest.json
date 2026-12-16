@@ -1,11 +1,11 @@
 {
-  "tag_name": "v0.90.0",
-  "body": "## What's Changed\n* feat(panel): hub tabs, unsaved-edit guard and UCI changes from another session by @gnacho in https://github.com/gnacho/netgrip/pull/1182\n* fix(i18n): close the help namespace and give every card a real tip by @gnacho in https://github.com/gnacho/netgrip/pull/1188\n* fix(overview): keep the config snapshot card in AP and switch modes by @gnacho in https://github.com/gnacho/netgrip/pull/1189\n* perf(panel): load pages on demand instead of all in one bundle by @gnacho in https://github.com/gnacho/netgrip/pull/1190\n* feat(system): warn when the OpenWrt series is out of security support by @gnacho in https://github.com/gnacho/netgrip/pull/1191\n* feat(ports): a per-device speed limit by @gnacho in https://github.com/gnacho/netgrip/pull/1192\n* feat: VPN as its own hub, parental controls in Security, and per-peer routing by @gnacho in https://github.com/gnacho/netgrip/pull/1193\n* feat(qos): one per-device limit, applied with tc by @gnacho in https://github.com/gnacho/netgrip/pull/1194\n* feat(ports): say when offload can bypass a per-port limit by @gnacho in https://github.com/gnacho/netgrip/pull/1195\n* feat(nav): DNS dinámico under Internet, local services under Security by @gnacho in https://github.com/gnacho/netgrip/pull/1205\n* feat(clients): kick and wake from the row menu, block moves there too by @gnacho in https://github.com/gnacho/netgrip/pull/1197\n* feat(mesh): manage steering from the Wi-Fi mesh tab by @gnacho in https://github.com/gnacho/netgrip/pull/1198\n* feat(repeater): a scan-first Extend Wi-Fi flow, no alarm banners by @gnacho in https://github.com/gnacho/netgrip/pull/1199\n* feat(diagnostics): draw the speed test history by @gnacho in https://github.com/gnacho/netgrip/pull/1200\n* feat(mwan): offer Balance only when the router can balance by @gnacho in https://github.com/gnacho/netgrip/pull/1201\n* style(lan): IPv6 passthrough as a chip, applies on change by @gnacho in https://github.com/gnacho/netgrip/pull/1202\n* feat(lan): fixed addresses get their own tab by @gnacho in https://github.com/gnacho/netgrip/pull/1203\n* feat(parental): device icons in the list, and cap its height by @gnacho in https://github.com/gnacho/netgrip/pull/1204\n* feat(nav): Servicios becomes Traffic & Quality, with a live monitor tab by @gnacho in https://github.com/gnacho/netgrip/pull/1206\n* feat(diagnostics): a Health tab, and health alerts in the top bar by @gnacho in https://github.com/gnacho/netgrip/pull/1207\n* feat(diagnostics): a log tab, for the system and kernel logs by @gnacho in https://github.com/gnacho/netgrip/pull/1208\n* feat(system): a Services tab with boot services and cron tasks by @gnacho in https://github.com/gnacho/netgrip/pull/1209\n* feat(apps): four cards per row, accent install, open the config page by @gnacho in https://github.com/gnacho/netgrip/pull/1210\n* feat(leds): each LED as a full editable card, with add and delete by @gnacho in https://github.com/gnacho/netgrip/pull/1211\n* style(apps): compact feature cards, and the tab is Software by @gnacho in https://github.com/gnacho/netgrip/pull/1212\n* style(lan): IPv6 passthrough on the IPv6 row, explanation in the (i) by @gnacho in https://github.com/gnacho/netgrip/pull/1213\n* feat(vlans): segment cards with icons and quick templates, like Segments by @gnacho in https://github.com/gnacho/netgrip/pull/1214\n* fix: read travelmate's scan format, and dismiss alerts by @gnacho in https://github.com/gnacho/netgrip/pull/1215\n* feat(wifi): \"Multiple APs\" puts steering first, mesh as advanced by @gnacho in https://github.com/gnacho/netgrip/pull/1216\n* feat(wifi): roaming network status, with drift and one-click match by @gnacho in https://github.com/gnacho/netgrip/pull/1217\n* style(aps): indent the locale block, drop the semicolon, colour findings by @gnacho in https://github.com/gnacho/netgrip/pull/1218\n* feat(alerts): a drifted node shows up in the bell, fed by a cached preflight by @gnacho in https://github.com/gnacho/netgrip/pull/1220\n* feat(alerts): fix the roaming alert from the bell itself by @gnacho in https://github.com/gnacho/netgrip/pull/1229\n* feat(ddns,wan): add IPv6 support and IPv4 CGNAT warnings by @gsn2121 in https://github.com/gnacho/netgrip/pull/1219\n* feat(fleet): keep the roaming cache warm on its own, not on first look by @gnacho in https://github.com/gnacho/netgrip/pull/1231\n* fix(ui): stop polling from overlapping a slow router call by @gnacho in https://github.com/gnacho/netgrip/pull/1232\n* ci(frontend): hold the initial bundle to a gzip budget by @gnacho in https://github.com/gnacho/netgrip/pull/1233\n* feat(ci): identify a bench device before touching it by @gnacho in https://github.com/gnacho/netgrip/pull/1235\n* fix(auth): owner-only access to exported secrets (TLS key, Wi-Fi passphrase) by @gnacho in https://github.com/gnacho/netgrip/pull/1247\n* feat(ui): put the Internet hub above Wi-Fi in the sidebar by @gnacho in https://github.com/gnacho/netgrip/pull/1249\n* feat(ui): readable labels in the UCI change review by @gnacho in https://github.com/gnacho/netgrip/pull/1234\n* feat(wifi): warn before a change drops this browser's own link by @gnacho in https://github.com/gnacho/netgrip/pull/1237\n* feat(wan): tell CGNAT from a router in front, and what each breaks by @gnacho in https://github.com/gnacho/netgrip/pull/1238\n* feat(parental): enforce schedules in nftables, not in the daemon by @gnacho in https://github.com/gnacho/netgrip/pull/1240\n* feat(ui): command palette to reach a page by what it does by @gnacho in https://github.com/gnacho/netgrip/pull/1242\n* fix(clients): stop calling a wireless client of another node wired by @gnacho in https://github.com/gnacho/netgrip/pull/1244\n* fix(ui): keep the rollback dialog's actions on one row, match LuCI's 30s window by @gnacho in https://github.com/gnacho/netgrip/pull/1246\n* fix(ui): say what the limit needs in one line, and offer the fix by @gnacho in https://github.com/gnacho/netgrip/pull/1251\n* fix(speedtest): keep the last good number when one attempt fails, and retry a ping failure once by @gnacho in https://github.com/gnacho/netgrip/pull/1253\n* feat(ui): internet keeps the line and DNS; per-app traffic moves to traffic by @gnacho in https://github.com/gnacho/netgrip/pull/1255\n* feat(lan): put IPv6 next to IPv4, DHCP on its own row below by @gnacho in https://github.com/gnacho/netgrip/pull/1258\n* feat(config): per-change history with undo by @gnacho in https://github.com/gnacho/netgrip/pull/1239\n* feat(ui): fleet network map by @gnacho in https://github.com/gnacho/netgrip/pull/1236\n* fix(ui): let a wide SettingRow control wrap instead of crushing the title by @gnacho in https://github.com/gnacho/netgrip/pull/1259\n* fix(ui): let a wide Banner action wrap instead of overflowing at narrow widths by @gnacho in https://github.com/gnacho/netgrip/pull/1262\n\n## New Contributors\n* @gsn2121 made their first contribution in https://github.com/gnacho/netgrip/pull/1219\n\n**Full Changelog**: https://github.com/gnacho/netgrip/compare/v0.89.1...v0.90.0",
+  "tag_name": "v0.91.0",
+  "body": "## What's Changed\n* build(feed): point the package at v0.90.0 and pin the new hashes by @gnacho in https://github.com/gnacho/netgrip/pull/1263\n* fix(access): create the netgrip.main section before the secure switch writes the port by @gnacho in https://github.com/gnacho/netgrip/pull/1264\n* feat(fleet): suggest moved panel addresses and skip switches in roaming by @gnacho in https://github.com/gnacho/netgrip/pull/1267\n* feat(ui): restore the 1440px layout cap and legible expanded hub grid by @gnacho in https://github.com/gnacho/netgrip/pull/1269\n* fix(history): keep the ring in RAM and flush every 30 minutes by @gnacho in https://github.com/gnacho/netgrip/pull/1273\n* feat(doctor): say what each missing package does and how to install it by @gnacho in https://github.com/gnacho/netgrip/pull/1276\n* feat(selfupdate): confirm the installed version after the restart by @gnacho in https://github.com/gnacho/netgrip/pull/1277\n* feat(selfupdate): a one-shot watchdog restores the previous binary by @gnacho in https://github.com/gnacho/netgrip/pull/1280\n* feat(privacy): one switch that blurs addresses and names for screenshots by @gnacho in https://github.com/gnacho/netgrip/pull/1279\n* fix(cli): claim the version word instead of starting a panel by @gnacho in https://github.com/gnacho/netgrip/pull/1282\n* feat(history): answer a week and a month from folded rings by @gnacho in https://github.com/gnacho/netgrip/pull/1284\n* test(api): pin the top-level keys each read endpoint answers by @gnacho in https://github.com/gnacho/netgrip/pull/1286\n* chore(release): what's new for 0.91.0 by @gnacho in https://github.com/gnacho/netgrip/pull/1287\n\n\n**Full Changelog**: https://github.com/gnacho/netgrip/compare/v0.90.0...v0.91.0",
   "assets": [
     {
       "name": "netgrip-linux-amd64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-amd64",
-      "size": 5541296
+      "size": 5560016
     },
     {
       "name": "netgrip-linux-amd64.sha256",
@@ -20,7 +20,7 @@
     {
       "name": "netgrip-linux-arm64",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-arm64",
-      "size": 4613852
+      "size": 4629472
     },
     {
       "name": "netgrip-linux-arm64.sha256",
@@ -35,7 +35,7 @@
     {
       "name": "netgrip-linux-armv5",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv5",
-      "size": 4660560
+      "size": 4676976
     },
     {
       "name": "netgrip-linux-armv5.sha256",
@@ -50,7 +50,7 @@
     {
       "name": "netgrip-linux-armv6",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv6",
-      "size": 4654472
+      "size": 4670448
     },
     {
       "name": "netgrip-linux-armv6.sha256",
@@ -65,7 +65,7 @@
     {
       "name": "netgrip-linux-armv7",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-armv7",
-      "size": 4647804
+      "size": 4664720
     },
     {
       "name": "netgrip-linux-armv7.sha256",
@@ -80,7 +80,7 @@
     {
       "name": "netgrip-linux-mips",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mips",
-      "size": 4541600
+      "size": 4557088
     },
     {
       "name": "netgrip-linux-mips.sha256",
@@ -95,7 +95,7 @@
     {
       "name": "netgrip-linux-mipsle",
       "browser_download_url": "https://gnacho.github.io/netgrip/netgrip-linux-mipsle",
-      "size": 4613352
+      "size": 4629468
     },
     {
       "name": "netgrip-linux-mipsle.sha256",
