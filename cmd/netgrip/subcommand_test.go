@@ -1,0 +1,100 @@
+package main
+
+import (
+	"io"
+	"os"
+	"strings"
+	"testing"
+)
+
+// captureStdout runs fn with stdout redirected and returns what it printed.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	old := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stdout = w
+	done := make(chan string, 1)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	fn()
+	_ = w.Close()
+	os.Stdout = old
+	return <-done
+}
+
+// captureBoth does the same for stdout and stderr, for the commands that
+// print their flag usage when they refuse an argument.
+func captureBoth(t *testing.T, fn func()) {
+	t.Helper()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stdout, os.Stderr = w, w
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, r)
+		close(done)
+	}()
+	fn()
+	_ = w.Close()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	<-done
+}
+
+// The bug: `netgrip version` was not claimed, so the panel started. It has
+// to print the version (the same line -version prints) and report itself
+// handled, never fall through to the server (#1281).
+func TestSubcommandVersionPrintsAndIsHandled(t *testing.T) {
+	var code int
+	var handled bool
+	out := captureStdout(t, func() {
+		code, handled = subcommand([]string{"version"})
+	})
+
+	if !handled {
+		t.Fatal("`netgrip version` was not handled: it would start the panel")
+	}
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if strings.TrimSpace(out) != version {
+		t.Fatalf("printed %q, want the version %q", strings.TrimSpace(out), version)
+	}
+}
+
+// A flag is the panel's business, not a subcommand's: -version goes through
+// flag parsing as it always did.
+func TestSubcommandLeavesFlagsAndEmptyArgsAlone(t *testing.T) {
+	for _, args := range [][]string{
+		nil,
+		{},
+		{"-version"},
+		{"-listen", "127.0.0.1"},
+	} {
+		if _, handled := subcommand(args); handled {
+			t.Fatalf("subcommand(%q) claimed the argument; the panel would never start", args)
+		}
+	}
+}
+
+// The maintenance words keep being claimed, with their exit code passed
+// through. doctor and token are called with arguments that make them fail
+// fast and without touching the system, so the test only checks the claim.
+func TestSubcommandClaimsTheMaintenanceWords(t *testing.T) {
+	for _, word := range []string{"token", "pair", "doctor"} {
+		var handled bool
+		captureBoth(t, func() {
+			_, handled = subcommand([]string{word, "--no-such-flag"})
+		})
+		if !handled {
+			t.Fatalf("subcommand(%q) was not claimed: it would start the panel", word)
+		}
+	}
+}
