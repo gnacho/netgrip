@@ -600,7 +600,7 @@ type Sample = { ts: number; rates: Record<string, { rx: number; tx: number }> };
 const MAX_SAMPLES = 60;
 
 /** Ventanas de la tarjeta de tráfico: directo (counters) o histórico. */
-type TrafficMode = "live" | "1h" | "24h";
+type TrafficMode = "live" | "1h" | "24h" | "7d" | "30d";
 
 function ifaceLabel(t: TFunction, name: string): string {
   if (name === "br-lan" || name.startsWith("br-")) return t("traffic.iface.lan");
@@ -617,6 +617,9 @@ export function LiveTrafficCard() {
   const prev = useRef<{ counters: IfaceCounters[]; ts: number }>(undefined);
   const [mode, setMode] = useState<TrafficMode>("live");
   const [entries, setEntries] = useState<HistoryEntry[]>();
+  // Ventanas de más de un día: llegan del anillo grueso del servidor (#1283),
+  // que las pliega desde las mismas muestras. Se piden al cambiar de ventana.
+  const [coarse, setCoarse] = useState<{ window: string; entries: HistoryEntry[] }>();
   const [histFailed, setHistFailed] = useState(false);
 
   const poll = useCallback(async () => {
@@ -679,6 +682,15 @@ export function LiveTrafficCard() {
     return () => clearInterval(id);
   }, [mode, loadHistory]);
 
+  useEffect(() => {
+    if (mode !== "7d" && mode !== "30d") return;
+    let cancelled = false;
+    api.history(mode)
+      .then((r) => { if (!cancelled) setCoarse({ window: mode, entries: r.entries ?? [] }); })
+      .catch(() => { if (!cancelled) setHistFailed(true); });
+    return () => { cancelled = true; };
+  }, [mode]);
+
   const ifaces = useMemo(() => {
     const last = samples?.[samples.length - 1];
     return last ? Object.keys(last.rates) : [];
@@ -698,9 +710,12 @@ export function LiveTrafficCard() {
   // Histórico: mismos deltas de bytes por muestra que antes en la tarjeta de
   // 24h, ahora recortado a la ventana elegida (1h o 24h completas).
   const historyModel = useMemo(() => {
-    if (mode === "live" || !entries || entries.length < 2) return null;
-    const cutoff = mode === "1h" ? entries[entries.length - 1].ts - 3600 : 0;
-    const slice = entries.filter((e) => e.ts >= cutoff);
+    if (mode === "live") return null;
+    const long = mode === "7d" || mode === "30d";
+    const source = long ? (coarse?.window === mode ? coarse.entries : undefined) : entries;
+    if (!source || source.length < 2) return null;
+    const cutoff = mode === "1h" ? source[source.length - 1].ts - 3600 : 0;
+    const slice = source.filter((e) => e.ts >= cutoff);
     if (slice.length < 2) return null;
     const deltas = slice.slice(1).map((e, i) => {
       const dt = Math.max(1, e.ts - slice[i].ts);
@@ -710,7 +725,7 @@ export function LiveTrafficCard() {
     const totalUp = deltas.reduce((a, d) => a + d.txBytes, 0);
     const peak = deltas.reduce((m, d) => (d.rx > m.rx ? d : m), deltas[0]);
     return { deltas, totalDown, totalUp, peak };
-  }, [entries, mode]);
+  }, [entries, coarse, mode]);
 
   return (
     <Card index={2} className="md:col-span-8"
@@ -729,11 +744,18 @@ export function LiveTrafficCard() {
             <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <SegmentedControl size="sm" ariaLabel={t("overview.trafficRange")}
                 options={[
-                  { value: "live" as const, label: t("overview.trafficModeLive") },
                   { value: "1h" as const, label: t("history.range1h") },
                   { value: "24h" as const, label: t("history.range24h") },
+                  { value: "7d" as const, label: t("history.range7d") },
+                  { value: "30d" as const, label: t("history.range30d") },
                 ]}
                 value={mode} onChange={setMode} />
+              {/* Volver al directo desde el histórico. Fuera del segmentado
+                  porque la guía del componente es de 4 segmentos como mucho
+                  y las ventanas ya son cuatro (#1283). */}
+              <Button variant="ghost" size="sm" onClick={() => setMode("live")}>
+                <Activity size={14} aria-hidden="true" /> {t("overview.trafficModeLive")}
+              </Button>
               <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="stat-md inline-flex items-center gap-1 text-ok">
                   <ArrowDown size={16} aria-hidden="true" /> {fmtBytes(historyModel.totalDown)}
@@ -742,7 +764,7 @@ export function LiveTrafficCard() {
                   <ArrowUp size={16} aria-hidden="true" /> {fmtBytes(historyModel.totalUp)}
                 </span>
                 <span className="text-caption text-muted">
-                  {t("history.peakAt", { rate: fmtRate(historyModel.peak.rx), time: fmtTime(historyModel.peak.ts) })}
+                  {t("history.peakAt", { rate: fmtRate(historyModel.peak.rx), time: mode === "7d" || mode === "30d" ? fmtDate(historyModel.peak.ts) : fmtTime(historyModel.peak.ts) })}
                 </span>
               </div>
             </div>
@@ -750,7 +772,7 @@ export function LiveTrafficCard() {
               rx={historyModel.deltas.map((d) => d.rx)}
               tx={historyModel.deltas.map((d) => d.tx)}
               height={200}
-              xLabels={historyModel.deltas.map((d) => fmtTime(d.ts))}
+              xLabels={historyModel.deltas.map((d) => (mode === "7d" || mode === "30d" ? fmtDate(d.ts) : fmtTime(d.ts)))}
               ariaLabel={`${t("overview.trafficLive")}: ${fmtBytes(historyModel.totalDown)} ↓, ${fmtBytes(historyModel.totalUp)} ↑`}
             />
           </>
@@ -765,9 +787,10 @@ export function LiveTrafficCard() {
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <SegmentedControl size="sm" ariaLabel={t("overview.trafficRange")}
               options={[
-                { value: "live" as const, label: t("overview.trafficModeLive") },
                 { value: "1h" as const, label: t("history.range1h") },
                 { value: "24h" as const, label: t("history.range24h") },
+                { value: "7d" as const, label: t("history.range7d") },
+                { value: "30d" as const, label: t("history.range30d") },
               ]}
               value={mode} onChange={setMode} />
             {samples && samples.length >= 2 && (

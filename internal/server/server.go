@@ -4087,8 +4087,18 @@ func (s *Server) handleLAGDelete(w http.ResponseWriter, r *http.Request) {
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
-func (s *Server) handleHistoryGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, map[string]any{"entries": modules.GetHistory()})
+func (s *Server) handleHistoryGet(w http.ResponseWriter, r *http.Request) {
+	// Windows beyond a day come from a coarser ring folded from the same
+	// samples (#1283). The step travels with the answer so the client knows
+	// the resolution it got instead of guessing. Without a window this is
+	// exactly the payload it always was.
+	window := r.URL.Query().Get("window")
+	got := modules.GetHistoryWindow(window)
+	writeJSON(w, map[string]any{
+		"window":       got.Name,
+		"step_seconds": got.StepSeconds,
+		"entries":      got.Entries,
+	})
 }
 
 func (s *Server) handleHTTPSGet(w http.ResponseWriter, _ *http.Request) {
