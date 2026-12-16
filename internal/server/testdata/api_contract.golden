@@ -1,0 +1,139 @@
+{
+  "/api/acme": [
+    "certificates",
+    "installed",
+    "service_enabled"
+  ],
+  "/api/capabilities": [
+    "binaries",
+    "features",
+    "files",
+    "pm"
+  ],
+  "/api/clients": [
+    "bands",
+    "clients",
+    "ts"
+  ],
+  "/api/dns": [
+    "adguard_active",
+    "adguard_clients",
+    "adguard_fallback",
+    "adguard_has_backup",
+    "adguard_installed",
+    "adguard_other_forwarders",
+    "adguard_protection",
+    "adguard_running",
+    "applicable",
+    "dns_vpn_local",
+    "doh_enabled",
+    "doh_providers",
+    "doh_upstreams",
+    "force_dns",
+    "hosts",
+    "override_dns",
+    "rebind_protection"
+  ],
+  "/api/ethports": [
+    "ports"
+  ],
+  "/api/fan": [
+    "available",
+    "curve",
+    "mode"
+  ],
+  "/api/history": [
+    "entries",
+    "step_seconds",
+    "window"
+  ],
+  "/api/history?window=7d": [
+    "entries",
+    "step_seconds",
+    "window"
+  ],
+  "/api/mesh": [
+    "applicable",
+    "enabled",
+    "interfaces",
+    "mesh_id",
+    "nodes",
+    "note",
+    "radios",
+    "supported"
+  ],
+  "/api/mode": [
+    "async_apply",
+    "dnsmasq_on",
+    "firewall_on",
+    "hardware_class",
+    "has_wifi",
+    "mode",
+    "port_count",
+    "role",
+    "wan_configured",
+    "wan_in_bridge"
+  ],
+  "/api/repeater": [
+    "captive",
+    "enabled",
+    "installed",
+    "proactive",
+    "running",
+    "setup_done",
+    "uplinks"
+  ],
+  "/api/selfupdate/status": [
+    "phase",
+    "progress"
+  ],
+  "/api/storage": [
+    "applicable",
+    "devices",
+    "services",
+    "supported",
+    "usb_present",
+    "usb_storage_loaded",
+    "webdav"
+  ],
+  "/api/thermal": [
+    "chips",
+    "cooling",
+    "zones"
+  ],
+  "/api/tls": [
+    "acme_available",
+    "active",
+    "panel"
+  ],
+  "/api/update": [
+    "available",
+    "missing_packages",
+    "out_of_date_packages",
+    "owut_present",
+    "safe_to_proceed",
+    "safe_with_reinstall",
+    "same_version",
+    "upgrade_started",
+    "version_from",
+    "version_to",
+    "warnings"
+  ],
+  "/api/version": [
+    "version"
+  ],
+  "/api/wan": [
+    "dns",
+    "ipv4",
+    "ipv6",
+    "present",
+    "up",
+    "uptime"
+  ],
+  "/api/wan/usb": [
+    "interfaces",
+    "mbim",
+    "ppp",
+    "qmi"
+  ]
+}
