@@ -1021,8 +1021,11 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     }),
-  history: () =>
-    request<{ entries: import("./types").HistoryEntry[] }>("/api/history"),
+  // window: 1h | 24h | 7d | 30d. Without it the answer is the fine ring
+  // (24h), which is what this client always asked for (#1283).
+  history: (window?: string) =>
+    request<{ entries: import("./types").HistoryEntry[]; window?: string; step_seconds?: number }>(
+      window ? `/api/history?window=${encodeURIComponent(window)}` : "/api/history"),
   httpsState: () =>
     request<{
       has_cert: boolean; enabled: boolean; serving: boolean;

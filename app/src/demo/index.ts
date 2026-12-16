@@ -331,7 +331,14 @@ export const demoApi: typeof api = {
   kickClient: async () => { await wait(400, 900); return { status: "kicked" }; },
   wakeOnLan: async () => { await wait(400, 900); return { status: "ok" }; },
   netdev: async () => { await wait(150, 400); return nextNetdev(); },
-  history: () => get({ entries: state.history }),
+  history: (window?: string) => {
+    // 7d y 30d en el demo: se pliegan igual que el anillo grueso del router,
+    // para que se puedan ver las ventanas largas sin un equipo delante.
+    const step = window === "7d" ? 3600 : window === "30d" ? 6 * 3600 : 0;
+    const entries = step > 0 ? D.foldDemoHistory(state.history, step) : state.history;
+    const cap = window === "7d" ? 168 : window === "30d" ? 120 : entries.length;
+    return get({ entries: entries.slice(-cap), window: window ?? "24h", step_seconds: step || 300 });
+  },
   dmz: () => get(state.dmz),
   setDMZ: async (host) => {
     state.dmz = { ...state.dmz, enabled: host !== "", host };
