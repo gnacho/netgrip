@@ -140,6 +140,12 @@ func SetIoT(cfg IoTConfig) (*IoTProbe, bool, error) {
 		rollback()
 		return ProbeIoT(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
 	}
+	if cfg.Enabled {
+		if missing := waitWifiBroadcasting(iotSections()); len(missing) > 0 {
+			rollback()
+			return ProbeIoT(), true, fmt.Errorf("healthcheck failed, not broadcasting: %s, rolled back", strings.Join(missing, ", "))
+		}
+	}
 	return ProbeIoT(), false, nil
 }
 
