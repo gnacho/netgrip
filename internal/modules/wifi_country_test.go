@@ -78,7 +78,9 @@ func TestWifiCountryRestrictedChannel(t *testing.T) {
 
 func TestWifiCountryRadiosWithFakeUci(t *testing.T) {
 	const show = "wireless.radio0=wifi-device\nwireless.radio0.band='2g'\nwireless.radio0.channel='6'\n" +
-		"wireless.radio1=wifi-device\nwireless.radio1.band='5g'\nwireless.radio1.channel='149'\nwireless.radio1.country='ES'\n"
+		"wireless.radio1=wifi-device\nwireless.radio1.band='5g'\nwireless.radio1.channel='149'\nwireless.radio1.country='ES'\n" +
+		"wireless.iface0=wifi-iface\nwireless.iface0.device='radio0'\nwireless.iface0.disabled='0'\n" +
+		"wireless.iface1=wifi-iface\nwireless.iface1.device='radio1'\nwireless.iface1.disabled='0'\n"
 	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
 		if len(args) == 2 && args[0] == "show" && args[1] == "wireless" {
 			return []byte(show), nil
@@ -94,6 +96,31 @@ func TestWifiCountryRadiosWithFakeUci(t *testing.T) {
 	}
 	if radios[0].Country != "" {
 		t.Fatalf("radio0 country = %q, want empty", radios[0].Country)
+	}
+}
+
+// #1293: a disabled radio or one with no enabled interface is not in use and
+// must not be reported (the house gateway keeps a disabled radio1 on 149).
+func TestWifiCountryRadiosSkipsDisabledOrUnused(t *testing.T) {
+	const show = "wireless.radio0=wifi-device\nwireless.radio0.band='2g'\nwireless.radio0.channel='1'\nwireless.radio0.country='ES'\nwireless.radio0.disabled='0'\n" +
+		"wireless.radio1=wifi-device\nwireless.radio1.band='5g'\nwireless.radio1.channel='149'\nwireless.radio1.disabled='1'\n" +
+		"wireless.radio2=wifi-device\nwireless.radio2.band='5g'\nwireless.radio2.channel='149'\n" +
+		"wireless.iface0=wifi-iface\nwireless.iface0.device='radio0'\nwireless.iface0.disabled='0'\n" +
+		"wireless.iface1=wifi-iface\nwireless.iface1.device='radio1'\nwireless.iface1.disabled='1'\n" +
+		"wireless.iface2=wifi-iface\nwireless.iface2.device='radio2'\nwireless.iface2.disabled='1'\n"
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 2 && args[0] == "show" && args[1] == "wireless" {
+			return []byte(show), nil
+		}
+		return nil, errors.New("unexpected uci call: " + joinArgs(args))
+	})
+	radios := wifiCountryRadios()
+	if len(radios) != 1 || radios[0].Radio != "radio0" {
+		t.Fatalf("radios = %+v, want only radio0", radios)
+	}
+	check, ok := wifiCountryCheckFor(radios)
+	if !ok || !check.OK || check.Info {
+		t.Fatalf("check = %+v, %v; want clean", check, ok)
 	}
 }
 
