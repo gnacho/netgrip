@@ -35,14 +35,28 @@ func TestFillSecure(t *testing.T) {
 
 	secure := &AccessProbe{
 		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
-		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 80, HTTPListening: true, HTTPSPort: 4443, ForceHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 8080, HTTPListening: true, HTTPSPort: 4443, ForceHTTPS: true},
 	}
 	fillSecure(secure)
 	if !secure.Secure.Enabled || len(secure.Secure.Plain) != 0 {
 		t.Fatalf("everything ciphered must be enabled with no plain accesses: %+v", secure.Secure)
 	}
 	if !secure.Secure.Recommended {
-		t.Fatalf("443 HTTPS plus 4443 HTTPS with redirect is the recommended setup: %+v", secure.Secure)
+		t.Fatalf("443 HTTPS plus LuCI 8080/4443 with redirect is the recommended setup: %+v", secure.Secure)
+	}
+
+	// The previous layout left LuCI HTTP on 80 while NetGrip's :80 redirect
+	// could not bind: secure, but not the recommended setup (#1301).
+	oldLayout := &AccessProbe{
+		Panel: PanelAccess{HTTPPort: 443, HTTPSEnabled: true, ServingPort: 443, ServingHTTPS: true},
+		Web:   WebAccess{Installed: true, Enabled: true, HTTPPort: 80, HTTPListening: true, HTTPSPort: 4443, ForceHTTPS: true},
+	}
+	fillSecure(oldLayout)
+	if !oldLayout.Secure.Enabled {
+		t.Fatalf("everything ciphered must still read as secure: %+v", oldLayout.Secure)
+	}
+	if oldLayout.Secure.Recommended {
+		t.Fatal("LuCI holding HTTP 80 is not the recommended layout; 8080 is")
 	}
 
 	// Configured HTTPS but serving plain: the running listener wins.
@@ -106,11 +120,14 @@ func TestHardenedWebState(t *testing.T) {
 	if out.HTTPSPort != 4443 {
 		t.Fatalf("HTTPS port = %d, want 4443", out.HTTPSPort)
 	}
+	if out.HTTPPort != 8080 {
+		t.Fatalf("HTTP port = %d, want 8080 (port 80 belongs to the panel redirect)", out.HTTPPort)
+	}
 	if !out.ForceHTTPS {
 		t.Fatal("the HTTP listener must redirect once secure access is on")
 	}
-	if out.HTTPPort != in.HTTPPort || out.Cert != in.Cert || out.Key != in.Key {
-		t.Fatalf("hardening changed more than the HTTPS listener: %+v", out)
+	if out.Cert != in.Cert || out.Key != in.Key {
+		t.Fatalf("hardening changed more than the listeners: %+v", out)
 	}
 
 	// A router that never served HTTP must not get a new listener opened.
@@ -122,7 +139,7 @@ func TestHardenedWebState(t *testing.T) {
 
 func TestWebStateOpsCarriesThePair(t *testing.T) {
 	ops := webStateOps(WebState{
-		HTTPPort: 80, HTTPSPort: 4443, ForceHTTPS: true,
+		HTTPPort: 8080, HTTPSPort: 4443, ForceHTTPS: true,
 		Cert: "/etc/netgrip/ssl/luci-cert.pem", Key: "/etc/netgrip/ssl/luci-key.pem",
 	})
 	found := map[string]string{}
@@ -133,6 +150,9 @@ func TestWebStateOpsCarriesThePair(t *testing.T) {
 	}
 	if found["uhttpd.main.listen_https"] != "0.0.0.0:4443 [::]:4443" {
 		t.Fatalf("listen_https op = %q", found["uhttpd.main.listen_https"])
+	}
+	if found["uhttpd.main.listen_http"] != "0.0.0.0:8080 [::]:8080" {
+		t.Fatalf("listen_http op = %q", found["uhttpd.main.listen_http"])
 	}
 	if found["uhttpd.main.redirect_https"] != "1" {
 		t.Fatalf("redirect op = %q", found["uhttpd.main.redirect_https"])
