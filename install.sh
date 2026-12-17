@@ -9,6 +9,8 @@
 #   NETGRIP_VERSION=vX.Y.Z   install that release tag instead of latest
 #   NETGRIP_ASSET_BASE=URL   download assets from URL/<asset> instead of the
 #                            GitHub release (e.g. a local http.server)
+#   NETGRIP_REMOVE_AGENT=1|0 remove (or keep) a standalone NetPulse agent
+#                            without asking on the terminal
 #
 # Exit codes: 1 usage/privileges, 2 no downloader, 3 unsupported arch or
 # package manager, 4 download/resolve failure, 5 install/service failure.
@@ -205,6 +207,132 @@ verify_asset() {
 }
 verify_asset "$ASSET"
 
+
+# --------------------------------------------- standalone NetPulse agent --
+# NetGrip embeds its own always-on NetPulse agent. A separate standalone
+# netpulse-agent is not supported next to it: NetGrip adopts its config and
+# removes it on first start. Warn up front and let the operator remove it now.
+NETGRIP_AGENT_ROOT="${NETGRIP_AGENT_ROOT:-}"
+
+agent_artifacts_present() {
+  for _p in etc/init.d/netpulse-agent usr/sbin/netpulse-agent usr/sbin/netpulse-watchdog etc/crontabs/root etc/config/netpulse-agent etc/netpulse-agent.env; do
+    _f="$NETGRIP_AGENT_ROOT/$_p"
+    [ -f "$_f" ] || continue
+    case "$_p" in
+      etc/crontabs/root) grep -q netpulse-watchdog "$_f" && return 0 ;;
+      etc/config/netpulse-agent) grep -q "^[[:space:]]*option[[:space:]]*server[[:space:]]*'[^']" "$_f" && return 0 ;;
+      *) return 0 ;;
+    esac
+  done
+  if [ -z "$NETGRIP_AGENT_ROOT" ] && command -v pidof >/dev/null 2>&1 && pidof netpulse-agent >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+agent_package_installed() {
+  case "$PKGR" in
+    apk) apk info -e netpulse-agent >/dev/null 2>&1 ;;
+    opkg) opkg list-installed 2>/dev/null | grep -q '^netpulse-agent ' ;;
+    *) return 1 ;;
+  esac
+}
+
+# Keep the standalone configuration for NetGrip to adopt: the env file is
+# left in place, and a UCI package config is exported to the env file first.
+export_uci_agent_config() {
+  _envf="$NETGRIP_AGENT_ROOT/etc/netpulse-agent.env"
+  [ -f "$_envf" ] && return 0
+  [ -f "$NETGRIP_AGENT_ROOT/etc/config/netpulse-agent" ] || return 1
+  command -v uci >/dev/null 2>&1 || return 1
+  _ng_server=$(uci -q get netpulse-agent.main.server 2>/dev/null || true)
+  _ng_token=$(uci -q get netpulse-agent.main.token 2>/dev/null || true)
+  _ng_slug=$(uci -q get netpulse-agent.main.slug 2>/dev/null || true)
+  [ -n "$_ng_server" ] && [ -n "$_ng_token" ] && [ -n "$_ng_slug" ] || return 1
+  mkdir -p "$NETGRIP_AGENT_ROOT/etc" || return 1
+  (
+    umask 077
+    {
+      echo "# migrated from UCI by the netgrip installer"
+      echo "NETPULSE_SERVER=$_ng_server"
+      echo "NETPULSE_SLUG=$_ng_slug"
+      echo "NETPULSE_TOKEN=$_ng_token"
+      for _pair in interval:NETPULSE_INTERVAL scan_interval:NETPULSE_SCAN_INTERVAL wan_target:NETPULSE_WAN_TARGET gw_target:NETPULSE_GW_TARGET server_fp:NETPULSE_SERVER_FP; do
+        _key=${_pair%%:*}
+        _var=${_pair#*:}
+        _val=$(uci -q get "netpulse-agent.main.$_key" 2>/dev/null || true)
+        [ -n "$_val" ] && echo "$_var=$_val"
+      done
+      echo "NETPULSE_ENABLED=1"
+    } > "$_envf"
+  ) || return 1
+  chmod 600 "$_envf" 2>/dev/null || true
+  return 0
+}
+
+remove_standalone_agent() {
+  export_uci_agent_config || true
+  _init="$NETGRIP_AGENT_ROOT/etc/init.d/netpulse-agent"
+  if [ -x "$_init" ]; then
+    "$_init" stop >/dev/null 2>&1 || true
+    "$_init" disable >/dev/null 2>&1 || true
+  fi
+  if [ -z "$NETGRIP_AGENT_ROOT" ] && command -v pidof >/dev/null 2>&1; then
+    for _ng_pid in $(pidof netpulse-agent 2>/dev/null || true); do
+      kill "$_ng_pid" 2>/dev/null || true
+    done
+  fi
+  if agent_package_installed; then
+    case "$PKGR" in
+      apk) apk del netpulse-agent >/dev/null 2>&1 || true ;;
+      opkg) opkg remove netpulse-agent >/dev/null 2>&1 || true ;;
+    esac
+  fi
+  rm -f "$NETGRIP_AGENT_ROOT/etc/init.d/netpulse-agent" \
+        "$NETGRIP_AGENT_ROOT/usr/sbin/netpulse-agent" \
+        "$NETGRIP_AGENT_ROOT/usr/sbin/netpulse-watchdog" \
+        "$NETGRIP_AGENT_ROOT/tmp/netpulse-agent.heartbeat" \
+        "$NETGRIP_AGENT_ROOT/etc/config/netpulse-agent"
+  _cron="$NETGRIP_AGENT_ROOT/etc/crontabs/root"
+  if [ -f "$_cron" ] && grep -q netpulse-watchdog "$_cron"; then
+    grep -v netpulse-watchdog "$_cron" > "$_cron.ng" && mv "$_cron.ng" "$_cron"
+  fi
+  if [ -z "$NETGRIP_AGENT_ROOT" ] && [ -x /etc/init.d/cron ]; then
+    /etc/init.d/cron restart >/dev/null 2>&1 || true
+  fi
+}
+
+is_yes() {
+  case "$1" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+}
+
+if agent_artifacts_present; then
+  say "WARNING: a standalone NetPulse agent is installed on this router."
+  say "NetGrip embeds its own NetPulse agent; running both is not supported."
+  say "On first start NetGrip adopts its configuration and removes the standalone service."
+  case "${NETGRIP_REMOVE_AGENT:-}" in
+    1|y|Y|yes|YES|true)
+      remove_standalone_agent
+      say "standalone NetPulse agent removed (its configuration is kept for adoption)"
+      ;;
+    0|n|N|no|NO|false)
+      say "keeping the standalone agent for now; NetGrip adopts and removes it on first start"
+      ;;
+    *)
+      if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+        printf 'Remove the standalone NetPulse agent now? [y/N] ' > /dev/tty
+        if read -r _ng_answer < /dev/tty && is_yes "$_ng_answer"; then
+          remove_standalone_agent
+          say "standalone NetPulse agent removed (its configuration is kept for adoption)"
+        else
+          say "keeping the standalone agent for now; NetGrip adopts and removes it on first start"
+        fi
+      else
+        say "no terminal to ask; set NETGRIP_REMOVE_AGENT=1 to remove it now (NetGrip adopts and removes it on first start)"
+      fi
+      ;;
+  esac
+fi
 
 # --------------------------------------------------------------- install --
 case "$PKGR" in

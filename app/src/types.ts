@@ -1654,6 +1654,7 @@ export interface NetPulseState {
   configured: boolean;
   server: string;
   slug: string;
+  interval?: string;
   phase: string; // "connected" | "searching" (always-on, #146)
   discovery?: NetPulseDiscovery;
   status: NetPulseAgentStatus;
