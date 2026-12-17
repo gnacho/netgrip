@@ -370,9 +370,10 @@ func systemUptime() (time.Duration, error) {
 	return time.Duration(secs * float64(time.Second)), nil
 }
 
-// panelConfirmTimeout leaves room to land on the new address, notice the
-// panel is there and say so.
-const panelConfirmTimeout = 120 * time.Second
+// panelConfirmTimeout matches the 30 s rollback window used by config changes
+// (and by LuCI's own uci.apply()), so a panel access change is confirmed with
+// the same countdown as everything else.
+const panelConfirmTimeout = 30 * time.Second
 
 // valid reports whether the record is complete enough to act on. A malformed
 // or expired record is ignored (and removed) rather than trusted.
@@ -585,9 +586,9 @@ func revertPanelOps(p *PanelPending) []executor.Op {
 }
 
 // armPanelWatchdog launches a detached shell that reverts the change if the
-// new listener never comes up (about 45 s) or nobody confirms before the
-// deadline (120 s). A var so tests can swap it for a no-op; nothing changes it
-// at runtime.
+// new listener never comes up (about 15 s) or nobody confirms before the
+// deadline (panelConfirmTimeout, 30 s). A var so tests can swap it for a
+// no-op; nothing changes it at runtime.
 var armPanelWatchdog = func(p *PanelPending) {
 	// Deliberately no deadline: this is a detached watcher that sleeps until
 	// the confirm window closes, so a CommandContext would kill it (#1046).
@@ -649,20 +650,23 @@ func panelWatchdogScript(p *PanelPending) string {
 	}
 	return fmt.Sprintf(`marker=%s
 id=%s
-sleep 45
-grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
 restore() {
 %s}
-if ! ( %s ); then
-  restore
-  exit 0
-fi
+up=0
 i=0
-while [ $i -lt 75 ]; do
+while [ $i -lt 30 ]; do
   grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
+  if [ "$up" = "0" ]; then
+    if ( %s ); then up=1; fi
+    if [ $i -ge 14 ] && [ "$up" = "0" ]; then
+      restore
+      exit 0
+    fi
+  fi
   sleep 1
   i=$((i+1))
 done
+grep -q "\"id\":\"$id\"" "$marker" 2>/dev/null || exit 0
 restore`,
 		marker, id, restore.String(), probe,
 	)

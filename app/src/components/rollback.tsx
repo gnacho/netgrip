@@ -214,7 +214,8 @@ export function GlobalConfirmRibbon() {
   const { pending: current, seconds } = usePolledWindow();
   // The dialog is not a one-off: it opens on a pending change even when the
   // panel did not move, so the operator sees the countdown instead of only a
-  // narrow ribbon. It can be closed to go on working; the ribbon stays.
+  // narrow ribbon. It can be closed to go on working; then the ribbon takes
+  // over. Showing both at once duplicates the countdown and the actions.
   const [dialogDismissed, setDialogDismissed] = useState<string | null>(null);
   // Length of the window, captured once per pending change so the bar fills
   // smoothly instead of recomputing its own maximum every tick.
@@ -231,6 +232,7 @@ export function GlobalConfirmRibbon() {
   if (!current) return null;
 
   const showDialog = dialogDismissed !== current.id;
+  const showRibbon = !showDialog;
   const address = current.address;
   const isPort = current.kind === "port";
   // The dev server origin is not a place the router moved to.
@@ -239,25 +241,27 @@ export function GlobalConfirmRibbon() {
 
   return (
     <>
-      <div
-        role="status"
-        aria-live="polite"
-        className="sticky top-0 z-[60] flex flex-col gap-2 border-b border-warn/40 bg-warn-soft px-4 py-2 text-small shadow-sm sm:flex-row sm:items-center"
-      >
-        <Clock size={16} aria-hidden="true" className="shrink-0 text-warn" />
-        <p className="min-w-0 flex-1">
-          <span className="font-medium">{t("common.rollbackTitle")}</span>{" "}
-          <span className="text-muted">{t("common.rollbackBody", { seconds })}</span>
-        </p>
-        <div className="flex shrink-0 gap-2">
-          <Button size="sm" variant="danger" onClick={() => { void revertWindow(); }}>
-            {t("common.revert")}
-          </Button>
-          <Button size="sm" onClick={() => { void keepWindow(); }}>
-            {t("common.keep")}
-          </Button>
+      {showRibbon && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="sticky top-0 z-[60] flex flex-col gap-2 border-b border-warn/40 bg-warn-soft px-4 py-2 text-small shadow-sm sm:flex-row sm:items-center"
+        >
+          <Clock size={16} aria-hidden="true" className="shrink-0 text-warn" />
+          <p className="min-w-0 flex-1">
+            <span className="font-medium">{t("common.rollbackTitle")}</span>{" "}
+            <span className="text-muted">{t("common.rollbackBody", { seconds })}</span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" variant="danger" onClick={() => { void revertWindow(); }}>
+              {t("common.revert")}
+            </Button>
+            <Button size="sm" onClick={() => { void keepWindow(); }}>
+              {t("common.keep")}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       <Modal open={showDialog} onClose={() => setDialogDismissed(current.id)} wide>
         <div className="flex items-start gap-3">
