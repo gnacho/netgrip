@@ -1749,6 +1749,13 @@ export const demoApi: typeof api = {
       })),
     };
   },
+  fleetWifiDrift: () => get({
+    equal: true, ssid_mismatch: false, key_mismatch: false, keys_compared: true, unreachable: 0,
+    members: [
+      { id: "gw", name: "casa", local: true, reachable: true, ssids: ["temiscira"] },
+      ...state.fleet.map((n) => ({ id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error, ssids: n.reachable ? ["temiscira"] : [] })),
+    ],
+  }),
   fleetWifi: async (ids, all, cfg) => {
     await wait(700, 1400);
     const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));

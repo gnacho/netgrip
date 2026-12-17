@@ -11,6 +11,7 @@ import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
 import { fleetProblemKey } from "../lib/fleetProblem";
 import { FleetActions } from "../components/fleet/FleetActions";
+import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -182,10 +183,24 @@ export function FleetPage() {
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
-      <FleetActions canManage={canManage} />
-      {/* ════ Cabecera: Tu red NetGrip (fleet.md §1) ════ */}
+      {/* ════ 1. Descubrimiento en la LAN (primera opción) ════ */}
+      {discoveryConfigLoaded && (
+        <Card index={0} icon={Wifi} iconTone="accent">
+          <div className="flex items-center gap-3">
+            <Toggle
+              checked={discoveryEnabled}
+              busy={discoveryLoading}
+              onChange={toggleDiscovery}
+              label={t("fleet.discoveryEnabled")}
+            />
+            <p className="text-body font-medium">{t("fleet.discoveryEnabled")}</p>
+          </div>
+        </Card>
+      )}
+
+      {/* ════ 2. Equipos ya configurados ════ */}
       <Card
-        index={0}
+        index={1}
         icon={Server}
         iconTone="teal"
         title={t("fleet.headerTitle")}
@@ -212,20 +227,6 @@ export function FleetPage() {
             {t("fleet.readOnlyNote", { gateway: managedBy })}
           </p>
         )}
-        {discoveryConfigLoaded && (
-          <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
-            <Toggle
-              checked={discoveryEnabled}
-              busy={discoveryLoading}
-              onChange={toggleDiscovery}
-              label={t("fleet.discoveryEnabled")}
-            />
-            <div>
-              <p className="text-body font-medium">{t("fleet.discoveryEnabled")}</p>
-              <p className="text-caption text-muted">{t("fleet.discoveryRestartNote")}</p>
-            </div>
-          </div>
-        )}
 
         {nodesError ? (
           <EmptyState
@@ -248,45 +249,6 @@ export function FleetPage() {
           />
         ) : null}
       </Card>
-
-      <UsteerCard index={1} canManage={canManage} />
-
-      {/* ════ Routers descubiertos ════ */}
-      {!loadingNodes && !nodesError && discoveredError && (
-        <Card index={1} icon={Wifi} iconTone="accent" title={t("fleet.discoveredTitle")}>
-          <EmptyState
-            small
-            illustration={<CloudOff size={24} />}
-            title={t("common.loadError")}
-            action={<Button variant="secondary" size="sm" onClick={loadDiscovered}>{t("common.retry")}</Button>}
-          />
-        </Card>
-      )}
-      {canManage && !loadingNodes && !nodesError && !discoveredError && discovered && discovered.length > 0 && (
-        <Card index={1} icon={Wifi} iconTone="accent" title={t("fleet.discoveredTitle")}>
-          <p className="text-small text-muted mb-3">{t("fleet.discoveredIntro")}</p>
-          <div className="flex flex-col gap-[var(--card-gap)]">
-            {discovered.map((peer, i) => (
-              <article
-                key={peer.id}
-                style={{ "--i": Math.min(i, 7), animationDelay: `${i * 70}ms` } as CSSProperties}
-                className="animate-fade-up rounded-lg border border-border bg-surface p-4 shadow-card flex flex-col sm:flex-row sm:items-center gap-3"
-              >
-                <span className="relative shrink-0">
-                  <IconTile icon={roleIcon(peer.name)} tone="accent" />
-                </span>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-h3 truncate">{peer.name}</h3>
-                  <p className="text-caption text-muted">{peer.address}:{peer.port} · v{peer.version}</p>
-                </div>
-                <Button size="sm" icon={Plus} onClick={() => setToAdopt(peer)}>
-                  {t("fleet.adopt")}
-                </Button>
-              </article>
-            ))}
-          </div>
-        </Card>
-      )}
 
       {/* ════ Grid de tarjetas de equipo (fleet.md §2) ════ */}
       {!loadingNodes && !nodesError && nodes && nodes.length > 0 && (
@@ -318,6 +280,49 @@ export function FleetPage() {
             </button>
           )}
         </div>
+      )}
+
+      <FleetActions canManage={canManage} />
+
+      {/* ════ 3. Roaming + igualar Wi-Fi ════ */}
+      <UsteerCard index={1} canManage={canManage} />
+      <FleetWifiCard index={1} canManage={canManage} />
+
+      {/* ════ 4. Equipos descubiertos no adoptados (al final, en chips) ════ */}
+      {discoveryEnabled && canManage && !loadingNodes && !nodesError && discoveredError && (
+        <Card index={1} icon={Wifi} iconTone="accent" title={t("fleet.discoveredTitle")}>
+          <EmptyState
+            small
+            illustration={<CloudOff size={24} />}
+            title={t("common.loadError")}
+            action={<Button variant="secondary" size="sm" onClick={loadDiscovered}>{t("common.retry")}</Button>}
+          />
+        </Card>
+      )}
+      {discoveryEnabled && canManage && !loadingNodes && !nodesError && !discoveredError && discovered && discovered.length > 0 && (
+        <Card index={1} icon={Wifi} iconTone="accent" title={t("fleet.discoveredTitle")}>
+          <p className="text-small text-muted mb-3">{t("fleet.discoveredIntro")}</p>
+          <div className="flex flex-wrap gap-2">
+            {discovered.map((peer) => {
+              const Icon = roleIcon(peer.name);
+              return (
+                <article
+                  key={peer.id}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-surface pl-3 pr-2 py-1.5 shadow-card"
+                >
+                  <Icon size={16} className="text-accent shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-small font-medium truncate max-w-[180px]">{peer.name}</p>
+                    <p className="text-caption text-muted">{peer.address}:{peer.port} · v{peer.version}</p>
+                  </div>
+                  <Button size="sm" icon={Plus} onClick={() => setToAdopt(peer)}>
+                    {t("fleet.adopt")}
+                  </Button>
+                </article>
+              );
+            })}
+          </div>
+        </Card>
       )}
 
       {/* ════ Enlace sutil a NetPulse (fleet.md §5) ════ */}
