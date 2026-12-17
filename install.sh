@@ -107,17 +107,30 @@ command -v wget >/dev/null 2>&1 || command -v curl >/dev/null 2>&1 \
 # ------------------------------------------------------------ latest tag --
 latest_tag() {
   # Assets carry the version in their names, so the tag must be resolved
-  # first. busybox wget has no -S/header mode, so both paths use the GitHub
-  # API (small JSON, "tag_name" extracted with sed).
+  # first. busybox wget has no -S/header mode, so the first route is the
+  # GitHub API (small JSON, "tag_name" extracted with sed). The API is rate
+  # limited to 60 requests per hour per IP, which a shared CGNAT address
+  # exhausts easily (#1295): when it answers nothing, follow the
+  # releases/latest redirect or read the releases atom feed instead.
   _api="https://api.github.com/repos/${REPO}/releases/latest"
+  _atom="https://github.com/${REPO}/releases.atom"
   _tag=""
   if command -v curl >/dev/null 2>&1; then
     _tag=$(curl -fsSL --connect-timeout 20 "$_api" 2>/dev/null \
       | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -n 1)
+    if [ -z "$_tag" ]; then
+      _tag=$(curl -fsSL --connect-timeout 20 -o /dev/null -w '%{url_effective}' \
+        "https://github.com/${REPO}/releases/latest" 2>/dev/null \
+        | sed -n 's|.*/releases/tag/\(v[0-9][^/]*\).*|\1|p' | head -n 1)
+    fi
   fi
   if [ -z "$_tag" ] && command -v wget >/dev/null 2>&1; then
     _tag=$(wget -q -T 30 -O - "$_api" 2>/dev/null \
       | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -n 1)
+    if [ -z "$_tag" ]; then
+      _tag=$(wget -q -T 30 -O - "$_atom" 2>/dev/null \
+        | sed -n 's|.*releases/tag/\(v[0-9][^"]*\)".*|\1|p' | head -n 1)
+    fi
   fi
   echo "$_tag"
 }
