@@ -17,5 +17,5 @@ export { SegmentedControl, type Segment } from "./SegmentedControl";
 export { ThemeToggle, LangToggle, DensityToggle, useDensity, useLang, PrivacyToggle, usePrivacy } from "./controls";
 export { AdvancedDisclosure } from "./AdvancedDisclosure";
 export { Button } from "./Button";
-export { Field, Input } from "./Field";
+export { Field, Input, Select } from "./Field";
 export { KeyValue, type KVItem } from "./KeyValue";

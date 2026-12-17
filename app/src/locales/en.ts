@@ -804,6 +804,10 @@ export default {
       title: "Estado de la red de itinerancia",
       body: "Comprueba lo que hace falta para que los equipos se pasen clientes entre ellos: que se vean por la misma red, que tengan la itinerancia en marcha y que compartan los ajustes. El gateway es la referencia; si un equipo se desvía, puedes igualarlo.",
     },
+    phones: {
+      title: "Paired phones",
+      body: "Each paired phone signs in with its own token instead of the router password. A read-only token cannot change anything; an owner token acts like the panel session. The pairing link or QR carries the token and is shown only once: if it is lost, revoke it and create another. NetGrip Mobile is the native Android app (Kotlin and Compose) for carrying your NetGrip routers on the phone.",
+    },
     apps: {
       title: "Features and apps",
       body: "A short catalog of services the panel can drive: installing one brings its packages and adds its page. This is the shortlist worth having at hand, not the whole feed.",
@@ -2768,7 +2772,8 @@ export default {
   },
   phones: {
     title: "Paired phones",
-    help: "The router can give each phone its own token instead of the password. A read-only token cannot change anything; an owner token acts like the panel session. The pairing link carries the token and is shown once.",
+    intro: "NetGrip Mobile is the native Android app for carrying your NetGrip routers on the phone: status, traffic, clients, Wi-Fi, fleet and settings, connecting with each phone's own token instead of the router password.",
+    webLink: "See NetGrip Mobile",
     count_one: "{{count}} phone",
     count_other: "{{count}} phones",
     add: "Add a phone",
@@ -3992,6 +3997,14 @@ export default {
         title: "SNMP (net-snmp)",
         desc: "The standard network monitoring protocol. Needed if you want systems like NetPulse or OpenNMS to read this device over SNMP.",
       },
+      mwan3: {
+        title: "MultiWAN (mwan3)",
+        desc: "Several internet connections with failover and load sharing.",
+      },
+      travelmate: {
+        title: "Travelmate repeater",
+        desc: "Connects the router to another Wi-Fi and shares that link, with captive portal support and fallback to the good uplink.",
+      },
     },
     done: {
       title: "All set",
@@ -4045,6 +4058,7 @@ export default {
     enabled: "Agent enabled",
     server: "NetPulse server",
     slug: "Device slug",
+    edit: "Edit",
     token: "Token",
     tokenSet: "Token stored; kept if left empty",
     interval: "Push interval",

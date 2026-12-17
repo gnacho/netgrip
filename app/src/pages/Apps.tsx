@@ -178,8 +178,8 @@ export function AppsPage() {
                 {!pkg.installed && (
                   <Button
                     size="sm"
-                    variant="primary"
-                    className="w-full"
+                    variant="secondary"
+                    className="self-start"
                     loading={catalogBusy === pkg.id || running}
                     disabled={unavailable}
                     onClick={() => void installCatalog(pkg)}

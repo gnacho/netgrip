@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, Bot, Radio, Webhook } from "lucide-react";
+import { Bell, Bot, Mail, Radio, Webhook } from "lucide-react";
 import { Card, Pill } from "../ui";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { TelegramSettings } from "./TelegramSettings";
 import { NtfySettings } from "./NtfySettings";
 import { MQTTSettings } from "./MQTTSettings";
 import { MCPSettings } from "./MCPSettings";
+import { EmailSettings } from "./AuditEmailCards";
 
 type Channel = boolean | undefined;
 
@@ -21,6 +22,7 @@ export function IntegrationsCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
   const [telegram, setTelegram] = useState<Channel>();
   const [ntfy, setNtfy] = useState<Channel>();
+  const [email, setEmail] = useState<Channel>();
   const [mqtt, setMqtt] = useState<{ enabled: Channel; connected: Channel }>({ enabled: undefined, connected: undefined });
   const [mqttOpen, setMqttOpen] = useState(false);
   const [mcp, setMcp] = useState<Channel>();
@@ -44,6 +46,9 @@ export function IntegrationsCard({ index = 0 }: { index?: number }) {
         </CollapsibleSection>
         <CollapsibleSection icon={Bell} title={t("ntfy.title")} status={pill(ntfy)}>
           <NtfySettings onStatus={setNtfy} />
+        </CollapsibleSection>
+        <CollapsibleSection icon={Mail} title={t("email.title")} status={pill(email)}>
+          <EmailSettings onStatus={setEmail} />
         </CollapsibleSection>
         <CollapsibleSection icon={Radio} title={t("mqtt.title")} status={mqttPill}
           onOpenChange={setMqttOpen}>

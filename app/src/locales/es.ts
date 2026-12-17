@@ -804,6 +804,10 @@ export default {
       title: "Estado de la red de itinerancia",
       body: "Comprueba lo que hace falta para que los equipos se pasen clientes entre ellos: que se vean por la misma red, que tengan la itinerancia en marcha y que compartan los ajustes. El gateway es la referencia. Si un equipo se desvía, puedes igualarlo.",
     },
+    phones: {
+      title: "Móviles emparejados",
+      body: "Cada móvil emparejado accede con su propio token en vez de la contraseña del router. Uno de solo lectura no puede cambiar nada; uno de propietario actúa como la sesión del panel. El enlace o QR de emparejamiento lleva el token dentro y solo se muestra una vez: si se pierde, se revoca y se crea otro. NetGrip Mobile es la app nativa de Android (Kotlin y Compose) para llevar tus routers NetGrip en el móvil.",
+    },
     apps: {
       title: "Funciones y apps",
       body: "Un catálogo corto de servicios que el panel sabe manejar: al instalar uno se traen sus paquetes y aparece su página. Es lo que merece la pena tener a mano, no todo el feed.",
@@ -2766,7 +2770,8 @@ export default {
   },
   phones: {
     title: "Móviles emparejados",
-    help: "El router puede dar un token a cada móvil en vez de la contraseña. Un token de solo lectura no puede cambiar nada; el de propietario manda como la sesión del panel. El enlace de emparejamiento lleva el token dentro y se muestra una sola vez.",
+    intro: "NetGrip Mobile es la app nativa de Android para llevar tus routers NetGrip en el móvil: estado, tráfico, clientes, Wi-Fi, flota y ajustes, conectando con el token de cada móvil en vez de con la contraseña del router.",
+    webLink: "Ver NetGrip Mobile",
     count_one: "{{count}} móvil",
     count_other: "{{count}} móviles",
     add: "Añadir un móvil",
@@ -3990,6 +3995,14 @@ export default {
         title: "SNMP (net-snmp)",
         desc: "El protocolo estándar de monitorización de red. Necesario si quieres que sistemas como NetPulse u OpenNMS lean este equipo por SNMP.",
       },
+      mwan3: {
+        title: "MultiWAN (mwan3)",
+        desc: "Varias conexiones a Internet con failover y reparto de tráfico.",
+      },
+      travelmate: {
+        title: "Repetidor de viaje (travelmate)",
+        desc: "Conecta el router a otra Wi-Fi y reparte esa conexión, con portal cautivo y vuelta al enlace bueno.",
+      },
     },
     done: {
       title: "Todo listo",
@@ -4043,6 +4056,7 @@ export default {
     enabled: "Agente activo",
     server: "Servidor NetPulse",
     slug: "Slug del equipo",
+    edit: "Editar",
     token: "Token",
     tokenSet: "Token guardado; se conserva si lo dejas vacío",
     interval: "Intervalo de envío",

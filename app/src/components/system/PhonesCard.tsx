@@ -110,13 +110,24 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
         title={t("phones.title")}
         icon={Smartphone}
         status={tokens ? <Pill tone={count > 0 ? "accent" : "muted"}>{t("phones.count", { count })}</Pill> : undefined}
-        help={t("phones.help")}
+        help="phones"
         action={
           <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
             {t("phones.add")}
           </Button>
         }
       >
+        <p className="mb-3 text-small text-muted">
+          {t("phones.intro")}{" "}
+          <a
+            href="https://netgrip.cloudless.club/#android"
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent hover:text-accent-hover underline ring-focus"
+          >
+            {t("phones.webLink")}
+          </a>
+        </p>
         {loadError ? (
           <p className="text-sm text-danger">{t("common.loadError")}</p>
         ) : tokens === undefined ? (
