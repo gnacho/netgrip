@@ -873,6 +873,19 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 	return nil, false, nil
 }
 
+// cableBlockSetOps is the firewall REJECT rule that blocks one wired client.
+// src is every zone so clients on the guest network are blocked too (#1289).
+func cableBlockSetOps(mac string) []executor.Op {
+	base := "firewall.netgrip_block_" + strings.ReplaceAll(mac, ":", "")
+	return []executor.Op{
+		executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-block-" + mac}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".src", "*"}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
+	}
+}
+
 func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
 	invalidateClients()
 	if !executor.ServiceEnabled("firewall") {
@@ -890,13 +903,7 @@ func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
 	base := "firewall." + section
 	var ops []executor.Op
 	if blocked {
-		ops = append(ops,
-			executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-block-" + mac}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".src", "lan"}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
-		)
+		ops = append(ops, cableBlockSetOps(mac)...)
 	} else if uciSectionExists(base) {
 		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base}})
 	}
