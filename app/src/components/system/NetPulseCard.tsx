@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, Server } from "lucide-react";
+import { Activity, Pencil, Server } from "lucide-react";
 import { api } from "../../api";
 import type { NetPulseState } from "../../types";
 import { relTime } from "./NetPulseStatus";
-import { Button, Card, Field, SettingRow, StatusDot, useToast } from "../ui";
+import { Button, Card, Field, KeyValue, SettingRow, StatusDot, useToast } from "../ui";
 
 const STATUS_POLL_MS = 10_000;
 
@@ -16,6 +16,7 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
   const { push } = useToast();
   const [state, setState] = useState<NetPulseState>();
+  const [editing, setEditing] = useState(false);
   const [server, setServer] = useState("");
   const [slug, setSlug] = useState("");
   const [token, setToken] = useState("");
@@ -44,6 +45,24 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
 
   }, []);
 
+  const startEdit = () => {
+    if (state) {
+      setServer(state.server);
+      setSlug(state.slug);
+      setIntervalValue(state.interval ?? "");
+      setEnabled(state.enabled);
+    }
+    setToken("");
+    setServerFp("");
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setToken("");
+    setServerFp("");
+    setEditing(false);
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -51,6 +70,7 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
       setState(s);
       setToken("");
       setServerFp("");
+      setEditing(false);
       push({ tone: "ok", text: t("netpulse.saved") });
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
@@ -67,92 +87,133 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
       ? t("netpulse.pushOk", { time: relTime(status.lastPush, t) })
       : t("netpulse.pushFail", { time: relTime(status.lastPush, t) });
 
+  const configured = !!state?.configured;
+  const showForm = !configured || editing;
+
+  const restart = async () => {
+    setRestarting(true);
+    try {
+      await api.restartAgent();
+      push({ tone: "ok", text: t("netpulse.restartDone") });
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setRestarting(false);
+    }
+  };
+
   return (
     <Card index={index} title={t("netpulse.title")} icon={Activity}>
-      <SettingRow
-        title={t("netpulse.enabled")}
-        description={t("netpulse.description")}
-        checked={enabled}
-        onChange={setEnabled}
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
-        <Field
-          label={t("netpulse.server")}
-          icon={Server}
-          inputProps={{
-            mono: true, value: server, placeholder: "http://192.168.1.226:3000",
-            onChange: (e) => setServer(e.target.value),
-          }}
-        />
-        <Field
-          label={t("netpulse.slug")}
-          inputProps={{
-            mono: true, value: slug, placeholder: "patio",
-            onChange: (e) => setSlug(e.target.value),
-          }}
-        />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-        <Field
-          label={t("netpulse.token")}
-          hint={state?.configured ? t("netpulse.tokenSet") : undefined}
-          inputProps={{
-            type: "password", mono: true, value: token, autoComplete: "new-password",
-            placeholder: state?.configured ? "········" : "64 hex",
-            onChange: (e) => setToken(e.target.value),
-          }}
-        />
-        <div className="flex items-end pb-1">
+      {!showForm && state ? (
+        <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <StatusDot tone={dotTone} live={!!status?.running} label={statusText} />
             <span className="text-small truncate">{statusText}</span>
           </div>
+          <KeyValue
+            items={[
+              { label: t("netpulse.server"), value: state.server, mono: true },
+              { label: t("netpulse.slug"), value: state.slug, mono: true },
+              { label: t("netpulse.interval"), value: state.interval || "30s", mono: true },
+            ]}
+          />
+          {status?.lastError && (
+            <p className="text-caption text-danger truncate" title={status.lastError}>
+              {status.lastError}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button variant="secondary" icon={Pencil} onClick={startEdit}>
+              {t("netpulse.edit")}
+            </Button>
+            <Button variant="secondary" onClick={restart} loading={restarting}>
+              {t("netpulse.restartAgent")}
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-        <Field
-          label={t("netpulse.interval")}
-          hint={t("netpulse.intervalHint")}
-          inputProps={{
-            mono: true, value: interval, placeholder: "30s",
-            onChange: (e) => setIntervalValue(e.target.value),
-          }}
-        />
-        <Field
-          label={t("netpulse.serverFp")}
-          hint={t("netpulse.serverFpHint")}
-          inputProps={{
-            mono: true, value: serverFp, autoComplete: "off",
-            placeholder: state?.configured ? "········" : "",
-            onChange: (e) => setServerFp(e.target.value),
-          }}
-        />
-      </div>
-      {status?.lastError && (
-        <p className="text-caption text-danger mt-2 truncate" title={status.lastError}>
-          {status.lastError}
-        </p>
-      )}
+      ) : (
+        <>
+          <SettingRow
+            title={t("netpulse.enabled")}
+            description={t("netpulse.description")}
+            checked={enabled}
+            onChange={setEnabled}
+          />
 
-      <div className="flex gap-2 mt-4">
-        <Button onClick={save} loading={saving} disabled={!server || !slug || (enabled && !state?.configured && !token)}>
-          {t("netpulse.save")}
-        </Button>
-        <Button variant="secondary" onClick={async () => {
-          setRestarting(true);
-          try {
-            await api.restartAgent();
-            push({ tone: "ok", text: t("netpulse.restartDone") });
-          } catch (e) {
-            push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
-          } finally {
-            setRestarting(false);
-          }
-        }} loading={restarting}>
-          {t("netpulse.restartAgent")}
-        </Button>
-      </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+            <Field
+              label={t("netpulse.server")}
+              icon={Server}
+              inputProps={{
+                mono: true, value: server, placeholder: "http://192.168.1.226:3000",
+                onChange: (e) => setServer(e.target.value),
+              }}
+            />
+            <Field
+              label={t("netpulse.slug")}
+              inputProps={{
+                mono: true, value: slug, placeholder: "patio",
+                onChange: (e) => setSlug(e.target.value),
+              }}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            <Field
+              label={t("netpulse.token")}
+              hint={configured ? t("netpulse.tokenSet") : undefined}
+              inputProps={{
+                type: "password", mono: true, value: token, autoComplete: "new-password",
+                placeholder: configured ? "········" : "64 hex",
+                onChange: (e) => setToken(e.target.value),
+              }}
+            />
+            <div className="flex items-end pb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <StatusDot tone={dotTone} live={!!status?.running} label={statusText} />
+                <span className="text-small truncate">{statusText}</span>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            <Field
+              label={t("netpulse.interval")}
+              hint={t("netpulse.intervalHint")}
+              inputProps={{
+                mono: true, value: interval, placeholder: "30s",
+                onChange: (e) => setIntervalValue(e.target.value),
+              }}
+            />
+            <Field
+              label={t("netpulse.serverFp")}
+              hint={t("netpulse.serverFpHint")}
+              inputProps={{
+                mono: true, value: serverFp, autoComplete: "off",
+                placeholder: configured ? "········" : "",
+                onChange: (e) => setServerFp(e.target.value),
+              }}
+            />
+          </div>
+          {status?.lastError && (
+            <p className="text-caption text-danger mt-2 truncate" title={status.lastError}>
+              {status.lastError}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2 mt-4">
+            <Button onClick={save} loading={saving} disabled={!server || !slug || (enabled && !configured && !token)}>
+              {t("netpulse.save")}
+            </Button>
+            {configured && (
+              <Button variant="ghost" onClick={cancelEdit} disabled={saving}>
+                {t("common.cancel")}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={restart} loading={restarting}>
+              {t("netpulse.restartAgent")}
+            </Button>
+          </div>
+        </>
+      )}
     </Card>
   );
 }

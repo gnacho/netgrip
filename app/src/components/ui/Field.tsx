@@ -1,5 +1,5 @@
-import { useState, type InputHTMLAttributes } from "react";
-import { Eye, EyeOff, type LucideIcon } from "lucide-react";
+import { useState, type InputHTMLAttributes, type SelectHTMLAttributes } from "react";
+import { ChevronDown, Eye, EyeOff, type LucideIcon } from "lucide-react";
 import { HelpTip } from "./HelpTip";
 
 /**
@@ -52,6 +52,32 @@ export function Input({ mono = false, error = false, icon: Icon, type = "text", 
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       )}
+    </span>
+  );
+}
+
+/**
+ * Select with the panel style: same filled surface and 10px radius as Input,
+ * native menu kept for accessibility but no native chrome (the browser arrow
+ * and bevel are what made the auto-update controls look foreign).
+ */
+export function Select({ className = "", children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={`relative inline-block ${className}`}>
+      <select
+        {...rest}
+        className="h-[var(--input-h)] w-full appearance-none rounded-[10px] border border-transparent bg-fill pl-3 pr-8 text-small outline-none
+          transition-[background-color,border-color,box-shadow] duration-[var(--dur-fast)]
+          disabled:opacity-60 disabled:cursor-not-allowed
+          hover:border-border-strong focus:bg-surface focus:shadow-[0_0_0_2px_var(--color-accent)]"
+      >
+        {children}
+      </select>
+      <ChevronDown
+        size={14}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint"
+      />
     </span>
   );
 }

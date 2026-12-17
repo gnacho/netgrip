@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download } from "lucide-react";
 import { api } from "../../api";
 import type { Board, SysUpdateSchedule, UpdateCheck } from "../../types";
-import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, SkeletonRows, Toggle, useToast } from "../ui";
+import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, Select, SkeletonRows, Toggle, useToast } from "../ui";
 import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 
@@ -155,8 +155,8 @@ export function UpdateCard({ board, update, onChange }: {
                 </span>
                 {sched.config.enabled && (
                   <>
-                    <select
-                      className="rounded-lg border bg-elevated px-2 py-1 text-small"
+                    <Select
+                      className="min-w-24"
                       aria-label={t("selfupdate.interval")}
                       value={sched.config.intervalHours <= 24 ? 24 : 168}
                       disabled={schedSaving}
@@ -164,9 +164,9 @@ export function UpdateCard({ board, update, onChange }: {
                     >
                       <option value={24}>{t("selfupdate.daily")}</option>
                       <option value={168}>{t("selfupdate.weekly")}</option>
-                    </select>
-                    <select
-                      className="rounded-lg border bg-elevated px-2 py-1 text-small"
+                    </Select>
+                    <Select
+                      className="min-w-20"
                       aria-label={t("selfupdate.window")}
                       value={sched.config.windowStart}
                       disabled={schedSaving}
@@ -179,7 +179,7 @@ export function UpdateCard({ board, update, onChange }: {
                       {Array.from({ length: 24 }, (_, h) => (
                         <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
                       ))}
-                    </select>
+                    </Select>
                   </>
                 )}
                 <Toggle

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Mail, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { api } from "../../api";
 import type { AuditEntry, EmailSettings } from "../../types";
 import { Button, Card, Field, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../ui";
@@ -68,7 +68,7 @@ export function AuditCard({ index = 0 }: { index?: number }) {
  * Avisos por email (#963). La contrasena es de escritura unica: el router dice
  * si hay una guardada y nunca la devuelve.
  */
-export function EmailCard({ index = 0 }: { index?: number }) {
+export function EmailSettings({ onStatus }: { onStatus?: (enabled: boolean) => void }) {
   const { t } = useTranslation();
   const { push } = useToast();
   const [cfg, setCfg] = useState<EmailSettings>();
@@ -78,11 +78,13 @@ export function EmailCard({ index = 0 }: { index?: number }) {
 
   const load = useCallback(async () => {
     try {
-      setCfg(await api.email());
+      const loaded = await api.email();
+      setCfg(loaded);
+      onStatus?.(loaded.enabled);
     } catch {
       setError(t("common.loadError"));
     }
-  }, [t]);
+  }, [t, onStatus]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -96,6 +98,7 @@ export function EmailCard({ index = 0 }: { index?: number }) {
     try {
       const saved = await api.setEmail({ ...cfg, password });
       setCfg(saved);
+      onStatus?.(saved.enabled);
       setPassword("");
       push({ tone: "ok", text: t("email.saved") });
     } catch (err) {
@@ -118,12 +121,11 @@ export function EmailCard({ index = 0 }: { index?: number }) {
     }
   };
 
+  if (!cfg) return <SkeletonRows rows={3} />;
+
   return (
-    <Card index={index} title={t("email.title")} icon={Mail} help={t("email.help")}>
-      {!cfg ? (
-        <SkeletonRows rows={3} />
-      ) : (
         <form onSubmit={save} className="flex flex-col gap-3">
+          <p className="text-caption text-muted">{t("email.help")}</p>
           <div className="flex items-center justify-between">
             <span className="text-sm">{t("email.enabled")}</span>
             <Toggle checked={cfg.enabled} onChange={(v) => patch({ enabled: v })} label={t("email.enabled")} />
@@ -183,7 +185,5 @@ export function EmailCard({ index = 0 }: { index?: number }) {
             <Button type="submit" disabled={busy}>{t("common.save")}</Button>
           </div>
         </form>
-      )}
-    </Card>
   );
 }

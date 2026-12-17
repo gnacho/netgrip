@@ -4,7 +4,7 @@ import { useMode } from "../hooks/useMode";
 import { SegmentedControl } from "../components/ui";
 import { SecurityCard } from "../components/system/SecurityCard";
 import { PhonesCard } from "../components/system/PhonesCard";
-import { AuditCard, EmailCard } from "../components/system/AuditEmailCards";
+import { AuditCard } from "../components/system/AuditEmailCards";
 import { ChangesCard } from "../components/system/ChangesCard";
 import { CapabilitiesCard } from "../components/system/CapabilitiesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
@@ -113,7 +113,6 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             {isRouter && <RemoteAccessCard index={1} />}
             <SecurityCard index={2} onLogout={onLogout} />
             <PhonesCard index={3} />
-            <EmailCard index={4} />
             <AuditCard index={5} />
             <CapabilitiesCard index={6} />
         </section>
@@ -131,6 +130,8 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             {/* #500: "Nombre local" (mDNS) vive aquí, también en APs; en
                 switches gestionados no aplica. */}
             {canSwitchMode && <MdnsCard probe={mdnsProbe} onChange={setMdnsProbe} index={3} />}
+            {/* Las luces del equipo son del dispositivo, no de actualizaciones (#1309). */}
+            <LedsPage />
             <ConfigBackupCard index={4} />
             {/* Historial de cambios del propio panel, con deshacer (#1223). */}
             <ChangesCard index={8} />
@@ -150,7 +151,6 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             <SelfUpdateCard index={1} />
             <ApkTrustCard index={2} />
             <ReleaseSupportCard index={9} />
-            <LedsPage />
             <UpdateCard
               board={board}
               update={update}
