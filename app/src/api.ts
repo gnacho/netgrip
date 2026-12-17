@@ -489,7 +489,7 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(edit),
     }),
-  setWifiRadio: (edit: { radio: string; channel?: string; htmode?: string; txpower?: number; confirm?: boolean }) =>
+  setWifiRadio: (edit: { radio: string; channel?: string; htmode?: string; txpower?: number; country?: string; confirm?: boolean }) =>
     request<import("./types").ModuleResult<import("./types").WirelessRadio>>("/api/wifi/radio", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

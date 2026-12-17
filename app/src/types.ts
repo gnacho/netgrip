@@ -156,6 +156,7 @@ export interface WirelessRadio {
   channel: string;
   htmode: string;
   txpower: number;
+  country?: string;
   interfaces: WirelessInterface[];
 }
 
