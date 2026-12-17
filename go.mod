@@ -3,7 +3,7 @@ module github.com/gnacho/netgrip
 go 1.26.0
 
 require (
-	github.com/gnacho/netpulse/agent v1.5.7
+	github.com/gnacho/netpulse/agent v1.5.8-0.20261217111350-824720e1eb8b
 	gopkg.in/yaml.v3 v3.0.1
 )
 
