@@ -4266,6 +4266,7 @@ export default {
     online: "Online",
     updateAvailable: "update available",
     addNode: "Add device",
+    readOnlyNote: "This fleet is managed by the gateway ({{gateway}}). Every member sees the others here, but only the gateway can add, remove or change them.",
     checkAll: "Check All",
     checking: "Checking...",
     check: "Check",

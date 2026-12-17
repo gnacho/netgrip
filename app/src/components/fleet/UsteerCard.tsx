@@ -7,7 +7,7 @@ import { fleetProblemKey } from "../../lib/fleetProblem";
 import { Button, Card, ConfirmDialog, HelpTip, Pill, Skeleton, useToast } from "../ui";
 
 /** #935: estado de usteer en la flota y ajustes comunes con rollback. */
-export function UsteerCard({ index = 0 }: { index?: number }) {
+export function UsteerCard({ index = 0, canManage = true }: { index?: number; canManage?: boolean }) {
   const { t } = useTranslation();
   const toast = useToast();
   const [report, setReport] = useState<UsteerFleetReport>();
@@ -150,7 +150,7 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
                             suggested: node.suggested_address ?? "",
                           })}
                         </p>
-                        {node.suggested_address && (
+                        {canManage && node.suggested_address && (
                           <Button
                             size="sm"
                             variant="secondary"
@@ -182,6 +182,7 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
             </div>
           )}
 
+          {canManage && (
           <div className="mt-4 border-t border-border/60 pt-3">
             <p className="text-small text-muted">{t("fleet.usteerEditElsewhere")}</p>
             <a href="#/wifi" className="mt-1 inline-flex items-center gap-1 text-small text-accent ring-focus hover:underline">
@@ -204,6 +205,7 @@ export function UsteerCard({ index = 0 }: { index?: number }) {
               </div>
             )}
           </div>
+          )}
         </>
       )}
 
