@@ -525,9 +525,18 @@ func wifiCountryRadios() []wifiCountryRadio {
 		return nil
 	}
 	secs := parseUCIShow(string(show), "wireless")
+	inUse := map[string]bool{}
+	for _, s := range secs {
+		if s.Type != "wifi-iface" || s.Option("disabled") == "1" {
+			continue
+		}
+		if dev := s.Option("device"); dev != "" {
+			inUse[dev] = true
+		}
+	}
 	out := []wifiCountryRadio{}
 	for name, s := range secs {
-		if s.Type != "wifi-device" {
+		if s.Type != "wifi-device" || s.Option("disabled") == "1" || !inUse[name] {
 			continue
 		}
 		out = append(out, wifiCountryRadio{
