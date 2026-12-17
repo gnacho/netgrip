@@ -12,7 +12,7 @@ import (
 //
 // Renaming the network you are connected to, changing its key or turning off
 // the radio you are on, drops every client on it, including the panel tab
-// that is about to press Save. NetGrip already arms a 120 s revert window for
+// that is about to press Save. NetGrip already arms a 30 s revert window for
 // a change that leaves nobody able to confirm it, so the change is not lost;
 // what was missing is saying so before the button is pressed, instead of
 // after the page goes blank.
