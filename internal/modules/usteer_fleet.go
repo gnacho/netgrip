@@ -286,7 +286,7 @@ func fetchUsteerPeer(node FleetNode) UsteerFleetNode {
 		Name:    node.Name,
 		Address: node.Address,
 	}
-	client, base, err := fleetLogin(node.Address, node.Password, 6*time.Second)
+	client, base, err := fleetPeerClient(node, 6*time.Second)
 	if err != nil {
 		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()

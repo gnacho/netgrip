@@ -136,7 +136,7 @@ func dropGhostWiredClients(nodes []TopologyFleetNode) {
 // the map cannot be built until it is updated.
 func fetchTopologyPeer(n FleetNode) TopologyFleetNode {
 	status := TopologyFleetNode{ID: n.ID, Name: n.Name, Address: n.Address}
-	client, base, err := fleetLogin(n.Address, n.Password, 6*time.Second)
+	client, base, err := fleetPeerClient(n, 6*time.Second)
 	if err != nil {
 		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()

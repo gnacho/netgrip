@@ -44,6 +44,8 @@ export function FleetPage() {
   const { t } = useTranslation();
   const toast = useToast();
   const [nodes, setNodes] = useState<FleetNodeStatus[]>();
+  const [canManage, setCanManage] = useState(true);
+  const [managedBy, setManagedBy] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveredFleetPeer[]>();
   const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(true);
   const [nodesError, setNodesError] = useState(false);
@@ -62,6 +64,8 @@ export function FleetPage() {
     try {
       const data = await api.fleet();
       setNodes(data.nodes ?? []);
+      setCanManage(data.can_manage !== false);
+      setManagedBy(data.managed_by ?? "");
       return data.nodes ?? [];
     } catch {
       setNodesError(true);
@@ -178,7 +182,7 @@ export function FleetPage() {
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
-      <FleetActions />
+      <FleetActions canManage={canManage} />
       {/* ════ Cabecera: Tu red NetGrip (fleet.md §1) ════ */}
       <Card
         index={0}
@@ -195,12 +199,19 @@ export function FleetPage() {
             >
               {checkingAll ? t("fleet.checking") : t("fleet.checkAll")}
             </Button>
-            <Button size="sm" icon={Plus} onClick={() => setShowAdd(true)}>
-              {t("fleet.addNode")}
-            </Button>
+            {canManage && (
+              <Button size="sm" icon={Plus} onClick={() => setShowAdd(true)}>
+                {t("fleet.addNode")}
+              </Button>
+            )}
           </div>
         }
       >
+        {!canManage && (
+          <p className="mb-3 rounded-md border border-border bg-surface-2 px-3 py-2 text-caption text-muted">
+            {t("fleet.readOnlyNote", { gateway: managedBy })}
+          </p>
+        )}
         {discoveryConfigLoaded && (
           <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
             <Toggle
@@ -233,12 +244,12 @@ export function FleetPage() {
             illustration={<IlluFleet size={140} />}
             title={t("fleet.emptyTitle")}
             body={t("fleet.emptyBody")}
-            action={<Button icon={Plus} onClick={() => setShowAdd(true)}>{t("fleet.addFirst")}</Button>}
+            action={canManage ? <Button icon={Plus} onClick={() => setShowAdd(true)}>{t("fleet.addFirst")}</Button> : undefined}
           />
         ) : null}
       </Card>
 
-      <UsteerCard index={1} />
+      <UsteerCard index={1} canManage={canManage} />
 
       {/* ════ Routers descubiertos ════ */}
       {!loadingNodes && !nodesError && discoveredError && (
@@ -251,7 +262,7 @@ export function FleetPage() {
           />
         </Card>
       )}
-      {!loadingNodes && !nodesError && !discoveredError && discovered && discovered.length > 0 && (
+      {canManage && !loadingNodes && !nodesError && !discoveredError && discovered && discovered.length > 0 && (
         <Card index={1} icon={Wifi} iconTone="accent" title={t("fleet.discoveredTitle")}>
           <p className="text-small text-muted mb-3">{t("fleet.discoveredIntro")}</p>
           <div className="flex flex-col gap-[var(--card-gap)]">
@@ -289,20 +300,23 @@ export function FleetPage() {
               onChecked={checkedOne}
               onAskUpdate={() => setToUpdate(node)}
               onAskRemove={() => setToRemove(node)}
+              canManage={canManage}
             />
           ))}
           {/* Card punteada "Añadir equipo" */}
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            style={{ "--i": Math.min(nodes.length, 7), animationDelay: `${nodes.length * 70}ms` } as CSSProperties}
-            className="animate-fade-up rounded-lg border border-dashed border-border-strong p-4
-              flex items-center justify-center gap-2 text-muted hover:text-accent hover:border-accent
-              transition-colors duration-[var(--dur-fast)] ring-focus"
-          >
-            <Plus size={20} aria-hidden="true" />
-            <span className="text-body font-medium">{t("fleet.addNode")}</span>
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setShowAdd(true)}
+              style={{ "--i": Math.min(nodes.length, 7), animationDelay: `${nodes.length * 70}ms` } as CSSProperties}
+              className="animate-fade-up rounded-lg border border-dashed border-border-strong p-4
+                flex items-center justify-center gap-2 text-muted hover:text-accent hover:border-accent
+                transition-colors duration-[var(--dur-fast)] ring-focus"
+            >
+              <Plus size={20} aria-hidden="true" />
+              <span className="text-body font-medium">{t("fleet.addNode")}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -361,13 +375,14 @@ export function FleetPage() {
 
 /* ══════════════ Card de equipo (fleet.md §2) ══════════════ */
 
-function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove }: {
+function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove, canManage }: {
   node: FleetNodeStatus;
   index: number;
   checkingAll: boolean;
   onChecked: (n: FleetNodeStatus) => void;
   onAskUpdate: () => void;
   onAskRemove: () => void;
+  canManage: boolean;
 }) {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -482,7 +497,7 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
               suggested: node.suggested_address ?? "",
             })}
           </p>
-          {node.suggested_address && (
+          {node.suggested_address && canManage && (
             <Button
               size="sm"
               variant="secondary"
@@ -513,16 +528,18 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
         <Button variant="ghost" size="sm" icon={RefreshCw} loading={checking} onClick={check} className="max-sm:h-11">
           {t("fleet.check")}
         </Button>
-        {node.update_available && (
+        {canManage && node.update_available && (
           <Button variant="ghost" size="sm" icon={Download} onClick={onAskUpdate} className="max-sm:h-11">
             {t("fleet.update")}
           </Button>
         )}
-        <Button variant="ghost" size="sm" icon={Trash2} onClick={onAskRemove}
-          aria-label={t("fleet.removeTitle", { name: node.name })}
-          className="ml-auto max-sm:h-11">
-          {t("fleet.remove")}
-        </Button>
+        {canManage && (
+          <Button variant="ghost" size="sm" icon={Trash2} onClick={onAskRemove}
+            aria-label={t("fleet.removeTitle", { name: node.name })}
+            className="ml-auto max-sm:h-11">
+            {t("fleet.remove")}
+          </Button>
+        )}
       </div>
     </article>
   );
