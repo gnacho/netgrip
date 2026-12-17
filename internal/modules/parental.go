@@ -372,6 +372,19 @@ func applyParentalWifi(mac string, blocked bool) error {
 	return nil
 }
 
+// parentalCableSetOps is the firewall REJECT rule for one parental block.
+// src is every zone so clients on the guest network are blocked too (#1289).
+func parentalCableSetOps(mac string) []executor.Op {
+	base := "firewall.netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
+	return []executor.Op{
+		executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-parental-" + mac}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".src", "*"}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
+		executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
+	}
+}
+
 // applyParentalCable adds or removes a parental firewall REJECT rule, mirroring
 // setCableBlocked but under the netgrip_parental_ prefix so manual and parental
 // cable blocks never clobber each other.
@@ -391,13 +404,7 @@ func applyParentalCable(mac string, blocked bool) error {
 	base := "firewall." + section
 	var ops []executor.Op
 	if blocked {
-		ops = append(ops,
-			executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-parental-" + mac}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".src", "lan"}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
-		)
+		ops = append(ops, parentalCableSetOps(mac)...)
 	} else if uciSectionExists(base) {
 		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base}})
 	}
