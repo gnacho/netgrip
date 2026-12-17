@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { api } from "../../api";
 import type { SelfUpdateCheck, SelfUpdateSchedule } from "../../types";
-import { Button, Card, HelpTip, Pill, SkeletonRows, Toggle } from "../ui";
+import { Button, Card, HelpTip, Pill, Select, SkeletonRows, Toggle } from "../ui";
 import { SelfUpdateDialog } from "./SelfUpdateDialog";
 
 const fmtTime = (unix: number) =>
@@ -94,8 +94,8 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
               </span>
               {cfg.enabled && (
                 <>
-                  <select
-                    className="rounded-lg border bg-elevated px-2 py-1 text-small"
+                  <Select
+                    className="min-w-24"
                     aria-label={t("selfupdate.interval")}
                     value={cfg.intervalHours <= 24 ? 24 : 168}
                     disabled={saving}
@@ -103,9 +103,9 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
                   >
                     <option value={24}>{t("selfupdate.daily")}</option>
                     <option value={168}>{t("selfupdate.weekly")}</option>
-                  </select>
-                  <select
-                    className="rounded-lg border bg-elevated px-2 py-1 text-small"
+                  </Select>
+                  <Select
+                    className="min-w-20"
                     aria-label={t("selfupdate.window")}
                     value={cfg.windowStart}
                     disabled={saving}
@@ -120,7 +120,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
                         {String(h).padStart(2, "0")}:00
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </>
               )}
               <Toggle

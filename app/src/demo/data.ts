@@ -195,6 +195,8 @@ export const demoOptionalPackages: T.OptionalPackage[] = [
   { id: "tailscale", packages: ["tailscale"], i18n_key: "wizard.packages.tailscale", module: "tailscale", installed: false },
   { id: "adguard", packages: ["adguardhome"], i18n_key: "wizard.packages.adguard", module: "adguard", installed: false },
   { id: "netifyd", packages: ["netifyd"], i18n_key: "wizard.packages.netifyd", module: "netifyd", installed: false, available: false },
+  { id: "mwan3", packages: ["mwan3"], i18n_key: "wizard.packages.mwan3", module: "multiwan", installed: false },
+  { id: "travelmate", packages: ["travelmate"], i18n_key: "wizard.packages.travelmate", module: "repeater", installed: false },
 ];
 
 export const demoIot: T.IoTProbe = {
