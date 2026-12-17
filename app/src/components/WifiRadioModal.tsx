@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Gauge, RadioTower, Waves } from "lucide-react";
+import { Gauge, Globe, RadioTower, Waves } from "lucide-react";
 import { api } from "../api";
 import type { WirelessRadio } from "../types";
 import { ActionBanner, Banner, Button, Field, Input, Modal, Pill } from "./ui";
@@ -32,6 +32,7 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
   const [channel, setChannel] = useState(radio.channel || "auto");
   const [htmode, setHtmode] = useState(radio.htmode || (is5g ? "HE80" : "HE20"));
   const [txpower, setTxpower] = useState(radio.txpower > 0 ? String(radio.txpower) : "");
+  const [country, setCountry] = useState(radio.country ?? "");
   const { phase, detail, busy, run } = useActionCycle();
   const rc = useRollbackConfirm();
 
@@ -43,6 +44,7 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
       channel,
       htmode,
       txpower: txpower ? Number(txpower) : 0,
+      country: country.trim() ? country.trim().toUpperCase() : undefined,
       confirm: true,
     })).then((res) => {
       if (res?.status !== "applied") return;
@@ -86,6 +88,10 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
 
         <Field label={t("wifi.power")} hint={t("wifi.powerHint")}>
           <Input icon={Gauge} mono type="number" value={txpower} onChange={(e) => setTxpower(e.target.value)} placeholder={t("wifi.auto")} />
+        </Field>
+
+        <Field label={t("wifi.country")} hint={t("wifi.countryHint")}>
+          <Input icon={Globe} mono maxLength={2} value={country} onChange={(e) => setCountry(e.target.value)} placeholder="ES" />
         </Field>
 
         <Banner tone="warn">{t("wifi.radioWarn")}</Banner>

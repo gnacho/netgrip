@@ -35,6 +35,30 @@ type RadioEdit struct {
 	Channel string `json:"channel,omitempty"` // e.g. "1", "36", or "auto"
 	Htmode  string `json:"htmode,omitempty"`  // e.g. HE20, HE80, VHT40
 	TxPower int    `json:"txpower,omitempty"` // dBm; 0 = keep current
+	Country string `json:"country,omitempty"` // ISO 3166-1 alpha-2; empty = keep current
+}
+
+// RadioWithCountry is a radio from ubus plus the UCI country set on it.
+type RadioWithCountry struct {
+	ubus.WirelessRadio
+	Country string `json:"country,omitempty"`
+}
+
+// WirelessRadios reads the radios and attaches each one's UCI country.
+func WirelessRadios() ([]RadioWithCountry, error) {
+	radios, err := ubus.DefaultBackend.WirelessStatus()
+	if err != nil {
+		return nil, err
+	}
+	secs := parseUCIShow(uciShowPkg("wireless"), "wireless")
+	out := make([]RadioWithCountry, 0, len(radios))
+	for _, r := range radios {
+		out = append(out, RadioWithCountry{
+			WirelessRadio: r,
+			Country:       secs[r.Name].Option("country"),
+		})
+	}
+	return out, nil
 }
 
 // WifiUI is the state an interface editor needs: current values safe to
@@ -167,6 +191,10 @@ func SetWifi(edit WifiEdit) (*WifiUI, bool, error) {
 			return &WifiUI{}, true, fmt.Errorf("wifi healthcheck failed, rolled back")
 		}
 	}
+	if missing := waitWifiBroadcasting(sections); len(missing) > 0 {
+		rollback()
+		return &WifiUI{}, true, fmt.Errorf("wifi healthcheck failed, not broadcasting: %s, rolled back", strings.Join(missing, ", "))
+	}
 	if uciGet("wireless."+edit.Section+".disabled") == "1" {
 		return wifiUIFIState(edit.Section), false, nil
 	}
@@ -189,6 +217,24 @@ func wifiTargetSections(edit WifiEdit) []string {
 	return out
 }
 
+// radioEditOps is the UCI ops a RadioEdit writes on its radio.
+func radioEditOps(edit RadioEdit) []executor.Op {
+	var ops []executor.Op
+	if edit.Channel != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".channel", edit.Channel}})
+	}
+	if edit.Htmode != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".htmode", edit.Htmode}})
+	}
+	if edit.TxPower > 0 {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".txpower", strconv.Itoa(edit.TxPower)}})
+	}
+	if edit.Country != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".country", edit.Country}})
+	}
+	return ops
+}
+
 // SetWifiRadio applies a RadioEdit (channel/txpower/htmode) to a wireless
 // device with a snapshot of wireless, a reload of that radio, a healthcheck
 // that the radio stays up on the requested channel, and rollback on failure.
@@ -198,6 +244,7 @@ func SetWifiRadio(edit RadioEdit) (*ubus.WirelessRadio, bool, error) {
 	if edit.Radio == "" {
 		return nil, false, fmt.Errorf("radio is required")
 	}
+	edit.Country = strings.ToUpper(strings.TrimSpace(edit.Country))
 	if err := validateRadioEdit(edit); err != nil {
 		return nil, false, err
 	}
@@ -213,16 +260,7 @@ func SetWifiRadio(edit RadioEdit) (*ubus.WirelessRadio, bool, error) {
 		_ = executor.Run(executor.Op{Kind: "wifi_bounce", Args: []string{edit.Radio}})
 	}
 
-	var ops []executor.Op
-	if edit.Channel != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".channel", edit.Channel}})
-	}
-	if edit.Htmode != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".htmode", edit.Htmode}})
-	}
-	if edit.TxPower > 0 {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"wireless." + edit.Radio + ".txpower", strconv.Itoa(edit.TxPower)}})
-	}
+	ops := radioEditOps(edit)
 	if len(ops) == 0 {
 		return nil, false, fmt.Errorf("nothing to change")
 	}
@@ -292,6 +330,112 @@ func iwinfoChannel(info string) (int, bool) {
 	return 0, false
 }
 
+// iwinfoInfoFn runs `iwinfo <if> info`; a var so tests can feed output.
+var iwinfoInfoFn = func(ifname string) (string, error) {
+	out, err := deadlineOutput("iwinfo", ifname, "info")
+	return string(out), err
+}
+
+// wifiBroadcastTries and wifiBroadcastDelay bound the wait for an applied
+// SSID to show up on the air: 20 x 500 ms.
+var (
+	wifiBroadcastTries = 20
+	wifiBroadcastDelay = 500 * time.Millisecond
+)
+
+// iwinfoEssid extracts the ESSID from `iwinfo <if> info` output. Hidden
+// interfaces report "ESSID: unknown", which is returned as "unknown".
+func iwinfoEssid(info string) string {
+	i := strings.Index(info, "ESSID:")
+	if i < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(info[i+len("ESSID:"):])
+	if strings.HasPrefix(rest, `"`) {
+		rest = rest[1:]
+		if j := strings.IndexByte(rest, '"'); j >= 0 {
+			return rest[:j]
+		}
+		return ""
+	}
+	if f := strings.Fields(rest); len(f) > 0 {
+		return f[0]
+	}
+	return ""
+}
+
+// iwinfoBroadcasting reports whether `iwinfo <if> info` shows the interface
+// actually on the air: a real channel and, unless hidden, the expected SSID.
+func iwinfoBroadcasting(info, ssid string, hidden bool) bool {
+	ch, ok := iwinfoChannel(info)
+	if !ok || ch <= 0 {
+		return false
+	}
+	if hidden {
+		return true
+	}
+	return iwinfoEssid(info) == ssid
+}
+
+// missingBroadcast lists the sections whose SSID iwinfo does not show
+// broadcasting. Hidden SSIDs are checked by channel only because iwinfo
+// reports them as unknown.
+func missingBroadcast(probe []WifiUI, sections []string, info func(string) (string, error)) []string {
+	missing := []string{}
+	for _, sec := range sections {
+		var u *WifiUI
+		for i := range probe {
+			if probe[i].Section == sec {
+				u = &probe[i]
+				break
+			}
+		}
+		label := sec
+		if u != nil && u.SSID != "" {
+			label = u.SSID
+		}
+		if u == nil || u.Disabled || u.Ifname == "" {
+			missing = append(missing, label)
+			continue
+		}
+		out, err := info(u.Ifname)
+		if err != nil || !iwinfoBroadcasting(out, u.SSID, u.Hidden) {
+			missing = append(missing, label)
+		}
+	}
+	return missing
+}
+
+// waitWifiBroadcasting waits for every enabled section to be broadcasting per
+// iwinfo and returns the SSIDs (or sections) that are still not on the air.
+func waitWifiBroadcasting(sections []string) []string {
+	targets := []string{}
+	for _, sec := range sections {
+		if uciGet("wireless."+sec+".disabled") != "1" {
+			targets = append(targets, sec)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	var missing []string
+	for i := 0; i < wifiBroadcastTries; i++ {
+		probe, err := ProbeWifiUI()
+		if err == nil {
+			missing = missingBroadcast(probe, targets, iwinfoInfoFn)
+			if len(missing) == 0 {
+				return nil
+			}
+		} else {
+			missing = append([]string{}, targets...)
+		}
+		if i+1 < wifiBroadcastTries {
+			time.Sleep(wifiBroadcastDelay)
+		}
+	}
+	return missing
+}
+
 // validateRadioEdit checks the radio is set, something is changed, the
 // channel numeric/auto and the htmode token (HE/VHT/HT + 20/40/80/160),
 // keeping it permissive across bands.
@@ -299,8 +443,11 @@ func validateRadioEdit(edit RadioEdit) error {
 	if edit.Radio == "" {
 		return fmt.Errorf("radio is required")
 	}
-	if edit.Channel == "" && edit.Htmode == "" && edit.TxPower == 0 {
+	if edit.Channel == "" && edit.Htmode == "" && edit.TxPower == 0 && edit.Country == "" {
 		return fmt.Errorf("nothing to change")
+	}
+	if edit.Country != "" && !regexp.MustCompile(`^[A-Z]{2}$`).MatchString(edit.Country) {
+		return fmt.Errorf("invalid country code: %q (two letters, e.g. ES)", edit.Country)
 	}
 	if edit.Channel != "" && edit.Channel != "auto" {
 		if _, err := strconv.Atoi(edit.Channel); err != nil {

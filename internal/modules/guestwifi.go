@@ -126,6 +126,12 @@ func SetGuest(cfg GuestConfig) (*GuestProbe, bool, error) {
 		rollback()
 		return ProbeGuest(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
 	}
+	if cfg.Enabled {
+		if missing := waitWifiBroadcasting(guestSections()); len(missing) > 0 {
+			rollback()
+			return ProbeGuest(), true, fmt.Errorf("healthcheck failed, not broadcasting: %s, rolled back", strings.Join(missing, ", "))
+		}
+	}
 	return ProbeGuest(), false, nil
 }
 

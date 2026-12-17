@@ -7,6 +7,7 @@ import (
 	"net"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -509,6 +510,80 @@ func fleetRoamingCheck() (SelfTestCheck, bool) {
 	return SelfTestCheck{Key: "fleet_roaming", OK: true, Detail: "every node matches this router"}, true
 }
 
+// wifiCountryRadio is the radio data the Wi-Fi country check needs.
+type wifiCountryRadio struct {
+	Radio   string
+	Band    string
+	Channel string
+	Country string
+}
+
+// wifiCountryRadios reads the wifi-device sections from UCI, sorted by name.
+func wifiCountryRadios() []wifiCountryRadio {
+	show, err := uciExec("show", "wireless")
+	if err != nil {
+		return nil
+	}
+	secs := parseUCIShow(string(show), "wireless")
+	out := []wifiCountryRadio{}
+	for name, s := range secs {
+		if s.Type != "wifi-device" {
+			continue
+		}
+		out = append(out, wifiCountryRadio{
+			Radio:   name,
+			Band:    s.Option("band"),
+			Channel: s.Option("channel"),
+			Country: strings.TrimSpace(s.Option("country")),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Radio < out[j].Radio })
+	return out
+}
+
+// wifiCountryRestrictedChannel reports whether a 5 GHz channel is one the
+// world regulatory domain refuses (above 48: 52-177), so the radio cannot
+// start until a country is set.
+func wifiCountryRestrictedChannel(band, channel string) (int, bool) {
+	if band != "5g" {
+		return 0, false
+	}
+	ch, err := strconv.Atoi(channel)
+	if err != nil || ch <= 48 {
+		return 0, false
+	}
+	return ch, true
+}
+
+// wifiCountryCheckFor turns the radios into one selftest row. A missing
+// country on a 5 GHz radio whose channel will not start without it is a
+// failure; a missing country anywhere else is a warning (info). No radios
+// means no row.
+func wifiCountryCheckFor(radios []wifiCountryRadio) (SelfTestCheck, bool) {
+	if len(radios) == 0 {
+		return SelfTestCheck{}, false
+	}
+	var critical, missing, set []string
+	for _, r := range radios {
+		if r.Country == "" {
+			if ch, restricted := wifiCountryRestrictedChannel(r.Band, r.Channel); restricted {
+				critical = append(critical, fmt.Sprintf("%s uses 5 GHz channel %d with no country set: the radio cannot start", r.Radio, ch))
+			} else {
+				missing = append(missing, r.Radio)
+			}
+			continue
+		}
+		set = append(set, r.Radio+"="+r.Country)
+	}
+	switch {
+	case len(critical) > 0:
+		return SelfTestCheck{Key: "wifi_country", OK: false, Detail: strings.Join(critical, "; ")}, true
+	case len(missing) > 0:
+		return SelfTestCheck{Key: "wifi_country", OK: false, Info: true, Detail: "no Wi-Fi country set on " + strings.Join(missing, ", ") + ": 5 GHz channels above 48 will not start"}, true
+	}
+	return SelfTestCheck{Key: "wifi_country", OK: true, Detail: "country set: " + strings.Join(set, ", ")}, true
+}
+
 // RunSelfTest reports gateway reachability, WAN up, DNS resolution and NTP in
 // one green/red summary, plus tool availability. On AP mode the WAN/gateway
 // checks report their honest state (no WAN interface).
@@ -575,6 +650,9 @@ func RunSelfTest() *SelfTestResult {
 	}
 	if roaming, ok := fleetRoamingCheck(); ok {
 		res.Checks = append(res.Checks, roaming)
+	}
+	if country, ok := wifiCountryCheckFor(wifiCountryRadios()); ok {
+		res.Checks = append(res.Checks, country)
 	}
 	res.AllOk = true
 	for _, c := range res.Checks {

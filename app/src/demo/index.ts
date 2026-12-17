@@ -1636,6 +1636,7 @@ export const demoApi: typeof api = {
       if (edit.channel !== undefined) r.channel = edit.channel;
       if (edit.htmode !== undefined) r.htmode = edit.htmode;
       if (edit.txpower) r.txpower = edit.txpower;
+      if (edit.country !== undefined) r.country = edit.country;
     }
     return write(r ?? state.wireless[0]);
   },
