@@ -4,8 +4,10 @@ github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxK
 github.com/dlclark/regexp2 v1.11.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
-github.com/gnacho/netpulse/agent v1.5.7 h1:020T8BsrNmy/xkCHbTdETaZFFth22BF0pW+htGWrhv0=
-github.com/gnacho/netpulse/agent v1.5.7/go.mod h1:YmKpteSQJ2QL60IFOTxH2rZQA4i/1YUCZw8irRmeTZ8=
+github.com/gnacho/netpulse/agent v1.5.8-0.20261217111350-824720e1eb8b h1:4sIq81HRsa1gmncpYe0m53a3+4NnxtGsCT+ZgsoVTV8=
+github.com/gnacho/netpulse/agent v1.5.8-0.20261217111350-824720e1eb8b/go.mod h1:xIb+658hrSoKezMWIqVr6lcJQZtoJGDZgWKl7H+2ycE=
+github.com/gnacho/netpulse/agent v1.5.8 h1:r3ghmJeoGUOJmAQqa0G/T1L7ItJNVqQHPfx2H6RXAnA=
+github.com/gnacho/netpulse/agent v1.5.8/go.mod h1:xIb+658hrSoKezMWIqVr6lcJQZtoJGDZgWKl7H+2ycE=
 github.com/gonzalop/mq v0.9.11 h1:cKdoCT3dgiz3kV53QKUDqtcdDHCpMHS8nXrxVhqt3gE=
 github.com/gonzalop/mq v0.9.11/go.mod h1:QVPtaf408IuhzPJO4w2Q0sjzM+nP6FWHyfyXUjvY/PQ=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
