@@ -76,6 +76,7 @@ type NetPulseInfo struct {
 	Configured           bool // server+slug+token presentes
 	Server               string
 	Slug                 string
+	Interval             string
 	Status               runtime.Status
 	Phase                string // connected | searching (no hay estado off)
 	Discovery            netPulseDiscoveryState
@@ -199,6 +200,7 @@ func NetPulseInfoNow() NetPulseInfo {
 		Configured:           cfg.Server != "" && cfg.Slug != "" && cfg.Token != "",
 		Server:               cfg.Server,
 		Slug:                 cfg.Slug,
+		Interval:             cfg.Interval,
 		Status:               st,
 		Phase:                netPulsePhaseOf(st),
 		Discovery:            netPulseDiscoverySnapshot(),
@@ -265,6 +267,31 @@ func ValidateNetPulseTarget(server, slug string) error {
 		return fmt.Errorf("slug must match ^[a-z0-9][a-z0-9-]*$")
 	}
 	return nil
+}
+
+// MergeNetPulseConfig fills the fields an update did not send from the
+// stored config, so saving server/slug/token/interval from the panel never
+// wipes the TLS fingerprint, scan interval, targets or discovery port.
+func MergeNetPulseConfig(old, next NetPulseConfig) NetPulseConfig {
+	if next.ServerFP == "" {
+		next.ServerFP = old.ServerFP
+	}
+	if next.Interval == "" {
+		next.Interval = old.Interval
+	}
+	if next.ScanInterval == "" {
+		next.ScanInterval = old.ScanInterval
+	}
+	if next.WanTarget == "" {
+		next.WanTarget = old.WanTarget
+	}
+	if next.GwTarget == "" {
+		next.GwTarget = old.GwTarget
+	}
+	if next.DiscoveryPort == "" {
+		next.DiscoveryPort = old.DiscoveryPort
+	}
+	return next
 }
 
 // SetNetPulseConfig persiste la config (token vacío conserva el actual) y

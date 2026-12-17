@@ -30,11 +30,8 @@ import { MdnsCard } from "../components/services/MdnsCard";
 import { NetPulseStandaloneBanner } from "../components/system/NetPulseStatus";
 import { useTranslation } from "react-i18next";
 
-// Hidden by design (#146): zero-touch NetPulse integration. The embedded
-// agent is always on and self-enrolls, so the manual configuration card has
-// no place in the UI for now. Code (component, i18n keys, API) is kept
-// compiled; flip this flag to bring the card back.
-const NETPULSE_CARD_HIDDEN = true;
+// The embedded NetPulse agent is always on, but the server, slug, token,
+// interval and TLS fingerprint can be reconfigured from Settings (#1299).
 
 /** Settings is three different jobs on one page: who gets in, how this device
  *  behaves, and what it runs. The tabs are a view of the same sections, not a
@@ -129,7 +126,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         <section className={sectionClass("device")}>
             <NetPulseStandaloneBanner />
             {canSwitchMode && <ModeCard index={0} />}
-            {!NETPULSE_CARD_HIDDEN && <NetPulseCard index={1} />}
+            <NetPulseCard index={1} />
             <IntegrationsCard index={2} />
             {/* #500: "Nombre local" (mDNS) vive aquí, también en APs; en
                 switches gestionados no aplica. */}

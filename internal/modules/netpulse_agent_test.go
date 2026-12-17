@@ -513,3 +513,25 @@ func TestNetPulseSelfMQTT(t *testing.T) {
 		t.Fatal("node vacío con MQTT activado")
 	}
 }
+
+// #1299: saving the panel card must not wipe the fields it does not send.
+func TestMergeNetPulseConfigPreservesUnsentFields(t *testing.T) {
+	old := NetPulseConfig{
+		Server: "https://np.example:8443", Slug: "rt-test", Token: "old",
+		ServerFP: "aabbcc", Interval: "30s", ScanInterval: "15m",
+		WanTarget: "1.1.1.1", GwTarget: "192.168.1.1", DiscoveryPort: "5140",
+	}
+	got := MergeNetPulseConfig(old, NetPulseConfig{
+		Server: "https://np.example:8443", Slug: "rt-test", Token: "", Enabled: true,
+	})
+	if got.ServerFP != "aabbcc" || got.Interval != "30s" || got.ScanInterval != "15m" ||
+		got.WanTarget != "1.1.1.1" || got.GwTarget != "192.168.1.1" || got.DiscoveryPort != "5140" {
+		t.Fatalf("unsent fields were wiped: %+v", got)
+	}
+	next := MergeNetPulseConfig(old, NetPulseConfig{
+		Server: "https://other:8443", Slug: "rt2", Token: "new", ServerFP: "ddeeff", Interval: "1m",
+	})
+	if next.ServerFP != "ddeeff" || next.Interval != "1m" || next.ScanInterval != "15m" {
+		t.Fatalf("explicit fields not applied or others wiped: %+v", next)
+	}
+}
