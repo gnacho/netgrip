@@ -100,6 +100,7 @@ const state = {
     configured: true,
     server: "https://netpulse.example.com",
     slug: "garcia-gw",
+    interval: "30s",
   },
   mqtt: {
     enabled: true,
@@ -1493,6 +1494,7 @@ export const demoApi: typeof api = {
       configured: cfg.enabled ? true : state.netpulse.configured,
       server: cfg.server || state.netpulse.server,
       slug: cfg.slug || state.netpulse.slug,
+      interval: cfg.interval || state.netpulse.interval,
     };    return {
       ...state.netpulse,
       phase: cfg.enabled ? "connected" : "searching",

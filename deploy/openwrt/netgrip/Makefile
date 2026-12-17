@@ -76,7 +76,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	# A standalone netpulse agent must not keep running next to netgrip:
 	# netgrip embeds the agent, running both is NOT supported. Stop it now;
 	# the first netgrip start adopts its config and removes the standalone.
-	if [ -f /etc/netpulse-agent.env ] || [ -f /usr/sbin/netpulse-agent ] || [ -f /etc/init.d/netpulse-agent ]; then
+	if [ -f /usr/sbin/netpulse-agent ] || [ -f /etc/init.d/netpulse-agent ]; then
 		echo "netgrip: standalone netpulse-agent detected."
 		echo "netgrip: netgrip embeds the netpulse agent, running both is NOT supported."
 		echo "netgrip: its config will be adopted and the standalone removed on first start."

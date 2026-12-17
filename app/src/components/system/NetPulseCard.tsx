@@ -19,6 +19,8 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
   const [server, setServer] = useState("");
   const [slug, setSlug] = useState("");
   const [token, setToken] = useState("");
+  const [interval, setIntervalValue] = useState("");
+  const [serverFp, setServerFp] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -29,6 +31,7 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
       setState(s);
       setServer((prev) => (prev === "" ? s.server : prev));
       setSlug((prev) => (prev === "" ? s.slug : prev));
+      setIntervalValue((prev) => (prev === "" ? (s.interval ?? "") : prev));
       setEnabled(s.enabled);
     }).catch(() => {});
   };
@@ -44,9 +47,10 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
   const save = async () => {
     setSaving(true);
     try {
-      const s = await api.setNetPulse({ server, slug, token, enabled });
+      const s = await api.setNetPulse({ server, slug, token, enabled, interval, serverFp });
       setState(s);
       setToken("");
+      setServerFp("");
       push({ tone: "ok", text: t("netpulse.saved") });
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
@@ -105,6 +109,25 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
             <span className="text-small truncate">{statusText}</span>
           </div>
         </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+        <Field
+          label={t("netpulse.interval")}
+          hint={t("netpulse.intervalHint")}
+          inputProps={{
+            mono: true, value: interval, placeholder: "30s",
+            onChange: (e) => setIntervalValue(e.target.value),
+          }}
+        />
+        <Field
+          label={t("netpulse.serverFp")}
+          hint={t("netpulse.serverFpHint")}
+          inputProps={{
+            mono: true, value: serverFp, autoComplete: "off",
+            placeholder: state?.configured ? "········" : "",
+            onChange: (e) => setServerFp(e.target.value),
+          }}
+        />
       </div>
       {status?.lastError && (
         <p className="text-caption text-danger mt-2 truncate" title={status.lastError}>

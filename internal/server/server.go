@@ -5258,6 +5258,7 @@ func netPulseState() map[string]any {
 		"configured": info.Configured,
 		"server":     info.Server,
 		"slug":       info.Slug,
+		"interval":   info.Interval,
 		"phase":      info.Phase,
 		"discovery": map[string]any{
 			"foundServer":     info.Discovery.FoundServer,
@@ -5310,7 +5311,8 @@ func (s *Server) handleNetPulseSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg := modules.NetPulseConfig{
+	old, _ := modules.ReadNetPulseConfig("/etc/netgrip/netpulse.env")
+	cfg := modules.MergeNetPulseConfig(old, modules.NetPulseConfig{
 		Server:    req.Server,
 		Slug:      req.Slug,
 		Token:     req.Token,
@@ -5319,7 +5321,7 @@ func (s *Server) handleNetPulseSet(w http.ResponseWriter, r *http.Request) {
 		WanTarget: req.WanTarget,
 		GwTarget:  req.GwTarget,
 		Enabled:   req.Enabled,
-	}
+	})
 	if err := modules.SetNetPulseConfig(cfg); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

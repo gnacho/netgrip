@@ -3,6 +3,7 @@ package openwrt
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -472,5 +473,214 @@ func TestAPKReleaseNames(t *testing.T) {
 			}
 			seen[want] = true
 		})
+	}
+}
+
+// standaloneAgentFixture writes a fake standalone netpulse agent under root
+// and returns the path of its init log.
+func standaloneAgentFixture(t *testing.T, root string) string {
+	t.Helper()
+	initLog := filepath.Join(root, "init.log")
+	files := map[string]struct {
+		body string
+		mode fs.FileMode
+	}{
+		"etc/init.d/netpulse-agent":    {"#!/bin/sh\necho \"$1\" >> " + initLog + "\n", 0755},
+		"usr/sbin/netpulse-agent":      {"agent", 0755},
+		"usr/sbin/netpulse-watchdog":   {"watchdog", 0755},
+		"tmp/netpulse-agent.heartbeat": {"beat", 0644},
+		"etc/netpulse-agent.env":       {"NETPULSE_SERVER=https://np.example:8443\nNETPULSE_SLUG=rt-test\nNETPULSE_TOKEN=tok\n", 0600},
+		"etc/crontabs/root":            {"0 4 * * * echo keep\n*/5 * * * * /usr/sbin/netpulse-watchdog\n", 0600},
+	}
+	for rel, f := range files {
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(f.body), f.mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return initLog
+}
+
+func writeExec(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func installerBaseTools(t *testing.T, bin string, extra map[string]string) {
+	t.Helper()
+	tools := map[string]string{
+		"id": "echo 0\n",
+		"awk": `if [ "$2" = /etc/apk/arch ]; then
+  echo aarch64_cortex-a53
+else
+  exec /usr/bin/awk "$@"
+fi
+`,
+		"wget": `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    -T) shift 2 ;;
+    -q) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+case "$url" in
+  *.sha256) printf '%s\n' "$TEST_SHA" > "$dest"; exit 0 ;;
+  *) printf 'package' > "$dest"; exit 0 ;;
+esac
+`,
+		"curl": "exit 1\n",
+	}
+	for k, v := range extra {
+		tools[k] = v
+	}
+	for name, body := range tools {
+		writeExec(t, bin, name, body)
+	}
+}
+
+func installerAgentTools(t *testing.T, bin, apkLog string) {
+	t.Helper()
+	apkStub := `case "$1" in
+  --print-arch) echo aarch64 ;;
+  info) exit 0 ;;
+  del) echo "del $2" >> ` + apkLog + ` ;;
+  add) exit 1 ;;
+esac
+`
+	writeExec(t, bin, "apk", apkStub)
+}
+
+func TestInstallerWarnsAndRemovesStandaloneAgentWhenAccepted(t *testing.T) {
+	root := t.TempDir()
+	bin := t.TempDir()
+	apkLog := filepath.Join(root, "apk.log")
+	initLog := standaloneAgentFixture(t, root)
+	installerBaseTools(t, bin, nil)
+	installerAgentTools(t, bin, apkLog)
+
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+		"TEST_SHA="+sha256Hex("package"), "NETGRIP_VERSION=v0.91.0",
+		"NETGRIP_ASSET_BASE=https://example.test/release",
+		"NETGRIP_REMOVE_AGENT=1", "NETGRIP_AGENT_ROOT="+root)
+	out, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+		t.Fatalf("expected to reach apk add, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "WARNING: a standalone NetPulse agent is installed") {
+		t.Fatalf("installer did not warn about the agent:\n%s", out)
+	}
+	if !strings.Contains(string(out), "standalone NetPulse agent removed") {
+		t.Fatalf("installer did not report the removal:\n%s", out)
+	}
+	log, _ := os.ReadFile(initLog)
+	if !strings.Contains(string(log), "stop") || !strings.Contains(string(log), "disable") {
+		t.Errorf("init script was not stopped and disabled: %q", log)
+	}
+	for _, gone := range []string{
+		"etc/init.d/netpulse-agent", "usr/sbin/netpulse-agent", "usr/sbin/netpulse-watchdog",
+		"tmp/netpulse-agent.heartbeat", "etc/config/netpulse-agent",
+	} {
+		if _, err := os.Stat(filepath.Join(root, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s still present after removal", gone)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/netpulse-agent.env")); err != nil {
+		t.Errorf("agent config must be kept for adoption: %v", err)
+	}
+	cron, _ := os.ReadFile(filepath.Join(root, "etc/crontabs/root"))
+	if strings.Contains(string(cron), "netpulse-watchdog") || !strings.Contains(string(cron), "echo keep") {
+		t.Errorf("crontab not cleaned correctly: %q", cron)
+	}
+	apkOut, _ := os.ReadFile(apkLog)
+	if !strings.Contains(string(apkOut), "del netpulse-agent") {
+		t.Errorf("installed package was not removed: %q", apkOut)
+	}
+}
+
+func TestInstallerKeepsStandaloneAgentWhenDeclined(t *testing.T) {
+	root := t.TempDir()
+	bin := t.TempDir()
+	initLog := standaloneAgentFixture(t, root)
+	installerBaseTools(t, bin, nil)
+	installerAgentTools(t, bin, filepath.Join(root, "apk.log"))
+
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+		"TEST_SHA="+sha256Hex("package"), "NETGRIP_VERSION=v0.91.0",
+		"NETGRIP_ASSET_BASE=https://example.test/release",
+		"NETGRIP_REMOVE_AGENT=0", "NETGRIP_AGENT_ROOT="+root)
+	out, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+		t.Fatalf("expected to reach apk add, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "WARNING: a standalone NetPulse agent is installed") {
+		t.Fatalf("installer did not warn about the agent:\n%s", out)
+	}
+	if !strings.Contains(string(out), "keeping the standalone agent") {
+		t.Fatalf("installer did not report keeping the agent:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "usr/sbin/netpulse-agent")); err != nil {
+		t.Errorf("declined removal still deleted the agent: %v", err)
+	}
+	if b, _ := os.ReadFile(initLog); len(b) != 0 {
+		t.Errorf("declined removal still touched the init script: %q", b)
+	}
+}
+
+func TestInstallerExportsUCIAgentConfigBeforeRemoving(t *testing.T) {
+	root := t.TempDir()
+	bin := t.TempDir()
+	cfg := filepath.Join(root, "etc/config/netpulse-agent")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("config main 'main'\n\toption server 'https://np.example:8443'\n\toption slug 'rt-test'\n\toption token 'tok'\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	uciStub := `for last; do :; done
+case "$last" in
+  netpulse-agent.main.server) echo "https://np.example:8443" ;;
+  netpulse-agent.main.slug) echo "rt-test" ;;
+  netpulse-agent.main.token) echo "tok-0123456789" ;;
+  netpulse-agent.main.interval) echo "15s" ;;
+  netpulse-agent.main.server_fp) echo "aabbccdd" ;;
+  *) exit 1 ;;
+esac
+`
+	installerBaseTools(t, bin, map[string]string{"uci": uciStub})
+	apkLog := filepath.Join(root, "apk.log")
+	installerAgentTools(t, bin, apkLog)
+
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+		"TEST_SHA="+sha256Hex("package"), "NETGRIP_VERSION=v0.91.0",
+		"NETGRIP_ASSET_BASE=https://example.test/release",
+		"NETGRIP_REMOVE_AGENT=1", "NETGRIP_AGENT_ROOT="+root)
+	out, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+		t.Fatalf("expected to reach apk add, got %v:\n%s", err, out)
+	}
+	exported, err := os.ReadFile(filepath.Join(root, "etc/netpulse-agent.env"))
+	if err != nil {
+		t.Fatalf("UCI config was not exported for adoption: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"NETPULSE_SERVER=https://np.example:8443", "NETPULSE_SLUG=rt-test",
+		"NETPULSE_TOKEN=tok-0123456789", "NETPULSE_INTERVAL=15s",
+		"NETPULSE_SERVER_FP=aabbccdd", "NETPULSE_ENABLED=1",
+	} {
+		if !strings.Contains(string(exported), want) {
+			t.Errorf("exported config missing %q:\n%s", want, exported)
+		}
+	}
+	if _, err := os.Stat(cfg); !os.IsNotExist(err) {
+		t.Errorf("UCI config still present after removal")
 	}
 }
