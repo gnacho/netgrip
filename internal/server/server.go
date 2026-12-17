@@ -473,6 +473,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/fleet/topology", s.requireAuth(s.handleFleetTopologyGet))
 	s.mux.HandleFunc("POST /api/fleet/read-token", s.requireOwner(s.handleFleetReadToken))
 	s.mux.HandleFunc("POST /api/fleet/roster", s.requireOwner(s.handleFleetRosterSet))
+	s.mux.HandleFunc("GET /api/fleet/wifi-drift", s.requireAuth(s.handleFleetWifiDrift))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -4750,6 +4751,10 @@ func (s *Server) handleFleetGet(w http.ResponseWriter, _ *http.Request) {
 
 // handleFleetReadToken mints a fresh fleet-read viewer token on this node.
 // The gateway calls it with its stored password; members never see passwords.
+func (s *Server) handleFleetWifiDrift(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.FleetWifiDriftReport())
+}
+
 func (s *Server) handleFleetReadToken(w http.ResponseWriter, _ *http.Request) {
 	token, err := modules.MintFleetReadToken()
 	if err != nil {

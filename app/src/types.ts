@@ -1961,6 +1961,24 @@ export interface FleetActionRow {
   detail?: string;
 }
 
+export interface FleetWifiDriftMember {
+  id: string;
+  name: string;
+  local: boolean;
+  reachable: boolean;
+  error?: string;
+  ssids: string[];
+}
+
+export interface FleetWifiDrift {
+  equal: boolean;
+  ssid_mismatch: boolean;
+  key_mismatch: boolean;
+  keys_compared: boolean;
+  unreachable: number;
+  members: FleetWifiDriftMember[];
+}
+
 export interface FleetWifiConfig {
   from_ssid: string;
   ssid?: string;
