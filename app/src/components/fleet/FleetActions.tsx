@@ -21,7 +21,7 @@ function stateTone(state: string): "ok" | "warn" | "danger" | "muted" {
  * ultima medida del vigilante. Cada fila dice lo que respondio el nodo: no hay
  * un tick verde unico sobre un lote.
  */
-export function FleetActions() {
+export function FleetActions({ canManage = true }: { canManage?: boolean }) {
   const { t } = useTranslation();
   const { push } = useToast();
   const [monitor, setMonitor] = useState<FleetMonitorState>();
@@ -110,7 +110,7 @@ export function FleetActions() {
         icon={Zap}
         help={t("fleet.actionsHelp")}
         status={monitor ? <Pill tone={online === total ? "ok" : "warn"}>{t("fleet.monitorCount", { online, total })}</Pill> : undefined}
-        action={
+        action={canManage ? (
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" icon={Power} onClick={() => setConfirmReboot(true)} disabled={busy}>
               {t("fleet.rebootAll")}
@@ -122,7 +122,7 @@ export function FleetActions() {
               {t("fleet.wifiAll")}
             </Button>
           </div>
-        }
+        ) : undefined}
       >
         {monitor ? (
           <p className="text-sm text-muted">

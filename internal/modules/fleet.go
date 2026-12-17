@@ -51,15 +51,33 @@ var (
 	legacyFleetConfigPath = "/etc/owpanel/fleet.json"
 )
 
+// SetFleetConfigPathForTest points the fleet config at path for a test and
+// returns the restore function.
+func SetFleetConfigPathForTest(path string) func() {
+	old := fleetConfigPath
+	fleetConfigPath = path
+	return func() { fleetConfigPath = old }
+}
+
 type FleetNode struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Address  string `json:"address"`
 	Password string `json:"password,omitempty"`
+	// FleetToken is the viewer token minted on this node for peer reads
+	// (#1303). The gateway stores it; non-gateway nodes receive it inside the
+	// roster pushed by the gateway and never hold a root password.
+	FleetToken string `json:"fleet_token,omitempty"`
 }
 
 type FleetConfig struct {
 	Nodes []FleetNode `json:"nodes"`
+	// ManagedBy is the gateway ID that pushed this roster. Empty means this
+	// node owns its fleet (it is the gateway).
+	ManagedBy string `json:"managed_by,omitempty"`
+	// SelfToken is the gateway's own fleet-read token, shared in the roster
+	// so members can read the gateway.
+	SelfToken string `json:"self_token,omitempty"`
 }
 
 type FleetNodeStatus struct {
@@ -445,6 +463,82 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 	return nil, "", &fleetLoginError{problem: lastProblem, msg: lastErr.Error()}
 }
 
+// fleetPeerClient returns an HTTP client for reading a fleet peer: a password
+// session when the gateway stored one, else the read-only fleet token from
+// the roster (#1303).
+func fleetPeerClient(node FleetNode, timeout time.Duration) (*http.Client, string, error) {
+	if strings.TrimSpace(node.Password) != "" {
+		return fleetLogin(node.Address, node.Password, timeout)
+	}
+	if strings.TrimSpace(node.FleetToken) != "" {
+		return fleetTokenLogin(node.Address, node.FleetToken, timeout)
+	}
+	return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "no fleet credential for this node (wait for the gateway to sync the roster)"}
+}
+
+// fleetBearerTransport adds the read-only token to every request.
+type fleetBearerTransport struct {
+	token string
+	inner http.RoundTripper
+}
+
+func (t fleetBearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	inner := t.inner
+	if inner == nil {
+		inner = http.DefaultTransport
+	}
+	return inner.RoundTrip(r)
+}
+
+// fleetTokenLogin selects a reachable scheme for address and returns a client
+// that authenticates with the viewer token. It never grants writes: the
+// server's requireAuth refuses anything but GET/HEAD for viewer tokens.
+func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client, string, error) {
+	host := fleetHost(address)
+	if host == "" {
+		return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "empty address"}
+	}
+	insecureTLS, plain, err := newFleetClients(timeout)
+	if err != nil {
+		return nil, "", err
+	}
+	insecureTLS.Transport = fleetBearerTransport{token: token, inner: insecureTLS.Transport}
+	plain.Transport = fleetBearerTransport{token: token, inner: plain.Transport}
+	attempts := []struct {
+		base   string
+		client *http.Client
+	}{
+		{"https://" + host, insecureTLS},
+		{"http://" + host, plain},
+	}
+	var lastErr error
+	lastProblem := fleetProblemUnreachable
+	for _, a := range attempts {
+		resp, err := a.client.Get(a.base + "/api/me")
+		if err != nil {
+			lastErr = err
+			lastProblem = fleetNetworkProblem(err)
+			continue
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusOK, http.StatusNoContent:
+			return a.client, a.base, nil
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return nil, "", &fleetLoginError{problem: fleetProblemWrongPassword, msg: "fleet read token rejected by peer"}
+		}
+		lastErr = fmt.Errorf("%s answered HTTP %d on token check", a.base, resp.StatusCode)
+		lastProblem = fleetProblemHTTP
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("unreachable")
+	}
+	return nil, "", &fleetLoginError{problem: lastProblem, msg: lastErr.Error()}
+}
+
 func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 	status := FleetNodeStatus{
 		ID:      node.ID,
@@ -452,7 +546,7 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 		Address: node.Address,
 	}
 
-	client, base, err := fleetLogin(node.Address, node.Password, 5*time.Second)
+	client, base, err := fleetPeerClient(node, 5*time.Second)
 	if err != nil {
 		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
 		status.Error = err.Error()

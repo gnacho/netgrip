@@ -453,24 +453,26 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ntfy", s.requireAuth(s.handleNtfySet))
 	s.mux.HandleFunc("POST /api/ntfy/test", s.requireAuth(s.handleNtfyTest))
 	s.mux.HandleFunc("GET /api/fleet", s.requireAuth(s.handleFleetGet))
-	s.mux.HandleFunc("POST /api/fleet/pair", s.requireAuth(s.handleFleetPair))
-	s.mux.HandleFunc("POST /api/fleet", s.requireAuth(s.handleFleetAdd))
-	s.mux.HandleFunc("DELETE /api/fleet", s.requireAuth(s.handleFleetDelete))
-	s.mux.HandleFunc("POST /api/fleet/address", s.requireAuth(s.handleFleetAddressSet))
+	s.mux.HandleFunc("POST /api/fleet/pair", s.requireFleetGateway(s.handleFleetPair))
+	s.mux.HandleFunc("POST /api/fleet", s.requireFleetGateway(s.handleFleetAdd))
+	s.mux.HandleFunc("DELETE /api/fleet", s.requireFleetGateway(s.handleFleetDelete))
+	s.mux.HandleFunc("POST /api/fleet/address", s.requireFleetGateway(s.handleFleetAddressSet))
 	s.mux.HandleFunc("POST /api/fleet/check", s.requireAuth(s.handleFleetCheck))
 	s.mux.HandleFunc("POST /api/fleet/check-all", s.requireAuth(s.handleFleetCheckAll))
-	s.mux.HandleFunc("POST /api/fleet/update", s.requireAuth(s.handleFleetUpdate))
-	s.mux.HandleFunc("POST /api/fleet/reboot", s.requireAuth(s.handleFleetReboot))
-	s.mux.HandleFunc("POST /api/fleet/sqm", s.requireAuth(s.handleFleetSQM))
-	s.mux.HandleFunc("POST /api/fleet/wifi", s.requireAuth(s.handleFleetWifi))
+	s.mux.HandleFunc("POST /api/fleet/update", s.requireFleetGateway(s.handleFleetUpdate))
+	s.mux.HandleFunc("POST /api/fleet/reboot", s.requireFleetGateway(s.handleFleetReboot))
+	s.mux.HandleFunc("POST /api/fleet/sqm", s.requireFleetGateway(s.handleFleetSQM))
+	s.mux.HandleFunc("POST /api/fleet/wifi", s.requireFleetGateway(s.handleFleetWifi))
 	s.mux.HandleFunc("GET /api/fleet/monitor", s.requireAuth(s.handleFleetMonitor))
 	s.mux.HandleFunc("GET /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigGet))
 	s.mux.HandleFunc("POST /api/fleet/discovery-config", s.requireAuth(s.handleFleetDiscoveryConfigSet))
 	s.mux.HandleFunc("GET /api/fleet/discovered", s.requireAuth(s.handleFleetDiscovered))
-	s.mux.HandleFunc("POST /api/fleet/adopt", s.requireAuth(s.handleFleetAdopt))
+	s.mux.HandleFunc("POST /api/fleet/adopt", s.requireFleetGateway(s.handleFleetAdopt))
 	s.mux.HandleFunc("GET /api/fleet/usteer/preflight", s.requireAuth(s.handleFleetUsteerPreflight))
-	s.mux.HandleFunc("POST /api/fleet/usteer", s.requireAuth(s.handleFleetUsteerApply))
+	s.mux.HandleFunc("POST /api/fleet/usteer", s.requireFleetGateway(s.handleFleetUsteerApply))
 	s.mux.HandleFunc("GET /api/fleet/topology", s.requireAuth(s.handleFleetTopologyGet))
+	s.mux.HandleFunc("POST /api/fleet/read-token", s.requireOwner(s.handleFleetReadToken))
+	s.mux.HandleFunc("POST /api/fleet/roster", s.requireOwner(s.handleFleetRosterSet))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -4709,13 +4711,66 @@ func (s *Server) handleNetifydSet(w http.ResponseWriter, r *http.Request) {
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
+// requireFleetGateway guards the fleet operations that change membership or
+// act on other nodes (#1303): only the gateway owns them. Every node still
+// reads peers through its own API.
+func (s *Server) requireFleetGateway(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		if !modules.FleetWritesAllowed() {
+			writeError(w, http.StatusForbidden, "fleet changes are managed by the gateway")
+			return
+		}
+		next(w, r)
+	})
+}
+
+// syncFleetRosterAsync pushes the membership to every member after a change.
+// Failures are logged: the change itself already succeeded on this node.
+func syncFleetRosterAsync() {
+	go func() {
+		if err := modules.SyncFleetRoster(); err != nil {
+			log.Printf("fleet roster sync: %v", err)
+		}
+	}()
+}
+
 func (s *Server) handleFleetGet(w http.ResponseWriter, _ *http.Request) {
 	nodes, err := modules.ListFleet()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, map[string]any{"nodes": nodes})
+	cfg, _ := modules.LoadFleetConfig()
+	writeJSON(w, map[string]any{
+		"nodes":      nodes,
+		"can_manage": modules.FleetWritesAllowed(),
+		"managed_by": cfg.ManagedBy,
+	})
+}
+
+// handleFleetReadToken mints a fresh fleet-read viewer token on this node.
+// The gateway calls it with its stored password; members never see passwords.
+func (s *Server) handleFleetReadToken(w http.ResponseWriter, _ *http.Request) {
+	token, err := modules.MintFleetReadToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"token": token})
+}
+
+// handleFleetRosterSet stores the read-only membership pushed by the gateway.
+func (s *Server) handleFleetRosterSet(w http.ResponseWriter, r *http.Request) {
+	var roster modules.FleetRoster
+	if err := json.NewDecoder(r.Body).Decode(&roster); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.ApplyFleetRoster(roster); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"status": "synced"})
 }
 
 // handleFleetPair mints one device token per fleet node, using the fleet
@@ -4754,6 +4809,7 @@ func (s *Server) handleFleetAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "added"})
 }
 
@@ -4769,6 +4825,7 @@ func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "deleted"})
 }
 
@@ -4789,6 +4846,7 @@ func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "updated"})
 }
 
@@ -4919,6 +4977,7 @@ func (s *Server) handleFleetAdopt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "adopted"})
 }
 

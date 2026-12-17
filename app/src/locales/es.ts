@@ -4268,6 +4268,7 @@ export default {
     online: "Online",
     updateAvailable: "actualizable",
     addNode: "Añadir equipo",
+    readOnlyNote: "Esta flota la gestiona el gateway ({{gateway}}). Aquí ves a todos los miembros, pero solo el gateway puede añadir, quitar o cambiarlos.",
     checkAll: "Comprobar todos",
     checking: "Comprobando...",
     check: "Comprobar",

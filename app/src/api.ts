@@ -1237,7 +1237,7 @@ const realApi = {
       body: JSON.stringify({ nodes, settings }),
     }),
   fleet: () =>
-    request<{ nodes: import("./types").FleetNodeStatus[] }>("/api/fleet"),
+    request<{ nodes: import("./types").FleetNodeStatus[]; can_manage?: boolean; managed_by?: string }>("/api/fleet"),
   addFleetNode: (node: { id: string; name: string; address: string; password: string }) =>
     request<{ status: string }>("/api/fleet", {
       method: "POST",
