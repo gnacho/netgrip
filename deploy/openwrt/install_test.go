@@ -86,6 +86,109 @@ printf 'package' > "$dest"
 	}
 }
 
+// #1295: the GitHub API is rate limited per IP, so an empty answer from it
+// must fall back to the releases/latest redirect (curl) or the atom feed
+// (wget) instead of stopping the install.
+func TestInstallerResolvesLatestTagWithoutTheAPI(t *testing.T) {
+	baseTools := map[string]string{
+		"id": "echo 0\n",
+		"awk": `if [ "$2" = /etc/apk/arch ]; then
+  echo aarch64_cortex-a53
+else
+  exec /usr/bin/awk "$@"
+fi
+`,
+		"apk": `case "$1" in
+  --print-arch) echo aarch64 ;;
+  add) exit 1 ;;
+esac
+`,
+	}
+	wgetStub := `while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -O) dest=$2; shift 2 ;;
+    -T) shift 2 ;;
+    -q) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+case "$url" in
+  *api.github.com*) exit 0 ;;
+  *releases.atom) printf '%s\n' "$TEST_ATOM"; exit 0 ;;
+  *.sha256) printf '%s\n' "$TEST_SHA" > "$dest"; exit 0 ;;
+  *) printf 'package' > "$dest"; exit 0 ;;
+esac
+`
+	curlRedirect := `case "$*" in
+  *api.github.com*) exit 0 ;;
+  *releases/latest*) echo "https://github.com/gnacho/netgrip/releases/tag/v0.91.0" ;;
+  *) exit 1 ;;
+esac
+`
+	for _, tc := range []struct {
+		name, curl string
+	}{
+		{"curl-redirect", curlRedirect},
+		{"wget-atom", "exit 1\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			tools := map[string]string{"wget": wgetStub, "curl": tc.curl}
+			for name, body := range baseTools {
+				tools[name] = body
+			}
+			for name, body := range tools {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "../../install.sh")
+			cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+				"TEST_SHA="+sha256Hex("package"),
+				"TEST_ATOM="+`<link rel="alternate" type="text/html" href="https://github.com/gnacho/netgrip/releases/tag/v0.91.0"/>`,
+				"NETGRIP_ASSET_BASE=https://example.test/release")
+			out, err := cmd.CombinedOutput()
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+				t.Fatalf("expected to reach apk add, got %v:\n%s", err, out)
+			}
+			if !strings.Contains(string(out), "installing netgrip v0.91.0") {
+				t.Fatalf("latest tag was not resolved:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestInstallerFailsWhenNoRouteResolvesTheTag(t *testing.T) {
+	bin := t.TempDir()
+	tools := map[string]string{
+		"id": "echo 0\n",
+		"awk": `if [ "$2" = /etc/apk/arch ]; then
+  echo aarch64_cortex-a53
+else
+  exec /usr/bin/awk "$@"
+fi
+`,
+		"apk":  "case \"$1\" in --print-arch) echo aarch64 ;; esac\n",
+		"wget": "exit 0\n",
+		"curl": "exit 0\n",
+	}
+	for name, body := range tools {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin")
+	out, err := cmd.CombinedOutput()
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() != 4 {
+		t.Fatalf("expected resolve failure, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "could not resolve the latest release tag") {
+		t.Fatalf("unexpected error:\n%s", out)
+	}
+}
+
 func TestInstallerDownloadFailureSuggestsHTTPSDownloader(t *testing.T) {
 	bin := t.TempDir()
 	tools := map[string]string{
