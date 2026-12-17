@@ -72,6 +72,13 @@ func (s *Server) enableSecureAccess(w http.ResponseWriter) {
 			return
 		}
 	}
+	if moveWeb && nextWeb.HTTPPort > 0 && nextWeb.HTTPPort != prevWeb.HTTPPort {
+		if err := portFreeWithin(nextWeb.HTTPPort, 500*time.Millisecond); err != nil {
+			writeError(w, http.StatusBadRequest,
+				fmt.Sprintf("port %d is already in use by another service", nextWeb.HTTPPort))
+			return
+		}
+	}
 	if movePanel && nextPanel.Port != prevPanel.Port && !(moveWeb && prevWeb.HTTPSPort == nextPanel.Port) {
 		if err := portFreeWithin(nextPanel.Port, 500*time.Millisecond); err != nil {
 			writeError(w, http.StatusBadRequest,
@@ -135,6 +142,14 @@ func (s *Server) enableSecureAccess(w http.ResponseWriter) {
 		return
 	}
 
+	// LuCI just freed port 80. The panel is already serving HTTPS on 443,
+	// but its :80 redirect could not bind while uhttpd held it: restart the
+	// panel so the redirect binds now. No window is needed: its own config
+	// did not change, so there is nothing to revert.
+	if moveWeb && prevWeb.HTTPPort == 80 {
+		s.respondSecure(w, true, prevPanel)
+		return
+	}
 	// The panel did not move, so its door is still the one the request came
 	// in through: no window is needed for a change that only moved LuCI.
 	writeJSON(w, map[string]any{"status": "applied", "secure": true, "restarting": false})

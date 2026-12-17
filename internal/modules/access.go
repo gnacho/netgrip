@@ -38,10 +38,10 @@ type AccessProbe struct {
 type SecureAccess struct {
 	Enabled bool `json:"enabled"`
 	// Recommended is the exact layout the switch applies: NetGrip on HTTPS
-	// 443 with no port in the address, and LuCI on HTTPS 4443 with its HTTP
-	// listener redirecting there. Everything ciphered on other ports is
-	// secure but not the recommended setup, and the card says which one is
-	// on rather than marking the switch for something else.
+	// 443 with HTTP 80 redirecting there (no port in the address), and LuCI
+	// on HTTPS 4443 with HTTP 8080 redirecting there. Everything ciphered on
+	// other ports is secure but not the recommended setup, and the card says
+	// which one is on rather than marking the switch for something else.
 	Recommended bool `json:"recommended"`
 	// Plain is empty when everything that can be reached is encrypted.
 	Plain []PlainAccess `json:"plain"`
@@ -161,10 +161,10 @@ func fillSecure(p *AccessProbe) {
 }
 
 // recommendedSecure is the layout the switch applies, not merely "nothing is
-// in the clear": NetGrip on 443 with TLS and LuCI on 4443 with TLS and its
-// HTTP listener redirecting. A router ciphered on other ports is secure, and
-// the warning stays quiet, but it is not the setup the recommended check
-// claims to have applied.
+// in the clear": NetGrip on 443 with TLS (80 redirecting there) and LuCI on
+// 4443 with TLS and its HTTP listener on 8080 redirecting. A router ciphered
+// on other ports is secure, and the warning stays quiet, but it is not the
+// setup the recommended check claims to have applied.
 func recommendedSecure(p *AccessProbe) bool {
 	panelTLS := p.Panel.HTTPSEnabled
 	panelPort := p.Panel.HTTPPort
@@ -177,6 +177,9 @@ func recommendedSecure(p *AccessProbe) bool {
 	}
 	if p.Web.Installed && p.Web.Enabled {
 		if p.Web.HTTPSPort != secureWebHTTPSPort || !p.Web.ForceHTTPS {
+			return false
+		}
+		if p.Web.HTTPListening && p.Web.HTTPPort != secureWebHTTPPort {
 			return false
 		}
 	}
@@ -879,10 +882,11 @@ func webHealth(cfg WebAccess) bool {
 	return false
 }
 
-// Secure access ports: the panel takes the standard TLS port and the router
-// web UI moves one step aside so the two do not fight over 443.
+// Secure access ports: the panel takes the standard HTTP and TLS ports (80
+// redirects to 443) and the router web UI moves both listeners aside.
 const (
 	securePanelPort    = 443
+	secureWebHTTPPort  = 8080
 	secureWebHTTPSPort = 4443
 )
 
@@ -911,12 +915,16 @@ func CurrentWebState() WebState {
 }
 
 // hardenedWebState is what "secure access" asks of LuCI: HTTPS on 4443 and
-// any HTTP listener turned into a redirect. It never opens a port uhttpd was
-// not already listening on, and never touches a plain listener somebody else
+// any HTTP listener moved to 8080 and turned into a redirect, because port 80
+// belongs to the panel's redirect. It never opens a port uhttpd was not
+// already listening on, and never touches a plain listener somebody else
 // owns.
 func HardenedWebState(web WebState) WebState {
 	next := web
 	next.HTTPSPort = secureWebHTTPSPort
+	if web.HTTPPort > 0 {
+		next.HTTPPort = secureWebHTTPPort
+	}
 	next.ForceHTTPS = true
 	return next
 }
