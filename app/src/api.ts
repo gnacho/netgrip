@@ -1292,6 +1292,8 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids, all, config }),
     }),
+  fleetWifiDrift: () =>
+    request<import("./types").FleetWifiDrift>("/api/fleet/wifi-drift"),
   fleetWifi: (ids: string[], all: boolean, config: import("./types").FleetWifiConfig) =>
     request<{ results: import("./types").FleetActionRow[] }>("/api/fleet/wifi", {
       method: "POST",
