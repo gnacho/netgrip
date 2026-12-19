@@ -221,6 +221,22 @@ func TestPanelWatchdogScriptEmbedsRevertAndID(t *testing.T) {
 	}
 }
 
+// A panel access change uses the same 30 s window as config changes, and the
+// watchdog checks the new listener quickly and then waits out that window.
+func TestPanelConfirmWindowIsThirtySeconds(t *testing.T) {
+	if panelConfirmTimeout != 30*time.Second {
+		t.Fatalf("panelConfirmTimeout = %v, want 30s", panelConfirmTimeout)
+	}
+	p := &PanelPending{ID: "beef1234cafe", FromPort: 8090, ToPort: 443, ToHTTPS: true}
+	s := panelWatchdogScript(p)
+	if strings.Contains(s, "sleep 45") {
+		t.Fatalf("watchdog still waits 45 s before probing:\n%s", s)
+	}
+	if !strings.Contains(s, "while [ $i -lt 30 ]") {
+		t.Fatalf("watchdog does not follow the 30 s window:\n%s", s)
+	}
+}
+
 // An expired record must stop counting as pending without being deleted: the
 // page polls this path every few seconds, and a delete here would cancel the
 // revert the watchdog is about to run at the deadline.

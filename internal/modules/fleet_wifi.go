@@ -131,7 +131,7 @@ func applyFleetWifiNode(node FleetNode, cfg FleetWifiConfig) FleetActionRow {
 		return row
 	}
 
-	// The node armed its 120 s rollback window. Keeping it now is the fleet
+	// The node armed its 30 s rollback window. Keeping it now is the fleet
 	// equivalent of the operator pressing Keep: the same session that sent
 	// the change proves the node is reachable.
 	if answer.Confirm == nil || answer.Confirm.ID == "" {
