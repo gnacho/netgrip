@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Eye, EyeOff, Moon, Rows2, Rows3, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { loadLanguage, type Lang } from "../../i18n";
 import { useTheme } from "../../hooks/useTheme";
 import { SegmentedControl } from "./SegmentedControl";
 import { PRIVACY_KEY, attributeFor } from "../../lib/privacy";
@@ -129,12 +130,12 @@ export function useLang() {
   const apply = useCallback((v: LangChoice) => {
     setChoice(v);
     try { localStorage.setItem(LANG_KEY, v); } catch { /* sin persistencia */ }
-    if (v === "auto") {
-      const browserLang = navigator.language.startsWith("es") ? "es" : "en";
-      void i18n.changeLanguage(browserLang);
-    } else {
-      void i18n.changeLanguage(v);
-    }
+    const target: Lang =
+      v === "auto" ? (navigator.language.startsWith("es") ? "es" : "en") : v;
+    // The target bundle is only in the build as a lazy chunk (#1312), so it
+    // has to arrive before the switch; changing first would repaint the whole
+    // UI as raw keys for as long as the fetch takes.
+    void loadLanguage(target).then(() => i18n.changeLanguage(target));
   }, [i18n]);
 
   return { lang: choice, setLang: apply };

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseInitialAssetRefs, assetCost, fmtKB } from "./check-bundle-budget.mjs";
+import { parseInitialAssetRefs, assetCost, fmtKB, heaviestLocaleChunk } from "./check-bundle-budget.mjs";
 
 test("parseInitialAssetRefs picks up src and href but not unrelated attributes", () => {
   const html = `<!doctype html><html><head>
@@ -64,4 +64,32 @@ test("fmtKB renders one decimal place", () => {
   assert.equal(fmtKB(1024), "1.0");
   assert.equal(fmtKB(1536), "1.5");
   assert.equal(fmtKB(0), "0.0");
+});
+
+test("heaviestLocaleChunk charges for the larger language, never both", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bundle-budget-locales-"));
+  try {
+    mkdirSync(join(dir, "assets"), { recursive: true });
+    writeFileSync(join(dir, "assets", "es-AAA111.js.gz"), Buffer.alloc(70000));
+    writeFileSync(join(dir, "assets", "en-BBB222.js.gz"), Buffer.alloc(65000));
+    // A route chunk must not be mistaken for a language bundle.
+    writeFileSync(join(dir, "assets", "System-CCC333.js.gz"), Buffer.alloc(90000));
+
+    const found = heaviestLocaleChunk(dir);
+    assert.equal(found.ref, "/assets/es-AAA111.js");
+    assert.equal(found.size, 70000);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("heaviestLocaleChunk returns null when the locales are not separate chunks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bundle-budget-nolocales-"));
+  try {
+    mkdirSync(join(dir, "assets"), { recursive: true });
+    writeFileSync(join(dir, "assets", "index-AAA111.js.gz"), Buffer.alloc(1000));
+    assert.equal(heaviestLocaleChunk(dir), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

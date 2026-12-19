@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./i18n";
+import { initI18n } from "./i18n";
 import "./index.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import App from "./App";
@@ -15,10 +15,17 @@ window.addEventListener("vite:preloadError", () => {
   window.location.reload();
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const mount = () =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+
+// The active language is fetched before mounting (#1312). Rendering first
+// would paint a screen of raw keys and then replace it. initI18n handles a
+// failed fetch itself and still initialises i18next, so the panel comes up
+// either way.
+void initI18n().then(mount);

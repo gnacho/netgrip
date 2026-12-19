@@ -8,7 +8,7 @@
 // Content-Encoding: gzip (see internal/server), so the real cost a browser
 // pays is the `.gz` size sitting next to each asset, not the raw one. This
 // reads that file directly instead of gzipping anything itself (#1221).
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -41,6 +41,25 @@ export function assetCost(distDir, ref) {
   return null;
 }
 
+/**
+ * The language bundles are emitted as `assets/es-<hash>.js` and
+ * `assets/en-<hash>.js`. Only one is ever loaded, so the honest charge is the
+ * larger of the two. Returns null when neither is there, which is itself a
+ * finding: it means they are no longer separate chunks.
+ */
+export function heaviestLocaleChunk(distDir, names = null) {
+  const files = names ?? (existsSync(join(distDir, "assets")) ? readdirSync(join(distDir, "assets")) : []);
+  const locales = files
+    .filter((f) => /^(es|en)-[A-Za-z0-9_-]+\.js(\.gz)?$/.test(f))
+    .map((f) => f.replace(/\.gz$/, ""));
+  let best = null;
+  for (const f of new Set(locales)) {
+    const cost = assetCost(distDir, `/assets/${f}`);
+    if (cost && (!best || cost.size > best.size)) best = { ref: `/assets/${f}`, ...cost };
+  }
+  return best;
+}
+
 function runMain() {
   const here = dirname(fileURLToPath(import.meta.url));
   const distDir = join(here, "..", "..", "internal", "server", "dist");
@@ -71,8 +90,24 @@ function runMain() {
     rows.push({ ref, ...cost });
   }
 
+  // The active language is fetched by the entry before the app mounts
+  // (#1312), so it is not in index.html yet nobody sees a panel without it.
+  // Leaving it out would let 60+ KB in for free, which is the opposite of
+  // what the budget is for: charge the heaviest of them.
+  const locale = heaviestLocaleChunk(distDir);
+  if (!locale) {
+    console.error(
+      "check-bundle-budget: no locale chunk found in dist/assets. If the " +
+        "locales stopped being their own lazy chunks, they are back in the " +
+        "initial load and this check would silently stop charging for them."
+    );
+    process.exit(1);
+  }
+  totalBytes += locale.size;
+  rows.push({ ref: `${locale.ref}  (active language, awaited before mount)`, ...locale });
+
   rows.sort((a, b) => b.size - a.size);
-  console.log("Initial load (what index.html references directly):");
+  console.log("Before first paint (index.html references, plus the active language):");
   for (const r of rows) console.log(`  ${fmtKB(r.size).padStart(8)} KB  ${r.ref}  (${r.label})`);
   console.log(`  ${"-".repeat(10)}`);
   console.log(`  ${fmtKB(totalBytes).padStart(8)} KB  total`);
