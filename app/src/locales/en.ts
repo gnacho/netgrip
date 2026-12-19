@@ -2672,6 +2672,8 @@ export default {
     panelHttpsHint: "Encrypts the connection. With HTTPS the panel runs on 443 and without it on 80, so the address carries no port. Changing it asks you to confirm from the new address.",
     panelPortHint: "Only for odd cases, such as LuCI holding port 80. Saving restarts the panel and asks you to confirm from the new port.",
     panelHttpsConfirm: "The panel will restart and move to {{url}}. Continue?",
+    panelHttpsConfirmDrop: "The panel will restart and move to {{url}}, unencrypted. Your browser will not send the current session over an unencrypted connection, so you will have to sign in again with the device password and confirm the change within 30 seconds. Missing it costs you nothing: the device goes back to {{current}} on its own.",
+    panelHttpsConfirmEnable: "The panel will restart and move to {{url}}. The certificate is issued by your own device, so the browser will warn you it is not trusted: accept it and confirm the change within 30 seconds. You will not have to sign in again. Missing it costs you nothing: the device goes back to {{current}} on its own.",
     panelHttpsRestarting: "Restarting the panel, taking you to the new address…",
     panelHttpsNoRestart: "The panel did not restart, so it is still on the old address. Open {{url}} once it comes back.",
     panelPort: "Panel port",

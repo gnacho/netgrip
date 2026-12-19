@@ -10,6 +10,7 @@ import {
 } from "../ui";
 import { useRollbackConfirm } from "../rollback";
 import { useActionCycle } from "../wifi/action";
+import { classifySchemeChange, schemeWarningKey } from "../../lib/schemeWarning";
 
 /** Which certificate the panel serves. "custom" is a pair somebody
  *  configured by hand; it is offered so that saving anything else in the card
@@ -185,8 +186,17 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // underneath the person who pressed Save. A certificate change counts: it
   // restarts too, and it often lands the browser on an interstitial for a
   // certificate it has never been shown.
+  // What this save does to the scheme decides both whether to ask and what to
+  // warn about: dropping HTTPS costs the session, turning it on costs an
+  // interstitial, and the 30 s window is the same for both (#1311).
+  const schemeChange = classifySchemeChange({
+    from: appliedHttps,
+    to: panelHttps,
+    certChanged: panelHttps && panelCert !== appliedCert,
+  });
+
   const savePanel = () => {
-    if (panelHttps !== appliedHttps || (panelHttps && panelCert !== appliedCert)) {
+    if (schemeChange !== "none") {
       setConfirmScheme(true);
       return;
     }
@@ -439,7 +449,15 @@ export function AccessCard({ index = 2 }: { index?: number }) {
         onClose={() => setConfirmScheme(false)}
         onConfirm={() => { setConfirmScheme(false); void applyPanel(); }}
         title={t("access.panelSection")}
-        consequence={t("access.panelHttpsConfirm", { url: schemeTarget(panelHttps) })}
+        consequence={t(schemeWarningKey(schemeChange), {
+          // The address the save actually produces, not the current host with
+          // the scheme swapped: a panel on 8443 moving to HTTP lands on 80.
+          url: schemeChange === "certificate"
+            ? schemeTarget(panelHttps)
+            : bareUrl(panelHttps, defaultPort(panelHttps)),
+          // Where the watchdog puts it back: the address being used right now.
+          current: `${window.location.origin}/`,
+        })}
         confirmLabel={t("access.save")}
       />
       <ConfirmDialog
