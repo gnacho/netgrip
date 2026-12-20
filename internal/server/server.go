@@ -832,8 +832,15 @@ func (s *Server) authenticate(r *http.Request) (role auth.Role, subject, reissue
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, subject, reissue, ok := s.authenticate(r)
 		rec := &statusRecorder{ResponseWriter: w}
+		// Before authenticating: a cross-site write must not even learn
+		// whether the ambient cookie was valid.
+		if crossSiteBrowserWrite(r) {
+			writeError(rec, http.StatusForbidden, "cross-site request refused")
+			s.auditWrite(r, "cross-site", rec.status)
+			return
+		}
+		role, subject, reissue, ok := s.authenticate(r)
 		// Every mutating request leaves a trace, including the ones refused:
 		// an attempted write with a viewer token is exactly what the audit is
 		// for (#964).
@@ -5523,6 +5530,10 @@ func (s *Server) handlePushConfigGet(w http.ResponseWriter, _ *http.Request) {
 // local session (UI) or the executor Bearer token, so the NetPulse server can
 // trigger it remotely.
 func (s *Server) handleAgentRestart(w http.ResponseWriter, r *http.Request) {
+	if crossSiteBrowserWrite(r) {
+		writeError(w, http.StatusForbidden, "cross-site request refused")
+		return
+	}
 	authorized := false
 	// Through the same helper as every other handler: reading one
 	// hardcoded name meant this endpoint stopped recognising a UI session

@@ -672,8 +672,28 @@ func installViaApk(target selfUpdateTarget, currentBin string) error {
 // part A), and what the panel names in the unconfirmed record's recovery
 // command while it is still there.
 func installSelfUpdate(tmpPath, currentBin string) error {
+	// No rescue copy, no update: the current binary is unlinked below, and
+	// without the copy a failed write (ENOSPC halfway, a flash error) left
+	// the router with no panel on disk at the next restart and nothing for
+	// the watchdog to put back.
+	//
+	// The one exception is a current binary that is already gone (a
+	// previous partial install): there is nothing to lose, and refusing
+	// would block the very update that repairs it.
+	hadCurrent := true
 	if err := copyFile(currentBin, prevBinaryPath); err != nil {
-		log.Printf("netgrip: self-update: rescue copy to %s: %v (continuing)", prevBinaryPath, err)
+		if _, statErr := os.Stat(currentBin); !errors.Is(statErr, os.ErrNotExist) {
+			os.Remove(prevBinaryPath)
+			return fmt.Errorf("rescue copy to %s: %w (update aborted, nothing changed)", prevBinaryPath, err)
+		}
+		hadCurrent = false
+		log.Printf("netgrip: self-update: no current binary at %s to rescue (continuing)", currentBin)
+	}
+	fail := func(cause error) error {
+		if !hadCurrent {
+			return cause
+		}
+		return restorePrevBinary(currentBin, cause)
 	}
 
 	info, err := os.Stat(tmpPath)
@@ -715,9 +735,60 @@ func installSelfUpdate(tmpPath, currentBin string) error {
 		return fmt.Errorf("remove current binary: %w", err)
 	}
 	if err := copyFile(tmpPath, currentBin); err != nil {
-		return fmt.Errorf("write new binary: %w", err)
+		return fail(fmt.Errorf("write new binary: %w", err))
 	}
-	return os.Chmod(currentBin, 0755)
+	// What landed on flash must be what was verified: the signature was
+	// checked on tmpPath, not on the copy.
+	if same, err := sameContent(tmpPath, currentBin); err != nil || !same {
+		if err == nil {
+			err = errors.New("content differs from the verified download")
+		}
+		return fail(fmt.Errorf("verify new binary: %w", err))
+	}
+	if err := os.Chmod(currentBin, 0755); err != nil {
+		return fail(fmt.Errorf("chmod new binary: %w", err))
+	}
+	return nil
+}
+
+// restorePrevBinary puts the rescue copy back after a failed install, so the
+// next restart still finds a working panel, and reports cause together with
+// any failure to restore.
+func restorePrevBinary(currentBin string, cause error) error {
+	os.Remove(currentBin)
+	if err := copyFile(prevBinaryPath, currentBin); err != nil {
+		return fmt.Errorf("%w; restoring the previous binary ALSO failed: %v (recover with: cp %s %s)", cause, err, prevBinaryPath, currentBin)
+	}
+	if err := os.Chmod(currentBin, 0755); err != nil {
+		return fmt.Errorf("%w; previous binary restored but chmod failed: %v", cause, err)
+	}
+	return fmt.Errorf("%w; previous binary restored", cause)
+}
+
+// sameContent compares two files by sha256.
+func sameContent(a, b string) (bool, error) {
+	ha, err := fileSHA256(a)
+	if err != nil {
+		return false, err
+	}
+	hb, err := fileSHA256(b)
+	if err != nil {
+		return false, err
+	}
+	return ha == hb, nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // spaceFor reports whether dir has at least needed bytes available plus a
@@ -748,6 +819,11 @@ func copyFile(src, dst string) error {
 	defer out.Close()
 
 	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	// The process is restarted right after an install; without a sync a
+	// power cut in that window can leave a truncated binary on flash.
+	if err := out.Sync(); err != nil {
 		return err
 	}
 	return out.Close()

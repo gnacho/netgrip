@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -161,9 +162,12 @@ func Validate(op Op) error {
 		if len(op.Args) != 1 || !reUCIKey.MatchString(op.Args[0]) {
 			return fmt.Errorf("invalid uci_delete args: %v", op.Args)
 		}
-	case "uci_commit":
+	case "uci_commit", "uci_revert":
+		// uci_revert drops the staged (uncommitted) deltas of one config in
+		// the CLI savedir, so a batch that failed halfway cannot leave its
+		// earlier sets waiting for the next unrelated commit.
 		if len(op.Args) != 1 || !reUCIConfig.MatchString(op.Args[0]) {
-			return fmt.Errorf("invalid uci_commit args: %v", op.Args)
+			return fmt.Errorf("invalid %s args: %v", op.Kind, op.Args)
 		}
 	case "uci_init":
 		// Args: <config>. Creates an empty /etc/config/<config> so a named
@@ -248,6 +252,8 @@ func Run(op Op) error {
 		cmd = command(ctx, "uci", "delete", op.Args[0])
 	case "uci_commit":
 		cmd = command(ctx, "uci", "commit", op.Args[0])
+	case "uci_revert":
+		cmd = command(ctx, "uci", "revert", op.Args[0])
 	case "uci_init":
 		path := filepath.Join(uciConfigDir, op.Args[0])
 		if _, err := os.Stat(path); err == nil {
@@ -292,8 +298,13 @@ func Run(op Op) error {
 		}
 		// Give netifd a moment to actually tear the radio down: an
 		// immediate 'wifi up' after 'wifi down' races the teardown and
-		// leaves the radio dark (verified on 25.12, #452).
-		time.Sleep(2 * time.Second)
+		// leaves the radio dark (verified on 25.12, #452). The wait honours
+		// the op deadline like every other step of the op.
+		select {
+		case <-time.After(2 * time.Second):
+		case <-ctx.Done():
+			return fmt.Errorf("wifi_bounce %s: %w", op.Args[0], ctx.Err())
+		}
 		cmd = command(ctx, "wifi", "up", op.Args[0])
 	case "ifup", "ifdown":
 		cmd = command(ctx, op.Kind, op.Args[0])
@@ -370,16 +381,77 @@ func opkgListsMissingDir(dir string) bool {
 
 // Apply runs ops in order; on failure it runs rollbackOps (best effort,
 // reverse order) and reports the original error.
+//
+// The whole batch is validated before the first op runs: an invalid op in
+// the middle used to be detected only when reached, after the earlier
+// uci sets were already staged.
+//
+// On failure, the staged deltas of every config the batch wrote are
+// reverted before the rollback ops run. Without that, a set that ran
+// before the failing op stayed in the uci savedir and travelled along
+// with the next commit of that config — including the commit inside
+// Restore, which turned "rollback" into "apply half of the change".
 func Apply(ops []Op, rollbackOps []Op) error {
 	for i, op := range ops {
+		if err := Validate(op); err != nil {
+			return fmt.Errorf("op %d (%s) rejected, nothing applied: %w", i, op.Kind, err)
+		}
+	}
+	for i, op := range ops {
 		if err := Run(op); err != nil {
+			revertErr := RevertStaged(stagedConfigs(ops[:i+1])...)
+			var rbErrs []error
 			for j := len(rollbackOps) - 1; j >= 0; j-- {
-				_ = Run(rollbackOps[j])
+				if rbErr := Run(rollbackOps[j]); rbErr != nil {
+					rbErrs = append(rbErrs, rbErr)
+				}
 			}
-			return fmt.Errorf("op %d (%s) failed, rollback attempted: %w", i, op.Kind, err)
+			out := fmt.Errorf("op %d (%s) failed, rollback attempted: %w", i, op.Kind, err)
+			if revertErr != nil || len(rbErrs) > 0 {
+				// Keep the original error first (errors.Is still finds it)
+				// and say that the rollback itself was incomplete.
+				return errors.Join(out, fmt.Errorf("rollback incomplete: %w", errors.Join(append([]error{revertErr}, rbErrs...)...)))
+			}
+			return out
 		}
 	}
 	return nil
+}
+
+// stagedConfigs lists, once each and in order, the configs that the uci ops
+// of a batch write to.
+func stagedConfigs(ops []Op) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, op := range ops {
+		switch op.Kind {
+		case "uci_set", "uci_add_list", "uci_del_list", "uci_delete":
+		default:
+			continue
+		}
+		if len(op.Args) == 0 {
+			continue
+		}
+		config, _, _ := strings.Cut(op.Args[0], ".")
+		if config != "" && !seen[config] {
+			seen[config] = true
+			out = append(out, config)
+		}
+	}
+	return out
+}
+
+// RevertStaged drops the uncommitted deltas of the given configs. Reverting
+// a config with nothing staged is a no-op for uci, so this is safe to call
+// after a commit already went through.
+func RevertStaged(configs ...string) error {
+	var errs []error
+	for _, c := range configs {
+		if err := Run(Op{Kind: "uci_revert", Args: []string{c}}); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Snapshot exports a UCI config for later restore.
@@ -399,14 +471,28 @@ func Snapshot(config string) (string, error) {
 // (merge only happens with the -m flag). The -f global option means
 // "use <file> as input", NOT "full package": `uci import -f network`
 // is invalid and made restores silently fail (verified on 25.12.5).
+//
+// Staged deltas are reverted first. `uci import` replaces the package but
+// does not clear the savedir; the plain `uci commit` below merges whatever
+// is still staged for this config on top of the restored file. A rollback
+// after a batch that failed halfway would then re-apply the half that ran.
+// A revert failure is reported but does not stop the restore: putting the
+// committed file back is still the better outcome.
 func Restore(config, content string) error {
 	if !reUCIConfig.MatchString(config) {
 		return fmt.Errorf("invalid config name: %q", config)
 	}
+	revertErr := RevertStaged(config)
 	if out, err := execx.Stdin(execx.Action, content, "uci", "import", config); err != nil {
 		return fmt.Errorf("uci import %s: %w (%s)", config, err, strings.TrimSpace(string(out)))
 	}
-	return Run(Op{Kind: "uci_commit", Args: []string{config}})
+	if err := Run(Op{Kind: "uci_commit", Args: []string{config}}); err != nil {
+		return err
+	}
+	if revertErr != nil {
+		return fmt.Errorf("restore %s applied, but staged changes could not be dropped first: %w", config, revertErr)
+	}
+	return nil
 }
 
 // uciConfigDir is where UCI keeps its packages; a var so tests can point it
