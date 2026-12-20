@@ -408,6 +408,7 @@ export interface EthDevice {
 export interface EthPort {
   name: string;
   wan: boolean;
+  board_wan: boolean;
   up: boolean;
   speed_mbps: number;
   devices: EthDevice[];
