@@ -29,10 +29,50 @@ const confirmTimeout = 30 * time.Second
 // confirmEntry is a single pending apply-rollback window. The revert closure
 // restores the pre-change UCI state; it is captured so tests can inject a
 // no-op and assert on timer/keep/revert behaviour without a real uci binary.
+// snapshots and reloads are what that closure restores, kept alongside it so
+// a window that displaces this one can carry them forward (#1326).
 type confirmEntry struct {
-	id      string
-	revert  func() error
-	expires time.Time
+	id        string
+	revert    func() error
+	expires   time.Time
+	snapshots map[string]string
+	reloads   []string
+}
+
+// applyGateWait is how long a second risky apply waits for the first to
+// finish before being refused. Long enough for a normal apply, which ends in
+// a connectivity probe, and short enough that a caller is not left hanging.
+// A var so a test can shorten the wait instead of sleeping through it.
+var applyGateWait = 20 * time.Second
+
+// oneApplyAtATime serialises the handlers that snapshot, write and arm a
+// confirm window. Those three steps were not atomic: confirmMu only ever
+// guarded the entry itself, so two risky applies could interleave and end up
+// with snapshots describing a state the router was never in (#1326).
+//
+// A channel of one rather than a mutex, because a caller that cannot get in
+// has to be told so instead of queueing silently behind an apply whose length
+// nobody knows. Keep and revert deliberately stay outside the gate: an
+// operator confirming must not be made to wait on an apply, or the window
+// could expire while their click sits in a queue.
+func (s *Server) oneApplyAtATime(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.applyGate == nil { // a Server built without New, as some tests do
+			next(w, r)
+			return
+		}
+		select {
+		case s.applyGate <- struct{}{}:
+		case <-r.Context().Done():
+			return
+		case <-time.After(applyGateWait):
+			writeError(w, http.StatusConflict,
+				"another change is being applied, try again in a moment")
+			return
+		}
+		defer func() { <-s.applyGate }()
+		next(w, r)
+	}
 }
 
 func newConfirmID() string {
@@ -42,23 +82,10 @@ func newConfirmID() string {
 }
 
 // armConfirm registers a pending confirm and schedules its auto-revert.
-// Single-flight: if another confirm is already in flight, it is finalised as
-// kept (the user just triggered a further change, so they are still connected)
-// before the new one takes over.
+// Only the closure form, which the tests use; the real callers go through
+// armConfirmSnapshots.
 func (s *Server) armConfirm(revert func() error, timeout time.Duration) (id string, expires time.Time) {
-	s.confirmMu.Lock()
-	s.confirm = nil // single-flight: drop any in-flight confirm without reverting
-	id = newConfirmID()
-	expires = time.Now().Add(timeout)
-	s.confirm = &confirmEntry{id: id, revert: revert, expires: expires}
-	s.confirmMu.Unlock()
-
-	// The marker of the window being displaced goes too: its watchdog stops
-	// as soon as it stops finding its own id there, and armConfirmSnapshots
-	// writes the new one right after.
-	removeApplyPending()
-
-	time.AfterFunc(timeout, func() { s.expireConfirm(id) })
+	id, expires, _, _ = s.armConfirmEntry(revert, nil, nil, timeout)
 	return id, expires
 }
 
@@ -67,11 +94,88 @@ func (s *Server) armConfirm(revert func() error, timeout time.Duration) (id stri
 // lets the window be written to flash and watched by a detached script, so it
 // outlives the process that armed it (#1325).
 func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []string, timeout time.Duration) (string, time.Time) {
-	id, expires := s.armConfirm(func() error {
-		return revertSnapshots(snapshots, reloads)
-	}, timeout)
-	persistApplyPending(id, expires, snapshots, reloads)
+	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
+	persistApplyPending(id, expires, eff, effReloads)
 	return id, expires
+}
+
+// armConfirmEntry installs the pending window and returns what it will
+// actually restore, which is not always what was passed in: see
+// chainedSnapshots.
+func (s *Server) armConfirmEntry(revert func() error, snapshots map[string]string, reloads []string, timeout time.Duration) (string, time.Time, map[string]string, []string) {
+	s.confirmMu.Lock()
+	// Everything up to installing the new entry happens under the lock, so a
+	// keep or an expire cannot slip between reading the window being
+	// displaced and carrying its snapshots forward.
+	if prev := s.confirm; prev != nil {
+		switch {
+		case len(prev.snapshots) > 0 && len(snapshots) > 0:
+			snapshots, reloads = chainedSnapshots(prev, snapshots, reloads)
+		case prev.revert != nil:
+			// No snapshots to merge (the closure form). Run both, newest
+			// first, so neither change is silently made permanent.
+			older, newer := prev.revert, revert
+			revert = func() error {
+				err := newer()
+				if e := older(); err == nil {
+					err = e
+				}
+				return err
+			}
+		}
+	}
+	id := newConfirmID()
+	expires := time.Now().Add(timeout)
+	if len(snapshots) > 0 {
+		eff, effReloads := snapshots, reloads
+		revert = func() error { return revertSnapshots(eff, effReloads) }
+	}
+	s.confirm = &confirmEntry{
+		id: id, revert: revert, expires: expires,
+		snapshots: snapshots, reloads: reloads,
+	}
+	s.confirmMu.Unlock()
+
+	// The marker of the window being displaced goes too: its watchdog stops
+	// as soon as it stops finding its own id there, and armConfirmSnapshots
+	// writes the new one right after.
+	removeApplyPending()
+
+	time.AfterFunc(timeout, func() { s.expireConfirm(id) })
+	return id, expires, snapshots, reloads
+}
+
+// chainedSnapshots merges the window being displaced into the new one.
+//
+// The old code dropped the pending window and kept its change, reasoning that
+// a second change proves the operator is still connected. It does not: the
+// second POST can come from another tab, from a token or from NetPulse. And
+// the second window's snapshots were taken *after* the first change was
+// applied, so reverting them restored the state the first change had already
+// produced - the first change became permanent with nobody confirming it,
+// which is the one thing the window exists to prevent (#1326).
+//
+// So the older snapshot of a config wins, and reverting the chain goes back
+// to before the first change. A chain of changes keeps pushing the deadline
+// out; what it cannot do any more is lose the state it started from.
+func chainedSnapshots(prev *confirmEntry, snapshots map[string]string, reloads []string) (map[string]string, []string) {
+	merged := make(map[string]string, len(prev.snapshots)+len(snapshots))
+	for config, blob := range snapshots {
+		merged[config] = blob
+	}
+	for config, blob := range prev.snapshots {
+		merged[config] = blob
+	}
+	seen := make(map[string]bool, len(reloads)+len(prev.reloads))
+	out := make([]string, 0, len(reloads)+len(prev.reloads))
+	for _, r := range append(append([]string{}, reloads...), prev.reloads...) {
+		if !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	sort.Strings(out)
+	return merged, out
 }
 
 // expireConfirm reverts the pending confirm when its timer fires, unless it
