@@ -121,7 +121,13 @@ export function SpeedTestCard() {
               />
             </p>
           )}
-          <p className="text-caption text-faint">{t("diagnostics.speedNote")}</p>
+          {/* La nota dice de dónde sale el número; el porqué de cada
+              sentido (flujos en paralelo, subida limitada por la CPU) vive
+              en la ayuda, no en un párrafo de cuatro frases (#1335). */}
+          <p className="flex items-center gap-1 text-caption text-faint">
+            {t("diagnostics.speedNote")}
+            <HelpTip title={t("help.speedtest.title")} body={t("help.speedtest.body")} />
+          </p>
           <SpeedHistoryChart history={probe?.history ?? []} />
         </>
       ) : probe.state === "error" ? (

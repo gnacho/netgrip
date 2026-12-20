@@ -185,9 +185,9 @@ export function DnsCard({ index = 1 }: { index?: number }) {
 
               {cfg.override_dns && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto] items-end">
-                  <Field label={t("lan.dns1")} mono
+                  <Field label={t("lan.dns1")} mono uciPath="dhcp.lan.dhcp_option"
                     inputProps={{ value: dns1, onChange: (e) => setDns1(e.target.value), placeholder: t("lan.optional") }} />
-                  <Field label={t("lan.dns2")} mono
+                  <Field label={t("lan.dns2")} mono uciPath="dhcp.lan.dhcp_option"
                     inputProps={{ value: dns2, onChange: (e) => setDns2(e.target.value), placeholder: t("lan.optional") }} />
                   <Button size="sm" onClick={saveDns} loading={busy}>{t("lan.save")}</Button>
                 </div>

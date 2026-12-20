@@ -549,7 +549,7 @@ function SNMPSwitchCard() {
   };
 
   return (
-    <Card index={9} icon={Network} title={t("ports.snmp.title")} help={t("ports.snmp.help")}>
+    <Card index={9} icon={Network} title={t("ports.snmp.title")} help="snmp">
       <form onSubmit={save} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t("ports.snmp.host")}>

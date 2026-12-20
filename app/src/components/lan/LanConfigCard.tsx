@@ -269,10 +269,10 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
       {editingIp && (
         <div className="mt-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip}
+            <Field label={t("lan.ip")} mono icon={Network} hint={t("lan.ipChangeHint")} error={errors.ip} uciPath="network.lan.ipaddr"
               inputProps={{ value: ipaddr, onChange: (e) => setIpaddr(e.target.value), inputMode: "decimal" }} />
             {/* #823: la máscara se edita al lado de la IP, no escondida. */}
-            <Field label={t("lan.netmask")} mono error={errors.mask}
+            <Field label={t("lan.netmask")} mono error={errors.mask} uciPath="network.lan.netmask"
               hint={maskPrefix(netmask) ? t("lan.netmaskPreview", { prefix: maskPrefix(netmask) }) : undefined}>
               <SegmentedControl
                 size="sm"
@@ -289,7 +289,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
           </div>
           {maskMode === "custom" && (
             <div className="mt-2">
-              <Field label={t("lan.netmaskValue")} mono
+              <Field label={t("lan.netmaskValue")} mono uciPath="network.lan.netmask"
                 inputProps={{ value: customMask, onChange: (e) => setCustomMask(e.target.value), inputMode: "decimal" }} />
             </div>
           )}
@@ -307,6 +307,7 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
         <div className="min-w-0 w-full sm:w-auto sm:flex-1">
           <SettingRow
             title={t("lan.dhcpRow")}
+            uciPath="dhcp.lan.dhcpv4"
             help={t("help.dhcp.body")}
             helpTitle={t("help.dhcp.title")}
             checked={dhcpOn}

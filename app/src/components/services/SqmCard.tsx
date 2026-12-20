@@ -129,6 +129,7 @@ export function SqmCard({ probe, onChange, index = 0 }: {
             iconTone="accent"
             title={t("sqm.cardTitle")}
             description={t("sqm.desc")}
+            uciPath="sqm.netgrip.enabled"
             help={t("help.sqm.body")}
             helpTitle={t("help.sqm.title")}
             checked={active}
@@ -181,9 +182,9 @@ export function SqmCard({ probe, onChange, index = 0 }: {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label={t("sqm.download")} mono
+                  <Field label={t("sqm.download")} mono uciPath="sqm.netgrip.download"
                     inputProps={{ value: download, onChange: (e) => setDownload(e.target.value), inputMode: "numeric", disabled: active }} />
-                  <Field label={t("sqm.upload")} mono
+                  <Field label={t("sqm.upload")} mono uciPath="sqm.netgrip.upload"
                     inputProps={{ value: upload, onChange: (e) => setUpload(e.target.value), inputMode: "numeric", disabled: active }} />
                 </div>
 

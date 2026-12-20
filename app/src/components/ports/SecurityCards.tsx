@@ -46,8 +46,7 @@ export function PortIsolationCard() {
 
   if (probe.isolated_supported === false) {
     return (
-      <Card variant="subtle" animate={false} title={t("ports.isoTitle")} icon={Lock}>
-        <p className="text-small text-muted mb-3">{t("ports.isoDesc")}</p>
+      <Card variant="subtle" animate={false} title={t("ports.isoTitle")} icon={Lock} help="port-isolation">
         <EmptyState small title={t("ports.isoUnsupported")} />
       </Card>
     );
@@ -72,7 +71,6 @@ export function PortIsolationCard() {
 
   return (
     <Card variant="subtle" animate={false} title={t("ports.isoTitle")} icon={Lock} help="port-isolation">
-      <p className="text-small text-muted mb-3">{t("ports.isoDesc")}</p>
       {listed.length === 0 ? (
         <p className="text-caption text-muted mb-2">{t("ports.isoEmpty")}</p>
       ) : (
