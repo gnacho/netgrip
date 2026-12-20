@@ -37,3 +37,69 @@ func TestBoardWanPort(t *testing.T) {
 		}
 	}
 }
+
+// La marca de "puerto WAN de la placa" no depende del estado del enlace: con
+// la WAN caída (wanActive = false) el puerto que declara /etc/board.json
+// sigue saliendo como boardWan, para que el Overview lo nombre en vez de
+// inventar un uplink desde un puerto LAN con clientes (#1319).
+func TestWanPortFlags(t *testing.T) {
+	cases := []struct {
+		name                  string
+		base, wanBase, board  string
+		wanActive             bool
+		wantWan, wantBoardWan bool
+	}{
+		{
+			name:         "wan activa marca wan y board",
+			base:         "wan",
+			wanBase:      "wan",
+			board:        "wan",
+			wanActive:    true,
+			wantWan:      true,
+			wantBoardWan: true,
+		},
+		{
+			name:         "wan caída deja wan a false pero board sigue",
+			base:         "wan",
+			wanBase:      "wan",
+			board:        "wan",
+			wanActive:    false,
+			wantWan:      false,
+			wantBoardWan: true,
+		},
+		{
+			name:         "puerto WAN renombrado en la placa",
+			base:         "eth1",
+			wanBase:      "wan",
+			board:        "eth1",
+			wanActive:    false,
+			wantWan:      false,
+			wantBoardWan: true,
+		},
+		{
+			name:         "sin declaración en board.json no hay board",
+			base:         "wan",
+			wanBase:      "wan",
+			board:        "",
+			wanActive:    false,
+			wantWan:      false,
+			wantBoardWan: false,
+		},
+		{
+			name:         "un lan nunca es wan",
+			base:         "lan1",
+			wanBase:      "wan",
+			board:        "wan",
+			wanActive:    true,
+			wantWan:      false,
+			wantBoardWan: false,
+		},
+	}
+	for _, c := range cases {
+		wan, board := wanPortFlags(c.base, c.wanBase, c.board, c.wanActive)
+		if wan != c.wantWan || board != c.wantBoardWan {
+			t.Errorf("%s: wanPortFlags(%q, %q, %q, %v) = (wan %v, board %v), want (wan %v, board %v)",
+				c.name, c.base, c.wanBase, c.board, c.wanActive, wan, board, c.wantWan, c.wantBoardWan)
+		}
+	}
+}

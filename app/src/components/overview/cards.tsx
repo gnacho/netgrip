@@ -23,6 +23,7 @@ import { CpuDetailModal } from "../CpuDetailModal";
 import { MemoryDetailModal } from "../MemoryDetailModal";
 import { FlashDetailModal } from "../FlashDetailModal";
 import { fmtBytes, fmtDate, fmtMB, fmtRate, fmtTime, fmtUptime } from "../../lib/format";
+import { resolveUplink } from "../../lib/uplink";
 import { SpeedtestBody, useSpeedtest } from "./SpeedtestCard";
 
 /** Título de tarjeta a una línea (design-rev2 §3): ellipsis + tooltip nativo. */
@@ -32,8 +33,9 @@ export function oneLine(text: string) {
 
 /* ══════════════ Fila 0 — Salud del router (héroe) §2 ══════════════ */
 
-function portLabel(p: EthPort) {
-  return p.wan ? "WAN" : p.name.toUpperCase().replace(/^LAN(\d+)$/, "LAN $1");
+function portLabel(p: EthPort, role?: "router" | "ap" | "switch") {
+  if (p.wan || (role === "router" && p.board_wan)) return "WAN";
+  return p.name.toUpperCase().replace(/^LAN(\d+)$/, "LAN $1");
 }
 
 function portSpeed(p: EthPort) {
@@ -168,12 +170,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   const mainWifi = mainSsids.length === 0
     ? t("overview.wifiOff")
     : `${mainSsids.join(" / ")}${bandText ? ` · ${bandText}` : ""}`;
-  const uplink = !ports ? undefined : [...ports]
-    .filter((p) => p.up)
-    .sort((a, b) =>
-      (Number(b.wan) - Number(a.wan)) ||
-      (b.devices.length > 0 ? 1 : 0) - (a.devices.length > 0 ? 1 : 0) ||
-      b.speed_mbps - a.speed_mbps)[0];
+  const uplink = resolveUplink(ports, role);
   // La columna de WiFi vale para el AP y para el gateway (#918): el router es
   // quien emite, y el SSID, las bandas y los clientes se leen igual en las dos
   // vistas. Sin radios no hay columna (switch, o probe de radios que falló):
@@ -326,12 +323,12 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
                 <Cable size={15} aria-hidden="true" />
                 {t("overview.uplink")}
               </span>
-              <Pill tone={uplink ? "ok" : "danger"} live={!!uplink}>
-                {uplink ? t("overview.connected") : t("overview.uplinkDown")}
+              <Pill tone={uplink?.up ? "ok" : "danger"} live={!!uplink?.up}>
+                {uplink ? (uplink.up ? t("overview.connected") : t("overview.down")) : t("overview.uplinkDown")}
               </Pill>
             </div>
             <p className="stat-md mt-2 truncate">
-              {uplink ? `${portLabel(uplink)} · ${portSpeed(uplink) || "?"}` : "—"}
+              {uplink ? (portSpeed(uplink) ? `${portLabel(uplink, role)} · ${portSpeed(uplink)}` : portLabel(uplink, role)) : "—"}
             </p>
             <p className="text-caption text-muted truncate">
               {role === "router"
