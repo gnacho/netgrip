@@ -206,8 +206,10 @@ export interface WGPeer {
   public_key: string;
   allowed_ips: string[];
   admin: boolean;
-  /** full | lan | split, derived by the backend from allowed_ips. */
+  /** full | lan | split, the stored choice (inferred for older peers). */
   routing?: string;
+  /** Split-mode networks: they live in the client profile, not in allowed_ips. */
+  routing_networks?: string[];
 }
 
 export interface GLTunnel {
