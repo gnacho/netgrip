@@ -103,9 +103,7 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 		_, rolledBack, err := setModeFn(req.Target)
 		modeApply.finish(rolledBack, err)
 		if err == nil {
-			s.armConfirm(func() error {
-				return revertSnapshots(snapshots, []string{"network"})
-			}, confirmTimeout)
+			s.armConfirmSnapshots(snapshots, []string{"network"}, confirmTimeout)
 		}
 	}()
 	w.Header().Set("X-NetGrip-Slow-Apply", "mode")

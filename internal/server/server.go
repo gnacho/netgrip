@@ -1117,9 +1117,7 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Confirm {
-		id, expires := s.armConfirm(func() error {
-			return revertSnapshots(snapshots, []string{"network"})
-		}, confirmTimeout)
+		id, expires := s.armConfirmSnapshots(snapshots, []string{"network"}, confirmTimeout)
 		// Keep the WANConfig shape and attach the confirm on top, so a
 		// non-confirming client sees exactly what it saw before.
 		b, _ := json.Marshal(applied)
@@ -3491,9 +3489,7 @@ func (s *Server) handleChangeUndo(w http.ResponseWriter, r *http.Request) {
 
 	modules.MarkUndone(req.ID)
 	s.auditWrite(r, "change-undo", http.StatusOK)
-	id, expires := s.armConfirm(func() error {
-		return revertSnapshots(current, reloads)
-	}, confirmTimeout)
+	id, expires := s.armConfirmSnapshots(current, reloads, confirmTimeout)
 	writeJSON(w, map[string]any{
 		"status":  "applied",
 		"configs": reloads,

@@ -53,7 +53,24 @@ func (s *Server) armConfirm(revert func() error, timeout time.Duration) (id stri
 	s.confirm = &confirmEntry{id: id, revert: revert, expires: expires}
 	s.confirmMu.Unlock()
 
+	// The marker of the window being displaced goes too: its watchdog stops
+	// as soon as it stops finding its own id there, and armConfirmSnapshots
+	// writes the new one right after.
+	removeApplyPending()
+
 	time.AfterFunc(timeout, func() { s.expireConfirm(id) })
+	return id, expires
+}
+
+// armConfirmSnapshots is armConfirm for the real callers, which all revert by
+// restoring UCI snapshots. Taking the snapshots instead of a closure is what
+// lets the window be written to flash and watched by a detached script, so it
+// outlives the process that armed it (#1325).
+func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []string, timeout time.Duration) (string, time.Time) {
+	id, expires := s.armConfirm(func() error {
+		return revertSnapshots(snapshots, reloads)
+	}, timeout)
+	persistApplyPending(id, expires, snapshots, reloads)
 	return id, expires
 }
 
@@ -69,6 +86,7 @@ func (s *Server) expireConfirm(id string) {
 	s.confirm = nil
 	rev := e.revert
 	s.confirmMu.Unlock()
+	removeApplyPending()
 	if rev != nil {
 		// Nobody is waiting on this call: a silent failure here means the
 		// router stays in the state the window was supposed to undo.
@@ -88,6 +106,9 @@ func (s *Server) keepConfirm(id string) bool {
 		return false
 	}
 	s.confirm = nil
+	// Also stops the detached watchdog: it exits as soon as the marker with
+	// its id is gone, so "Keep" holds even if the panel dies right after.
+	removeApplyPending()
 	return true
 }
 
@@ -102,6 +123,7 @@ func (s *Server) revertConfirm(id string) bool {
 	s.confirm = nil
 	rev := e.revert
 	s.confirmMu.Unlock()
+	removeApplyPending()
 	if rev != nil {
 		if err := rev(); err != nil {
 			log.Printf("netgrip: confirm %s revert requested, revert FAILED: %v", id, err)
@@ -251,9 +273,7 @@ func (s *Server) finishRiskyApply(w http.ResponseWriter, probe any, rolledBack b
 		modules.RecordChange(snapshots, reloads)
 	}
 	if confirm {
-		id, expires := s.armConfirm(func() error {
-			return revertSnapshots(snapshots, reloads)
-		}, confirmTimeout)
+		id, expires := s.armConfirmSnapshots(snapshots, reloads, confirmTimeout)
 		writeJSON(w, map[string]any{
 			"state":       probe,
 			"rolled_back": rolledBack,
