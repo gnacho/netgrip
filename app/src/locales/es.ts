@@ -3339,6 +3339,7 @@ export default {
     newVersion: "Nueva versión {{version}}",
     update: "Actualizar NetGrip",
     checkNow: "Comprobar ahora",
+    checkedAt: "Comprobado a las {{time}}",
     updating: "Actualizando...",
     confirmMsg: "El panel se recargará solo al terminar.",
     done: "Actualización aplicada, reiniciando...",
