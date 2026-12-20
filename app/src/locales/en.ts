@@ -1250,7 +1250,9 @@ export default {
     device: "Interface",
     dhcpDns: "Automatic (DHCP)",
     saved: "WAN settings saved.",
-    passwordHidden: "The password is not shown for security.",
+    passwordHidden: "The password is not shown for security; leaving it empty keeps the stored one.",
+    vlanHint: "Creates the tagged (8021q) device on top of the one below. Empty means untagged.",
+    emptyClears: "An empty field clears the option. Changing protocol removes the ones the new one does not use.",
   },
   wifi: {
     title: "WiFi",
