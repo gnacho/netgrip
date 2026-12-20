@@ -17,15 +17,23 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
   const [savedAt, setSavedAt] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(0);
 
   useEffect(() => {
     api.selfUpdateCheck().then(setCheck).catch(() => {});
     api.selfUpdateSchedule().then(setSched).catch(() => {});
   }, []);
 
+  // El botón pide refresh: sin él la respuesta sale de la caché del servidor
+  // (5 min), así que pulsarlo devolvía lo mismo sin consultar nada. Y como el
+  // resultado habitual es "estás al día", sin la hora de comprobación no se
+  // distingue de un botón muerto (#1336).
   const recheck = async () => {
     setChecking(true);
-    try { setCheck(await api.selfUpdateCheck()); } catch { /* se conserva el estado anterior */ }
+    try {
+      setCheck(await api.selfUpdateCheck(true));
+      setCheckedAt(Date.now());
+    } catch { /* se conserva el estado anterior */ }
     setChecking(false);
   };
 
@@ -76,6 +84,11 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
             <Button size="sm" variant="secondary" loading={checking} onClick={recheck}>
               {t("selfupdate.checkNow")}
             </Button>
+            {checkedAt > 0 && !checking && (
+              <span className="text-small text-muted" aria-live="polite">
+                {t("selfupdate.checkedAt", { time: new Date(checkedAt).toLocaleTimeString() })}
+              </span>
+            )}
           </span>
 
           {check.check_error && (

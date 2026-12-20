@@ -1,3 +1,4 @@
+import { selfUpdatePath } from "./lib/selfUpdatePath";
 import type { PublicIP, WANConfig } from "./types";
 
 export type { PublicIP, WANConfig };
@@ -903,8 +904,8 @@ const realApi = {
     request<import("./types").ModuleResult<import("./types").ClientLimitsProbe>>("/api/client-limits", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limits }),
     }),
-  selfUpdateCheck: () =>
-    request<import("./types").SelfUpdateCheck>("/api/selfupdate"),
+  selfUpdateCheck: (refresh = false) =>
+    request<import("./types").SelfUpdateCheck>(selfUpdatePath(refresh)),
   selfUpdateApply: () =>
     request<{ status: string; restarting: boolean }>("/api/selfupdate", {
       method: "POST",
