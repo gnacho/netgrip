@@ -5,7 +5,7 @@ import { api } from "../api";
 import type { PublicIP, WANConfig } from "../api";
 import type { MultiWanProbe, WanStatus } from "../types";
 import {
-  Banner, Button, Card, Field, Modal, Pill, SegmentedControl, SkeletonRows, useToast,
+  Banner, Button, Card, Field, Modal, Pill, SegmentedControl, SkeletonRows, UciPath, useToast,
 } from "../components/ui";
 import { MultiWanCard } from "../components/wan/MultiWanCard";
 import { ModeCard } from "../components/system/ModeCard";
@@ -64,6 +64,10 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   const [status, setStatus] = useState<WanStatus>();
   const [cfg, setCfg] = useState<WANConfig>();
   const [form, setForm] = useState<WANConfig>({ proto: "dhcp" });
+  // La clave real que escribe cada campo (#1335). El nombre de la interfaz lo
+  // decide el servidor - con varios enlaces no siempre es "wan" - y viaja en
+  // el propio payload, así que la ruta se construye con él y no a ojo.
+  const uci = (option: string) => `network.${cfg?.iface ?? "wan"}.${option}`;
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -231,7 +235,10 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
         }
       >
         <div className="space-y-3">
-          <span className="text-caption text-muted block">{t("wan.proto")}</span>
+          <div className="flex items-center gap-1">
+            <span className="text-caption text-muted">{t("wan.proto")}</span>
+            <span className="ml-auto"><UciPath path={uci("proto")} /></span>
+          </div>
           <SegmentedControl
             ariaLabel={t("wan.proto")}
             value={form.proto}
@@ -241,24 +248,24 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
 
           {form.proto === "pppoe" && (
             <div className="space-y-3">
-              <Field label={t("wan.username")} mono inputProps={{ value: form.username ?? "", onChange: (e) => set({ username: e.target.value }) }} />
-              <Field label={t("wan.password")} icon={KeyRound} inputProps={{ type: "password", value: form.password ?? "", onChange: (e) => set({ password: e.target.value }), placeholder: t("wan.passwordKeep") }} />
+              <Field label={t("wan.username")} mono uciPath={uci("username")} inputProps={{ value: form.username ?? "", onChange: (e) => set({ username: e.target.value }) }} />
+              <Field label={t("wan.password")} icon={KeyRound} uciPath={uci("password")} inputProps={{ type: "password", value: form.password ?? "", onChange: (e) => set({ password: e.target.value }), placeholder: t("wan.passwordKeep") }} />
             </div>
           )}
 
           {form.proto === "static" && (
             <div className="space-y-3">
-              <Field label={t("wan.ip")} mono inputProps={{ value: form.ipaddr ?? "", onChange: (e) => set({ ipaddr: e.target.value }) }} />
-              <Field label={t("wan.netmask")} mono inputProps={{ value: form.netmask ?? "", onChange: (e) => set({ netmask: e.target.value }) }} />
-              <Field label={t("lan.gateway")} mono inputProps={{ value: form.gateway ?? "", onChange: (e) => set({ gateway: e.target.value }) }} />
-              <Field label={t("wan.dns")} mono inputProps={{ value: form.dns ?? "", onChange: (e) => set({ dns: e.target.value }) }} />
+              <Field label={t("wan.ip")} mono uciPath={uci("ipaddr")} inputProps={{ value: form.ipaddr ?? "", onChange: (e) => set({ ipaddr: e.target.value }) }} />
+              <Field label={t("wan.netmask")} mono uciPath={uci("netmask")} inputProps={{ value: form.netmask ?? "", onChange: (e) => set({ netmask: e.target.value }) }} />
+              <Field label={t("lan.gateway")} mono uciPath={uci("gateway")} inputProps={{ value: form.gateway ?? "", onChange: (e) => set({ gateway: e.target.value }) }} />
+              <Field label={t("wan.dns")} mono uciPath={uci("dns")} inputProps={{ value: form.dns ?? "", onChange: (e) => set({ dns: e.target.value }) }} />
             </div>
           )}
 
           <div className="grid sm:grid-cols-3 gap-3">
             <Field label="VLAN ID" hint={t("wan.vlanHint")} mono inputProps={{ value: form.vlanid ?? "", onChange: (e) => set({ vlanid: e.target.value }), inputMode: "numeric" }} />
-            <Field label="MTU" mono inputProps={{ value: form.mtu ?? "", onChange: (e) => set({ mtu: e.target.value }), inputMode: "numeric" }} />
-            <Field label={t("wan.device")} mono inputProps={{ value: form.device ?? "", onChange: (e) => set({ device: e.target.value }) }} />
+            <Field label="MTU" mono uciPath={uci("mtu")} inputProps={{ value: form.mtu ?? "", onChange: (e) => set({ mtu: e.target.value }), inputMode: "numeric" }} />
+            <Field label={t("wan.device")} mono uciPath={uci("device")} inputProps={{ value: form.device ?? "", onChange: (e) => set({ device: e.target.value }) }} />
           </div>
 
           <p className="text-caption text-muted">{t("wan.emptyClears")}</p>

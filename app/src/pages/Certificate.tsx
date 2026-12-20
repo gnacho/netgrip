@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, FileLock2, ShieldCheck, Upload } from "lucide-react";
 import { api } from "../api";
 import type { AcmeProbe, TLSCertsProbe, TLSCertInfo } from "../types";
-import { Banner, Button, Card, Field, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
+import { Banner, Button, Card, Field, HelpTip, Input, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 
 /** Certificado del panel (#1104). Dice qué par se sirve de verdad, si un
  *  navegador lo abre sin aviso, y acepta uno emitido fuera tras validarlo:
@@ -278,7 +278,13 @@ export function CertificatePage() {
                 </>
               )}
             </form>
-            <p className="text-small text-muted">{t("certificate.acmeHint")}</p>
+            {/* Lo que cambia para quien usa el panel (la URL pasa a ser el
+                nombre) se queda a la vista; el detalle de cada reto está en
+                la ayuda (#1335). */}
+            <p className="flex items-center gap-1 text-small text-muted">
+              {t("certificate.acmeHint")}
+              <HelpTip title={t("help.acme.title")} body={t("help.acme.body")} />
+            </p>
             {(acme.log?.length ?? 0) > 0 && (
               <details className="mt-1">
                 <summary className="cursor-pointer text-small text-muted">{t("certificate.acmeLogTitle")}</summary>

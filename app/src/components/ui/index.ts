@@ -4,6 +4,7 @@ export { SettingRow } from "./SettingRow";
 export { Toggle } from "./Toggle";
 export { Pill, StatusDot, Badge, type PillTone } from "./Pill";
 export { HelpTip } from "./HelpTip";
+export { UciPath } from "./UciPath";
 export { Gauge } from "./Gauge";
 export { AreaChart, MultiSeriesChart, Sparkline, type MultiSeries } from "./charts";
 export { ActionBanner, type ActionPhase } from "./ActionBanner";
