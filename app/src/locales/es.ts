@@ -1249,7 +1249,9 @@ export default {
     device: "Interfaz",
     dhcpDns: "Automático (DHCP)",
     saved: "Configuración de la conexión guardada.",
-    passwordHidden: "La contraseña no se muestra por seguridad.",
+    passwordHidden: "La contraseña no se muestra por seguridad; si lo dejas vacío se conserva la guardada.",
+    vlanHint: "Crea el dispositivo etiquetado (8021q) sobre el de abajo. Vacío = sin etiquetar.",
+    emptyClears: "Un campo vacío borra la opción. Al cambiar de protocolo se quitan las que no usa el nuevo.",
   },
   wifi: {
     title: "Inalámbrica",
