@@ -83,8 +83,14 @@ type EthDevice struct {
 // EthPort is one physical ethernet port with its link state and the
 // devices the switch has learned on it.
 type EthPort struct {
-	Name      string      `json:"name"`
-	Wan       bool        `json:"wan"`
+	Name string `json:"name"`
+	Wan  bool   `json:"wan"`
+	// BoardWan is the port the board declares as its WAN in /etc/board.json,
+	// regardless of whether the link is up. Unlike Wan, which is only true
+	// while the WAN interface is alive, BoardWan lets the Overview name the
+	// WAN port even when it is down, instead of inventing an uplink out of a
+	// LAN port that happens to have clients on it (#1319).
+	BoardWan  bool        `json:"board_wan"`
 	Up        bool        `json:"up"`
 	SpeedMbps int         `json:"speed_mbps"`
 	Devices   []EthDevice `json:"devices"`
@@ -225,6 +231,16 @@ func boardWanPort(data []byte) string {
 	return ""
 }
 
+// wanPortFlags computes the two WAN marks of a physical port: wan is the
+// active uplink (true only while the WAN interface is alive, wanActive), and
+// board is the port the board declares as WAN in /etc/board.json, whatever the
+// link state. Keeping them apart is what lets the Overview name a WAN port
+// that is down instead of inventing an uplink from a LAN port with clients
+// (#1319).
+func wanPortFlags(base, wanBase, boardWan string, wanActive bool) (wan, board bool) {
+	return base == wanBase && wanActive, boardWan != "" && base == boardWan
+}
+
 // readBoardJSON returns /etc/board.json, or nil when the board has none (x86,
 // some vendor images).
 func readBoardJSON() []byte {
@@ -274,6 +290,8 @@ func EthPorts() []EthPort {
 	fdb := bridgeFdb()
 	names := leaseNames()
 	wanBase := wanPortNameFrom(string(out))
+	boardWan := boardWanPort(readBoardJSON())
+	wanActive := WanPortActive()
 	netdev := map[string]IfaceCounters{}
 	for _, c := range NetDevCounters() {
 		netdev[c.Name] = c
@@ -299,7 +317,7 @@ func EthPorts() []EthPort {
 			continue // switch uplink, not a user port
 		}
 		port := EthPort{Name: base, Devices: []EthDevice{}}
-		port.Wan = base == wanBase && WanPortActive()
+		port.Wan, port.BoardWan = wanPortFlags(base, wanBase, boardWan, wanActive)
 		if c, ok := netdev[base]; ok {
 			port.RXBytes = c.RxBytes
 			port.TXBytes = c.TxBytes
