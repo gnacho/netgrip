@@ -847,7 +847,7 @@ export default {
     },
     terminal: {
       title: "Terminal",
-      body: "A root shell served by ttyd on 127.0.0.1 and proxied by the panel: only a session here gets in. Closing the terminal or restarting the panel kills the process.",
+      body: "A root shell served by ttyd on a local socket only root can open, and proxied by the panel: only a session here gets in. It listens on no port at all. Closing the terminal or restarting the panel kills the process.",
     },
     dpiSites: {
       title: "Which sites are visited",

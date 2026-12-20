@@ -1433,22 +1433,37 @@ func (s *Server) handleTerminalSet(w http.ResponseWriter, r *http.Request) {
 	writeModuleResult(w, probe, false, err)
 }
 
-// handleTerminalProxy forwards /terminal/ to the loopback ttyd, injecting the
-// random credentials the browser never sees. WebSocket upgrades pass through
-// because the request is handled by httputil.ReverseProxy untouched.
+// handleTerminalProxy forwards /terminal/ to the ttyd listening on a unix
+// socket. WebSocket upgrades pass through because the request is handled by
+// httputil.ReverseProxy untouched.
+//
+// No credentials are injected and none exist: ttyd used to be given random
+// ones on the command line, where anything on the router could read them out
+// of /proc/<pid>/cmdline. The socket lives in a directory only root can
+// enter, which keeps out precisely the processes a password was meant to
+// keep out (#1333).
+// A var so a test can point the proxy at a socket of its own.
+var terminalProxyTargetFn = modules.TerminalProxyTarget
+
 func (s *Server) handleTerminalProxy(w http.ResponseWriter, r *http.Request) {
-	host, user, pass := modules.TerminalProxyTarget()
-	if host == "" {
+	sock := terminalProxyTargetFn()
+	if sock == "" {
 		writeError(w, http.StatusNotFound, "terminal is not running")
 		return
 	}
-	target := &url.URL{Scheme: "http", Host: host}
+	// The host is a placeholder: the dialler ignores it and connects to the
+	// socket, but net/http still needs a syntactically valid URL.
+	target := &url.URL{Scheme: "http", Host: "ttyd.invalid"}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		},
+	}
 	director := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		director(req)
-		req.Host = host
-		req.SetBasicAuth(user, pass)
+		req.Host = target.Host
 	}
 	proxy.ServeHTTP(w, r)
 }
