@@ -38,6 +38,35 @@ PersistentKeepalive = 25
 	}
 }
 
+// The routing mode is what the client sends through the tunnel, so it is the
+// AllowedIPs of the profile and not the allowed_ips of the server peer
+// (#1318). An empty value keeps the historical full tunnel.
+func TestBuildWGClientConfigAllowedIPs(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"full tunnel", "0.0.0.0/0, ::/0", "AllowedIPs = 0.0.0.0/0, ::/0"},
+		{"lan only", "192.168.1.0/24", "AllowedIPs = 192.168.1.0/24"},
+		{"split", "10.0.0.0/8, 192.168.5.0/24", "AllowedIPs = 10.0.0.0/8, 192.168.5.0/24"},
+		{"no stored mode", "", "AllowedIPs = 0.0.0.0/0"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := buildWGClientConfig(wgClientConfig{
+				PrivateKey: "priv",
+				Address:    "10.66.0.2/32",
+				ServerKey:  "pub",
+				AllowedIPs: c.value,
+			})
+			if !strings.Contains(got, c.want+"\n") {
+				t.Fatalf("missing %q in:\n%s", c.want, got)
+			}
+		})
+	}
+}
+
 // A missing preshared key, DNS or endpoint drops only that line.
 func TestBuildWGClientConfigOmitsEmptyOptions(t *testing.T) {
 	got := buildWGClientConfig(wgClientConfig{

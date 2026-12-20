@@ -45,6 +45,13 @@ function PeerCard({ peer, onEdit, onQr, onRouting, busy }: {
           <span className="block truncate font-mono text-caption text-muted">
             {peer.allowed_ips.join(", ") || "-"}
           </span>
+          {/* Split-mode networks live in the client profile, not in the peer's
+              allowed_ips, so they need their own line to be visible at all. */}
+          {mode === "split" && (peer.routing_networks?.length ?? 0) > 0 && (
+            <span className="block truncate font-mono text-caption text-faint" title={peer.routing_networks?.join(", ")}>
+              {peer.routing_networks?.join(", ")}
+            </span>
+          )}
         </span>
       </div>
       {/* What this peer reaches through the tunnel, changeable in place: it is
