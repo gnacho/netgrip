@@ -5522,19 +5522,30 @@ func (s *Server) handleExecutorToken(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleExecutorApply(w http.ResponseWriter, r *http.Request) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") || !modules.ValidateExecutorToken(strings.TrimPrefix(auth, "Bearer ")) {
+		// The rejection is the entry worth having: a token that stopped
+		// matching means either the orchestrator is out of date or somebody
+		// is knocking, and until now neither left a trace (#1329).
+		s.auditWrite(r, "executor-apply (rejected token)", http.StatusUnauthorized)
 		writeError(w, http.StatusUnauthorized, "invalid or missing executor token")
 		return
 	}
 	var req modules.ExecutorRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.auditWrite(r, "executor-apply", http.StatusBadRequest)
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
 	resp := modules.ExecuteOps(req)
+	// The one write path that left no trace at all: a remote batch changed
+	// the configuration and the audit log showed nothing, so "who changed
+	// this" had no answer for exactly the changes nobody in the house made
+	// by hand (#1329). Logged either way; a refused batch is the interesting
+	// one when a token goes astray.
+	status := http.StatusOK
 	if !resp.Ok {
-		writeJSON(w, resp)
-		return
+		status = http.StatusConflict
 	}
+	s.auditWrite(r, fmt.Sprintf("executor-apply (%d ops)", len(req.Ops)), status)
 	writeJSON(w, resp)
 }
 
