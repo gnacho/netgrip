@@ -857,6 +857,12 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		if reissue != "" {
 			s.reissueUnderCurrentName(rec, reissue)
 		}
+		// An authenticated request that arrived on the address a pending
+		// change moved the panel to answers the only question that window
+		// asks, so it keeps the change (#1328). Here rather than in each
+		// handler: whichever request the browser makes first after logging
+		// in on the new address will do.
+		s.keepIfReached(r)
 		// A viewer token is read only for every route, present and future:
 		// the check lives here, not in each handler, so a new POST cannot
 		// forget it.
@@ -2950,7 +2956,41 @@ func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.SetLAN(cfg)
+	// Moving the panel's own address is the one risky change the operator
+	// cannot confirm from the page they are on: the session cookie is bound
+	// to the host the browser used, so they have to reach the new address and
+	// log in again. It gets the longer window, and arriving there keeps it
+	// (#1328).
+	if reachAt := movedAddress(req.IpAddr, r); reachAt != "" {
+		s.finishRiskyApplyReachable(w, probe, rolledBack, err, req.Confirm, snapshots,
+			[]string{"network"}, reachAt, addressConfirmTimeout)
+		return
+	}
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"network"})
+}
+
+// movedAddress is the address the panel just moved to, or "" when this change
+// did not move it. The address comes out of the request's own Host, so a
+// change applied from somewhere else (a second address, a token) is judged
+// the same way: it only counts as a move if the panel is no longer where the
+// caller found it.
+func movedAddress(ipaddr *string, r *http.Request) string {
+	if ipaddr == nil {
+		return ""
+	}
+	// The field takes a bare address or one with a prefix length.
+	addr, _, _ := strings.Cut(strings.TrimSpace(*ipaddr), "/")
+	if addr == "" || net.ParseIP(addr) == nil {
+		return ""
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if strings.EqualFold(host, addr) {
+		return "" // applied from the address it is being set to: nothing moved
+	}
+	return addr
 }
 
 func (s *Server) handleDHCPSet(w http.ResponseWriter, r *http.Request) {
