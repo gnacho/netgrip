@@ -114,10 +114,7 @@ func wgClientConfigForPeer(pub string) (string, error) {
 	if peer == nil {
 		return "", fmt.Errorf("peer not found")
 	}
-	address := ""
-	if len(peer.AllowedIPs) > 0 {
-		address = peer.AllowedIPs[0]
-	}
+	address := wgTunnelAddress(peer.AllowedIPs)
 	endpoint := storedWGEndpoint()
 	if endpoint == "" {
 		endpoint = wanIPv4()
@@ -130,6 +127,7 @@ func wgClientConfigForPeer(pub string) (string, error) {
 		Address:      address,
 		DNS:          wgClientDNS(probe),
 		ServerKey:    probe.PublicKey,
+		AllowedIPs:   wgClientAllowedIPs(peer.Routing, peer.RoutingNetworks),
 		PresharedKey: uciGet("network." + peer.Section + ".preshared_key"),
 		Endpoint:     endpoint,
 		Port:         probe.Port,

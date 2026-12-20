@@ -37,11 +37,16 @@ type WGPeer struct {
 	AllowedIPs []string `json:"allowed_ips"`
 	Admin      bool     `json:"admin"`
 	HasPSK     bool     `json:"has_psk"`
-	// Routing says what this peer reaches through the tunnel: everything
-	// (full), only the router's own LAN (lan), or the networks listed in
-	// AllowedIPs (split). It is derived from allowed_ips + route_allowed_ips,
-	// not stored twice.
+	// Routing says what this peer sends through the tunnel: everything
+	// (full), only the router's own LAN (lan), or the networks in
+	// RoutingNetworks (split). It is the operator's choice, stored next to
+	// the peer, and inferred from allowed_ips for peers written before it
+	// was stored (#1318).
 	Routing string `json:"routing"`
+	// RoutingNetworks are the split-mode networks, which live in the client
+	// profile and not in allowed_ips: a server peer only holds the client's
+	// tunnel address.
+	RoutingNetworks []string `json:"routing_networks,omitempty"`
 }
 
 // WGGLTunnel is a WireGuard tunnel managed by the GL.iNet firmware
@@ -536,14 +541,17 @@ func wgPeers() []WGPeer {
 		if allowed == nil {
 			allowed = []string{}
 		}
+		netsList, _ := wgExec("", "sh", "-c", "uci get "+base+"."+wgRoutingNetsOption+" 2>/dev/null")
+		nets := strings.Fields(strings.TrimSpace(string(netsList)))
 		peers = append(peers, WGPeer{
-			Section:    section,
-			Name:       uciGet(base + ".description"),
-			PublicKey:  uciGet(base + ".public_key"),
-			AllowedIPs: allowed,
-			Admin:      uciGet(base+".netgrip_admin") == "1",
-			HasPSK:     uciGet(base+".preshared_key") != "",
-			Routing:    wgRoutingOf(allowed, uciGet(base+".route_allowed_ips") == "1"),
+			Section:         section,
+			Name:            uciGet(base + ".description"),
+			PublicKey:       uciGet(base + ".public_key"),
+			AllowedIPs:      allowed,
+			Admin:           uciGet(base+".netgrip_admin") == "1",
+			HasPSK:          uciGet(base+".preshared_key") != "",
+			Routing:         wgRoutingOf(uciGet(base+"."+wgRoutingOption), allowed, uciGet(base+".route_allowed_ips") == "1"),
+			RoutingNetworks: nets,
 		})
 	}
 	return peers
@@ -731,6 +739,13 @@ func disableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 // Refused while the GL.iNet firmware manages WireGuard (its peers live in
 // its own config and are managed from its UI).
 func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, bool, error) {
+	return addWGPeer(name, pubkey, allowedIPs, admin, "", nil)
+}
+
+// addWGPeer is AddWGPeer with the routing mode to store alongside the peer.
+// An empty mode writes no mode at all, which is what the raw allowed_ips path
+// does: the caller gave the exact list and nothing is being remembered for it.
+func addWGPeer(name, pubkey string, allowedIPs []string, admin bool, routing string, networks []string) (*WGProbe, bool, error) {
 	probe := ProbeWG()
 	if !probe.Active {
 		return probe, false, fmt.Errorf("wireguard is not enabled")
@@ -758,11 +773,20 @@ func AddWGPeer(name, pubkey string, allowedIPs []string, admin bool) (*WGProbe, 
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{base, "wireguard_" + wgIface}},
 		{Kind: "uci_set", Args: []string{base + ".public_key", pubkey}},
-		// Best practices from the official guide: route peer traffic back
-		// through the tunnel, and a per-peer preshared key on top of the
-		// keypair (extra layer recommended by the WireGuard docs).
-		{Kind: "uci_set", Args: []string{base + ".route_allowed_ips", "1"}},
 	}
+	// Best practice from the official guide: route peer traffic back through
+	// the tunnel. Never for a default route, though - OpenWrt would install
+	// the peer as the router's own default route and the gateway would lose
+	// its uplink (#1318). A caller that asks for 0.0.0.0/0 on a server peer
+	// gets the list it asked for, but not the routes.
+	if !wgHasDefaultRoute(allowedIPs) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".route_allowed_ips", "1"}})
+	}
+	if routing != "" {
+		ops = append(ops, wgRoutingModeOps(base, routing, networks)...)
+	}
+	// A per-peer preshared key on top of the keypair (extra layer recommended
+	// by the WireGuard docs).
 	if psk, err := wgExec("", "wg", "genpsk"); err == nil {
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".preshared_key", strings.TrimSpace(string(psk))}})
 	}
@@ -793,15 +817,15 @@ func AddWGPeerRouted(name, pubkey string, allowedIPs []string, admin bool, routi
 	if !validWGRouting(routing) {
 		return ProbeWG(), false, fmt.Errorf("invalid routing mode %q", routing)
 	}
+	// The mode describes the CLIENT profile, so the networks it names never
+	// reach the server peer's allowed_ips: that one gets the client's tunnel
+	// address, which addWGPeer assigns from the interface subnet (#1318).
+	var networks []string
 	switch routing {
-	case wgRouteFull:
-		allowedIPs = wgRoutingIPs(wgRouteFull, "")
 	case wgRouteLAN:
-		lan := lanCIDR()
-		if lan == "" {
+		if lanCIDR() == "" {
 			return ProbeWG(), false, fmt.Errorf("the LAN address could not be read")
 		}
-		allowedIPs = wgRoutingIPs(wgRouteLAN, lan)
 	case wgRouteSplit:
 		if len(allowedIPs) == 0 {
 			return ProbeWG(), false, fmt.Errorf("split routing needs at least one network")
@@ -811,8 +835,9 @@ func AddWGPeerRouted(name, pubkey string, allowedIPs []string, admin bool, routi
 				return ProbeWG(), false, fmt.Errorf("invalid network %q", n)
 			}
 		}
+		networks = allowedIPs
 	}
-	return AddWGPeer(name, pubkey, allowedIPs, admin)
+	return addWGPeer(name, pubkey, nil, admin, routing, networks)
 }
 
 // RemoveWGPeer deletes a peer by public key. Admin peers are protected.
@@ -872,14 +897,15 @@ func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string)
 	if err != nil {
 		return "", probe, err
 	}
-	// Read back the peer data the module just wrote (address + psk).
-	var address, psk string
+	// Read back the peer data the module just wrote (address + psk). The
+	// address is the tunnel one, never a routed network: a profile with
+	// "Address = 0.0.0.0/0" is not a profile (#1318).
+	var address, psk, allowed string
 	for _, p := range probe.Peers {
 		if p.PublicKey == pub {
-			if len(p.AllowedIPs) > 0 {
-				address = p.AllowedIPs[0]
-			}
+			address = wgTunnelAddress(p.AllowedIPs)
 			psk = uciGet("network." + p.Section + ".preshared_key")
+			allowed = wgClientAllowedIPs(p.Routing, p.RoutingNetworks)
 		}
 	}
 	if endpoint == "" {
@@ -901,6 +927,7 @@ func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string)
 		DNS:          wgClientDNS(probe),
 		ServerKey:    probe.PublicKey,
 		PresharedKey: psk,
+		AllowedIPs:   allowed,
 		Endpoint:     endpoint,
 		Port:         probe.Port,
 	}), probe, nil
@@ -909,10 +936,14 @@ func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string)
 // wgClientConfig is one client profile as the official WireGuard apps expect
 // it. Kept as data so the rendering has unit tests (#659).
 type wgClientConfig struct {
-	PrivateKey   string
-	Address      string
-	DNS          string
-	ServerKey    string
+	PrivateKey string
+	Address    string
+	DNS        string
+	ServerKey  string
+	// AllowedIPs is what the client sends through the tunnel, which is the
+	// whole point of the routing mode. Empty keeps the historical default of
+	// a full tunnel, so a peer with no stored mode exports what it always did.
+	AllowedIPs   string
 	PresharedKey string
 	Endpoint     string
 	Port         string
@@ -948,7 +979,11 @@ func buildWGClientConfig(c wgClientConfig) string {
 	if c.PresharedKey != "" {
 		b.WriteString("PresharedKey = " + c.PresharedKey + "\n")
 	}
-	b.WriteString("AllowedIPs = 0.0.0.0/0\n")
+	allowed := c.AllowedIPs
+	if allowed == "" {
+		allowed = "0.0.0.0/0"
+	}
+	b.WriteString("AllowedIPs = " + allowed + "\n")
 	if c.Endpoint != "" {
 		port := c.Port
 		if port == "" {
