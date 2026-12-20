@@ -105,6 +105,9 @@ type Server struct {
 	// (connectivity-risky changes with a revert timer). See confirm.go.
 	confirmMu sync.Mutex
 	confirm   *confirmEntry
+	// applyGate serialises the handlers that snapshot, write and arm: see
+	// oneApplyAtATime in confirm.go.
+	applyGate chan struct{}
 }
 
 // New builds the panel. secure says it will be served over TLS, servingCert
@@ -121,6 +124,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 		mux:         http.NewServeMux(),
 		revoked:     make(map[string]bool),
 		started:     time.Now(),
+		applyGate:   make(chan struct{}, 1),
 	}
 	mcpServer := mcp.New(mcp.Deps{Version: version, Started: s.started})
 	s.mcpTools = mcpServer.ToolCount()
@@ -144,7 +148,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/version", s.requireAuth(s.handleVersion))
 	s.mux.HandleFunc("GET /api/wan", s.requireAuth(s.handleWan))
 	s.mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.handleWanConfigGet))
-	s.mux.HandleFunc("POST /api/wan/config", s.requireAuth(s.handleWanConfigPost))
+	s.mux.HandleFunc("POST /api/wan/config", s.requireAuth(s.oneApplyAtATime(s.handleWanConfigPost)))
 	s.mux.HandleFunc("POST /api/wan/public-ip", s.requireAuth(s.handleWanPublicIP))
 	s.mux.HandleFunc("GET /api/multiwan", s.requireAuth(s.handleMultiWanGet))
 	s.mux.HandleFunc("POST /api/multiwan", s.requireAuth(s.handleMultiWanSet))
@@ -265,15 +269,15 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/snmp", s.requireAuth(s.handleSNMPGet))
 	s.mux.HandleFunc("POST /api/snmp", s.requireAuth(s.handleSNMPSet))
 	s.mux.HandleFunc("GET /api/mode", s.requireAuth(s.handleMode))
-	s.mux.HandleFunc("POST /api/mode", s.requireAuth(s.handleModeSet))
+	s.mux.HandleFunc("POST /api/mode", s.requireAuth(s.oneApplyAtATime(s.handleModeSet)))
 	// Same change, answered at once: a mode swap restarts the network, and a
 	// held POST dies with it (#819). Additive, discovered via async_apply.
 	s.mux.HandleFunc("POST /api/mode/apply", s.requireAuth(s.handleModeApplySet))
 	s.mux.HandleFunc("GET /api/mode/apply", s.requireAuth(s.handleModeApplyGet))
 	s.mux.HandleFunc("GET /api/access", s.requireAuth(s.handleAccessGet))
-	s.mux.HandleFunc("POST /api/access", s.requireAuth(s.handleAccessSet))
+	s.mux.HandleFunc("POST /api/access", s.requireAuth(s.oneApplyAtATime(s.handleAccessSet)))
 	s.mux.HandleFunc("GET /api/remoteaccess", s.requireAuth(s.handleRemoteGet))
-	s.mux.HandleFunc("POST /api/remoteaccess", s.requireAuth(s.handleRemoteSet))
+	s.mux.HandleFunc("POST /api/remoteaccess", s.requireAuth(s.oneApplyAtATime(s.handleRemoteSet)))
 	s.mux.HandleFunc("GET /api/offload", s.requireAuth(s.handleOffloadGet))
 	s.mux.HandleFunc("POST /api/offload", s.requireAuth(s.handleOffloadSet))
 	s.mux.HandleFunc("GET /api/mdns", s.requireAuth(s.handleMDNSGet))
@@ -295,18 +299,18 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/apk/trust", s.requireAuth(s.handleApkTrustGet))
 	s.mux.HandleFunc("POST /api/apk/pin", s.requireAuth(s.handleApkPinSet))
 	s.mux.HandleFunc("GET /api/wifi/key", s.requireOwner(s.handleWifiKey))
-	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.handleWifiSet))
+	s.mux.HandleFunc("POST /api/wifi", s.requireAuth(s.oneApplyAtATime(s.handleWifiSet)))
 	// Does this WiFi edit cut the link of the browser asking? (#1226) Read
 	// only, and it answers from the live association of the request's own IP.
 	s.mux.HandleFunc("POST /api/wifi/assess", s.requireAuth(s.handleWifiAssess))
-	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.handleWifiRadioSet))
+	s.mux.HandleFunc("POST /api/wifi/radio", s.requireAuth(s.oneApplyAtATime(s.handleWifiRadioSet)))
 	s.mux.HandleFunc("GET /api/wifischedule", s.requireAuth(s.handleWifiScheduleGet))
 	s.mux.HandleFunc("POST /api/wifischedule", s.requireAuth(s.handleWifiScheduleSet))
 	s.mux.HandleFunc("GET /api/wifichan", s.requireAuth(s.handleWifiChanGet))
 	s.mux.HandleFunc("GET /api/wifi/radar", s.requireAuth(s.handleWifiRadarGet))
 	s.mux.HandleFunc("POST /api/wifichan", s.requireAuth(s.handleWifiChanSet))
 	s.mux.HandleFunc("GET /api/lan", s.requireAuth(s.handleLANGet))
-	s.mux.HandleFunc("POST /api/lan", s.requireAuth(s.handleLANSet))
+	s.mux.HandleFunc("POST /api/lan", s.requireAuth(s.oneApplyAtATime(s.handleLANSet)))
 	// Risk of the change, before applying it (#1158): what the confirmation
 	// dialog needs to say in concrete terms.
 	s.mux.HandleFunc("POST /api/lan/assess", s.requireAuth(s.handleLANAssess))
@@ -325,7 +329,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/dns/adguard/fallback", s.requireAuth(s.handleAdGuardFallbackGet))
 	s.mux.HandleFunc("GET /api/dns/adguard/jail", s.requireAuth(s.handleAdGuardJailGet))
 	s.mux.HandleFunc("POST /api/dns/adguard/forwarders", s.requireAuth(s.handleAdGuardForwarders))
-	s.mux.HandleFunc("POST /api/dns/adguard/clients", s.requireAuth(s.handleAdGuardClients))
+	s.mux.HandleFunc("POST /api/dns/adguard/clients", s.requireAuth(s.oneApplyAtATime(s.handleAdGuardClients)))
 	s.mux.HandleFunc("POST /api/dns/doh/action", s.requireAuth(s.handleAdGuardDoH))
 	s.mux.HandleFunc("POST /api/dns/hosts", s.requireAuth(s.handleDNSHostsSet))
 	s.mux.HandleFunc("GET /api/netdev", s.requireAuth(s.handleNetDev))
@@ -350,7 +354,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// Per-change history with undo (#1223): what the panel changed, and the
 	// state to put back. Undo goes through the same confirm window.
 	s.mux.HandleFunc("GET /api/changes", s.requireAuth(s.handleChangesList))
-	s.mux.HandleFunc("POST /api/changes/undo", s.requireAuth(s.handleChangeUndo))
+	s.mux.HandleFunc("POST /api/changes/undo", s.requireAuth(s.oneApplyAtATime(s.handleChangeUndo)))
 	s.mux.HandleFunc("POST /api/config/snapshot", s.requireAuth(s.handleSnapshotCreate))
 	s.mux.HandleFunc("DELETE /api/config/snapshot", s.requireAuth(s.handleSnapshotDelete))
 	s.mux.HandleFunc("GET /api/config/diff", s.requireAuth(s.handleSnapshotDiff))
@@ -365,7 +369,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ports/bounce", s.requireAuth(s.handlePortBounce))
 	s.mux.HandleFunc("POST /api/ports/block", s.requireAuth(s.handlePortBlock))
 	s.mux.HandleFunc("GET /api/ports/roles", s.requireAuth(s.handlePortRolesGet))
-	s.mux.HandleFunc("POST /api/ports/role", s.requireAuth(s.handlePortRoleSet))
+	s.mux.HandleFunc("POST /api/ports/role", s.requireAuth(s.oneApplyAtATime(s.handlePortRoleSet)))
 	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.handlePortMACSet))
 	s.mux.HandleFunc("GET /api/vlans", s.requireAuth(s.handleVLANsGet))
 	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.handleVLANsSet))
@@ -403,9 +407,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/firewall", s.requireAuth(s.handleFirewallGet))
 	s.mux.HandleFunc("GET /api/firewall/dmz", s.requireAuth(s.handleDMZGet))
 	s.mux.HandleFunc("POST /api/firewall/dmz", s.requireAuth(s.handleDMZSet))
-	s.mux.HandleFunc("POST /api/firewall", s.requireAuth(s.handleFirewallAddRule))
-	s.mux.HandleFunc("DELETE /api/firewall", s.requireAuth(s.handleFirewallDelRule))
-	s.mux.HandleFunc("POST /api/firewall/update", s.requireAuth(s.handleFirewallUpdateRule))
+	s.mux.HandleFunc("POST /api/firewall", s.requireAuth(s.oneApplyAtATime(s.handleFirewallAddRule)))
+	s.mux.HandleFunc("DELETE /api/firewall", s.requireAuth(s.oneApplyAtATime(s.handleFirewallDelRule)))
+	s.mux.HandleFunc("POST /api/firewall/update", s.requireAuth(s.oneApplyAtATime(s.handleFirewallUpdateRule)))
 	s.mux.HandleFunc("GET /api/templates", s.requireAuth(s.handleTemplatesGet))
 	s.mux.HandleFunc("POST /api/templates", s.requireAuth(s.handleTemplatesApply))
 	s.mux.HandleFunc("GET /api/switch", s.requireAuth(s.handleSwitchGet))
