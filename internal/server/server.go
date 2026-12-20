@@ -640,6 +640,16 @@ type loginRequest struct {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	// Login is outside requireAuth, so it needs the guard of its own. A page
+	// on another port of the router cannot read the answer, but it can make
+	// the browser send the POST, and a login that succeeds installs a
+	// session cookie: the victim then browses the panel as whoever the page
+	// chose, which is the inverse of the usual theft (#1334). It also stops
+	// a foreign page from burning the per-address attempt budget.
+	if crossSiteBrowserWrite(r) {
+		writeError(w, http.StatusForbidden, "cross-site request refused")
+		return
+	}
 	addr := clientAddr(r)
 	if wait := s.logins.retryAfter(addr); wait > 0 {
 		seconds := int(wait.Seconds()) + 1
@@ -783,6 +793,13 @@ func (s *Server) sessionCookieFor(token string, maxAge int) *http.Cookie {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	// Also outside requireAuth, and it acts on the cookie the browser
+	// attaches: without the guard, any page on the same site could log the
+	// operator out mid-change (#1334).
+	if crossSiteBrowserWrite(r) {
+		writeError(w, http.StatusForbidden, "cross-site request refused")
+		return
+	}
 	if c, _, err := s.sessionCookie(r); err == nil {
 		s.mu.Lock()
 		s.revoked[c.Value] = true
