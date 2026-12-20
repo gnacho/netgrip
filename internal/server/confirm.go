@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -249,19 +252,71 @@ func (s *Server) confirmStatus() (id string, expires time.Time, ok bool) {
 // snapshotConfigs exports the given UCI configs so they can be restored on
 // revert. Best effort: a missing config (e.g. no wireless on a switch) is
 // simply skipped.
-func snapshotConfigs(configs ...string) map[string]string {
+func snapshotConfigs(configs ...string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, c := range configs {
-		if v, err := executor.Snapshot(c); err == nil {
+		v, err := executor.Snapshot(c)
+		if err == nil {
 			out[c] = v
+			continue
 		}
+		if configIsAbsent(c, err) {
+			// Nothing to snapshot and nothing to restore: a switch has no
+			// wireless, and a config that is not there cannot be the one the
+			// change is about to rewrite.
+			log.Printf("netgrip: snapshot skipped, config %s is not present", c)
+			continue
+		}
+		// Measured on OpenWrt 25.12.5: a corrupt config answers "uci: Parse
+		// error (...)" with the same exit status as a missing one, and the
+		// old code could not tell them apart. Both were skipped, the apply
+		// went ahead, and the window was armed over a snapshot that did not
+		// contain the config about to be rewritten - so the auto-revert
+		// restored nothing at all (#1327).
+		return nil, fmt.Errorf("cannot snapshot %s, refusing to apply a change that could not be undone: %w", c, err)
 	}
-	return out
+	return out, nil
 }
 
+// configIsAbsent tells a config that does not exist from one that could not be
+// read. Two signals rather than one: uci answers "Entry not found" for a name
+// it does not know (measured on 25.12.5, where a parse error says something
+// else), and the file under /etc/config is the ground truth behind that
+// answer, which does not depend on the wording of a message.
+func configIsAbsent(config string, err error) bool {
+	if _, statErr := os.Stat(filepath.Join(uciConfigDir, config)); os.IsNotExist(statErr) {
+		return true
+	}
+	return strings.Contains(err.Error(), "Entry not found")
+}
+
+// uciConfigDir is where uci keeps the files it exports. A var so a test can
+// have a config that exists and one that does not, which is the whole
+// distinction being made here.
+var uciConfigDir = "/etc/config"
+
 // captureRiskySnapshots exports the UCI configs a LAN change can touch.
-func captureRiskySnapshots() map[string]string {
+func captureRiskySnapshots() (map[string]string, error) {
 	return snapshotConfigs("network", "wireless")
+}
+
+// snapshotOrFail is what the handlers use: it takes the snapshots a risky
+// change will be undone with and answers the caller when they could not be
+// taken, because applying first and finding out afterwards is how a change
+// ends up with no way back.
+//
+// Note it is called unconditionally, not only when confirm is set. The
+// snapshot is what the change journal records, so a change applied without a
+// confirm window used to leave no entry and could not be undone from the
+// history page either (#1327).
+func (s *Server) snapshotOrFail(w http.ResponseWriter, configs ...string) (map[string]string, bool) {
+	snapshots, err := snapshotConfigs(configs...)
+	if err != nil {
+		log.Printf("netgrip: %v", err)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return nil, false
+	}
+	return snapshots, true
 }
 
 // restoreOrder is the order configs are put back in: the network first,

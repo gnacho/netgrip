@@ -1111,9 +1111,9 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("network")
+	snapshots, ok := s.snapshotOrFail(w, "network")
+	if !ok {
+		return
 	}
 	applied, err := modules.ApplyWANConfig(req.WANConfig)
 	if err != nil {
@@ -2486,7 +2486,10 @@ func (s *Server) handleModeSet(w http.ResponseWriter, r *http.Request) {
 	// network that does not come back, but not "I am answering on an address
 	// you cannot reach any more", which is what the confirm window is for
 	// (#819).
-	snapshots := snapshotConfigs("network", "dhcp", "firewall")
+	snapshots, ok := s.snapshotOrFail(w, "network", "dhcp", "firewall")
+	if !ok {
+		return
+	}
 	probe, rolledBack, err := setModeFn(req.Target)
 	s.finishRiskyApply(w, probe, rolledBack, err, true, snapshots, []string{"network"})
 }
@@ -2526,12 +2529,18 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Target {
 	case "web":
-		snap := snapshotConfigs("uhttpd")
+		snap, ok := s.snapshotOrFail(w, "uhttpd")
+		if !ok {
+			return
+		}
 		probe, rolledBack, err := modules.SetWebAccess(req.Web)
 		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
 			rolledBack, err, req.Confirm, snap, []string{"uhttpd"})
 	case "ssh":
-		snap := snapshotConfigs("dropbear")
+		snap, ok := s.snapshotOrFail(w, "dropbear")
+		if !ok {
+			return
+		}
 		probe, rolledBack, err := modules.SetSSHAccess(req.SSH)
 		s.finishRiskyApply(w, modules.WithServing(probe, s.listenPort, s.secure),
 			rolledBack, err, req.Confirm, snap, []string{"dropbear"})
@@ -2624,7 +2633,10 @@ func (s *Server) handleRemoteSet(w http.ResponseWriter, r *http.Request) {
 	// the very path the operator is using. SetRemoteAccess already checks the
 	// rules it just wrote; the window adds the question it cannot answer: can
 	// you still get in?
-	snapshots := snapshotConfigs("firewall")
+	snapshots, ok := s.snapshotOrFail(w, "firewall")
+	if !ok {
+		return
+	}
 	probe, rolledBack, err := setRemoteAccessFn(req.PingWAN, req.RemoteHTTPS, req.RemoteSSH)
 	s.finishRiskyApply(w, probe, rolledBack, err, true, snapshots, []string{"firewall"})
 }
@@ -2695,9 +2707,9 @@ func (s *Server) handleWifiSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("wireless")
+	snapshots, ok := s.snapshotOrFail(w, "wireless")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.SetWifi(req.WifiEdit)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"wireless"})
@@ -2742,9 +2754,9 @@ func (s *Server) handleWifiRadioSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("wireless")
+	snapshots, ok := s.snapshotOrFail(w, "wireless")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.SetWifiRadio(req.RadioEdit)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"wireless"})
@@ -2933,9 +2945,9 @@ func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
 	// A LAN change (notably the panel's own IP) can cut the admin's session,
 	// so when confirm is requested we snapshot before applying and, on
 	// success, arm a revert timer that auto-restores unless the UI confirms.
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = captureRiskySnapshots()
+	snapshots, ok := s.snapshotOrFail(w, "network", "wireless")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.SetLAN(cfg)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"network"})
@@ -3129,9 +3141,9 @@ func (s *Server) handleAdGuardClients(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("firewall")
+	snapshots, ok := s.snapshotOrFail(w, "firewall")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.AdGuardClientRequests(req.Enabled)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"firewall"})
@@ -3474,7 +3486,10 @@ func (s *Server) handleChangeUndo(w http.ResponseWriter, r *http.Request) {
 
 	// Snapshot what is on the device now: that is what this undo would be
 	// reverting to if the user cannot confirm.
-	current := snapshotConfigs(reloads...)
+	current, ok := s.snapshotOrFail(w, reloads...)
+	if !ok {
+		return
+	}
 	if len(current) == 0 {
 		writeError(w, http.StatusInternalServerError, "could not snapshot the current config")
 		return
@@ -4061,9 +4076,9 @@ func (s *Server) handlePortRoleSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("network")
+	snapshots, ok := s.snapshotOrFail(w, "network")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.SetPortRole(req.Port, req.Role)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"network"})
@@ -4075,9 +4090,9 @@ func (s *Server) handlePortMACSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("network")
+	snapshots, ok := s.snapshotOrFail(w, "network")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.SetPortMAC(req.Port, req.MAC)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"network"})
@@ -4414,9 +4429,9 @@ func (s *Server) handleFirewallAddRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("firewall")
+	snapshots, ok := s.snapshotOrFail(w, "firewall")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.AddFirewallRule(req.FirewallRuleAdd)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"firewall"})
@@ -4432,9 +4447,9 @@ func (s *Server) handleFirewallUpdateRule(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "section required")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("firewall")
+	snapshots, ok := s.snapshotOrFail(w, "firewall")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.UpdateFirewallRule(req.Section, req.FirewallRuleAdd)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"firewall"})
@@ -4451,9 +4466,9 @@ func (s *Server) handleFirewallDelRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "section required")
 		return
 	}
-	var snapshots map[string]string
-	if req.Confirm {
-		snapshots = snapshotConfigs("firewall")
+	snapshots, ok := s.snapshotOrFail(w, "firewall")
+	if !ok {
+		return
 	}
 	probe, rolledBack, err := modules.DeleteFirewallRule(req.Section)
 	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"firewall"})
