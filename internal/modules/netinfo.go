@@ -105,16 +105,72 @@ type EthPort struct {
 // "lan1.7") to match the base port name; returns "" when the active uplink
 // is not on any known physical port (a modem, a bridge, or nothing found).
 func wanPortBase() string {
+	return wanPortBaseFrom("")
+}
+
+// wanPortBaseFrom is wanPortBase with the `ip -o link` output already read, so
+// a caller that has it does not pay for a second call. It is also where the
+// VLAN parent is resolved: stripping the suffix only works when the parent is
+// named after the VLAN (wan.20 -> wan), and a board whose parent has another
+// name (wan.20@eth1) left the uplink on no port at all (#1319).
+func wanPortBaseFrom(ipLink string) string {
 	device := ubus.ActiveWANDevice()
 	if device == "" {
 		return ""
+	}
+	if isPhysicalEthPort(device) {
+		return device
 	}
 	if i := strings.LastIndexByte(device, '.'); i > 0 {
 		if base := device[:i]; isPhysicalEthPort(base) {
 			return base
 		}
 	}
+	if ipLink == "" {
+		if out, err := deadlineOutput("ip", "-o", "link"); err == nil {
+			ipLink = string(out)
+		}
+	}
+	if p := physicalParent(device, linkParents(ipLink), isPhysicalEthPort); p != "" {
+		return p
+	}
 	return device
+}
+
+// linkParents maps a netdev to the one it rides on, read from the name@parent
+// form of `ip -o link`. VLANs and other stacked devices name their parent
+// there, which is the only place the real chain shows up when the names do
+// not match (wan.20@eth1).
+func linkParents(ipLink string) map[string]string {
+	parents := map[string]string{}
+	for _, line := range strings.Split(ipLink, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			continue
+		}
+		n := strings.TrimSuffix(fields[1], ":")
+		if i := strings.LastIndexByte(n, '@'); i > 0 {
+			parents[n[:i]] = n[i+1:]
+		}
+	}
+	return parents
+}
+
+// physicalParent walks up the parent chain until it reaches a physical port.
+// The hop limit is there because the map comes from parsed output: a device
+// that names itself as its parent would otherwise loop forever.
+func physicalParent(device string, parents map[string]string, physical func(string) bool) string {
+	for i := 0; i < 8; i++ {
+		parent, ok := parents[device]
+		if !ok || parent == "" || parent == device {
+			return ""
+		}
+		if physical(parent) {
+			return parent
+		}
+		device = parent
+	}
+	return ""
 }
 
 // wanPortName is wanPortBase with the conventional fallback, for callers
@@ -122,7 +178,12 @@ func wanPortBase() string {
 // an AP-mode router has none, and that is exactly when the mode switch
 // needs to name the port.
 func wanPortName() string {
-	if p := wanPortBase(); p != "" {
+	return wanPortNameFrom("")
+}
+
+// wanPortNameFrom is wanPortName for a caller that already read `ip -o link`.
+func wanPortNameFrom(ipLink string) string {
+	if p := wanPortBaseFrom(ipLink); p != "" {
 		return p
 	}
 	return "wan"
@@ -212,7 +273,7 @@ func EthPorts() []EthPort {
 	}
 	fdb := bridgeFdb()
 	names := leaseNames()
-	wanBase := wanPortName()
+	wanBase := wanPortNameFrom(string(out))
 	netdev := map[string]IfaceCounters{}
 	for _, c := range NetDevCounters() {
 		netdev[c.Name] = c
