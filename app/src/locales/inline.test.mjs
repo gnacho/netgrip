@@ -30,22 +30,59 @@ function tsxFiles(dir) {
   });
 }
 
-/** Sitios de render que se leen siempre, con la clave que pintan. */
+/** Componentes cuyo contenido es el destino del detalle: lo que hay dentro no
+ *  se lee de pasada, se abre a proposito. Un <p> dentro de uno de estos no es
+ *  prosa pegada a un control aunque lo parezca por la etiqueta. */
+const EXEMPT_CONTAINERS = ["Modal", "ConfirmDialog", "Dialog", "Sheet"];
+
+/** Rangos [inicio, fin) del fuente ocupados por esos componentes, emparejando
+ *  apertura y cierre con una pila para que un modal dentro de otro cuente. */
+function exemptRanges(src) {
+  const ranges = [];
+  for (const name of EXEMPT_CONTAINERS) {
+    const marks = [
+      ...src.matchAll(new RegExp(`<${name}(?=[\\s>])`, "g")) ,
+    ].map((m) => ({ at: m.index, open: true }))
+      .concat([...src.matchAll(new RegExp(`</${name}>`, "g"))].map((m) => ({ at: m.index + m[0].length, open: false })))
+      .sort((a, b) => a.at - b.at);
+    const stack = [];
+    for (const mark of marks) {
+      if (mark.open) stack.push(mark.at);
+      else if (stack.length) {
+        const from = stack.pop();
+        if (stack.length === 0) ranges.push([from, mark.at]);
+      }
+    }
+  }
+  return ranges;
+}
+
+const inside = (ranges, at) => ranges.some(([from, to]) => at >= from && at < to);
+
+/** Sitios de render que se leen siempre, con la clave que pintan.
+ *
+ *  `exempt` marca los que dejan de contar dentro de un Modal: un párrafo
+ *  suelto ahí es el cuerpo del modal, que es justo donde el detalle debe
+ *  estar. Las props NO se eximen: un `hint` cuelga de su campo lo mismo en
+ *  una tarjeta que en un modal de edición, y la mitad de los formularios del
+ *  panel viven dentro de uno. */
 const INLINE_SITES = [
   // <p className="text-small text-muted">{t("…")}</p>
-  /<p[^>]*>\{t\(\s*"([\w.-]+)"/g,
+  { re: /<p[^>]*>\{t\(\s*"([\w.-]+)"/g, exempt: true },
   // <Banner tone="info">{t("…")}</Banner>
-  /<Banner[^>]*>\s*\{t\(\s*"([\w.-]+)"/g,
+  { re: /<Banner[^>]*>\s*\{t\(\s*"([\w.-]+)"/g, exempt: true },
   // description={t("…")} / hint={…} / disabledReason={…}
-  /\b(?:description|hint|disabledReason)=\{t\(\s*"([\w.-]+)"/g,
+  { re: /\b(?:description|hint|disabledReason)=\{t\(\s*"([\w.-]+)"/g, exempt: false },
 ];
 
 function inlineKeys() {
   const keys = new Map();
   for (const file of tsxFiles(srcRoot)) {
     const src = readFileSync(file, "utf8");
-    for (const re of INLINE_SITES) {
-      for (const m of src.matchAll(re)) {
+    const exempt = exemptRanges(src);
+    for (const site of INLINE_SITES) {
+      for (const m of src.matchAll(site.re)) {
+        if (site.exempt && inside(exempt, m.index)) continue;
         if (!keys.has(m[1])) keys.set(m[1], file.slice(srcRoot.length + 1));
       }
     }
