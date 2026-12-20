@@ -1,46 +1,166 @@
 package modules
 
 import (
+	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
+// useFakeTerminal puts a stand-in ttyd on the module's path. body "" means no
+// binary at all; "socket" means one that behaves like the real thing and
+// creates the unix socket it was given.
 func useFakeTerminal(t *testing.T, body string) {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "ttyd")
-	if body != "" {
+	switch body {
+	case "":
+		// no binary written
+	case "socket":
+		// The real ttyd creates the socket, and that is what startTerminal
+		// waits for, so the stand-in has to create one too. It re-executes
+		// this test binary, which is the only thing on hand that can make a
+		// unix socket without assuming socat or a netcat with -U.
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("NETGRIP_TTYD_HELPER", "1")
+		script := "#!/bin/sh\nexec " + self + " -test.run=TestTtydHelperProcess -- \"$@\"\n"
+		if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	default:
 		if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	oldBin, oldState := terminalBin, terminalStatePath
+	oldBin, oldState, oldDir := terminalBin, terminalStatePath, terminalSocketDir
 	terminalBin = bin
 	terminalStatePath = filepath.Join(dir, "terminal.json")
+	terminalSocketDir = filepath.Join(dir, "run")
 	t.Cleanup(func() {
-		terminalBin, terminalStatePath = oldBin, oldState
 		stopTerminal()
+		terminalBin, terminalStatePath, terminalSocketDir = oldBin, oldState, oldDir
 	})
 }
 
-func TestTerminalCredentialsRandom(t *testing.T) {
-	u1, p1, err := terminalCredentials()
+// TestTtydHelperProcess is not a test: it is the stand-in ttyd, which creates
+// the socket named by -i and stays alive until it is killed.
+func TestTtydHelperProcess(t *testing.T) {
+	if os.Getenv("NETGRIP_TTYD_HELPER") != "1" {
+		t.Skip("not the helper process")
+	}
+	args := os.Args
+	sock := ""
+	for i, a := range args {
+		if a == "-i" && i+1 < len(args) {
+			sock = args[i+1]
+		}
+	}
+	if sock == "" {
+		os.Exit(2)
+	}
+	ln, err := net.Listen("unix", sock)
 	if err != nil {
+		os.Exit(3)
+	}
+	defer ln.Close()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "ttyd here")
+	})}
+	_ = srv.Serve(ln)
+}
+
+// TestNoSecretIsPassedInArgv is #1333. ttyd used to be started with
+// -c panel:<random>, and /proc/<pid>/cmdline is world readable, so anything
+// on the router could read the credentials of a process that serves a root
+// shell on loopback - an unprivileged process, a script in any package - and
+// use them. There is now no secret to read, because there is nothing on TCP
+// to connect to.
+func TestNoSecretIsPassedInArgv(t *testing.T) {
+	useFakeTerminal(t, "socket")
+	if _, err := SetTerminal(true); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	terminalMu.Lock()
+	pid := terminalCmd.Process.Pid
+	terminalMu.Unlock()
+
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		t.Skipf("no /proc on this platform: %v", err)
+	}
+	argv := strings.Split(strings.TrimRight(string(raw), "\x00"), "\x00")
+	for _, a := range argv {
+		if strings.Contains(a, ":") && len(a) > 20 {
+			t.Fatalf("argv still carries something that looks like a credential: %q (%v)", a, argv)
+		}
+		if a == "-c" || a == "--credential" {
+			t.Fatalf("ttyd is still given a credential on the command line: %v", argv)
+		}
+		if a == "-p" || a == "--port" {
+			t.Fatalf("ttyd is still listening on TCP: %v", argv)
+		}
+	}
+}
+
+// The directory is the access control, so its mode is the thing to check:
+// ttyd creates the socket 0660 root:root, which on a 0755 directory would let
+// any process with the right group in.
+func TestTheSocketLivesWhereOnlyRootCanReach(t *testing.T) {
+	useFakeTerminal(t, "socket")
+	if _, err := SetTerminal(true); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	fi, err := os.Stat(terminalSocketDir)
+	if err != nil {
+		t.Fatalf("socket directory: %v", err)
+	}
+	if mode := fi.Mode().Perm(); mode != 0o700 {
+		t.Fatalf("socket directory is %04o, want 0700", mode)
+	}
+	sfi, err := os.Stat(terminalSocket())
+	if err != nil {
+		t.Fatalf("socket: %v", err)
+	}
+	if sfi.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("%s is not a socket: %v", terminalSocket(), sfi.Mode())
+	}
+	if got := TerminalProxyTarget(); got != terminalSocket() {
+		t.Fatalf("proxy target = %q, want %q", got, terminalSocket())
+	}
+}
+
+// A socket left behind by a killed ttyd must not stop the next one.
+func TestAStaleSocketDoesNotBlockTheNextShell(t *testing.T) {
+	useFakeTerminal(t, "socket")
+	if err := os.MkdirAll(terminalSocketDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	u2, p2, err := terminalCredentials()
-	if err != nil {
+	if err := os.WriteFile(terminalSocket(), []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if u1 != "panel" || len(p1) != 32 {
-		t.Fatalf("credentials = %q/%q", u1, p1)
+	if _, err := SetTerminal(true); err != nil {
+		t.Fatalf("a stale socket stopped the shell: %v", err)
 	}
-	if p1 == p2 {
-		t.Fatalf("password repeated: %q", p1)
+}
+
+// A ttyd too old for -i <socket> exits instead of creating it, and the panel
+// must say so rather than report a shell nobody can reach.
+func TestATtydThatNeverListensIsReported(t *testing.T) {
+	useFakeTerminal(t, "exit 1\n")
+	if _, err := SetTerminal(true); err == nil {
+		t.Fatal("a ttyd that exited was reported as a running shell")
 	}
-	_ = u2
+	if probe := ProbeTerminal(); probe.Running {
+		t.Fatalf("probe = %+v, want not running", probe)
+	}
 }
 
 func TestProbeTerminalWithoutTtyd(t *testing.T) {
@@ -54,8 +174,7 @@ func TestProbeTerminalWithoutTtyd(t *testing.T) {
 }
 
 func TestTerminalStartAndStop(t *testing.T) {
-	// A ttyd that just stays alive: the module only needs a live child.
-	useFakeTerminal(t, "exec /bin/sleep 30\n")
+	useFakeTerminal(t, "socket")
 
 	probe, err := SetTerminal(true)
 	if err != nil {
@@ -67,9 +186,8 @@ func TestTerminalStartAndStop(t *testing.T) {
 	if _, err := os.Stat(terminalStatePath); err != nil {
 		t.Fatalf("state file not written: %v", err)
 	}
-	host, user, pass := TerminalProxyTarget()
-	if host == "" || user != "panel" || pass == "" {
-		t.Fatalf("proxy target = %q/%q/%q", host, user, pass)
+	if sock := TerminalProxyTarget(); sock == "" {
+		t.Fatal("proxy target is empty while the shell is running")
 	}
 
 	// Starting twice is a no-op, not a second shell.
@@ -89,15 +207,15 @@ func TestTerminalStartAndStop(t *testing.T) {
 	if _, err := os.Stat(terminalStatePath); err == nil {
 		t.Fatal("state file must be removed on stop")
 	}
-	if host, _, _ := TerminalProxyTarget(); host != "" {
-		t.Fatalf("proxy target after stop = %q", host)
+	if sock := TerminalProxyTarget(); sock != "" {
+		t.Fatalf("proxy target after stop = %q", sock)
 	}
 }
 
 // Stopping must work even when ttyd is gone: that is when a running shell is
 // hardest to get rid of otherwise.
 func TestTerminalStopWithoutTtyd(t *testing.T) {
-	useFakeTerminal(t, "exec /bin/sleep 30\n")
+	useFakeTerminal(t, "socket")
 	if _, err := SetTerminal(true); err != nil {
 		t.Fatalf("start: %v", err)
 	}

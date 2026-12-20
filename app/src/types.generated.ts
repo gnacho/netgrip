@@ -763,7 +763,6 @@ export interface TLSCertsProbe {
 export interface TerminalProbe {
   available: boolean;
   running: boolean;
-  port?: number;
 }
 
 /** GET /api/thermal */
