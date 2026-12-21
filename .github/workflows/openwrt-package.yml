@@ -508,9 +508,16 @@ jobs:
           name: apk-feed
           path: feed/
 
+      # force_orphan replaces the branch with a single commit instead of
+      # committing on top of it. The feed is generated, and Pages only ever
+      # serves the tip, so the previous state has no readers the moment a
+      # release is published - but git kept it anyway: 429 superseded packages
+      # and 1.6 GB that every clone of this repository paid for (#1422), at
+      # about 86 MB per release.
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./feed
           publish_branch: gh-pages
+          force_orphan: true
