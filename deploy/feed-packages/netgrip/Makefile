@@ -93,6 +93,31 @@ define Package/netgrip/install
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/netgrip-restore-rules $(1)/usr/libexec/netgrip-restore-rules
 	$(INSTALL_BIN) ./files/netgrip-heal-register $(1)/usr/libexec/netgrip-heal-register
+
+	# The panel does not only serve pages: it starts services the router
+	# would not have otherwise, and the code takes these two files for
+	# granted. storageServiceReallyInstalled says so in as many words - "the
+	# webdav init script ships inside the netgrip package, so it exists on
+	# every router that runs the panel" - and without it WebDAV cannot be
+	# reported as installed no matter what lighttpd is doing (#826).
+	$(INSTALL_BIN) ./files/webdav.init $(1)/etc/init.d/webdav
+	# Parental windows live in nftables so they hold with the panel stopped
+	# or failing to start, which is the whole point of #1225. The table is
+	# loaded at boot by this service (START=21), ahead of the panel; without
+	# it the only thing that loads it is the daemon itself, which is exactly
+	# the thing the feature does not want to depend on.
+	$(INSTALL_BIN) ./files/netgrip-parental.init $(1)/etc/init.d/netgrip-parental
+
+	# Not needed to run - the panel creates the package with `uci -m import`
+	# when it is missing - but shipping it makes the options visible in LuCI
+	# and keeps the file list the same as the release package's, which is
+	# what the drift test compares.
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/netgrip.config $(1)/etc/config/netgrip
+endef
+
+define Package/netgrip/conffiles
+/etc/config/netgrip
 endef
 
 $(eval $(call BuildPackage,netgrip))
