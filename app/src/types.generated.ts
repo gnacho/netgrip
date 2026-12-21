@@ -849,6 +849,7 @@ export interface UCIChange {
   current?: string;
   source?: "cli" | "session";
   section_type?: string;
+  secret?: boolean;
 }
 
 /** GET /api/uci/changes */

@@ -33,6 +33,8 @@ export default {
     fromSession: "staged by a web session",
     truncated: "There are more changes than the ones shown.",
     willSet: "would become {{value}}",
+    secretChanged: "would change (value not shown)",
+    secretRemoved: "would be removed (value not shown)",
     willRemove: "would be removed (now {{value}})",
     beforeAfter: "{{before}} → {{after}}",
     action: {
