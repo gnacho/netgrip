@@ -2872,6 +2872,7 @@ export default {
     outOfDate_other: "{{count}} packages out of date",
     upToDate: "Everything up to date",
     pillNew: "Update available",
+    pillRunning: "Update in progress",
     pillNoOwut: "No automatic updates",
     heroUpToDate: "Your {{machine}} is up to date",
     checkNow: "Check for updates",
@@ -2911,6 +2912,7 @@ export default {
     stepCheck: "Checking everything is back",
     runningBanner: "The update is still running. We'll let you know when the {{machine}} is back.",
     doneToast: "Update complete. Welcome back.",
+    notRebooted: "The update did not reboot the {{machine}}. Check the owut log at /tmp/netgrip.upgrade.log.",
   },
   error: {
     load: "Failed to load data",

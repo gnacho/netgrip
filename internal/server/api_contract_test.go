@@ -42,6 +42,7 @@ var apiContractRoutes = []string{
 	"/api/storage",
 	"/api/mesh",
 	"/api/update",
+	"/api/update/status",
 	"/api/selfupdate/status",
 }
 

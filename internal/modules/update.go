@@ -1,12 +1,18 @@
 package modules
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
+	"time"
 )
 
 // UpdateCheck is the parsed result of `owut check`.
@@ -22,6 +28,7 @@ type UpdateCheck struct {
 	MissingPackages   []string `json:"missing_packages"`
 	SafeWithReinstall bool     `json:"safe_with_reinstall"`
 	UpgradeStarted    bool     `json:"upgrade_started"`
+	UpgradeError      string   `json:"upgrade_error,omitempty"`
 }
 
 var (
@@ -38,6 +45,23 @@ var (
 // version, which is what lets us detect the "only netgrip is missing"
 // case (locally installed package, unknown to the ASU server).
 func CheckUpdate() *UpdateCheck {
+	// An owut upgrade owns /tmp/owut-* while it runs and talking to the ASU
+	// is slow: never run a second owut check on top of it. The panel only
+	// needs to know the upgrade is in flight and which versions it moves.
+	if st := ProbeUpgrade(); st.UpgradeStarted {
+		rec, _ := readUpgradeState()
+		same := rec.VersionFrom != "" && coreVersion(rec.VersionFrom) == coreVersion(rec.VersionTo)
+		return &UpdateCheck{
+			Warnings:        []string{},
+			MissingPackages: []string{},
+			OwutPresent:     true,
+			UpgradeStarted:  true,
+			VersionFrom:     rec.VersionFrom,
+			VersionTo:       rec.VersionTo,
+			SameVersion:     same,
+			Available:       rec.VersionFrom != "" && !same,
+		}
+	}
 	check := &UpdateCheck{Warnings: []string{}, MissingPackages: []string{}}
 	out, err := deadlineCombined(deadlineAction, "owut", "check", "-v")
 	if err != nil && len(out) == 0 {
@@ -73,6 +97,9 @@ func CheckUpdate() *UpdateCheck {
 	// paquetes desactualizados se ignoran a propósito: el panel anuncia
 	// únicamente firmware oficial, no el churn de paquetes.
 	check.Available = !check.SameVersion
+	st := ProbeUpgrade()
+	check.UpgradeStarted = st.UpgradeStarted
+	check.UpgradeError = st.UpgradeError
 	return check
 }
 
@@ -97,11 +124,125 @@ func coreVersion(v string) string {
 	return strings.TrimSpace(v)
 }
 
+// ErrUpgradeRunning is returned when an attended sysupgrade is already in
+// flight: a second owut upgrade would only queue a duplicate build.
+var ErrUpgradeRunning = errors.New("an upgrade is already in progress")
+
+// UpgradeStatus is the cheap answer the panel polls while an upgrade runs.
+// It never shells out: the full check costs an owut round trip to the ASU.
+type UpgradeStatus struct {
+	UpgradeStarted bool   `json:"upgrade_started"`
+	UpgradeError   string `json:"upgrade_error,omitempty"`
+}
+
+// upgradeState is the persisted record of the last attended sysupgrade. It
+// lives in /tmp on purpose: the reboot that ends a successful upgrade clears
+// it, and a failure stays readable until the next attempt or reboot.
+type upgradeState struct {
+	PID         int    `json:"pid,omitempty"`
+	StartedAt   int64  `json:"started_at,omitempty"`
+	FinishedAt  int64  `json:"finished_at,omitempty"`
+	VersionFrom string `json:"version_from,omitempty"`
+	VersionTo   string `json:"version_to,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+var (
+	upgradeStatePath = "/tmp/netgrip.upgrade.json"
+	upgradeLogPath   = "/tmp/netgrip.upgrade.log"
+	upgradeMu        sync.Mutex
+)
+
+func readUpgradeState() (upgradeState, bool) {
+	data, err := os.ReadFile(upgradeStatePath)
+	if err != nil {
+		return upgradeState{}, false
+	}
+	var st upgradeState
+	if err := json.Unmarshal(data, &st); err != nil {
+		return upgradeState{}, false
+	}
+	return st, true
+}
+
+// upgradeProcessAlive checks both that the PID exists and that it is still
+// owut: a stale marker whose PID got reused by anything else must not read as
+// a running upgrade. Var so tests can pin the answer.
+var upgradeProcessAlive = func(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	if err := proc.Signal(syscall.Signal(0)); err != nil {
+		return false
+	}
+	comm, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
+	return err == nil && strings.TrimSpace(string(comm)) == "owut"
+}
+
+// ProbeUpgrade reports whether owut is still working and, when it is not,
+// the error recorded for the last failed attempt.
+func ProbeUpgrade() UpgradeStatus {
+	st, ok := readUpgradeState()
+	if !ok {
+		return UpgradeStatus{}
+	}
+	if st.PID > 0 {
+		if upgradeProcessAlive(st.PID) {
+			return UpgradeStatus{UpgradeStarted: true}
+		}
+		// The process is gone and no reaper wrote a result: the panel was
+		// restarted while owut ran, or the child was killed. Never claim the
+		// upgrade is running when its PID is gone.
+		if st.FinishedAt == 0 {
+			return UpgradeStatus{UpgradeError: "the upgrade process exited before reporting a result"}
+		}
+	}
+	return UpgradeStatus{UpgradeError: st.Error}
+}
+
+func upgradeLogTail(max int) string {
+	data, err := os.ReadFile(upgradeLogPath)
+	if err != nil {
+		return ""
+	}
+	s := strings.TrimSpace(string(data))
+	if len(s) > max {
+		s = strings.TrimSpace(s[len(s)-max:])
+	}
+	return s
+}
+
+func reapUpgrade(cmd *exec.Cmd, startedAt int64, from, to string) {
+	err := cmd.Wait()
+	st := upgradeState{StartedAt: startedAt, FinishedAt: time.Now().Unix(), VersionFrom: from, VersionTo: to}
+	if err != nil {
+		detail := upgradeLogTail(400)
+		if detail != "" {
+			st.Error = fmt.Sprintf("owut: %v: %s", err, detail)
+		} else {
+			st.Error = fmt.Sprintf("owut: %v", err)
+		}
+		log.Printf("netgrip: system upgrade failed: %s", st.Error)
+	}
+	if werr := writeJSONFile(upgradeStatePath, st); werr != nil {
+		log.Printf("netgrip: system upgrade: cannot record the result: %v", werr)
+	}
+}
+
 // StartUpgrade launches `owut upgrade -q` detached. When the only blocker
 // is the locally installed netgrip package (unknown to the ASU server),
 // it is excluded from the build with -r netgrip and restored from the
 // files preserved by sysupgrade (see EnsureSurvival).
-func StartUpgrade(withReinstall bool) error {
+func StartUpgrade(withReinstall bool, versionFrom, versionTo string) error {
+	upgradeMu.Lock()
+	defer upgradeMu.Unlock()
+	if ProbeUpgrade().UpgradeStarted {
+		return ErrUpgradeRunning
+	}
 	if withReinstall {
 		if err := EnsureSurvival(); err != nil {
 			return fmt.Errorf("ensure survival: %w", err)
@@ -111,12 +252,31 @@ func StartUpgrade(withReinstall bool) error {
 	if withReinstall {
 		args = append(args, "-r", "netgrip")
 	}
+	logFile, err := os.OpenFile(upgradeLogPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open owut log: %w", err)
+	}
 	// Deliberately no deadline: this starts the detached owut upgrade and
 	// returns, so a CommandContext would kill the sysupgrade (#1046).
 	cmd := exec.Command("setsid", args...)
-	if err := cmd.Start(); err != nil {
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+	err = cmd.Start()
+	logFile.Close()
+	if err != nil {
 		return fmt.Errorf("start owut upgrade: %w", err)
 	}
+	startedAt := time.Now().Unix()
+	st := upgradeState{PID: cmd.Process.Pid, StartedAt: startedAt, VersionFrom: versionFrom, VersionTo: versionTo}
+	if err := writeJSONFile(upgradeStatePath, st); err != nil {
+		// Not fatal: the upgrade still runs. Without the marker the panel
+		// cannot tell it is in flight, so say so in the log.
+		log.Printf("netgrip: system upgrade: cannot record the running upgrade: %v", err)
+	}
+	// Reap the child so it does not stay as a zombie if it exits without
+	// rebooting (an ASU error, a failed sysupgrade); the result is recorded
+	// so the panel can stop claiming the upgrade is still running.
+	go reapUpgrade(cmd, startedAt, versionFrom, versionTo)
 	return nil
 }
 

@@ -119,6 +119,9 @@
     "version_to",
     "warnings"
   ],
+  "/api/update/status": [
+    "upgrade_started"
+  ],
   "/api/version": [
     "version"
   ],
