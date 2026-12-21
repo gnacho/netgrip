@@ -67,7 +67,7 @@ type BanipCatalogFeed struct {
 	Name   string `json:"name"`
 	Descr  string `json:"descr"`
 	Chain  string `json:"chain" tsenum:"|in|out|inout"` // "" = unspecified
-	IPv6   bool   `json:"ipv6"`  // has a url_6 source
+	IPv6   bool   `json:"ipv6"`                         // has a url_6 source
 	Custom bool   `json:"custom"`
 }
 
