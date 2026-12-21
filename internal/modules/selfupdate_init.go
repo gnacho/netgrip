@@ -41,7 +41,9 @@ const initMarker = "# netgrip init - managed"
 var initScriptPath = "/etc/init.d/netgrip"
 
 // openwrtReleasePath gates the startup sync: without it the process is not
-// on a router (dev machine, demo mode) and there is nothing to heal.
+// on a router (dev machine, demo mode) and there is nothing to heal. It is
+// also where distribField reads DISTRIB_RELEASE and DISTRIB_TARGET, so a test
+// that points it at a fixture moves both readers at once.
 var openwrtReleasePath = "/etc/openwrt_release"
 
 func canonicalInitScript() ([]byte, error) {

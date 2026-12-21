@@ -481,6 +481,7 @@ export interface KernelCVEFinding {
   fixed_in?: string;
   what: string;
   updatable: boolean;
+  fixed_release?: string;
 }
 
 /** GET /api/kernel-cve */
@@ -488,6 +489,9 @@ export interface KernelCVEProbe {
   kernel: string;
   findings: KernelCVEFinding[];
   state: string;
+  fix_release?: string;
+  fix_kernel?: string;
+  fix_state?: string;
 }
 
 /** POST /api/lan/assess */

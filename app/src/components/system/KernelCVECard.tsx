@@ -56,9 +56,29 @@ export function KernelCVECard({ index = 10 }: { index?: number }) {
               <span className="text-text">{f.id}</span>
               {" · "}{f.what}
               {f.fixed_in && <>{" · "}{t("kernelCve.fixedIn", { version: f.fixed_in })}</>}
+              {f.fixed_release && <>{" · "}<span className="text-text">{t("kernelCve.fixedRelease", { release: f.fixed_release })}</span></>}
             </li>
           ))}
         </ul>
+      )}
+      {/* What to install, which is the part a kernel number does not answer
+          (#1432). Four outcomes, because "could not find out" and "nothing
+          to install yet" are different facts and neither is good news. */}
+      {exposed && probe.fix_state === "named" && probe.fix_release && (
+        <p className="mt-2 text-small text-text">
+          {t("kernelCve.fixNamed", { release: probe.fix_release, kernel: probe.fix_kernel })}
+        </p>
+      )}
+      {exposed && probe.fix_state === "not_yet" && probe.fix_release && (
+        <p className="mt-2 text-caption text-muted">
+          {t("kernelCve.fixNotYet", { release: probe.fix_release, kernel: probe.fix_kernel })}
+        </p>
+      )}
+      {exposed && probe.fix_state === "no_newer" && (
+        <p className="mt-2 text-caption text-muted">{t("kernelCve.fixNoNewer")}</p>
+      )}
+      {exposed && probe.fix_state === "unknown" && (
+        <p className="mt-2 text-caption text-muted">{t("kernelCve.fixUnknown")}</p>
       )}
       <p className="mt-2 text-caption text-muted">
         {t("kernelCve.on", { version: probe.kernel || "—" })}

@@ -129,17 +129,23 @@ func releaseSupportFor(distribRelease, newest string, newestOK bool) ReleaseSupp
 
 // --- reading the router and the network ------------------------------------
 
-var readDistribRelease = func() string {
-	data, err := os.ReadFile("/etc/openwrt_release")
+// distribField reads one DISTRIB_* value, empty when the file or the key is
+// missing. The quoting is shell, so the quotes come off.
+func distribField(key string) string {
+	data, err := os.ReadFile(openwrtReleasePath)
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "DISTRIB_RELEASE="); ok {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), key+"="); ok {
 			return strings.Trim(v, "'\"")
 		}
 	}
 	return ""
+}
+
+var readDistribRelease = func() string {
+	return distribField("DISTRIB_RELEASE")
 }
 
 var releaseIndexFetch = func(ctx context.Context) (string, error) {

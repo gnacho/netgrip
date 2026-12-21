@@ -1343,10 +1343,12 @@ export const demoApi: typeof api = {
     const entries = kind === "kernel" ? kernel : sys;
     return { entries, total: entries.length };
   },
-  releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
-  // The measured case from a live gateway on 25.12.6: kernel 6.12.112, before
-  // the 6.12.119 the table asks for. The demo shows the state worth seeing,
-  // not the empty one.
+  releaseSupport: () => get({ series: "25.12", version: "25.12.5", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
+  // The measured case from a live gateway: kernel 6.12.112, before the
+  // 6.12.119 the table asks for. The demo shows the state worth seeing, not
+  // the empty one. The release named here is the one this demo's update card
+  // offers, so the two cards do not contradict each other; upstream it was
+  // 25.12.7 that shipped the fix for qualcommax/ipq807x (#1432).
   kernelCve: () => get({
     kernel: "6.12.112",
     state: "exposed",
@@ -1357,7 +1359,11 @@ export const demoApi: typeof api = {
       fixed_in: "6.12.119",
       what: "an IPv6 fragment can bypass stateful firewall rules (conntrack reassembly)",
       updatable: true,
+      fixed_release: "25.12.6",
     }],
+    fix_state: "named",
+    fix_release: "25.12.6",
+    fix_kernel: "6.12.119",
   }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
   clientLimitsInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
