@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -234,5 +235,75 @@ func TestProbeUCIChangesTruncates(t *testing.T) {
 	}
 	if len(probe.Changes) != uciChangesLimit {
 		t.Errorf("changes = %d, want %d", len(probe.Changes), uciChangesLimit)
+	}
+}
+
+// The banner's job is to say that something is about to change, not what the
+// credential is. Before #1397 both the staged passphrase and the committed one
+// travelled to the browser and the dialog printed them side by side.
+func TestProbeUCIChangesNeverSendsCredentials(t *testing.T) {
+	var lookups []string
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 1 && args[0] == "changes" {
+			return []byte(strings.Join([]string{
+				"wireless.default_radio0.key='ClaveWifiNueva'",
+				"network.wan.password='pppoe-nueva'",
+				"network.wan.username='nacho@isp'",
+				"wireguard.peer.public_key='cHVibGljCg=='",
+				"",
+			}, "\n")), nil
+		}
+		if len(args) == 3 && args[0] == "-q" && args[1] == "get" {
+			lookups = append(lookups, args[2])
+			switch args[2] {
+			case "wireless.default_radio0.key":
+				return []byte("ClaveWifiVieja\n"), nil
+			case "network.wan.password":
+				return []byte("pppoe-vieja\n"), nil
+			case "network.wan.username":
+				return []byte("viejo@isp\n"), nil
+			}
+			return nil, errors.New("uci: Entry not found")
+		}
+		return nil, errors.New("unexpected uci call: " + strings.Join(args, " "))
+	})
+
+	probe := ProbeUCIChanges()
+	body, err := json.Marshal(probe)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, credential := range []string{"ClaveWifiNueva", "ClaveWifiVieja", "pppoe-nueva", "pppoe-vieja"} {
+		if strings.Contains(string(body), credential) {
+			t.Errorf("%q travels to the browser:\n%s", credential, body)
+		}
+	}
+	byOption := map[string]UCIChange{}
+	for _, c := range probe.Changes {
+		byOption[c.Option] = c
+	}
+	// The change is still reported, which is the whole point of the banner.
+	for _, option := range []string{"key", "password"} {
+		c, ok := byOption[option]
+		if !ok {
+			t.Fatalf("%s is not reported at all", option)
+		}
+		if !c.Secret || c.Staged != "" || c.Current != "" {
+			t.Errorf("%s = %+v, want secret with no values", option, c)
+		}
+	}
+	// A credential is never even read, so there is nothing to throw away.
+	for _, l := range lookups {
+		if strings.HasSuffix(l, ".password") || strings.HasSuffix(l, ".key") {
+			t.Errorf("uci get %s was run for a credential", l)
+		}
+	}
+	// What is not a credential keeps its before and after: a PPPoE user name
+	// is on the form in plain sight, and a public key is meant to be read.
+	if got := byOption["username"]; got.Secret || got.Current != "viejo@isp" || got.Staged != "nacho@isp" {
+		t.Errorf("username = %+v, want the pair in clear", got)
+	}
+	if got := byOption["public_key"]; got.Secret || got.Staged != "cHVibGljCg==" {
+		t.Errorf("public_key = %+v, want staged in clear", got)
 	}
 }

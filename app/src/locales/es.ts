@@ -33,6 +33,8 @@ export default {
     fromSession: "los tiene una sesión web sin aplicar",
     truncated: "Hay más cambios de los que se muestran.",
     willSet: "quedaría en {{value}}",
+    secretChanged: "cambiaría (el valor no se muestra)",
+    secretRemoved: "se quitaría (el valor no se muestra)",
     willRemove: "se quitaría (ahora {{value}})",
     beforeAfter: "{{before}} → {{after}}",
     action: {
