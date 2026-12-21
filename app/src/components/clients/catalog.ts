@@ -1,8 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  AirVent, Bot, Camera, Cpu, Gamepad2, HardDrive, Headphones, Laptop, Leaf,
-  Lightbulb, Monitor, Printer, Refrigerator, Router, Server, Smartphone,
-  Speaker, Tablet, Tv, Watch, Waves,
+  AirVent, BellRing, Bot, Camera, Cpu, Gamepad2, HardDrive, Headphones, Laptop,
+  Leaf, Lightbulb, Monitor, Printer, Refrigerator, Router, Server, Siren,
+  Smartphone, SolarPanel, Speaker, Tablet, Tv, Watch, Waves,
 } from "lucide-react";
 import type { DeviceType } from "../../types";
 
@@ -28,6 +28,12 @@ export const DEVICE_TYPES: Record<DeviceType, { icon: LucideIcon; labelKey: stri
   vacuum: { icon: Bot, labelKey: "clients.type.vacuum" },
   pool: { icon: Waves, labelKey: "clients.type.pool" },
   mower: { icon: Leaf, labelKey: "clients.type.mower" },
+  solar: { icon: SolarPanel, labelKey: "clients.type.solar" },
+  // A video intercom is a doorbell with a camera. Lucide has no doorbell, and
+  // Cctv would read as another security camera next to the "camera" entry.
+  intercom: { icon: BellRing, labelKey: "clients.type.intercom" },
+  alarm: { icon: Siren, labelKey: "clients.type.alarm" },
+  // "other" stays last: it is the fallback, and the picker renders in order.
   other: { icon: Cpu, labelKey: "clients.type.other" },
 };
 
