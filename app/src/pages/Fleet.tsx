@@ -5,7 +5,7 @@ import { api } from "../api";
 import type { FleetNodeStatus, DiscoveredFleetPeer } from "../types";
 import {
   AdvancedDisclosure, Button, Card, ConfirmDialog, EmptyState, Field,
-  IconTile, KeyValue, Modal, Pill, Skeleton, Toggle, useToast,
+  IconTile, Modal, Pill, Skeleton, Toggle, useToast,
 } from "../components/ui";
 import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
@@ -249,39 +249,26 @@ export function FleetPage() {
             action={canManage ? <Button icon={Plus} onClick={() => setShowAdd(true)}>{t("fleet.addFirst")}</Button> : undefined}
           />
         ) : null}
-      </Card>
 
-      {/* ════ Grid de tarjetas de equipo (fleet.md §2) ════ */}
-      {!loadingNodes && !nodesError && nodes && nodes.length > 0 && (
-        <div className="flex flex-col gap-[var(--card-gap)]">
-          {nodes.map((node, i) => (
-            <NodeCard
-              key={node.id}
-              node={node}
-              index={i}
-              checkingAll={checkingAll}
-              onChecked={checkedOne}
-              onAskUpdate={() => setToUpdate(node)}
-              onAskRemove={() => setToRemove(node)}
-              canManage={canManage}
-            />
-          ))}
-          {/* Card punteada "Añadir equipo" */}
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setShowAdd(true)}
-              style={{ "--i": Math.min(nodes.length, 7), animationDelay: `${nodes.length * 70}ms` } as CSSProperties}
-              className="animate-fade-up rounded-lg border border-dashed border-border-strong p-4
-                flex items-center justify-center gap-2 text-muted hover:text-accent hover:border-accent
-                transition-colors duration-[var(--dur-fast)] ring-focus"
-            >
-              <Plus size={20} aria-hidden="true" />
-              <span className="text-body font-medium">{t("fleet.addNode")}</span>
-            </button>
-          )}
-        </div>
-      )}
+        {/* Un equipo es una FILA, no una tarjeta (#1427): la lista de nodos
+            vive dentro de esta misma tarjeta, igual que en FleetDriftCard. */}
+        {!loadingNodes && !nodesError && nodes && nodes.length > 0 && (
+          <ul className="mt-1 flex flex-col divide-y divide-border">
+            {nodes.map((node, i) => (
+              <NodeRow
+                key={node.id}
+                node={node}
+                index={i}
+                checkingAll={checkingAll}
+                onChecked={checkedOne}
+                onAskUpdate={() => setToUpdate(node)}
+                onAskRemove={() => setToRemove(node)}
+                canManage={canManage}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <FleetActions canManage={canManage} />
 
@@ -380,9 +367,9 @@ export function FleetPage() {
   );
 }
 
-/* ══════════════ Card de equipo (fleet.md §2) ══════════════ */
+/* ══════════════ Fila de equipo (#1427) ══════════════ */
 
-function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove, canManage }: {
+function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove, canManage }: {
   node: FleetNodeStatus;
   index: number;
   checkingAll: boolean;
@@ -441,24 +428,26 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
 
   const dotTone = pulsing ? "bg-faint animate-pulse-dot" : node.reachable ? "bg-ok" : "bg-danger";
 
+  // El nombre va en cada acción: con varias filas, "Comprobar" a secas no
+  // dice a qué equipo apunta cuando se navega con lector de pantalla.
+  const forNode = (label: string) => `${label}: ${node.name}`;
+
   return (
-    <article
+    <li
       style={{ "--i": Math.min(index, 7), animationDelay: `${index * 70}ms` } as CSSProperties}
-      className="animate-fade-up rounded-lg border border-border bg-surface p-4 shadow-card flex flex-col"
+      className="animate-fade-up flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-1 last:pb-0"
     >
-      <div className="flex items-start gap-2.5">
-        <span className="relative shrink-0">
-          <IconTile icon={roleIcon(node.name)} tone="teal" />
-          <span
-            aria-hidden="true"
-            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface transition-colors duration-200 ${dotTone}`}
-          />
-        </span>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-h2 truncate">{node.name}</h2>
-          <p className="text-caption text-muted">{t(`fleet.${roleKey(node.name)}`)}</p>
-        </div>
-        <div className="flex flex-col items-end gap-1 shrink-0">
+      <span className="relative shrink-0">
+        <IconTile icon={roleIcon(node.name)} tone="teal" />
+        <span
+          aria-hidden="true"
+          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface transition-colors duration-200 ${dotTone}`}
+        />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-body font-medium truncate">{node.name}</span>
           {pulsing ? (
             <Pill tone="muted">{t("fleet.checking")}</Pill>
           ) : node.reachable ? (
@@ -472,31 +461,50 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
             <Pill tone="warn">{t("fleet.updatePill", { version: `v${node.latest_version}` })}</Pill>
           )}
         </div>
+        <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted">
+          <span>{t(`fleet.${roleKey(node.name)}`)}</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={open}
+            className="font-mono text-accent hover:text-accent-hover ring-focus rounded-sm cursor-pointer"
+          >
+            {node.address}
+          </button>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono">
+            {node.reachable && node.current_version ? `v${node.current_version}` : "—"}
+          </span>
+        </p>
       </div>
 
-      <KeyValue
-        className="mt-2"
-        items={[
-          {
-            label: t("fleet.address"),
-            value: (
-              <button type="button" onClick={open}
-                className="text-accent hover:text-accent-hover ring-focus rounded-sm cursor-pointer">
-                {node.address}
-              </button>
-            ),
-            mono: true,
-          },
-          {
-            label: t("fleet.versionCurrent"),
-            value: node.reachable && node.current_version ? `v${node.current_version}` : "—",
-            mono: true,
-          },
-        ]}
-      />
+      {/* Acciones en iconos: el texto va como nombre accesible, no como ancho.
+          44px de alto en móvil, como antes (fleet.md §6). */}
+      <div className="flex shrink-0 items-center gap-1 max-sm:basis-full max-sm:justify-end">
+        <Button variant="secondary" size="sm" icon={ExternalLink} onClick={open}
+          title={t("fleet.openPanel")} className="max-sm:h-11">
+          <span className="sr-only">{forNode(t("fleet.openPanel"))}</span>
+        </Button>
+        <Button variant="ghost" size="sm" icon={RefreshCw} loading={checking} onClick={check}
+          title={t("fleet.check")} className="max-sm:h-11">
+          <span className="sr-only">{forNode(t("fleet.check"))}</span>
+        </Button>
+        {canManage && node.update_available && (
+          <Button variant="ghost" size="sm" icon={Download} onClick={onAskUpdate}
+            title={t("fleet.update")} className="max-sm:h-11">
+            <span className="sr-only">{forNode(t("fleet.update"))}</span>
+          </Button>
+        )}
+        {canManage && (
+          <Button variant="ghost" size="sm" icon={Trash2} onClick={onAskRemove}
+            title={t("fleet.remove")} className="max-sm:h-11">
+            <span className="sr-only">{t("fleet.removeTitle", { name: node.name })}</span>
+          </Button>
+        )}
+      </div>
 
       {!pulsing && !node.reachable && (
-        <div className="mt-2 rounded-md bg-danger-soft px-3 py-2">
+        <div className="basis-full rounded-md bg-danger-soft px-3 py-2">
           <p className="text-caption text-danger">
             {t(fleetProblemKey(node.problem), {
               name: node.name || node.address,
@@ -519,36 +527,13 @@ function NodeCard({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemov
       )}
 
       {node.error && !pulsing && (
-        <AdvancedDisclosure label={t("fleet.technicalDetail")} className="mt-1">
+        <AdvancedDisclosure label={t("fleet.technicalDetail")} className="basis-full">
           <pre className="max-h-32 overflow-auto rounded-sm bg-surface-2 border border-border p-2 font-mono text-caption whitespace-pre-wrap">
             {node.error}
           </pre>
         </AdvancedDisclosure>
       )}
-
-      {/* Acciones: fila inferior pegada abajo, 44px touch en móvil (fleet.md §6) */}
-      <div className="flex-1 min-h-3" aria-hidden="true" />
-      <div className="pt-3 border-t border-border/60 flex flex-wrap items-center gap-1">
-        <Button size="sm" icon={ExternalLink} onClick={open} className="max-sm:h-11">
-          {t("fleet.openPanel")}
-        </Button>
-        <Button variant="ghost" size="sm" icon={RefreshCw} loading={checking} onClick={check} className="max-sm:h-11">
-          {t("fleet.check")}
-        </Button>
-        {canManage && node.update_available && (
-          <Button variant="ghost" size="sm" icon={Download} onClick={onAskUpdate} className="max-sm:h-11">
-            {t("fleet.update")}
-          </Button>
-        )}
-        {canManage && (
-          <Button variant="ghost" size="sm" icon={Trash2} onClick={onAskRemove}
-            aria-label={t("fleet.removeTitle", { name: node.name })}
-            className="ml-auto max-sm:h-11">
-            {t("fleet.remove")}
-          </Button>
-        )}
-      </div>
-    </article>
+    </li>
   );
 }
 
