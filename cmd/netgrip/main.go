@@ -198,6 +198,12 @@ func main() {
 	}
 
 	panel := server.New(resolvedRPCd, version, *useTLS, servingCert, *port)
+	// A risky change whose confirm window was still open when this process
+	// went away: unlike the panel port, it is not taken as confirmed just
+	// because the router came back, because the change is the network itself
+	// and nobody need be watching. Re-armed if there is time left, reverted
+	// if the deadline passed while the panel was down (#1325).
+	panel.ResolvePendingApplyOnBoot()
 	scheme, srv := "http", &http.Server{Addr: addr, Handler: panel}
 	serve := srv.ListenAndServe
 	if reloader != nil {
