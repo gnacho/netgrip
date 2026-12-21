@@ -130,6 +130,28 @@ func blobPath(hash string) string {
 	return filepath.Join(changesDir, changeBlobDir, hash)
 }
 
+// StoreSnapshotBlob keeps a config snapshot under its hash and returns the
+// hash, so a caller outside this package can refer to the content by a name
+// that survives a restart. Content-addressed and idempotent: the journal and
+// the confirm window store the same snapshot once.
+func StoreSnapshotBlob(content string) (string, error) {
+	return storeBlob(content)
+}
+
+// SnapshotBlobPath is where StoreSnapshotBlob put a snapshot. The revert
+// watchdog of a pending apply is a detached shell script, so it needs the
+// path rather than the content: it has to be able to put the configuration
+// back when this process is no longer around to hand it over (#1325).
+func SnapshotBlobPath(hash string) string {
+	return blobPath(hash)
+}
+
+// BootID identifies the current boot, so a pending window found on disk can
+// be told apart from one armed before a reboot.
+func BootID() string {
+	return readBootID()
+}
+
 // storeBlob writes content under its hash unless already present, and returns
 // the hash. Deduplication is what lets a hundred entries live in flash.
 func storeBlob(content string) (string, error) {
