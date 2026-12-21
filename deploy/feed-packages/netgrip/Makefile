@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netgrip
-PKG_VERSION:=0.91.0
+PKG_VERSION:=0.91.1
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -18,7 +18,7 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 # in the 24.10.5 SDK). The trailing ? is what makes the buildroot name the
 # file after PKG_SOURCE instead of the last URL segment.
 PKG_SOURCE_URL:=https://codeload.github.com/gnacho/netgrip/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=d9645ce46902d5c8cddc227362af7cdf99039fea6ce398bdd066e053d6eb6da8
+PKG_HASH:=ca5fd14707834ae93e1d6ce3e48c3c65e02ada213b7c573cf2dd0ec419ba9100
 PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 
 # Generado con deploy/pack-frontend.sh y publicado como asset de la release.
@@ -29,7 +29,7 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 # momento, nunca el de una compilación posterior.
 FRONTEND_TARBALL:=netgrip-frontend-$(PKG_VERSION).tar.gz
 FRONTEND_URL:=https://github.com/gnacho/netgrip/releases/download/v$(PKG_VERSION)/
-FRONTEND_HASH:=b9ff23a39d9a239ccbd196e0da8deaad143ed1103c026db13f9496ee2da5c8fa
+FRONTEND_HASH:=d88548eb1385d409e72964f2bfb3b32c1942931cff040aecc00ea27a52f7b11e
 
 PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
