@@ -5,9 +5,11 @@ import { api, isDemo } from "../api";
 import type { TerminalProbe } from "../types";
 import { Banner, Button, Card, EmptyState, useToast } from "../components/ui";
 
-/** Terminal web (#1106). ttyd corre como hijo del panel, atado a 127.0.0.1,
- *  y el panel proxya /terminal/ detrás de la sesión: este iframe es la misma
- *  puerta que el resto del panel, no una segunda. */
+/** Terminal web (#1106). ttyd corre como hijo del panel sobre un socket unix
+ *  en un directorio 0700 (#1333), y el panel proxya /terminal/ detrás de la
+ *  sesión: este iframe es la misma puerta que el resto del panel, no una
+ *  segunda. El servicio que trae el propio paquete sí escucha en la LAN, así
+ *  que se avisa de él aquí (#1345). */
 export function TerminalPage() {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -16,7 +18,9 @@ export function TerminalPage() {
   const demo = isDemo();
 
   const load = useCallback(() => {
-    api.terminal().then(setProbe).catch(() => setProbe({ available: false, running: false }));
+    api.terminal()
+      .then(setProbe)
+      .catch(() => setProbe({ available: false, running: false, packaged: { present: false, enabled: false, running: false } }));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -36,6 +40,12 @@ export function TerminalPage() {
 
   if (!probe) return null;
 
+  // The package's own service is reported, never touched: the panel does not
+  // need it (it runs its own ttyd on a unix socket) but somebody may be using
+  // it on purpose, so this says what it is and how to turn it off (#1345).
+  const pkg = probe.packaged;
+  const pkgExposed = pkg?.present === true && (pkg.running || pkg.enabled);
+
   return (
     <Card title={t("terminal.title")} icon={SquareTerminal} iconTone="danger" help="terminal">
       {!probe.available && !probe.running ? (
@@ -47,6 +57,12 @@ export function TerminalPage() {
         />
       ) : (
         <div className="flex flex-col gap-3">
+          {pkgExposed && (
+            <Banner tone="danger">
+              {pkg.running ? t("terminal.packagedRunning") : t("terminal.packagedEnabled")}{" "}
+              <span className="font-mono">{t("terminal.packagedFix")}</span>
+            </Banner>
+          )}
           <Banner tone="warn">{t("terminal.warning")}</Banner>
           {demo && <Banner tone="info">{t("terminal.demoNote")}</Banner>}
 

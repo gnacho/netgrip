@@ -483,7 +483,10 @@ export default {
     running: "open",
     stopped: "closed",
     notInstalledTitle: "ttyd is missing",
-    notInstalledBody: "The terminal runs on ttyd. Install it from Services or with opkg/apk and come back.",
+    notInstalledBody: "The terminal runs on ttyd. Install it on the router with apk add ttyd (or opkg install ttyd, depending on the firmware) and come back.",
+    packagedRunning: "ttyd's own service is listening on the LAN over plain HTTP, asking for the root password there. The panel does not use it: the binary alone is enough.",
+    packagedEnabled: "ttyd's own service is stopped, but it is set to start at boot and it listens on the LAN over plain HTTP. The panel does not use it: the binary alone is enough.",
+    packagedFix: "To remove it: /etc/init.d/ttyd disable && /etc/init.d/ttyd stop",
     demoNote: "The demo has no real terminal.",
   },
   leds: {
