@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -142,4 +143,35 @@ func TestAChangeWithoutAWindowIsStillUndoable(t *testing.T) {
 	if _, _, pending := s.confirmStatus(); pending {
 		t.Fatal("a confirm window was armed for a change that did not ask for one")
 	}
+}
+
+// A fleet coordinator keeps nodes armed until all applied and only then keeps
+// them. If a later keep fails, it needs the change id of the nodes already
+// kept to undo them (#1356); the apply response carries it.
+func TestConfirmResponseCarriesTheChangeIDForFleetCompensation(t *testing.T) {
+	pendingTestbed(t)
+	fakeUCI(t)
+	s := &Server{}
+
+	rec := httptest.NewRecorder()
+	s.finishRiskyApply(rec, map[string]any{"ok": true}, false, nil, true,
+		map[string]string{"firewall": "config rule\n"}, []string{"firewall"})
+
+	var body struct {
+		Change  string `json:"change"`
+		Confirm *struct {
+			ID string `json:"id"`
+		} `json:"confirm"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v (%s)", err, rec.Body.String())
+	}
+	journal := modules.ListChanges()
+	if len(journal.Changes) != 1 || body.Change == "" || body.Change != journal.Changes[0].ID {
+		t.Fatalf("change = %q, journal = %+v; want the recorded change id", body.Change, journal.Changes)
+	}
+	if body.Confirm == nil || body.Confirm.ID == "" {
+		t.Fatalf("response without confirm id: %s", rec.Body.String())
+	}
+	s.keepConfirm(body.Confirm.ID)
 }

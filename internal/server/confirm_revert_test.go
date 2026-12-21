@@ -20,9 +20,17 @@ func TestRevertOrderAndReloads(t *testing.T) {
 	if op := reloadFor("dhcp"); op.Kind != "initd" || op.Args[0] != "dnsmasq" {
 		t.Fatalf("dhcp reload = %+v, want dnsmasq", op)
 	}
-	for _, n := range []string{"network", "wireless", "firewall", "dhcp", "uhttpd"} {
+	for _, n := range []string{"network", "wireless", "firewall", "dhcp", "uhttpd", "sqm", "usteer"} {
 		if err := executor.Validate(reloadFor(n)); err != nil {
 			t.Fatalf("reload op for %s is not allowlisted: %v", n, err)
+		}
+	}
+	for _, n := range []string{"sqm", "usteer"} {
+		if op := reloadFor(n); op.Kind != "initd" || op.Args[0] != n || op.Args[1] != "restart" {
+			t.Fatalf("%s reload = %+v, want initd restart", n, op)
+		}
+		if got := reloadShell(n); got != "/etc/init.d/"+n+" restart" {
+			t.Fatalf("%s reloadShell = %q, want restart", n, got)
 		}
 	}
 }

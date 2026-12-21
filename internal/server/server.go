@@ -2048,13 +2048,25 @@ func (s *Server) handleSQMGet(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleSQMSet(w http.ResponseWriter, r *http.Request) {
-	var cfg modules.SQMConfig
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+	var req struct {
+		modules.SQMConfig
+		Confirm bool `json:"confirm,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SetSQM(cfg)
-	writeModuleResult(w, probe, rolledBack, err)
+	snapshots, ok := s.snapshotOrFail(w, "sqm")
+	if !ok {
+		return
+	}
+	// Enabling SQM for the first time creates /etc/config/sqm. A revert has
+	// to put back an empty package instead of leaving the section behind.
+	if _, exists := snapshots["sqm"]; !exists && req.SQMConfig.Enabled {
+		snapshots["sqm"] = "package sqm\n"
+	}
+	probe, rolledBack, err := modules.SetSQM(req.SQMConfig)
+	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"sqm"})
 }
 
 func (s *Server) handleBufferbloatTest(w http.ResponseWriter, _ *http.Request) {
@@ -3314,17 +3326,20 @@ func (s *Server) handleUsteerStart(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleUsteerSetConfig(w http.ResponseWriter, r *http.Request) {
-	var settings modules.UsteerSettings
-	if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {
+	var req struct {
+		modules.UsteerSettings
+		Confirm bool `json:"confirm,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	profile, restarted, err := modules.SetUsteerConfig(settings)
-	if err != nil {
-		writeJSON(w, map[string]any{"applied": false, "restarted": restarted, "profile": profile, "error": err.Error()})
+	snapshots, ok := s.snapshotOrFail(w, "usteer")
+	if !ok {
 		return
 	}
-	writeJSON(w, map[string]any{"applied": true, "restarted": restarted, "profile": profile})
+	profile, _, err := modules.SetUsteerConfig(req.UsteerSettings)
+	s.finishRiskyApply(w, profile, false, err, req.Confirm, snapshots, []string{"usteer"})
 }
 
 func (s *Server) handleFleetUsteerApply(w http.ResponseWriter, r *http.Request) {

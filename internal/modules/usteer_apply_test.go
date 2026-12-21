@@ -81,13 +81,16 @@ func TestUsteerConfigOpsEmptyAddsOnlyCommit(t *testing.T) {
 	}
 }
 
-func TestApplyUsteerOnPeerPostsTheSettings(t *testing.T) {
-	var got UsteerSettings
+func TestApplyFleetUsteerPostsTheSettingsAndKeepsTheConfirm(t *testing.T) {
+	var got map[string]any
+	var kept string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/login":
 			http.SetCookie(w, &http.Cookie{Name: "netgrip_session", Value: "tok", Path: "/"})
 			w.WriteHeader(http.StatusNoContent)
+		case "/api/usteer/profile":
+			_ = json.NewEncoder(w).Encode(UsteerProfile{Installed: true, Running: true})
 		case "/api/usteer/config":
 			if c, err := r.Cookie("netgrip_session"); err != nil || c.Value != "tok" {
 				http.Error(w, "no cookie", http.StatusUnauthorized)
@@ -95,29 +98,42 @@ func TestApplyUsteerOnPeerPostsTheSettings(t *testing.T) {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&got)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"applied": true, "restarted": true,
-				"profile": UsteerProfile{Installed: true, Running: true},
+				"status": "applied", "state": UsteerProfile{Installed: true, Running: true},
+				"confirm": map[string]any{"id": "c1", "expires": 1}, "change": "ch1",
 			})
+		case "/api/config/confirm":
+			var body struct {
+				ID string `json:"id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			kept = body.ID
+			_, _ = w.Write([]byte(`{"status":"kept"}`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
 
-	node := FleetNode{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}
-	res := applyUsteerOnPeer(node, UsteerSettings{Aggressiveness: intPtr(2)})
-	if !res.OK || !res.Restarted {
-		t.Fatalf("no aplico: %+v", res)
+	seedFleet(t, []FleetNode{{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}})
+	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	if err != nil {
+		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}
-	if got.Aggressiveness == nil || *got.Aggressiveness != 2 {
+	if !report.OK || len(report.Results) != 1 || !report.Results[0].OK {
+		t.Fatalf("no aplico: %+v", report)
+	}
+	if got["aggressiveness"] != float64(2) || got["confirm"] != true {
 		t.Fatalf("el peer recibio %+v", got)
 	}
-	if res.Profile == nil || !res.Profile.Running {
-		t.Fatalf("perfil mal: %+v", res.Profile)
+	if kept != "c1" {
+		t.Fatalf("kept = %q, want the armed confirm", kept)
+	}
+	if report.Results[0].Profile == nil || !report.Results[0].Profile.Running {
+		t.Fatalf("perfil mal: %+v", report.Results[0].Profile)
 	}
 }
 
-func TestApplyUsteerOnPeerReportsOldPanels(t *testing.T) {
+func TestApplyFleetUsteerReportsOldPanels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/login" {
 			http.SetCookie(w, &http.Cookie{Name: "netgrip_session", Value: "tok", Path: "/"})
@@ -128,13 +144,16 @@ func TestApplyUsteerOnPeerReportsOldPanels(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	node := FleetNode{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}
-	res := applyUsteerOnPeer(node, UsteerSettings{Aggressiveness: intPtr(2)})
-	if res.OK {
-		t.Fatalf("un 404 no puede ser OK: %+v", res)
+	seedFleet(t, []FleetNode{{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}})
+	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	if err != nil {
+		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}
-	if !strings.Contains(res.Error, "update this node first") {
-		t.Fatalf("mensaje poco claro: %q", res.Error)
+	if report.OK || report.Results[0].OK {
+		t.Fatalf("un 404 no puede ser OK: %+v", report)
+	}
+	if !strings.Contains(report.Results[0].Error, "update this node first") {
+		t.Fatalf("mensaje poco claro: %q", report.Results[0].Error)
 	}
 }
 

@@ -179,6 +179,8 @@ func reloadShell(name string) string {
 		return "wifi reload"
 	case "dhcp":
 		return "/etc/init.d/dnsmasq reload"
+	case "sqm", "usteer":
+		return fmt.Sprintf("/etc/init.d/%s restart", name)
 	default:
 		return fmt.Sprintf("/etc/init.d/%s reload", name)
 	}
