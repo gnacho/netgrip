@@ -76,6 +76,7 @@ var registry = []entry{
 	{Value: modules.MeshProbe{}, Endpoint: "GET /api/mesh"},
 	{Value: modules.TopologyNode{}, Endpoint: "GET /api/topology"},
 	{Value: modules.ReleaseSupportProbe{}, Endpoint: "GET /api/release-support"},
+	{Value: modules.KernelCVEProbe{}, Endpoint: "GET /api/kernel-cve"},
 	{Value: modules.ClientLimitsProbe{}, Endpoint: "GET /api/client-limits"},
 	{Value: modules.LEDEditProbe{}, Endpoint: "GET /api/leds/edit"},
 	{Value: modules.PkgSearch{}, Endpoint: "GET /api/packages/all"},

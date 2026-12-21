@@ -55,7 +55,22 @@ type KernelCVEFinding struct {
 type KernelCVEProbe struct {
 	Kernel   string             `json:"kernel"`
 	Findings []KernelCVEFinding `json:"findings"`
+	// State is "exposed" | "clear" | "unknown", and exists because an empty
+	// Findings list means two opposite things: a kernel the table tracks and
+	// finds patched, or a kernel string nothing could be read from. The card
+	// has to tell those apart, and the rule from KernelCVEFinding.Updatable
+	// applies to the whole answer: when it cannot be told, it is "unknown",
+	// never "clear" (#1426).
+	State string `json:"state"`
 }
+
+// The three honest answers. Named here so the panel's catalogue keys and the
+// server agree on the spelling.
+const (
+	KernelCVEExposed = "exposed"
+	KernelCVEClear   = "clear"
+	KernelCVEUnknown = "unknown"
+)
 
 var reKernelVersion = regexp.MustCompile(`^(\d+)\.(\d+)(?:\.(\d+))?`)
 
@@ -98,9 +113,11 @@ func kernelBranch(v [3]int) string {
 
 // cveFindingsFor is the pure part: given a kernel string, what the table says.
 func cveFindingsFor(kernel string) KernelCVEProbe {
-	probe := KernelCVEProbe{Kernel: strings.TrimSpace(kernel), Findings: []KernelCVEFinding{}}
+	probe := KernelCVEProbe{Kernel: strings.TrimSpace(kernel), Findings: []KernelCVEFinding{}, State: KernelCVEUnknown}
 	version, ok := parseKernelVersion(kernel)
 	if !ok {
+		// Nothing readable in the version string: no findings, and that is
+		// not the same as being safe.
 		return probe
 	}
 	branch := kernelBranch(version)
@@ -122,6 +139,17 @@ func cveFindingsFor(kernel string) KernelCVEProbe {
 			probe.Findings = append(probe.Findings, finding)
 		}
 	}
+	// The branch was understood, so "clear" is now sayable. An actionable
+	// finding outranks an untracked one: a router that is exposed to one CVE
+	// and cannot be judged on another has something to do about the first.
+	probe.State = KernelCVEClear
+	for _, f := range probe.Findings {
+		if f.Updatable {
+			probe.State = KernelCVEExposed
+			break
+		}
+		probe.State = KernelCVEUnknown
+	}
 	return probe
 }
 
@@ -131,7 +159,8 @@ func cveFindingsFor(kernel string) KernelCVEProbe {
 func ProbeKernelCVE() KernelCVEProbe {
 	out, err := deadlineOutput("uname", "-r")
 	if err != nil {
-		return KernelCVEProbe{Findings: []KernelCVEFinding{}}
+		// uname did not answer: the panel knows nothing, and says so.
+		return KernelCVEProbe{Findings: []KernelCVEFinding{}, State: KernelCVEUnknown}
 	}
 	return cveFindingsFor(string(out))
 }

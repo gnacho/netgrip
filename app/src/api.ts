@@ -907,6 +907,9 @@ const realApi = {
   logs: (kind: "syslog" | "kernel", lines: number, filter: string, level: string) =>
     request<import("./types").DeviceLogs>(`/api/logs?kind=${kind}&lines=${lines}&filter=${encodeURIComponent(filter)}&level=${encodeURIComponent(level)}`),
   releaseSupport: () => request<import("./types").ReleaseSupportProbe>("/api/release-support"),
+  /** Known kernel CVEs the running kernel is exposed to (#1042). The endpoint
+   *  has answered correctly since #1117 and nothing asked it until #1426. */
+  kernelCve: () => request<import("./types").KernelCVEProbe>("/api/kernel-cve"),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
   clientLimitsInstall: () =>
     request<{ job: InstallJob }>("/api/client-limits/install", { method: "POST" }),

@@ -705,6 +705,21 @@ export default {
     on: "Running: {{version}}.",
     supportLink: "OpenWrt security policy:",
   },
+  kernelCve: {
+    title: "Kernel security advisories",
+    state: {
+      exposed: "Exposed",
+      clear: "Up to date",
+      unknown: "Cannot tell",
+    },
+    bodyExposed_one: "This kernel is affected by {{count}} advisory I know about. Updating the firmware is what closes it.",
+    bodyExposed_other: "This kernel is affected by {{count}} advisories I know about. Updating the firmware is what closes them.",
+    bodyClear: "This kernel carries the fixes for every advisory on my list.",
+    bodyUnknown: "I could not read the kernel version, or its branch is not on my list. I cannot tell whether it is affected, which is not the same as saying it is fine.",
+    fixedIn: "fixed in {{version}}",
+    on: "Running kernel: {{version}}.",
+    curated: "This is a short hand-written list, not a scanner: a kernel that is clear here can still be affected by something not on it.",
+  },
   clientLimits: {
     title: "Per-device limit",
     intro: "Cap one device's speed, in Mbit/s, from its card in Clients. For the usual case: the TV is eating the line and everything else crawls.",

@@ -705,6 +705,21 @@ export default {
     on: "En marcha: {{version}}.",
     supportLink: "Política de seguridad de OpenWrt:",
   },
+  kernelCve: {
+    title: "Avisos de seguridad del kernel",
+    state: {
+      exposed: "Afectado",
+      clear: "Al día",
+      unknown: "No se puede saber",
+    },
+    bodyExposed_one: "Este kernel está afectado por {{count}} aviso de los que conozco. Se cierra actualizando el firmware.",
+    bodyExposed_other: "Este kernel está afectado por {{count}} avisos de los que conozco. Se cierran actualizando el firmware.",
+    bodyClear: "Este kernel ya trae las correcciones de todos los avisos de mi lista.",
+    bodyUnknown: "No he podido leer la versión del kernel, o su rama no está en mi lista. No puedo decir si está afectado, que no es lo mismo que decir que está bien.",
+    fixedIn: "corregido en {{version}}",
+    on: "Kernel en marcha: {{version}}.",
+    curated: "Esta es una lista corta escrita a mano, no un escáner: un kernel que aquí sale al día puede estar afectado por algo que no está en ella.",
+  },
   clientLimits: {
     title: "Límite por equipo",
     intro: "Capa la velocidad de un equipo concreto, en Mbit/s, desde su ficha en Clientes. Sirve para el caso de siempre: la tele se come la línea y el resto va lento.",
