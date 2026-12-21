@@ -1305,6 +1305,14 @@ const realApi = {
     }),
   fleetWifiDrift: () =>
     request<import("./types").FleetWifiDrift>("/api/fleet/wifi-drift"),
+  fleetDrift: () =>
+    request<import("./types").FleetDriftReport>("/api/fleet/drift"),
+  fleetDriftBaseline: (id: string) =>
+    request<import("./types").FleetDriftNode>("/api/fleet/drift/baseline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }),
   fleetWifi: (ids: string[], all: boolean, config: import("./types").FleetWifiConfig) =>
     request<{ results: import("./types").FleetActionRow[] }>("/api/fleet/wifi", {
       method: "POST",
