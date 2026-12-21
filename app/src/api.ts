@@ -114,6 +114,15 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ force }),
     }),
+  // What a save would write, without writing it (#1351). Same body as the
+  // apply below, so the diff describes the request that is about to be sent
+  // and not an approximation of it.
+  planWanConfig: (cfg: WANConfig) =>
+    request<import("./types").WANPlan>("/api/wan/config/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
   setWanConfig: (cfg: WANConfig, confirm?: boolean) =>
     request<WANConfig & { confirm?: { id: string; expires: number; watched?: boolean } }>("/api/wan/config", {
       method: "POST",

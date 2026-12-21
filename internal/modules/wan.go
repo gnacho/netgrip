@@ -108,15 +108,33 @@ func ReadWANConfig() WANConfig {
 	return cfg
 }
 
-// ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
-// config does not leave the router without connectivity.
-func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
+// planWANConfig resolves what an apply of cfg would do: the interface it
+// lands on, the committed state it lands on top of, and the ops that get it
+// there.
+//
+// Apply and the preview (#1351) both go through here on purpose. A preview
+// that built its own idea of the ops would be correct exactly until somebody
+// edited one of the two, and a diff that quietly stops matching what the Save
+// button writes is worse than no diff at all - it is the same promise the
+// form already failed to keep, made twice.
+func planWANConfig(cfg WANConfig) (string, map[string]uciSection, []executor.Op, error) {
 	if cfg.Proto != "dhcp" && cfg.Proto != "static" && cfg.Proto != "pppoe" {
-		return ReadWANConfig(), fmt.Errorf("invalid proto %q", cfg.Proto)
+		return "", nil, nil, fmt.Errorf("invalid proto %q", cfg.Proto)
 	}
 	iface := ubus.ActiveWANInterfaceName()
 	sections := networkSections()
 	if err := validateWANConfig(iface, cfg, sections); err != nil {
+		return "", nil, nil, err
+	}
+	cfg.Iface = iface
+	return iface, sections, wanOps(iface, cfg, sections), nil
+}
+
+// ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
+// config does not leave the router without connectivity.
+func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
+	_, _, ops, err := planWANConfig(cfg)
+	if err != nil {
 		return ReadWANConfig(), err
 	}
 	snap, err := executor.Snapshot("network")
@@ -127,8 +145,7 @@ func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
 		_ = executor.Restore("network", snap)
 		_ = execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
-	cfg.Iface = iface
-	if err := execOps(wanOps(iface, cfg, sections), nil); err != nil {
+	if err := execOps(ops, nil); err != nil {
 		rollback()
 		return ReadWANConfig(), err
 	}

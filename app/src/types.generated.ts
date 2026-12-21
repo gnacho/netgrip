@@ -15,6 +15,7 @@
 //   BanipProbe               GET /api/banip
 //   BanipStatus              GET /api/banip/status
 //   WANConfig                GET /api/wan/config
+//   WANPlan                  POST /api/wan/config/plan
 //   PublicIP                 GET /api/wan/public-ip
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
@@ -906,6 +907,12 @@ export interface WANConfig {
   username?: string;
   password?: string;
   vlanid?: string;
+}
+
+/** POST /api/wan/config/plan */
+export interface WANPlan {
+  iface?: string;
+  changes: UCIChange[];
 }
 
 export interface WanExposure {
