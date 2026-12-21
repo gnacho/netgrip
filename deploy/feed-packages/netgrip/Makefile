@@ -18,7 +18,11 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 # in the 24.10.5 SDK). The trailing ? is what makes the buildroot name the
 # file after PKG_SOURCE instead of the last URL segment.
 PKG_SOURCE_URL:=https://codeload.github.com/gnacho/netgrip/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=ca5fd14707834ae93e1d6ce3e48c3c65e02ada213b7c573cf2dd0ec419ba9100
+# Hash of the archive codeload generates from the tag, not of a local build.
+# It is only valid while the tag points where it did: this one was re-read
+# after the history rewrite of #1417 moved v0.91.1. deploy/check-feed-pins.sh
+# re-reads both hashes from their URLs.
+PKG_HASH:=8e07b77fc52eddbdc1e16e997696e82e0fd0765cbc8cdb0a38fe2730b4efb763
 PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 
 # Generado con deploy/pack-frontend.sh y publicado como asset de la release.

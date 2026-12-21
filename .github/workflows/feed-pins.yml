@@ -1,0 +1,41 @@
+name: feed pins
+
+# The feed package pins its source archive and its frontend asset by sha256.
+# Neither is a pin against something immutable: codeload regenerates the
+# archive from the tag, so a tag that moves changes the bytes under a version
+# string that did not, and a release asset can be re-uploaded. Nothing read
+# those hashes until now, so a stale pin surfaced as a build failure in
+# somebody else's buildroot.
+#
+# It is not on every push: it fetches two files over the network, and gating
+# unrelated pull requests on github.com being up buys nothing. The schedule is
+# what catches a pin that rots on its own, with no commit to blame.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/feed-packages/**'
+      - 'deploy/check-feed-pins.sh'
+      - '.github/workflows/feed-pins.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/feed-packages/**'
+      - 'deploy/check-feed-pins.sh'
+      - '.github/workflows/feed-pins.yml'
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: Feed pins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: The pinned hashes match what the URLs serve
+        run: sh deploy/check-feed-pins.sh
