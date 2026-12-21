@@ -1138,19 +1138,37 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Read the link BEFORE touching it: an uplink that was already down
+	// cannot be judged by staying down (#1330).
+	iface := req.Iface
+	before := modules.ProbeWANLink(iface)
 	applied, err := modules.ApplyWANConfig(req.WANConfig)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if req.Confirm {
-		id, expires := s.armConfirmSnapshots(snapshots, []string{"network"}, confirmTimeout)
+		// A change that can be judged by the link gets the longer window and
+		// a watcher that keeps it as soon as traffic passes; anything else
+		// keeps the plain manual window.
+		watch := wanHealthWatchable(before)
+		timeout := confirmTimeout
+		if watch {
+			timeout = wanConfirmTimeout
+		}
+		id, expires := s.armConfirmSnapshots(snapshots, []string{"network"}, timeout)
+		if watch {
+			go s.watchWANHealth(id, iface, expires)
+		}
 		// Keep the WANConfig shape and attach the confirm on top, so a
 		// non-confirming client sees exactly what it saw before.
 		b, _ := json.Marshal(applied)
 		out := map[string]any{}
 		_ = json.Unmarshal(b, &out)
-		out["confirm"] = map[string]any{"id": id, "expires": expires.Unix()}
+		// "watched" tells the panel why this window is minutes long and that
+		// it may close by itself: without it the countdown looks like a
+		// stall, and the operator presses Keep on a link nobody checked yet.
+		out["confirm"] = map[string]any{"id": id, "expires": expires.Unix(), "watched": watch}
 		writeJSON(w, out)
 		return
 	}

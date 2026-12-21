@@ -115,7 +115,7 @@ const realApi = {
       body: JSON.stringify({ force }),
     }),
   setWanConfig: (cfg: WANConfig, confirm?: boolean) =>
-    request<WANConfig & { confirm?: { id: string; expires: number } }>("/api/wan/config", {
+    request<WANConfig & { confirm?: { id: string; expires: number; watched?: boolean } }>("/api/wan/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...cfg, confirm }),
