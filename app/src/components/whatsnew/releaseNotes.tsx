@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, EyeOff, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi } from "lucide-react";
+import { ChartColumn, CircleArrowUp, EyeOff, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, RefreshCw, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -99,6 +99,22 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "selfupdate-fresh",
+    version: "0.92.1",
+    icon: RefreshCw,
+    title: "The update card keeps up",
+    body: "Update from the nightly scheduler, from a shell or in another tab and the card in Settings went on offering the install, button and all, while the notice at the top of the panel had already gone quiet. The whole window now shares one answer, rechecks it when you come back to the tab and every 15 minutes, and only offers a version that is not the one running.",
+    pr: 1441,
+  },
+  {
+    id: "selfupdate-prerelease",
+    version: "0.92.1",
+    icon: CircleArrowUp,
+    title: "A preview sees its own release",
+    body: "A router on a preview was never offered the finished version: 0.92.0-preview5 read as plain 0.92.0, so the updater stayed quiet and this gateway had to be moved by hand over SSH. A preview now loses to the release it leads up to. The -r1 OpenWrt adds when it rebuilds a package is deliberately left alone, since every router installed from the feed carries one.",
+    pr: 1444,
+  },
   {
     id: "fleet-rows",
     version: "0.92.0",
