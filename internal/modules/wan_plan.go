@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -30,6 +32,11 @@ type WANPlan struct {
 	// in the pending-changes list (#1397) - the panel renders both with the
 	// same component.
 	Changes []UCIChange `json:"changes"`
+	// Reload names the services the apply would restart, which is the part a
+	// list of option writes cannot show and the part that drops the link
+	// (#1404). Taken from the plan's own ops, so a plan that somehow needs no
+	// restart does not claim one.
+	Reload []string `json:"reload,omitempty"`
 }
 
 // PlanWANConfig resolves the diff a save of cfg would produce. It writes
@@ -40,14 +47,38 @@ func PlanWANConfig(cfg WANConfig) (WANPlan, error) {
 	if err != nil {
 		return WANPlan{}, err
 	}
-	return WANPlan{Iface: iface, Changes: wanOpsAsChanges(ops, sections)}, nil
+	diff, err := wanOpsAsChanges(ops, sections)
+	if err != nil {
+		return WANPlan{}, err
+	}
+	return WANPlan{Iface: iface, Changes: diff.changes, Reload: diff.reload}, nil
+}
+
+// wanDiff is the accounting of a plan: what it changes, what it restarts, and
+// how many writes were left out for saying nothing new. The three together
+// have to add up to every op the apply would run - that is the invariant a
+// preview has to hold to be worth reading (#1404).
+type wanDiff struct {
+	changes []UCIChange
+	reload  []string
+	// skipped counts the writes deliberately not listed because the value is
+	// not changing. Without it, "the diff is shorter than the plan" has two
+	// possible explanations and no way to tell them apart.
+	skipped int
 }
 
 // wanOpsAsChanges turns the planned ops into the option-level diff, already
 // redacted. Redacting here rather than in the caller is the point: a function
 // that hands back credentials and trusts whoever receives them to clear the
 // fields is a leak waiting for its second caller.
-func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) []UCIChange {
+//
+// Every op has to come out the other side as something. An op this does not
+// understand is an error, not a line left out: a preview that silently lists
+// one write fewer than the save performs has drifted from the apply just as
+// surely as one that invented its own ops, and it does it without anybody
+// editing anything.
+func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) (wanDiff, error) {
+	diff := wanDiff{changes: []UCIChange{}}
 	changes := []UCIChange{}
 	// Section types the plan itself declares. A section that does not exist
 	// yet has no type to look up, and without one the panel labels its
@@ -56,21 +87,27 @@ func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) []UCICha
 	declared := map[string]string{}
 	for _, op := range ops {
 		switch op.Kind {
-		case "uci_commit", "initd", "uci_revert", "uci_init":
-			// The mechanics of applying, not a change to the config. The
-			// restart is worth telling the operator about, but that is the
-			// confirm dialog's job and it already says so.
+		case "uci_commit", "uci_revert":
+			// Mechanics: committing is how the writes above become real, and
+			// saying so adds a line nobody can act on.
+			continue
+		case "initd", "uci_init":
+			// Mechanics too, but the one the operator pays for: this is the
+			// restart that drops the link. Named, not listed as a change.
+			if len(op.Args) > 0 && !slices.Contains(diff.reload, op.Args[0]) {
+				diff.reload = append(diff.reload, op.Args[0])
+			}
 			continue
 		case "uci_set", "uci_delete":
 		default:
-			continue
+			return wanDiff{}, fmt.Errorf("cannot plan op %q", op.Kind)
 		}
 		if len(op.Args) == 0 {
-			continue
+			return wanDiff{}, fmt.Errorf("cannot plan a %q with no target", op.Kind)
 		}
 		parts := strings.SplitN(op.Args[0], ".", 3)
 		if len(parts) < 2 {
-			continue
+			return wanDiff{}, fmt.Errorf("cannot plan %q: %q is not a uci key", op.Kind, op.Args[0])
 		}
 		change := UCIChange{
 			Config:      parts[0],
@@ -103,6 +140,7 @@ func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) []UCICha
 			// already there is noise, and the options that follow carry the
 			// detail either way.
 			if _, ok := sections[parts[1]]; ok {
+				diff.skipped++
 				continue
 			}
 			change.Action = "add"
@@ -117,6 +155,7 @@ func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) []UCICha
 		// again, and a preview that shows twelve lines when one thing
 		// changed is one nobody reads.
 		if change.Action == "set" && change.Staged == change.Current {
+			diff.skipped++
 			continue
 		}
 		changes = append(changes, change)
@@ -126,5 +165,7 @@ func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) []UCICha
 	// travels. Retyping the stored one shows nothing at all; a changed one
 	// shows that it changes, with neither value on screen (#1397).
 	redactSecrets(changes)
-	return changes
+	diff.changes = changes
+	return diff, nil
 }
+

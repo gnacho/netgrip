@@ -302,7 +302,7 @@ export const demoApi: typeof api = {
         action: "set", staged: "", current: "", secret: true,
       });
     }
-    return { iface: "wan", changes };
+    return { iface: "wan", changes, reload: ["network"] };
   },
   setWanConfig: async (cfg) => { await wait(300, 600); return cfg; },
   wireless: () => get(state.wireless),

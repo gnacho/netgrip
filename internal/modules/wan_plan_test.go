@@ -1,8 +1,22 @@
 package modules
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
+
+// diffFor is wanOpsAsChanges with the error asserted away, for the cases
+// whose subject is the content of the diff and not its accounting.
+func diffFor(t *testing.T, ops []executor.Op, sections map[string]uciSection) wanDiff {
+	t.Helper()
+	diff, err := wanOpsAsChanges(ops, sections)
+	if err != nil {
+		t.Fatalf("wanOpsAsChanges: %v", err)
+	}
+	return diff
+}
 
 // changesFor runs the real planner against a recorded `uci show network` and
 // indexes the diff by option, which is how the assertions can name a field
@@ -11,7 +25,7 @@ func changesFor(t *testing.T, show string, cfg WANConfig) map[string]UCIChange {
 	t.Helper()
 	sections := wanSectionsFrom(t, show)
 	byKey := map[string]UCIChange{}
-	for _, c := range wanOpsAsChanges(wanOps("wan", cfg, sections), sections) {
+	for _, c := range diffFor(t, wanOps("wan", cfg, sections), sections).changes {
 		key := c.Config + "." + c.Section
 		if c.Option != "" {
 			key += "." + c.Option
@@ -133,7 +147,7 @@ func TestWANPlanRetypingTheSamePasswordIsNotAChange(t *testing.T) {
 func TestWANPlanLeavesOutTheApplyMechanics(t *testing.T) {
 	sections := wanSectionsFrom(t, taggedPPPoEWAN)
 	cfg := WANConfig{Proto: "dhcp", Device: "wan"}
-	for _, c := range wanOpsAsChanges(wanOps("wan", cfg, sections), sections) {
+	for _, c := range diffFor(t, wanOps("wan", cfg, sections), sections).changes {
 		if c.Config != "network" {
 			t.Fatalf("unexpected config %q in the diff", c.Config)
 		}
@@ -170,5 +184,89 @@ network.wan.proto='dhcp'
 	}
 	if device := got["network.wan.device"]; device.Staged != "wan.30" || device.Current != "wan" {
 		t.Fatalf("device = %+v, want wan -> wan.30", device)
+	}
+}
+
+// The invariant that makes the preview worth reading (#1404): every write the
+// apply performs comes out the other side as something. A converter with a
+// case missing drops a line and no assertion about the content of the diff
+// can see it - the save writes one more thing than the dialog showed.
+func TestWANPlanAccountsForEveryWrite(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+	for _, cfg := range []WANConfig{
+		{Proto: "dhcp", Device: "wan"},
+		{Proto: "dhcp", Device: "wan", VlanID: "20"},
+		{Proto: "static", IPAddr: "10.0.0.2", Netmask: "255.255.255.0", Gateway: "10.0.0.1", Device: "wan", VlanID: "30"},
+		{Proto: "pppoe", Username: "u", Password: "p", MTU: "1492", Device: "wan", VlanID: "20"},
+	} {
+		ops := wanOps("wan", cfg, sections)
+		diff := diffFor(t, ops, sections)
+		writes := 0
+		for _, op := range ops {
+			if op.Kind == "uci_set" || op.Kind == "uci_delete" {
+				writes++
+			}
+		}
+		if got := len(diff.changes) + diff.skipped; got != writes {
+			t.Fatalf("%s: plan writes %d, diff accounts for %d (%d listed + %d unchanged)",
+				cfg.Proto, writes, got, len(diff.changes), diff.skipped)
+		}
+	}
+}
+
+// An op the converter has no case for stops the plan. Dropping it would make
+// the preview list one write fewer than the save performs, which is the drift
+// the whole plan/apply split exists to rule out - arrived at from the other
+// side.
+func TestWANPlanRefusesAnOpItCannotRead(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+	cases := []struct {
+		name string
+		op   executor.Op
+	}{
+		// Not hypothetical: acme.go and parental.go already write lists, and
+		// dns is a list option.
+		{"a list write", executor.Op{Kind: "uci_add_list", Args: []string{"network.wan.dns", "1.1.1.1"}}},
+		{"no target", executor.Op{Kind: "uci_set"}},
+		{"not a uci key", executor.Op{Kind: "uci_set", Args: []string{"network", "x"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := wanOpsAsChanges([]executor.Op{c.op}, sections)
+			if err == nil {
+				t.Fatalf("%+v planned without complaint, want an error", c.op)
+			}
+			if !strings.Contains(err.Error(), "plan") {
+				t.Fatalf("error = %q, want it to say the plan is what failed", err)
+			}
+		})
+	}
+}
+
+// The restart is the part a list of option writes cannot show, and the part
+// that drops the link. It is named once, from the plan's own ops.
+func TestWANPlanNamesTheServiceItRestarts(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+	diff := diffFor(t, wanOps("wan", WANConfig{Proto: "dhcp", Device: "wan"}, sections), sections)
+	if len(diff.reload) != 1 || diff.reload[0] != "network" {
+		t.Fatalf("reload = %v, want [network]", diff.reload)
+	}
+	for _, c := range diff.changes {
+		if c.Section == "network" && c.Option == "" && c.Action != "remove" {
+			t.Fatalf("the restart leaked into the diff as %+v", c)
+		}
+	}
+}
+
+// A plan with no restart does not claim one: the line is derived, not
+// hardcoded next to the dialog.
+func TestWANPlanWithoutARestartClaimsNone(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+	diff := diffFor(t, []executor.Op{
+		{Kind: "uci_set", Args: []string{"network.wan.mtu", "1500"}},
+		{Kind: "uci_commit", Args: []string{"network"}},
+	}, sections)
+	if len(diff.reload) != 0 {
+		t.Fatalf("reload = %v, want none", diff.reload)
 	}
 }

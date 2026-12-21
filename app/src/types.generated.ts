@@ -913,6 +913,7 @@ export interface WANConfig {
 export interface WANPlan {
   iface?: string;
   changes: UCIChange[];
+  reload?: string[];
 }
 
 export interface WanExposure {
