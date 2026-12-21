@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -173,8 +174,30 @@ var wanProtoOptions = map[string][]string{
 // from here on: a static uplink without an address, and a VLAN with no device
 // to tag.
 func validateWANConfig(iface string, cfg WANConfig, sections map[string]uciSection) error {
-	if cfg.Proto == "static" && (cfg.IPAddr == "" || cfg.Netmask == "") {
-		return fmt.Errorf("a static uplink needs an address and a netmask")
+	if cfg.Proto == "static" {
+		if cfg.IPAddr == "" || cfg.Netmask == "" {
+			return fmt.Errorf("a static uplink needs an address and a netmask")
+		}
+		if err := wanCheckIPv4("address", cfg.IPAddr); err != nil {
+			return err
+		}
+		if err := wanCheckNetmask(cfg.Netmask); err != nil {
+			return err
+		}
+		if cfg.Gateway != "" {
+			if err := wanCheckIPv4("gateway", cfg.Gateway); err != nil {
+				return err
+			}
+		}
+	}
+	// DNS and MTU belong to every proto, so they are checked outside the
+	// static branch: a typo in the DNS box of a DHCP uplink is written just
+	// the same.
+	if err := wanCheckDNS(cfg.DNS); err != nil {
+		return err
+	}
+	if err := wanCheckMTU(cfg.MTU); err != nil {
+		return err
 	}
 	if cfg.VlanID == "" {
 		return nil
@@ -189,6 +212,84 @@ func validateWANConfig(iface string, cfg WANConfig, sections map[string]uciSecti
 	}
 	if wanBaseDevice(device) == "" {
 		return fmt.Errorf("a VLAN needs a device to tag")
+	}
+	return nil
+}
+
+// The form fields that hold an address or a number used to be written exactly
+// as typed: the server checked that they were there, not that they were an
+// address (#1403). A comma instead of a dot - one slip on a numeric keypad -
+// reached UCI, got committed, and `network reload` ran with it. The confirm
+// window and the health watcher catch the dead uplink afterwards, which is a
+// rollback and a minute offline for something the form can refuse outright.
+//
+// What is NOT checked here is whether the device exists. A name that no
+// `uci show network` section declares can still be a real kernel interface,
+// and refusing it would break a working config to catch a typo.
+
+// wanCheckIPv4 refuses what cannot be an uplink address: a string that is not
+// an IPv4 address, the unspecified one, and a multicast group. Anything else
+// odd - a loopback, a private address on a public uplink - is somebody's
+// deliberate lab and not this function's business.
+func wanCheckIPv4(what, value string) error {
+	addr, err := netip.ParseAddr(value)
+	if err != nil || !addr.Is4() {
+		return fmt.Errorf("invalid %s %q: not an IPv4 address", what, value)
+	}
+	if addr.IsUnspecified() || addr.IsMulticast() {
+		return fmt.Errorf("invalid %s %q: not usable as an uplink address", what, value)
+	}
+	return nil
+}
+
+// wanCheckNetmask refuses a dotted quad that is not a mask. Size() returns
+// zero bits for a non-contiguous one, which is how 255.0.255.0 - a plausible
+// typo for 255.255.255.0 - is told apart from a real mask.
+func wanCheckNetmask(value string) error {
+	addr, err := netip.ParseAddr(value)
+	if err != nil || !addr.Is4() {
+		return fmt.Errorf("invalid netmask %q: not an IPv4 address", value)
+	}
+	v4 := addr.As4()
+	ones, bits := net.IPv4Mask(v4[0], v4[1], v4[2], v4[3]).Size()
+	if bits == 0 || ones == 0 {
+		return fmt.Errorf("invalid netmask %q", value)
+	}
+	return nil
+}
+
+// wanCheckDNS reads the box the way netifd reads the option: space separated
+// addresses, v4 or v6. A comma between them is the common way to write it and
+// the one way netifd does not read it, so it is refused with the word that
+// explains why rather than written and ignored.
+func wanCheckDNS(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	if strings.Contains(value, ",") {
+		return fmt.Errorf("invalid DNS %q: separate the servers with a space, not a comma", value)
+	}
+	for _, server := range strings.Fields(value) {
+		if _, err := netip.ParseAddr(server); err != nil {
+			return fmt.Errorf("invalid DNS server %q: not an IP address", server)
+		}
+	}
+	return nil
+}
+
+// wanCheckMTU keeps the number between the IPv4 minimum reassembly buffer and
+// the largest jumbo frame a consumer router admits. Below 576 the uplink
+// cannot carry a full-size datagram; above 9216 no driver here takes it.
+func wanCheckMTU(value string) error {
+	if value == "" {
+		return nil
+	}
+	mtu, err := strconv.Atoi(value)
+	if err != nil {
+		return fmt.Errorf("invalid MTU %q: not a number", value)
+	}
+	if mtu < 576 || mtu > 9216 {
+		return fmt.Errorf("invalid MTU %d: outside 576-9216", mtu)
 	}
 	return nil
 }
