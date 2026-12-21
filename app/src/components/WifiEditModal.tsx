@@ -88,6 +88,11 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
   // tiene varias radios).
   const target = unify ? (group.length > 1 ? group : main) : [iface];
   const perBand = !unify && group.length > 1;
+  // La clave real que escribe cada control (#1335). Con varias bandas
+  // seleccionadas se escriben varias secciones, así que la ruta solo sale
+  // cuando hay una y es exacta.
+  const uci = (option: string) =>
+    target.length === 1 ? `wireless.${target[0].section}.${option}` : undefined;
   const bandName = (b: string) => (b === "5g" ? t("wifi.band5") : t("wifi.band24"));
   const bands = [...new Set(target.map((i) => bandName(i.band)))];
   const bandLabel = bands.join(" + ");
@@ -220,7 +225,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
 
         {perBand ? (
           group.map((g) => (
-            <Field key={g.section} label={t("wifi.ssidForBand", { band: bandName(g.band) })}>
+            <Field key={g.section} label={t("wifi.ssidForBand", { band: bandName(g.band) })} uciPath={`wireless.${g.section}.ssid`}>
               <Input
                 icon={Wifi}
                 value={bandSsids[g.section]}
@@ -233,6 +238,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
           <Field
             label={t("wifi.ssid")}
             hint={target.length > 1 ? t("wifi.nameAppliesTo", { bands: bandLabel }) : undefined}
+            uciPath={uci("ssid")}
           >
             <Input icon={Wifi} value={ssid} onChange={(e) => setSsid(e.target.value)} maxLength={32} />
           </Field>
@@ -240,7 +246,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
 
         {sameBandNames && <Banner tone="warn">{t("wifi.sameNamesWarn")}</Banner>}
 
-        <Field label={t("wifi.encryption")} hint={t("wifi.securityCaption")}>
+        <Field label={t("wifi.encryption")} hint={t("wifi.securityCaption")} uciPath={uci("encryption")}>
           <SegmentedControl
             ariaLabel={t("wifi.encryption")}
             options={segments}
@@ -254,6 +260,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
           label={t("wifi.key")}
           hint={!key && iface.has_key ? t("wifi.keepKey") : undefined}
           error={keyError}
+          uciPath={uci("key")}
         >
           <div className="flex gap-2">
             <div className="flex-1">
@@ -280,6 +287,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
             iconTone="teal"
             title={t("wifi.hiddenNet")}
             description={t("wifi.hiddenDesc")}
+            uciPath={uci("hidden")}
             help={t("help.hidden.body")}
             helpTitle={t("help.hidden.title")}
             checked={hidden}
@@ -290,6 +298,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
             iconTone="teal"
             title={t("wifi.emitBand")}
             description={t("wifi.emitBandDesc")}
+            uciPath={uci("disabled")}
             checked={emitting}
             onChange={setEmitting}
           />

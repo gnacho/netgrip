@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { IconTile, type Tone } from "./IconTile";
 import { Toggle } from "./Toggle";
 import { HelpTip } from "./HelpTip";
+import { UciPath } from "./UciPath";
 
 /**
  * SettingRow (design-rev2 §3) — una única línea horizontal:
@@ -13,7 +14,7 @@ import { HelpTip } from "./HelpTip";
  * fila (por ejemplo el clúster de IPv6 con passthrough), la fila envuelve y
  * el control baja a su propia línea en lugar de aplastar el título a cero.
  */
-export function SettingRow({ icon, iconTone = "accent", title, description, help, helpTitle, checked, onChange, busy = false, disabled = false, disabledReason, control }: {
+export function SettingRow({ icon, iconTone = "accent", title, description, help, helpTitle, uciPath, checked, onChange, busy = false, disabled = false, disabledReason, control }: {
   icon?: LucideIcon;
   iconTone?: Tone;
   title: string;
@@ -22,6 +23,8 @@ export function SettingRow({ icon, iconTone = "accent", title, description, help
   /** texto de ayuda (con helpTitle) para el HelpTip opcional */
   help?: string;
   helpTitle?: string;
+  /** clave UCI que escribe este control, en monospace junto al título (#1335) */
+  uciPath?: string;
   checked?: boolean;
   onChange?: (v: boolean) => void;
   busy?: boolean;
@@ -43,6 +46,7 @@ export function SettingRow({ icon, iconTone = "accent", title, description, help
             {title}
           </p>
           {help && helpTitle && <HelpTip title={helpTitle} body={help} />}
+          {uciPath && <UciPath path={uciPath} />}
         </div>
         {description && (
           <p className="text-small text-muted mt-0.5 line-clamp-1 sm:line-clamp-2">{description}</p>
