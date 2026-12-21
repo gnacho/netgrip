@@ -11,6 +11,7 @@ import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/cl
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
+import { reservationChanged } from "../lib/clientEdit";
 
 /** Quick filters above the list. Counts are totals, so the numbers do not
  *  move while the search box narrows the table. */
@@ -383,7 +384,7 @@ export function ClientsPage() {
       if (name !== "" || deviceType !== editTarget?.device_type) {
         await api.setClientMeta(mac, name, deviceType);
       }
-      if (editTarget?.reservable) {
+      if (editTarget?.reservable && reservationChanged(editTarget, reserved, ip)) {
         await api.reserveClient(mac, ip, reserved);
       }
       setEditTarget(undefined);

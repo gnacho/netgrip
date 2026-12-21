@@ -120,7 +120,8 @@ func ListClients(requesterIP string) []Client {
 					}
 				}
 				fillIdentity(&c, mac, requesterIP, leaseSource, byMac, arp, reservations)
-				_, c.Reserved = reservations[mac]
+				res, hasRes := reservations[mac]
+				c.Reserved = hasRes && res.IP != ""
 				c.Reservable = c.IP != ""
 				clients = append(clients, c)
 			}
@@ -179,7 +180,8 @@ func ListClients(requesterIP string) []Client {
 					c.ViaBand = band
 				}
 				fillIdentity(&c, mac, requesterIP, leaseSource, byMac, arp, reservations)
-				_, c.Reserved = reservations[mac]
+				res, hasRes := reservations[mac]
+				c.Reserved = hasRes && res.IP != ""
 				c.Reservable = c.IP != ""
 				c.Blockable = firewallOn
 				clients = append(clients, c)
@@ -748,8 +750,21 @@ func SetClientReservation(mac, ip string, reserved bool) (*[]Client, bool, error
 			executor.Op{Kind: "uci_set", Args: []string{"dhcp." + section + ".ip", ip}},
 		)
 	} else {
-		if uciSectionExists("dhcp." + section) {
-			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"dhcp." + section}})
+		// Unreserving removes only the fixed IP. Keep the host entry when it
+		// carries a name, so a named client does not lose its name (#1363).
+		existing := reservationSectionForMAC(mac)
+		if existing == "" {
+			existing = section
+		}
+		base := "dhcp." + existing
+		if uciSectionExists(base) {
+			if strings.TrimSpace(uciGet(base+".name")) != "" {
+				if strings.TrimSpace(uciGet(base+".ip")) != "" {
+					ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base + ".ip"}})
+				}
+			} else {
+				ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base}})
+			}
 		}
 	}
 	ops = append(ops,
@@ -791,7 +806,9 @@ func setGatewayClientReservation(mac, ip string, reserved bool) (*[]Client, bool
 			"uci set dhcp."+section+".ip="+ip,
 		)
 	} else {
-		commands = append(commands, "uci delete dhcp."+section+" 2>/dev/null || true")
+		// Unreserving keeps a host entry that still carries a name (#1363).
+		script := fmt.Sprintf(`sec=$(uci show dhcp | grep -i "mac=.*%s" | head -1 | sed "s/^dhcp\.\([^.]*\)\..*/\1/"); [ -z "$sec" ] && sec=%s; if uci -q get dhcp.$sec >/dev/null 2>&1; then if [ -n "$(uci -q get dhcp.$sec.name)" ]; then uci -q delete dhcp.$sec.ip || true; else uci delete dhcp.$sec 2>/dev/null || true; fi; fi`, mac, section)
+		commands = append(commands, script)
 	}
 	commands = append(commands,
 		"uci commit dhcp",
