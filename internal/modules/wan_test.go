@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -357,5 +358,86 @@ func TestTheDNSAndMTUBoxesAreCheckedOnEveryProto(t *testing.T) {
 		if err := validateWANConfig("wan", WANConfig{Proto: "pppoe", MTU: ok}, sections); err != nil {
 			t.Errorf("MTU %q was refused: %v", ok, err)
 		}
+	}
+}
+
+// stubUCIFrom answers both reads the WAN form makes off one fixture: `uci
+// show network` for the committed sections, and `uci -q get network.wan.x`
+// for the single options ReadWANConfig asks for. A stub that returns the
+// whole fixture to every call makes ReadWANConfig read the dump as a proto,
+// which fails for the wrong reason.
+func stubUCIFrom(t *testing.T, show string) {
+	t.Helper()
+	sections := parseUCIShow(show, "network")
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) > 0 && args[len(args)-1] != "network" {
+			key := args[len(args)-1]
+			parts := strings.SplitN(key, ".", 3)
+			if len(parts) == 3 {
+				v := sections[parts[1]].Option(parts[2])
+				if v == "" {
+					// `uci get` of a missing option exits 1, and wanUCI reads
+					// that as "not set" - returning an empty string instead
+					// would be the same answer by luck.
+					return nil, errUCIMissing
+				}
+				return []byte(v + "\n"), nil
+			}
+		}
+		return []byte(show), nil
+	})
+}
+
+var errUCIMissing = errors.New("uci: entry not found")
+
+// A save that changes nothing writes nothing (#1409). The form posts every
+// field it owns on every save, so an unchanged config is what a retry, a
+// double submit or any client without the browser's guard sends - and the
+// apply used to re-write each option to the value it already had and reload
+// the network to arrive where it started.
+func TestApplyWANConfigWritesNothingWhenNothingChanges(t *testing.T) {
+	stubUCIFrom(t, taggedPPPoEWAN)
+	ops := stubExec(t)
+	// Exactly what the form loads: ReadWANConfig never reads the password
+	// back, and the VLAN comes from the 8021q section with the device left on
+	// the base port.
+	cfg := ReadWANConfig()
+	if cfg.Proto != "pppoe" || cfg.VlanID != "20" || cfg.Device != "wan" {
+		t.Fatalf("ReadWANConfig = %+v, want the tagged PPPoE uplink", cfg)
+	}
+	if cfg.Password != "" {
+		t.Fatal("the password came back to the caller")
+	}
+	_, changed, err := ApplyWANConfig(cfg)
+	if err != nil {
+		t.Fatalf("ApplyWANConfig: %v", err)
+	}
+	if changed {
+		t.Fatal("reported a change on a config identical to the committed one")
+	}
+	if len(*ops) != 0 {
+		t.Fatalf("wrote %d ops for no change: %+v", len(*ops), *ops)
+	}
+}
+
+// And the guard is a guard, not a wall. What ApplyWANConfig decides on is
+// len(diff.changes), so asserting that a real edit of the same round-trip
+// config produces changes covers the risk of the guard swallowing one -
+// without reaching executor.Snapshot, which forks uci for real and is not
+// behind the uciExec seam.
+func TestANoOpGuardStillSeesARealEdit(t *testing.T) {
+	stubUCIFrom(t, taggedPPPoEWAN)
+	sections := parseUCIShow(taggedPPPoEWAN, "network")
+	cfg := ReadWANConfig()
+	cfg.MTU = "1500"
+	diff, err := wanOpsAsChanges(wanOps("wan", cfg, sections), sections)
+	if err != nil {
+		t.Fatalf("converter: %v", err)
+	}
+	if len(diff.changes) != 1 {
+		t.Fatalf("changes = %d, want just the MTU: %+v", len(diff.changes), diff.changes)
+	}
+	if c := diff.changes[0]; c.Option != "mtu" || c.Current != "1492" || c.Staged != "1500" {
+		t.Fatalf("change = %+v, want mtu 1492 -> 1500", c)
 	}
 }
