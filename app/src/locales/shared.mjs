@@ -89,6 +89,41 @@ export function templateAffixes(panel) {
   return { prefixes, suffixes };
 }
 
+/** Quien puede pintar una clave, barriendo el fuente una sola vez. Lo usan
+ *  unreferenced.test.mjs y templated.test.mjs, que preguntan lo contrario la
+ *  una de la otra y tienen que estar de acuerdo en la respuesta. */
+export function keyReaders() {
+  const { sources, panel, go } = sourceText();
+  const literals = literalKeys(panel, go);
+  const { prefixes, suffixes } = templateAffixes(panel);
+  const longest = (affixes, matches) =>
+    [...affixes].filter(matches).sort((a, b) => b.length - a.length)[0];
+
+  /** null si nadie la alcanza, "literal" si el fuente la nombra, y si no la
+   *  plantilla que la compone, con el afijo mas largo de los que encajan: con
+   *  `help.` y `help.lan.` en el fuente, help.lan.title cuenta en la segunda,
+   *  que es la que la describe. */
+  const readerOf = (key) => {
+    const plain = withoutPluralSuffix(key);
+    if (literals.has(key) || literals.has(plain)) return "literal";
+    const prefix = longest(prefixes, (p) => plain.startsWith(p));
+    if (prefix) return `${prefix}\${}`;
+    // Un sufijo suelto - `${p.i18n_key}.title` - no dice nada del tronco, y
+    // aceptar cualquiera daba por vivas 20 cadenas que ninguna plantilla puede
+    // componer (#1394). El tronco tiene que ser una clave que el fuente
+    // conozca: wizard.packages.adguard.title la compone el catalogo, que
+    // declara wizard.packages.adguard; dns.title no la compone nadie, porque
+    // "dns" no es clave de nada.
+    const suffix = longest(
+      suffixes,
+      (s) => plain.endsWith(s) && literals.has(plain.slice(0, -s.length)),
+    );
+    return suffix ? `\${}${suffix}` : null;
+  };
+
+  return { sources, panel, go, literals, prefixes, suffixes, readerOf };
+}
+
 /** La clave sin su sufijo de plural, que es como se cita en el fuente. */
 export function withoutPluralSuffix(key) {
   for (const suffix of PLURAL_SUFFIXES.filter(Boolean)) {

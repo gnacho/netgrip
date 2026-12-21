@@ -6,30 +6,6 @@
 # Al añadir una cadena a una de estas familias hay que añadir su linea.
 # Al retirar una de verdad - cuando muere su plantilla - hay que quitarla.
 # Regenerar: UPDATE_BASELINE=1 node --test src/locales/templated.test.mjs
-# ${}.title  (18)
-dns.title
-drift.title
-fwd.title
-guest.title
-history.title
-lan.title
-nlbwmon.title
-ovpn.title
-poe.title
-ports.title
-security.title
-sqm.title
-storage.title
-system.title
-templates.title
-tools.title
-usteer.title
-wg.title
-
-# ${}.toggle  (2)
-guest.toggle
-iot.toggle
-
 # adguard.dohProviders.${}  (4)
 adguard.dohProviders.adguard
 adguard.dohProviders.cloudflare
