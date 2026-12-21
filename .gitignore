@@ -10,3 +10,7 @@
 /.cache/
 # Dependencies of the headless browser check (#1159)
 /ci/e2e/node_modules/
+# Bytecode caches. ci/smoke.py runs as a script, so nothing imports it and
+# nothing reads these; one got committed by accident in #1119 (#1346).
+__pycache__/
+*.pyc
