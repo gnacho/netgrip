@@ -256,11 +256,12 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
           )}
 
           <div className="grid sm:grid-cols-3 gap-3">
-            <Field label="VLAN ID" mono inputProps={{ value: form.vlanid ?? "", onChange: (e) => set({ vlanid: e.target.value }), inputMode: "numeric" }} />
+            <Field label="VLAN ID" hint={t("wan.vlanHint")} mono inputProps={{ value: form.vlanid ?? "", onChange: (e) => set({ vlanid: e.target.value }), inputMode: "numeric" }} />
             <Field label="MTU" mono inputProps={{ value: form.mtu ?? "", onChange: (e) => set({ mtu: e.target.value }), inputMode: "numeric" }} />
             <Field label={t("wan.device")} mono inputProps={{ value: form.device ?? "", onChange: (e) => set({ device: e.target.value }) }} />
           </div>
 
+          <p className="text-caption text-muted">{t("wan.emptyClears")}</p>
           {cfg?.proto === "pppoe" && <p className="text-caption text-muted">{t("wan.passwordHidden")}</p>}
         </div>
       </Modal>
