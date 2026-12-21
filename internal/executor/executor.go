@@ -69,10 +69,17 @@ func decodeOpArgs(kind string, raw json.RawMessage) ([]string, error) {
 	}
 	switch kind {
 	case "uci_set", "uci_add_list", "uci_del_list":
-		key := uciKeyFromObject(m)
+		key, err := uciKeyFromObject(m)
+		if err != nil {
+			return nil, err
+		}
 		return []string{key, get("value")}, nil
 	case "uci_delete":
-		return []string{uciKeyFromObject(m)}, nil
+		key, err := uciKeyFromObject(m)
+		if err != nil {
+			return nil, err
+		}
+		return []string{key}, nil
 	case "uci_commit":
 		return []string{get("config")}, nil
 	case "service":
@@ -109,24 +116,39 @@ func decodeOpArgs(kind string, raw json.RawMessage) ([]string, error) {
 	}
 }
 
-func uciKeyFromObject(m map[string]json.RawMessage) string {
-	get := func(k string) string {
-		if v, ok := m[k]; ok {
-			var s string
-			if err := json.Unmarshal(v, &s); err == nil {
-				return s
-			}
+// uciKeyFromObject builds config.section.option out of the object form.
+//
+// A part that is present but is not a string is an error rather than a blank:
+// dropping it silently moves every part after it one place up, so a sender
+// with a numeric section turned {network, 2, mtu} into "network.mtu", which
+// Validate accepts and uci reads as a SECTION named mtu - a different write
+// altogether, made quietly on behalf of a malformed request (#1334).
+func uciKeyFromObject(m map[string]json.RawMessage) (string, error) {
+	part := func(k string) (string, error) {
+		v, ok := m[k]
+		if !ok {
+			return "", nil
 		}
-		return ""
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return "", fmt.Errorf("%s must be a string, got %s", k, v)
+		}
+		return s, nil
 	}
-	key := get("config")
-	if s := get("section"); s != "" {
-		key += "." + s
+	key, err := part("config")
+	if err != nil {
+		return "", err
 	}
-	if s := get("option"); s != "" {
-		key += "." + s
+	for _, k := range []string{"section", "option"} {
+		s, err := part(k)
+		if err != nil {
+			return "", err
+		}
+		if s != "" {
+			key += "." + s
+		}
 	}
-	return key
+	return key, nil
 }
 
 var (
