@@ -20,7 +20,7 @@ export function SwitchOverview(props: OverviewVariantProps) {
       <HealthHero health={health} board={board} system={system} onNavigate={onNavigate}
         ports={ethports} ap={false} role="switch" />
       <LiveTrafficCard />
-      <ResourcesCard system={system} />
+      <ResourcesCard system={system} onNavigate={onNavigate} />
       {/* El protagonista del switch: el chasis de bocas, a ancho completo. */}
       <EthPortsCard ports={ethports} index={3} className="md:col-span-12" />
       {/* Qué redes separadas pasan por el chasis y quién vigila los bucles. */}

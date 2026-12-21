@@ -507,6 +507,12 @@ stp.state.learning
 stp.state.listening
 stp.state.unknown
 
+# thermal.fanState.${}  (4)
+thermal.fanState.fault
+thermal.fanState.ok
+thermal.fanState.stopped
+thermal.fanState.stuck
+
 # uciChanges.action.${}  (4)
 uciChanges.action.add
 uciChanges.action.delete

@@ -457,6 +457,9 @@ export interface HwmonFan {
   pwm_max?: number;
   enable?: number;
   enable_doc?: string;
+  fault?: boolean;
+  alarm?: boolean;
+  state?: string;
 }
 
 export interface HwmonTemp {

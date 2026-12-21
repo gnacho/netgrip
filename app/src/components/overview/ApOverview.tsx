@@ -19,7 +19,7 @@ export function ApOverview(props: OverviewVariantProps) {
       <LiveTrafficCard />
       {/* CPU, memoria y disco: un AP también es una caja Linux y se satura
           por su cuenta (#1111). */}
-      <ResourcesCard system={system} />
+      <ResourcesCard system={system} onNavigate={onNavigate} />
       {/* Lo que gestiona un AP: sus bocas y clientes asociados. */}
       <EthPortsCard ports={ethports} />
       <ClientsCard onNavigate={onNavigate} wireless={wireless} role="ap" className="md:col-span-7" />

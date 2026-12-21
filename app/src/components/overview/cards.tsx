@@ -446,7 +446,11 @@ export function UplinkCard({ wan, mode, index = 1 }: { wan?: WanStatus; mode?: M
  * network path is keeping up. Memory and storage sit beside it because they
  * describe the same device and belong to the same card.
  */
-export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; index?: number }) {
+export function ResourcesCard({ system, index = 1, onNavigate }: {
+  system?: SystemInfo;
+  index?: number;
+  onNavigate?: (page: string, anchor?: string) => void;
+}) {
   const { t } = useTranslation();
   const [cpu, setCpu] = useState<CPUProbe>();
   const [detail, setDetail] = useState<"cpu" | "memory" | "flash">();
@@ -512,6 +516,28 @@ export function ResourcesCard({ system, index = 1 }: { system?: SystemInfo; inde
                     cores: losing.map((c) => c.idx).join(", "),
                     pps: Math.round(losing.reduce((a, c) => a + c.dropped_rate, 0)),
                   })}
+                </Banner>
+              )}
+              {/* #1439: a fan only shows up here when it is stuck or the chip
+                  reports a fault. Speed and duty belong to the thermal page,
+                  which this links to, instead of being mirrored on a card
+                  that refreshes on its own clock. */}
+              {cpu!.fan && (
+                <Banner tone="danger" className="mt-3">
+                  <span>
+                    {cpu!.fan.state === "fault"
+                      ? t("overview.fanFault", { chip: cpu!.fan.chip })
+                      : t("overview.fanStuck", {
+                        chip: cpu!.fan.chip,
+                        pct: cpu!.fan.pwm_pct ?? 0,
+                      })}
+                  </span>
+                  {onNavigate && (
+                    <button type="button" onClick={() => onNavigate("thermal")}
+                      className="ml-1 underline underline-offset-2 ring-focus rounded-sm">
+                      {t("overview.fanOpenThermal")}
+                    </button>
+                  )}
                 </Banner>
               )}
             </>

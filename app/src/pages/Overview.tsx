@@ -51,7 +51,7 @@ export function Overview({ board, system, wan, drift, onDriftChange, isSwitch, h
         {!isSwitch && <UplinkCard wan={wan} mode={mode} />}
         <LiveTrafficCard />
         {/* CPU, memoria y almacenamiento comparten tarjeta (#601). */}
-        <ResourcesCard system={system} />
+        <ResourcesCard system={system} onNavigate={onNavigate} />
         {/* El consumo (quién gasta más) vive en la página Consumo (#385) y el
             chasis de puertos en Puertos ethernet (#384). */}
         <ClientsCard onNavigate={onNavigate} wireless={wireless} />
