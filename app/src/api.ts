@@ -262,6 +262,7 @@ const realApi = {
       body: JSON.stringify({ current, next }),
     }),
   updateCheck: () => request<import("./types").UpdateCheck>("/api/update"),
+  updateStatus: () => request<import("./types").UpgradeStatus>("/api/update/status"),
   sysUpdateSchedule: () => request<import("./types").SysUpdateSchedule>("/api/update/schedule"),
   sysUpdateScheduleSave: (patch: { enabled?: boolean; intervalHours?: number; windowStart?: number; windowEnd?: number }) =>
     request<import("./types").SysUpdateSchedule>("/api/update/schedule", {

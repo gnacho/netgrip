@@ -190,6 +190,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughSet))
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(s.handlePasswordSet))
 	s.mux.HandleFunc("GET /api/update", s.requireAuth(s.handleUpdateCheck))
+	s.mux.HandleFunc("GET /api/update/status", s.requireAuth(s.handleUpdateStatus))
 	s.mux.HandleFunc("POST /api/update", s.requireAuth(s.handleUpdateStart))
 	s.mux.HandleFunc("GET /api/update/schedule", s.requireAuth(s.handleSysUpdateSchedule))
 	s.mux.HandleFunc("PUT /api/update/schedule", s.requireAuth(s.handleSysUpdateSchedulePut))
@@ -1490,6 +1491,13 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.CheckUpdate())
 }
 
+// handleUpdateStatus answers without running owut: the panel polls this
+// while a firmware upgrade is building on the ASU server (minutes), and the
+// full check must stay out of the way while owut owns its temp files.
+func (s *Server) handleUpdateStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeUpgrade())
+}
+
 type updateStartRequest struct {
 	Confirm bool `json:"confirm"`
 }
@@ -1498,6 +1506,10 @@ func (s *Server) handleUpdateStart(w http.ResponseWriter, r *http.Request) {
 	var req updateStartRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !req.Confirm {
 		writeError(w, http.StatusBadRequest, "explicit confirmation required")
+		return
+	}
+	if modules.ProbeUpgrade().UpgradeStarted {
+		writeError(w, http.StatusConflict, modules.ErrUpgradeRunning.Error())
 		return
 	}
 	check := modules.CheckUpdate()
@@ -1509,7 +1521,11 @@ func (s *Server) handleUpdateStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "owut reports it is not safe to proceed")
 		return
 	}
-	if err := modules.StartUpgrade(check.SafeWithReinstall && !check.SafeToProceed); err != nil {
+	if err := modules.StartUpgrade(check.SafeWithReinstall && !check.SafeToProceed, check.VersionFrom, check.VersionTo); err != nil {
+		if errors.Is(err, modules.ErrUpgradeRunning) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

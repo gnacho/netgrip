@@ -198,6 +198,16 @@ export interface UpdateCheck {
   safe_to_proceed: boolean;
   missing_packages: string[];
   safe_with_reinstall: boolean;
+  /** A firmware upgrade is building/installing right now. */
+  upgrade_started: boolean;
+  /** Why the last upgrade attempt stopped without rebooting. */
+  upgrade_error?: string;
+}
+
+/** Cheap poll while a firmware upgrade runs (no owut call). */
+export interface UpgradeStatus {
+  upgrade_started: boolean;
+  upgrade_error?: string;
 }
 
 export interface WGPeer {

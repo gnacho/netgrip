@@ -1,7 +1,10 @@
 package modules
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,5 +93,120 @@ func TestEnsureLine(t *testing.T) {
 	content, _ = os.ReadFile(path2)
 	if string(content) != "/etc/config\n/root/netgrip.apk\n" {
 		t.Fatalf("unexpected content: %q", content)
+	}
+}
+
+// pinUpgradePaths points the upgrade state and log at a temp dir and lets a
+// test pin whether the recorded PID counts as a live owut process.
+func pinUpgradePaths(t *testing.T, alive bool) string {
+	t.Helper()
+	dir := t.TempDir()
+	oldState, oldLog, oldAlive := upgradeStatePath, upgradeLogPath, upgradeProcessAlive
+	upgradeStatePath = filepath.Join(dir, "upgrade.json")
+	upgradeLogPath = filepath.Join(dir, "upgrade.log")
+	upgradeProcessAlive = func(pid int) bool { return alive && pid > 0 }
+	t.Cleanup(func() {
+		upgradeStatePath, upgradeLogPath, upgradeProcessAlive = oldState, oldLog, oldAlive
+	})
+	return dir
+}
+
+func writeUpgradeState(t *testing.T, st upgradeState) {
+	t.Helper()
+	data, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(upgradeStatePath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProbeUpgradeTracksTheOwutProcess(t *testing.T) {
+	pinUpgradePaths(t, true)
+
+	if st := ProbeUpgrade(); st.UpgradeStarted || st.UpgradeError != "" {
+		t.Fatalf("no marker should read as idle, got %+v", st)
+	}
+
+	writeUpgradeState(t, upgradeState{PID: 4242, StartedAt: 100, VersionFrom: "25.12.6", VersionTo: "25.12.7"})
+	if st := ProbeUpgrade(); !st.UpgradeStarted || st.UpgradeError != "" {
+		t.Fatalf("live owut should read as running, got %+v", st)
+	}
+
+	// Same marker, dead process and no reaper result: must not keep claiming
+	// the upgrade is running.
+	upgradeProcessAlive = func(int) bool { return false }
+	if st := ProbeUpgrade(); st.UpgradeStarted || st.UpgradeError == "" {
+		t.Fatalf("dead owut with no result should be an error, got %+v", st)
+	}
+
+	// A recorded failure is returned as-is.
+	writeUpgradeState(t, upgradeState{FinishedAt: 200, Error: "owut: exit status 1"})
+	if st := ProbeUpgrade(); st.UpgradeStarted || st.UpgradeError != "owut: exit status 1" {
+		t.Fatalf("recorded failure should surface, got %+v", st)
+	}
+
+	// A recorded success (owut exited 0 while the reboot was on its way) is
+	// reported as idle with no error.
+	writeUpgradeState(t, upgradeState{FinishedAt: 300})
+	if st := ProbeUpgrade(); st.UpgradeStarted || st.UpgradeError != "" {
+		t.Fatalf("clean exit should not be an error, got %+v", st)
+	}
+}
+
+func TestReapUpgradeRecordsFailureAndTail(t *testing.T) {
+	dir := pinUpgradePaths(t, false)
+	if err := os.WriteFile(upgradeLogPath, []byte(strings.Repeat("progress\n", 80)+"ASU server error: build failed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", "exit 3")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reapUpgrade(cmd, 123, "25.12.6", "25.12.7")
+
+	raw, err := os.ReadFile(filepath.Join(dir, "upgrade.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st upgradeState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.PID != 0 || st.FinishedAt == 0 {
+		t.Fatalf("finished state missing: %+v", st)
+	}
+	if !strings.Contains(st.Error, "exit status 3") || !strings.Contains(st.Error, "ASU server error: build failed") {
+		t.Fatalf("error should carry exit and log tail, got %q", st.Error)
+	}
+	if st.VersionFrom != "25.12.6" || st.VersionTo != "25.12.7" {
+		t.Fatalf("versions lost: %+v", st)
+	}
+	if len(st.Error) > 520 {
+		t.Fatalf("error should be bounded, got %d bytes", len(st.Error))
+	}
+}
+
+func TestStartUpgradeRefusesASecondRun(t *testing.T) {
+	pinUpgradePaths(t, true)
+	writeUpgradeState(t, upgradeState{PID: 4242, StartedAt: 100, VersionFrom: "25.12.6", VersionTo: "25.12.7"})
+	if err := StartUpgrade(false, "25.12.6", "25.12.7"); !errors.Is(err, ErrUpgradeRunning) {
+		t.Fatalf("second start = %v, want ErrUpgradeRunning", err)
+	}
+}
+
+func TestCheckUpdateSkipsOwutWhileUpgradeRuns(t *testing.T) {
+	pinUpgradePaths(t, true)
+	writeUpgradeState(t, upgradeState{PID: 4242, StartedAt: 100, VersionFrom: "25.12.6 r1 (kernel 6.12.112)", VersionTo: "25.12.7 r2 (kernel 6.12.112)"})
+	check := CheckUpdate()
+	if !check.UpgradeStarted || !check.OwutPresent {
+		t.Fatalf("running upgrade should be reported without asking owut: %+v", check)
+	}
+	if !check.Available || check.SameVersion {
+		t.Fatalf("versions should say an upgrade is pending: %+v", check)
+	}
+	if check.VersionFrom == "" || check.VersionTo == "" {
+		t.Fatalf("versions should survive the skip: %+v", check)
 	}
 }

@@ -111,6 +111,7 @@ export const demoUpdate: T.UpdateCheck = {
   safe_to_proceed: true,
   missing_packages: [],
   safe_with_reinstall: true,
+  upgrade_started: false,
 };
 
 export const demoWg: T.WGProbe = {
