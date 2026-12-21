@@ -21,9 +21,9 @@ const (
 	defaultAnnouncementsURL = "https://netgrip.cloudless.club/announcements.json"
 	// 15 min, not 6 h: a release announcement took half a day to reach an
 	// open panel, which kept announcing the previous release (#891).
-	announcementsRefresh    = 15 * time.Minute
-	announcementsTimeout    = 5 * time.Second
-	announcementsMaxBytes   = 64 << 10
+	announcementsRefresh  = 15 * time.Minute
+	announcementsTimeout  = 5 * time.Second
+	announcementsMaxBytes = 64 << 10
 )
 
 // Announcement es un aviso publicado en announcements.json. Title/Body van

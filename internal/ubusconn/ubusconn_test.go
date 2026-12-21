@@ -248,18 +248,18 @@ func TestRoundTripAllArgTypes(t *testing.T) {
 	// Encode a table with every supported argument type and decode it back
 	// through the same code path the server side would use.
 	args := map[string]any{
-		"s":     "hola",
-		"b":     true,
-		"i":     int(-7),
-		"i8":    int8(-8),
-		"i16":   int16(-1600),
-		"i32":   int32(-320000),
-		"i64":   int64(1 << 40),
-		"f":     2.5,
-		"sub":   map[string]any{"k": "v"},
-		"ssub":  map[string]string{"a": "b"},
-		"arr":   []any{"x", int64(3), false},
-		"sarr":  []string{"p", "q"},
+		"s":    "hola",
+		"b":    true,
+		"i":    int(-7),
+		"i8":   int8(-8),
+		"i16":  int16(-1600),
+		"i32":  int32(-320000),
+		"i64":  int64(1 << 40),
+		"f":    2.5,
+		"sub":  map[string]any{"k": "v"},
+		"ssub": map[string]string{"a": "b"},
+		"arr":  []any{"x", int64(3), false},
+		"sarr": []string{"p", "q"},
 	}
 	body, err := encodeBlobmsgTable(args)
 	if err != nil {
