@@ -160,7 +160,7 @@ func TestInstallViaApkVerifiesPackageAndInstallsIt(t *testing.T) {
 		return nil
 	}
 
-	if err := installViaApk(apkTarget(srv.URL), currentBin); err != nil {
+	if err := installViaApk(apkTarget(srv.URL), currentBin, ""); err != nil {
 		t.Fatalf("installViaApk: %v", err)
 	}
 	if gotPath == "" {
@@ -196,7 +196,7 @@ func TestInstallViaApkRefusesUnverifiedPackage(t *testing.T) {
 		return errors.New("sha256 mismatch")
 	}
 
-	if err := installViaApk(apkTarget(srv.URL), currentBin); err == nil {
+	if err := installViaApk(apkTarget(srv.URL), currentBin, ""); err == nil {
 		t.Fatal("installViaApk = nil, want an error on digest mismatch")
 	}
 	if installed {
@@ -218,7 +218,7 @@ func TestInstallViaApkReportsPackageManagerFailure(t *testing.T) {
 	}
 	verifyPackageRelease = func(string, []byte, []byte) error { return nil }
 
-	if err := installViaApk(apkTarget(srv.URL), currentBin); err == nil {
+	if err := installViaApk(apkTarget(srv.URL), currentBin, ""); err == nil {
 		t.Fatal("installViaApk = nil, want the apk failure")
 	}
 	got, err := os.ReadFile(currentBin)

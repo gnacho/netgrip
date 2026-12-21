@@ -489,6 +489,12 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 		failUpdate("verify: %v", err)
 		return
 	}
+	// Genuine is not the same as newer: see refuseDowngrade (#1332).
+	if err := refuseDowngrade(tmpPath, currentVersion); err != nil {
+		os.Remove(tmpPath)
+		failUpdate("%v", err)
+		return
+	}
 
 	setUpdateStatus("installing", 100, "")
 
@@ -504,7 +510,7 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 	// the fallback for opkg devices and for releases without a package.
 	installed := false
 	if target.ApkURL != "" && target.ApkDigestURL != "" && target.ApkSigURL != "" {
-		if err := installViaApk(target, currentBin); err != nil {
+		if err := installViaApk(target, currentBin, currentVersion); err != nil {
 			log.Printf("netgrip: self-update: apk install failed: %v (falling back to binary replace)", err)
 		} else {
 			installed = true
@@ -631,7 +637,7 @@ var verifyPackageRelease = verifyReleaseDigest
 // --no-scripts keeps the package post-install from restarting the service in
 // the middle of the update, which would kill the progress/outcome hooks; the
 // init script is refreshed and the service restarted by the caller.
-func installViaApk(target selfUpdateTarget, currentBin string) error {
+func installViaApk(target selfUpdateTarget, currentBin, currentVersion string) error {
 	apkPath := tmpPath + ".apk"
 	if err := downloadToFile(target.ApkURL, apkPath); err != nil {
 		return fmt.Errorf("download apk: %w", err)
@@ -656,6 +662,17 @@ func installViaApk(target selfUpdateTarget, currentBin string) error {
 
 	if out, err := apkAddInstall(apkPath); err != nil {
 		return fmt.Errorf("apk add: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	// The .apk carries its own signed digest, and that signature says as
+	// little about which release it is as the binary's does: an old genuine
+	// package passes the same way. The binary in tmpPath has already been
+	// checked and is known to be newer, so what the package left behind has
+	// to agree with it (#1332).
+	if err := refuseDowngrade(currentBin, currentVersion); err != nil {
+		log.Printf("netgrip: self-update: the package installed an older build, putting the verified one in its place: %v", err)
+		if err := installSelfUpdate(tmpPath, currentBin); err != nil {
+			return fmt.Errorf("the package was a downgrade and the verified binary could not replace it: %w", err)
+		}
 	}
 	return nil
 }
@@ -945,6 +962,58 @@ func verifyReleaseDigest(binaryPath string, digestContent, sig []byte) error {
 		return err
 	}
 	return verifyDigestWithKey(pub, binaryPath, digestContent, sig)
+}
+
+// askBinaryVersion runs a verified release binary to find out what it is. A
+// var so tests do not need a real one.
+//
+// Running it is safe at this point and nowhere earlier: the signature and the
+// digest have already been checked, so this is a genuine netgrip build - the
+// only open question is which one.
+var askBinaryVersion = func(path string) (string, error) {
+	out, err := deadlineCombined(deadlineAction, path, "-version")
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	// -version prints the bare version and nothing else.
+	v := strings.TrimSpace(string(out))
+	if i := strings.IndexAny(v, " \n\t"); i > 0 {
+		v = v[:i]
+	}
+	if v == "" {
+		return "", fmt.Errorf("the binary did not say what version it is")
+	}
+	return v, nil
+}
+
+// refuseDowngrade is the answer to a signature that says nothing about which
+// release it belongs to.
+//
+// The signed message is the bare hex digest: no version, no asset name, no
+// architecture. So every digest ever signed stays valid forever, and anyone
+// who can steer the download - DNS, a proxy, a compromised mirror - can serve
+// an older release with its genuine signature and have it accepted. A
+// downgrade to a build with a known, already-fixed bug needs no forgery at
+// all (#1332).
+//
+// Signing a manifest would fix it at the root, but it changes the release
+// format for every published version at once. This closes the hole with what
+// is already there: ask the verified binary what it is, and refuse anything
+// that is not newer than what is running. The answer comes from the artifact
+// itself, so it does not matter what the release metadata claimed - that part
+// an attacker controls.
+func refuseDowngrade(binaryPath, currentVersion string) error {
+	if currentVersion == "" || currentVersion == "dev" {
+		return nil // a development build has no version to compare against
+	}
+	got, err := askBinaryVersion(binaryPath)
+	if err != nil {
+		return fmt.Errorf("cannot tell which version was downloaded: %w", err)
+	}
+	if !isNewerVersion(got, currentVersion) {
+		return fmt.Errorf("the download is %s, which is not newer than the running %s: refusing it as a downgrade", got, currentVersion)
+	}
+	return nil
 }
 
 // verifyDigestWithKey is the key-injected core of verifyReleaseDigest, kept
