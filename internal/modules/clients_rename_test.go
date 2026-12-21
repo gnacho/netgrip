@@ -6,11 +6,10 @@ import (
 )
 
 func TestGatewayRenameScriptUpdatesOrCreatesTheHost(t *testing.T) {
-	script := gatewayRenameScript("d8:d6:68:32:7c:46", "192.168.1.50", "Wallbox")
+	script := gatewayRenameScript("d8:d6:68:32:7c:46", "Wallbox")
 
 	for _, want := range []string{
 		"d8:d6:68:32:7c:46",
-		"192.168.1.50",
 		"uci set dhcp.$sec.name='Wallbox'",
 		"uci commit dhcp",
 		"/etc/init.d/dnsmasq reload",
@@ -19,5 +18,8 @@ func TestGatewayRenameScriptUpdatesOrCreatesTheHost(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Fatalf("falta %q en el script:\n%s", want, script)
 		}
+	}
+	if strings.Contains(script, ".ip=") {
+		t.Fatalf("renombrar no debe fijar IP (#1363):\n%s", script)
 	}
 }
