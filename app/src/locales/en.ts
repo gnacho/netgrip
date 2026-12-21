@@ -1197,6 +1197,14 @@ export default {
     wizardFailed: "Could not open the wizard",
   },
   wan: {
+    plan: {
+      review: "Review changes",
+      title: "This is what will be saved",
+      hint: "Changes that will be written to the {{iface}} connection. Nothing has been applied yet.",
+      apply: "Apply changes",
+      back: "Back to editing",
+      none: "Nothing to change: the configuration already says that.",
+    },
     edit: "Edit",
     title: "Internet connection",
     absent: "No WAN interface (access point mode)",

@@ -149,6 +149,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/wan", s.requireAuth(s.handleWan))
 	s.mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.handleWanConfigGet))
 	s.mux.HandleFunc("POST /api/wan/config", s.requireAuth(s.oneApplyAtATime(s.handleWanConfigPost)))
+	// Deliberately outside oneApplyAtATime: the plan writes nothing, and
+	// refusing to say what a form would do because an apply is in flight
+	// helps nobody. POST because it answers about a body, not about state.
+	s.mux.HandleFunc("POST /api/wan/config/plan", s.requireAuth(s.handleWanConfigPlan))
 	s.mux.HandleFunc("POST /api/wan/public-ip", s.requireAuth(s.handleWanPublicIP))
 	s.mux.HandleFunc("GET /api/multiwan", s.requireAuth(s.handleMultiWanGet))
 	s.mux.HandleFunc("POST /api/multiwan", s.requireAuth(s.handleMultiWanSet))
@@ -1123,6 +1127,26 @@ func (s *Server) handleMultiWanPrimary(w http.ResponseWriter, r *http.Request) {
 // installed, what it is doing with them. Read-only.
 func (s *Server) handleMultiWanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeMultiWAN())
+}
+
+// handleWanConfigPlan answers what a save of this form would write, as the
+// option-level diff of the ops the apply would run (#1351).
+//
+// A rejected config is a 400 with the same message the apply would give,
+// which is the other half of the point: the validation that used to fire
+// after the button now fires before it.
+func (s *Server) handleWanConfigPlan(w http.ResponseWriter, r *http.Request) {
+	var req modules.WANConfig
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	plan, err := modules.PlanWANConfig(req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, plan)
 }
 
 func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {

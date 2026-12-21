@@ -92,6 +92,7 @@ export type {
   WebDAVProbe,
   WifiChanMove,
   WwanInterface,
+  WANPlan,
   WwanProbe,
   WifiChanNeighbor,
   WifiChanProbe,
