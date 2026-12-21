@@ -1202,6 +1202,7 @@ export default {
       title: "Esto es lo que se va a guardar",
       hint: "Cambios que se escribirán en la conexión {{iface}}. Nada se ha aplicado todavía.",
       apply: "Aplicar cambios",
+      reload: "Para aplicarlo hay que reiniciar: {{services}}. La conexión se puede cortar unos segundos.",
       back: "Volver a editar",
       none: "No hay nada que cambiar: la configuración ya es esa.",
     },

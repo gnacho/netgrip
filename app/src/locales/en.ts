@@ -1202,6 +1202,7 @@ export default {
       title: "This is what will be saved",
       hint: "Changes that will be written to the {{iface}} connection. Nothing has been applied yet.",
       apply: "Apply changes",
+      reload: "Applying this restarts: {{services}}. The connection may drop for a few seconds.",
       back: "Back to editing",
       none: "Nothing to change: the configuration already says that.",
     },
