@@ -229,3 +229,82 @@ func TestTerminalStopWithoutTtyd(t *testing.T) {
 		t.Fatalf("probe after stop = %+v", probe)
 	}
 }
+
+// The ttyd package ships its own procd service and OpenWrt's default_postinst
+// enables and starts it, so installing ttyd for the panel's terminal also puts
+// a cleartext root login on the LAN. The panel does not manage that service,
+// but it has to be able to say it is there (#1345).
+func TestPackagedServiceIsReported(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ttyd"), []byte("#!/bin/sh /etc/rc.common\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yes := func(string) bool { return true }
+	no := func(string) bool { return false }
+
+	// Enabled at boot but stopped: the panel still has to warn, because the
+	// next reboot brings the listener back.
+	got := probeTerminalPackaged(dir, yes, no)
+	if !got.Present || !got.Enabled || got.Running {
+		t.Fatalf("enabled-but-stopped = %+v", got)
+	}
+
+	// Running right now.
+	got = probeTerminalPackaged(dir, no, yes)
+	if !got.Present || got.Enabled || !got.Running {
+		t.Fatalf("running = %+v", got)
+	}
+
+	// The name it asks about must be the package's service, not something
+	// else that happens to be in the directory.
+	asked := ""
+	probeTerminalPackaged(dir, func(n string) bool { asked = n; return false }, no)
+	if asked != "ttyd" {
+		t.Fatalf("asked about %q, want ttyd", asked)
+	}
+}
+
+// With no init script there is no service, and nothing may be asked about it:
+// ServiceRunning shells out to /etc/init.d/<name> running, and the routers
+// that never installed ttyd are the common case. A directory called ttyd is
+// not an init script either.
+func TestPackagedServiceAbsentIsNotProbed(t *testing.T) {
+	dir := t.TempDir()
+	calls := 0
+	count := func(string) bool { calls++; return true }
+
+	got := probeTerminalPackaged(dir, count, count)
+	if got.Present || got.Enabled || got.Running {
+		t.Fatalf("missing init script = %+v", got)
+	}
+	if calls != 0 {
+		t.Fatalf("asked the router %d times about a service that is not installed", calls)
+	}
+
+	if err := os.Mkdir(filepath.Join(dir, "ttyd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := probeTerminalPackaged(dir, count, count); got.Present {
+		t.Fatalf("a directory was taken for an init script: %+v", got)
+	}
+	if calls != 0 {
+		t.Fatalf("asked the router %d times about a directory", calls)
+	}
+}
+
+// ProbeTerminal has to carry the packaged state, which is the part the page
+// reads: the helper being right is no use if the probe does not report it.
+func TestProbeTerminalCarriesPackagedState(t *testing.T) {
+	useFakeTerminal(t, "socket")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ttyd"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := initdDir
+	initdDir = dir
+	t.Cleanup(func() { initdDir = old })
+
+	if probe := ProbeTerminal(); !probe.Packaged.Present {
+		t.Fatalf("probe = %+v, want the packaged service reported", probe)
+	}
+}

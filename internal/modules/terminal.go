@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
 
 // Web terminal (#1106). The panel can hand out a root shell through ttyd,
@@ -28,6 +30,10 @@ import (
 // of the panel leaves no orphan shell listening.
 var (
 	terminalBin = "ttyd"
+	// terminalPkgService is the init script the ttyd package ships. It is
+	// deliberately not terminalBin: that one is a path the tests point at a
+	// stand-in, and the service name is a name, not a path.
+	terminalPkgService = "ttyd"
 	// terminalSocketDir holds the socket and is what actually keeps other
 	// local processes out: ttyd creates the socket 0660 root:root (measured
 	// on OpenWrt 25.12.5, ttyd 1.7.7), and a 0700 directory settles it
@@ -46,11 +52,28 @@ type terminalState struct {
 	Since  int64  `json:"since"`
 }
 
+// TerminalPackagedService is the ttyd package's own procd service, which the
+// panel neither uses nor manages (#1345). Installing ttyd starts it: OpenWrt's
+// default_postinst runs `enable` and `start` for every init script a package
+// ships, and the shipped /etc/config/ttyd is `option interface '@lan'` with
+// `option command '/bin/login'` and no `credential`, so the service answers on
+// the LAN bridge at ttyd's default port over plain HTTP and offers a root
+// login prompt in cleartext. The panel only needs the binary, so this is
+// reported to be turned off, not managed: somebody may be running it on
+// purpose and the panel does not get to decide that.
+type TerminalPackagedService struct {
+	// Present is whether /etc/init.d/ttyd exists at all.
+	Present bool `json:"present"`
+	Enabled bool `json:"enabled"`
+	Running bool `json:"running"`
+}
+
 // TerminalProbe is the API view.
 type TerminalProbe struct {
 	// Available is false when the ttyd package is not installed.
-	Available bool `json:"available"`
-	Running   bool `json:"running"`
+	Available bool                    `json:"available"`
+	Running   bool                    `json:"running"`
+	Packaged  TerminalPackagedService `json:"packaged"`
 }
 
 var (
@@ -64,9 +87,28 @@ func terminalAvailable() bool {
 	return err == nil
 }
 
+// probeTerminalPackaged looks for the package's init script and asks for its
+// state only when it is there, so the usual router pays no process spawn for a
+// service it does not have. The directory and both checks are parameters so
+// the test does not need a router.
+func probeTerminalPackaged(dir string, enabled, running func(string) bool) TerminalPackagedService {
+	info, err := os.Stat(filepath.Join(dir, terminalPkgService))
+	if err != nil || info.IsDir() {
+		return TerminalPackagedService{}
+	}
+	return TerminalPackagedService{
+		Present: true,
+		Enabled: enabled(terminalPkgService),
+		Running: running(terminalPkgService),
+	}
+}
+
 // ProbeTerminal reports availability and whether the child is alive.
 func ProbeTerminal() TerminalProbe {
-	probe := TerminalProbe{Available: terminalAvailable()}
+	probe := TerminalProbe{
+		Available: terminalAvailable(),
+		Packaged:  probeTerminalPackaged(initdDir, executor.ServiceEnabled, executor.ServiceRunning),
+	}
 	terminalMu.Lock()
 	cmd := terminalCmd
 	terminalMu.Unlock()

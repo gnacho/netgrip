@@ -759,10 +759,17 @@ export interface TLSCertsProbe {
   acme_available: boolean;
 }
 
+export interface TerminalPackagedService {
+  present: boolean;
+  enabled: boolean;
+  running: boolean;
+}
+
 /** GET /api/terminal */
 export interface TerminalProbe {
   available: boolean;
   running: boolean;
+  packaged: TerminalPackagedService;
 }
 
 /** GET /api/thermal */
