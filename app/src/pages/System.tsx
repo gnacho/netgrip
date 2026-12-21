@@ -12,6 +12,7 @@ import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
 import { LedsPage } from "./Leds";
 import { ReleaseSupportCard } from "../components/system/ReleaseSupportCard";
+import { KernelCVECard } from "../components/system/KernelCVECard";
 import { AppsPage } from "./Apps";
 import { StartupPage } from "./Startup";
 import { CronCard } from "../components/system/CronCard";
@@ -151,6 +152,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
             <SelfUpdateCard index={1} />
             <ApkTrustCard index={2} />
             <ReleaseSupportCard index={9} />
+            <KernelCVECard index={10} />
             <UpdateCard
               board={board}
               update={update}

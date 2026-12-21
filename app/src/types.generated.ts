@@ -23,6 +23,7 @@
 //   MeshProbe                GET /api/mesh
 //   TopologyNode             GET /api/topology
 //   ReleaseSupportProbe      GET /api/release-support
+//   KernelCVEProbe           GET /api/kernel-cve
 //   ClientLimitsProbe        GET /api/client-limits
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
@@ -471,6 +472,22 @@ export interface IPv6PassthroughProbe {
   enabled: boolean;
   upstream?: string;
   prefix?: string;
+}
+
+export interface KernelCVEFinding {
+  id: string;
+  kernel: string;
+  branch: string;
+  fixed_in?: string;
+  what: string;
+  updatable: boolean;
+}
+
+/** GET /api/kernel-cve */
+export interface KernelCVEProbe {
+  kernel: string;
+  findings: KernelCVEFinding[];
+  state: string;
 }
 
 /** POST /api/lan/assess */

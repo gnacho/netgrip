@@ -321,6 +321,11 @@ ipv6.rolledBack
 ipv6.title
 ipv6.toggle
 
+# kernelCve.state.${}  (3)
+kernelCve.state.clear
+kernelCve.state.exposed
+kernelCve.state.unknown
+
 # logs.level_${}  (5)
 logs.level_debug
 logs.level_err

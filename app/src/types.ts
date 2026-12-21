@@ -81,6 +81,8 @@ export type {
   TopologyNode,
   TopologyWifiNetwork,
   ReleaseSupportProbe,
+  KernelCVEProbe,
+  KernelCVEFinding,
   ClientLimitsProbe,
   LEDEditProbe,
   PkgSearch,

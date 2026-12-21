@@ -1344,6 +1344,21 @@ export const demoApi: typeof api = {
     return { entries, total: entries.length };
   },
   releaseSupport: () => get({ series: "25.12", version: "25.12.6", newest: "25.12", state: "supported", checked: new Date().toISOString() }),
+  // The measured case from a live gateway on 25.12.6: kernel 6.12.112, before
+  // the 6.12.119 the table asks for. The demo shows the state worth seeing,
+  // not the empty one.
+  kernelCve: () => get({
+    kernel: "6.12.112",
+    state: "exposed",
+    findings: [{
+      id: "CVE-2026-139281",
+      kernel: "6.12.112",
+      branch: "6.12",
+      fixed_in: "6.12.119",
+      what: "an IPv6 fragment can bypass stateful firewall rules (conntrack reassembly)",
+      updatable: true,
+    }],
+  }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
   clientLimitsInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
   setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {
