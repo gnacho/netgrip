@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -201,9 +200,37 @@ type FleetUsteerApplyReport struct {
 	Results []FleetUsteerApplyResult `json:"results"`
 }
 
-// ApplyFleetUsteer sends the same settings to the selected nodes. The local
-// node is applied in process, the rest through their own panel, which owns
-// its snapshot and rollback.
+type fleetUsteerRequest struct {
+	UsteerSettings
+	Confirm bool `json:"confirm,omitempty"`
+}
+
+type fleetUsteerAnswer struct {
+	Status     string `json:"status"`
+	RolledBack bool   `json:"rolled_back"`
+	Error      string `json:"error"`
+	Change     string `json:"change"`
+	Confirm    *struct {
+		ID string `json:"id"`
+	} `json:"confirm"`
+	// New handler shape: ModuleResult<UsteerProfile>.
+	State *UsteerProfile `json:"state"`
+	// Legacy handler shape, still returned by nodes before #1356.
+	Applied   *bool          `json:"applied"`
+	Restarted bool           `json:"restarted"`
+	Profile   *UsteerProfile `json:"profile"`
+}
+
+type preparedUsteerPeer struct {
+	node    FleetNode
+	session fleetSession
+	profile UsteerProfile
+}
+
+// ApplyFleetUsteer sends the same settings to the selected nodes as one
+// change: every peer is read first, the peers arm a confirm window and are
+// not kept until the local node also applied, and any failure restores what
+// was already applied (#1356).
 func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, error) {
 	if err := s.validate(); err != nil {
 		return FleetUsteerApplyReport{}, err
@@ -219,103 +246,264 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 	applyLocal := len(ids) == 0 || wanted["local"]
 	all := len(ids) == 0
 
-	results := []FleetUsteerApplyResult{}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-
-	if applyLocal {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			res := FleetUsteerApplyResult{ID: "local", Name: fleetDiscoveryHostname(), Local: true}
-			profile, restarted, err := SetUsteerConfig(s)
-			res.Restarted = restarted
-			res.Profile = &profile
-			if err != nil {
-				res.Error = err.Error()
-			} else {
-				res.OK = true
-			}
-			mu.Lock()
-			results = append(results, res)
-			mu.Unlock()
-		}()
-	}
-
+	selectedPeers := []FleetNode{}
 	for _, node := range cfg.Nodes {
 		if !all && !wanted[node.ID] {
 			continue
 		}
+		selectedPeers = append(selectedPeers, node)
+	}
+
+	localName := fleetDiscoveryHostname()
+	localResult := FleetUsteerApplyResult{ID: "local", Name: localName, Local: true}
+	peerResults := make([]FleetUsteerApplyResult, len(selectedPeers))
+	for i, node := range selectedPeers {
+		peerResults[i] = FleetUsteerApplyResult{ID: node.ID, Name: node.Name, Address: node.Address}
+	}
+	buildReport := func(ok bool) FleetUsteerApplyReport {
+		results := []FleetUsteerApplyResult{}
+		if applyLocal {
+			results = append(results, localResult)
+		}
+		results = append(results, peerResults...)
+		report := FleetUsteerApplyReport{Results: results, OK: ok}
+		if ok {
+			for _, r := range results {
+				if !r.OK {
+					report.OK = false
+					break
+				}
+			}
+		}
+		return report
+	}
+	abort := func(failedID, failedName string, err error) FleetUsteerApplyReport {
+		if applyLocal {
+			if failedID == "local" {
+				localResult.Error = err.Error()
+			} else {
+				localResult.Error = "not applied: preflight failed on " + failedName
+			}
+		}
+		for i := range peerResults {
+			if peerResults[i].ID == failedID {
+				peerResults[i].Error = err.Error()
+			} else {
+				peerResults[i].Error = "not applied: preflight failed on " + failedName
+			}
+		}
+		return buildReport(false)
+	}
+
+	// Preflight: local snapshot and each peer's profile before touching
+	// anything.
+	localSnap := ""
+	if applyLocal {
+		if !usteerInstalledHere() {
+			return abort("local", localName, fmt.Errorf("usteer is not installed on this node")), nil
+		}
+		snap, err := executor.Snapshot("usteer")
+		if err != nil {
+			return abort("local", localName, fmt.Errorf("snapshot: %w", err)), nil
+		}
+		localSnap = snap
+	}
+
+	prepared := make([]preparedUsteerPeer, 0, len(selectedPeers))
+	for _, node := range selectedPeers {
+		session, err := openFleetSession(node, 40*time.Second)
+		if err != nil {
+			return abort(node.ID, node.Name, err), nil
+		}
+		resp, err := session.client.Get(session.base + "/api/usteer/profile")
+		if err != nil {
+			return abort(node.ID, node.Name, err), nil
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			resp.Body.Close()
+			return abort(node.ID, node.Name, fmt.Errorf("panel does not expose /api/usteer/profile (update this node first)")), nil
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return abort(node.ID, node.Name, fmt.Errorf("usteer read: HTTP %d", resp.StatusCode)), nil
+		}
+		var profile UsteerProfile
+		if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+			resp.Body.Close()
+			return abort(node.ID, node.Name, fmt.Errorf("usteer decode: %w", err)), nil
+		}
+		resp.Body.Close()
+		if !profile.Installed {
+			return abort(node.ID, node.Name, fmt.Errorf("usteer is not installed on this node")), nil
+		}
+		prepared = append(prepared, preparedUsteerPeer{node: node, session: session, profile: profile})
+	}
+
+	restoreLocal := func() {
+		if !applyLocal || localSnap == "" {
+			return
+		}
+		_ = executor.Restore("usteer", localSnap)
+		_ = restartUsteerService()
+	}
+
+	// Apply every peer in parallel so all confirm windows fit inside 30 s.
+	armed := make([]bool, len(prepared))
+	confirmIDs := make([]string, len(prepared))
+	changeIDs := make([]string, len(prepared))
+	var wg sync.WaitGroup
+	for i := range prepared {
 		wg.Add(1)
-		go func(n FleetNode) {
+		go func(i int) {
 			defer wg.Done()
-			res := applyUsteerOnPeer(n, s)
-			mu.Lock()
-			results = append(results, res)
-			mu.Unlock()
-		}(node)
+			p := prepared[i]
+			raw, status, err := fleetPost(p.session.client, p.session.base+"/api/usteer/config",
+				fleetUsteerRequest{UsteerSettings: s, Confirm: true})
+			if err != nil {
+				peerResults[i].Error = fmt.Sprintf("apply: %v", err)
+				return
+			}
+			var ans fleetUsteerAnswer
+			_ = json.Unmarshal(raw, &ans)
+			if ans.RolledBack || ans.Status == "rolled_back" {
+				peerResults[i].Error = ans.Error
+				if peerResults[i].Error == "" {
+					peerResults[i].Error = "the node undid the change"
+				}
+				return
+			}
+			if status == http.StatusNotFound {
+				peerResults[i].Error = "panel does not expose /api/usteer/config (update this node first)"
+				return
+			}
+			if status < 200 || status >= 300 || ans.Error != "" {
+				peerResults[i].Error = ans.Error
+				if peerResults[i].Error == "" {
+					peerResults[i].Error = fmt.Sprintf("HTTP %d", status)
+				}
+				return
+			}
+			applied := ans.Status == "applied" || (ans.Applied != nil && *ans.Applied)
+			if !applied {
+				peerResults[i].Error = "the node did not confirm the change"
+				return
+			}
+			if ans.State != nil {
+				peerResults[i].Profile = ans.State
+			} else if ans.Profile != nil {
+				peerResults[i].Profile = ans.Profile
+			}
+			if ans.Restarted {
+				peerResults[i].Restarted = true
+			}
+			if ans.Confirm == nil || ans.Confirm.ID == "" {
+				peerResults[i].Error = "applied without a confirm window (update this node first)"
+				return
+			}
+			armed[i] = true
+			confirmIDs[i] = ans.Confirm.ID
+			changeIDs[i] = ans.Change
+		}(i)
 	}
 	wg.Wait()
 
-	sort.SliceStable(results, func(i, j int) bool {
-		if results[i].ID == "local" {
-			return true
-		}
-		if results[j].ID == "local" {
-			return false
-		}
-		return results[i].Name < results[j].Name
-	})
-	report := FleetUsteerApplyReport{Results: results, OK: true}
-	for _, r := range results {
-		if !r.OK {
-			report.OK = false
+	failPeerIdx := -1
+	for i := range prepared {
+		if !armed[i] {
+			failPeerIdx = i
 			break
 		}
 	}
-	return report, nil
-}
-
-// applyUsteerOnPeer posts the settings to the peer's own panel.
-func applyUsteerOnPeer(node FleetNode, s UsteerSettings) FleetUsteerApplyResult {
-	res := FleetUsteerApplyResult{ID: node.ID, Name: node.Name, Address: node.Address}
-	client, base, err := fleetLogin(node.Address, node.Password, 40*time.Second)
-	if err != nil {
-		res.Error = err.Error()
-		return res
-	}
-	body, _ := json.Marshal(s)
-	resp, err := client.Post(base+"/api/usteer/config", "application/json", strings.NewReader(string(body)))
-	if err != nil {
-		res.Error = fmt.Sprintf("apply: %v", err)
-		return res
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		res.Error = "panel does not expose /api/usteer/config (update this node first)"
-		return res
-	}
-	var out struct {
-		Applied   bool           `json:"applied"`
-		Restarted bool           `json:"restarted"`
-		Profile   *UsteerProfile `json:"profile"`
-		Error     string         `json:"error"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		res.Error = "config decode"
-		return res
-	}
-	if resp.StatusCode != http.StatusOK || out.Error != "" {
-		res.Error = out.Error
-		if res.Error == "" {
-			res.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+	if failPeerIdx >= 0 {
+		failName := prepared[failPeerIdx].node.Name
+		for i := range prepared {
+			if i == failPeerIdx {
+				continue
+			}
+			if armed[i] {
+				if err := fleetConfirmRollback(prepared[i].session, confirmIDs[i]); err != nil {
+					peerResults[i].Error = "rollback failed after " + failName + " failed: " + err.Error()
+				} else {
+					peerResults[i].OK = false
+					peerResults[i].Error = "reverted because " + failName + " failed: " + peerResults[failPeerIdx].Error
+				}
+			} else if peerResults[i].Error == "" {
+				peerResults[i].Error = "not applied: " + failName + " failed"
+			}
 		}
-		return res
+		if applyLocal {
+			localResult.Error = "not applied: " + failName + " failed"
+		}
+		return buildReport(false), nil
 	}
-	res.OK = true
-	res.Restarted = out.Restarted
-	res.Profile = out.Profile
-	return res
+
+	// All peers are applied and armed. Now the local node, if selected.
+	if applyLocal {
+		profile, restarted, err := SetUsteerConfig(s)
+		if err != nil {
+			restoreLocal()
+			localResult.Error = err.Error()
+			for i := range prepared {
+				if rollbackErr := fleetConfirmRollback(prepared[i].session, confirmIDs[i]); rollbackErr != nil {
+					peerResults[i].Error = "rollback failed after the local node failed: " + rollbackErr.Error()
+				} else {
+					peerResults[i].Error = "reverted because the local node failed: " + err.Error()
+				}
+			}
+			return buildReport(false), nil
+		}
+		localResult.Profile = &profile
+		localResult.Restarted = restarted
+	}
+
+	// Keep the peers only after everything applied. A keep failure undoes
+	// what was already kept and restores the local snapshot.
+	for i := range prepared {
+		if err := fleetConfirmKeep(prepared[i].session, confirmIDs[i]); err != nil {
+			failName := prepared[i].node.Name
+			peerResults[i].Error = "applied, but keeping the change failed: " + err.Error()
+			if rbErr := fleetConfirmRollback(prepared[i].session, confirmIDs[i]); rbErr == nil {
+				peerResults[i].Error = "reverted because keeping failed: " + err.Error()
+			} else {
+				peerResults[i].Error += "; rollback failed: " + rbErr.Error()
+			}
+			for j := range prepared {
+				if j == i {
+					continue
+				}
+				if j < i {
+					peerResults[j].OK = false
+					if changeIDs[j] == "" {
+						peerResults[j].Error = "kept, but could not undo: the node returned no change id"
+						continue
+					}
+					if undoErr := fleetUndoKeptChange(prepared[j].session, changeIDs[j]); undoErr != nil {
+						peerResults[j].Error = "kept, but undoing failed: " + undoErr.Error()
+					} else {
+						peerResults[j].Error = "reverted because keeping failed on " + failName
+					}
+					continue
+				}
+				peerResults[j].OK = false
+				if rbErr := fleetConfirmRollback(prepared[j].session, confirmIDs[j]); rbErr != nil {
+					peerResults[j].Error = "rollback failed after keeping failed on " + failName + ": " + rbErr.Error()
+				} else {
+					peerResults[j].Error = "reverted because keeping failed on " + failName
+				}
+			}
+			if applyLocal {
+				restoreLocal()
+				localResult.OK = false
+				localResult.Error = "reverted because keeping failed on " + failName
+			}
+			return buildReport(false), nil
+		}
+		peerResults[i].OK = true
+	}
+	if applyLocal {
+		localResult.OK = true
+	}
+	return buildReport(true), nil
 }
 
 // StartUsteer brings the daemon up when it is installed but not running. It is
