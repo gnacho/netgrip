@@ -115,6 +115,8 @@ jobs:
         env:
           VERSION: ${{ needs.create-release.outputs.tag }}
         run: sh deploy/build-binaries.sh "${{ matrix.target }}"
+      - uses: ./.github/actions/trim-apt-sources
+
       - name: Install UPX
         run: |
           sudo apt-get update -qq
