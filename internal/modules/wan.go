@@ -132,15 +132,35 @@ func planWANConfig(cfg WANConfig) (string, map[string]uciSection, []executor.Op,
 }
 
 // ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
-// config does not leave the router without connectivity.
-func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
-	_, _, ops, err := planWANConfig(cfg)
+// config does not leave the router without connectivity. The bool says
+// whether anything was written.
+func ApplyWANConfig(cfg WANConfig) (WANConfig, bool, error) {
+	_, sections, ops, err := planWANConfig(cfg)
 	if err != nil {
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
+	}
+	// A request that changes nothing writes nothing (#1409). The form posts
+	// every field it owns on every save, so "no change" is the ordinary
+	// outcome of a retry or a second submit, and applying anyway would
+	// re-write each option to the value it already has and reload the network
+	// to arrive exactly where it started - a few seconds offline for a
+	// request that asked for none. Measured on a gateway in service: the
+	// config read back from a tagged PPPoE uplink plans eight writes and zero
+	// changes.
+	//
+	// The check is the apply's own plan rather than a second opinion about
+	// it, which is the same reason the preview goes through planWANConfig:
+	// anything else drifts the moment one of the two is edited.
+	diff, err := wanOpsAsChanges(ops, sections)
+	if err != nil {
+		return ReadWANConfig(), false, err
+	}
+	if len(diff.changes) == 0 {
+		return ReadWANConfig(), false, nil
 	}
 	snap, err := executor.Snapshot("network")
 	if err != nil {
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
 	}
 	rollback := func() {
 		_ = executor.Restore("network", snap)
@@ -148,9 +168,9 @@ func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
 	}
 	if err := execOps(ops, nil); err != nil {
 		rollback()
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
 	}
-	return ReadWANConfig(), nil
+	return ReadWANConfig(), true, nil
 }
 
 // wanManagedOptions are the options of the interface section this form owns.
