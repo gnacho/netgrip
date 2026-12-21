@@ -57,6 +57,8 @@ if (process.env.UPDATE_BASELINE === "1") {
     "# unreferenced.test.mjs (#1353). La lista esta congelada: no puede crecer",
     "# y no puede quedarse rancia. Al retirar una de estas cadenas de los dos",
     "# idiomas hay que quitar tambien su linea de aqui.",
+    "# Vacia desde #1370: cuando no tiene ninguna linea, toda cadena de es.ts",
+    "# tiene quien la pinte.",
     `# Regenerar: UPDATE_BASELINE=1 node --test src/locales/unreferenced.test.mjs`,
     "",
   ].join("\n");
