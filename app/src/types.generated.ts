@@ -840,6 +840,7 @@ export interface UCIChange {
   action: "set" | "delete" | "add" | "remove";
   staged?: string;
   current?: string;
+  source?: "cli" | "session";
   section_type?: string;
 }
 

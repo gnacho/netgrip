@@ -87,6 +87,14 @@ export function ExternalChangesBanner() {
                 <span className="rounded bg-warn-soft px-1.5 py-0.5 text-warn">
                   {t(`uciChanges.action.${c.action}`)}
                 </span>
+                {/* Where it is staged decides what happens next: a shell's
+                    delta travels along NetGrip's next save of that config, a
+                    web session's one does not (#1331). */}
+                {c.source && (
+                  <span className="text-faint">
+                    {t(c.source === "session" ? "uciChanges.fromSession" : "uciChanges.fromCli")}
+                  </span>
+                )}
                 {c.action === "delete" ? (
                   <span className="text-muted">{t("uciChanges.willRemove", { value: c.current || "…" })}</span>
                 ) : c.staged ? (

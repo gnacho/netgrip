@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -9,6 +11,14 @@ import (
 // not committed yet. NetGrip commits the config it writes, so a pending
 // option here belongs to someone else and would travel along the next commit
 // of that same config without anybody noticing.
+//
+// There are two places to look, which is the whole of #1331. `uci changes`
+// reads the CLI savedir, /tmp/.uci, and nothing else, while a web session
+// stages into its own directory under /var/run/rpcd - so the banner used to
+// name LuCI as a possible author of changes it could not have seen. Measured
+// on OpenWrt 25.12.5: a change staged through an rpcd session lands in
+// /var/run/rpcd/uci-<sid>/<config> as `network.lan.mtu='1400'`, the same text
+// `uci changes` prints, and the CLI reports nothing at all.
 //
 // The probe is read only: listing is useful, reverting someone else's staged
 // work is not ours to do from a status banner.
@@ -25,6 +35,11 @@ type UCIChange struct {
 	// Current is the committed value the option holds right now. Empty when
 	// the option does not exist yet or the lookup was skipped.
 	Current string `json:"current,omitempty"`
+	// Source says where the change is staged, because the two places behave
+	// differently: a CLI delta travels along NetGrip's next commit of that
+	// config, while a web session's one does not until that session applies
+	// it.
+	Source string `json:"source,omitempty" tsenum:"cli|session"`
 	// SectionType is the UCI section type (e.g. "interface", "wifi-iface",
 	// "redirect"), used to turn a raw key like network.lan.ipaddr into a
 	// readable label ("Network interface: IP address") instead of the key
@@ -51,19 +66,36 @@ const (
 	uciChangesValueLookup = 30
 )
 
+// rpcdSavedirs is where web sessions stage their changes, one directory per
+// session. A var so tests can point it at a temp dir.
+var rpcdSavedirs = "/var/run/rpcd"
+
 // ProbeUCIChanges parses `uci changes` and resolves the committed value of a
 // bounded number of entries, so the panel can show before and after instead
 // of a bare list.
 func ProbeUCIChanges() UCIChangesProbe {
 	out, err := uciExec("changes")
 	if err != nil {
+		// A failed `uci changes` says nothing about the sessions, so those
+		// are still worth reporting rather than hiding behind the error.
+		staged := sessionStagedChanges()
+		fillCurrentValues(staged)
+		fillSectionTypes(staged)
+		sortUCIChanges(staged)
+		if staged == nil {
+			staged = []UCIChange{}
+		}
 		return UCIChangesProbe{
-			Changes:   []UCIChange{},
-			Configs:   []string{},
+			Changes:   staged,
+			Configs:   uciChangeConfigs(staged),
 			ReadError: err.Error(),
 		}
 	}
 	changes := parseUCIChanges(string(out))
+	for i := range changes {
+		changes[i].Source = "cli"
+	}
+	changes = append(changes, sessionStagedChanges()...)
 	truncated := false
 	if len(changes) > uciChangesLimit {
 		changes = changes[:uciChangesLimit]
@@ -77,6 +109,52 @@ func ProbeUCIChanges() UCIChangesProbe {
 		Configs:   uciChangeConfigs(changes),
 		Truncated: truncated,
 	}
+}
+
+// sessionStagedChanges reads what web sessions have staged and the CLI
+// cannot see. Each session has a directory named after its id, holding one
+// file per config, in the same format `uci changes` prints.
+//
+// A device without a web interface simply has no such directories, and that
+// is not an error: the walk finds nothing and the banner is unchanged.
+func sessionStagedChanges() []UCIChange {
+	entries, err := os.ReadDir(rpcdSavedirs)
+	if err != nil {
+		return nil
+	}
+	var out []UCIChange
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "uci-") {
+			continue
+		}
+		dir := filepath.Join(rpcdSavedirs, e.Name())
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			if f.IsDir() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, f.Name()))
+			if err != nil {
+				continue
+			}
+			for _, c := range parseUCIChanges(string(data)) {
+				// The file is named after the config, and a delta line always
+				// carries it too; the name wins when a line somehow does not.
+				if c.Config == "" {
+					c.Config = f.Name()
+				}
+				c.Source = "session"
+				out = append(out, c)
+				if len(out) > uciChangesLimit {
+					return out
+				}
+			}
+		}
+	}
+	return out
 }
 
 // parseUCIChanges reads the one-change-per-line output of `uci changes`.
@@ -143,7 +221,7 @@ func parseUCIChangeLine(raw string) (UCIChange, bool) {
 }
 
 // trimUCILiteral strips the single quotes uci prints around values and undoes
-// the '\'' escape it uses for an embedded quote.
+// the '\” escape it uses for an embedded quote.
 func trimUCILiteral(v string) string {
 	v = strings.TrimSpace(v)
 	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
