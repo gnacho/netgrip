@@ -1,0 +1,12 @@
+name: Trim apt sources
+description: >
+  Drop the apt sources the runner image ships and nothing here installs from,
+  so a bad day at one of them cannot fail a job. See ci/trim-apt-sources.sh.
+runs:
+  using: composite
+  steps:
+    # The logic lives in a script rather than here because shell.yml lints
+    # every file with a shebang, and a run: block in a composite action is
+    # outside what it walks.
+    - shell: sh
+      run: sh ci/trim-apt-sources.sh

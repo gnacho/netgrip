@@ -44,6 +44,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Both apt callers in this job - playwright install --with-deps and the
+      # QEMU tools below - read the runner's source list, so this goes once at
+      # the top rather than next to each of them (#1379).
+      - uses: ./.github/actions/trim-apt-sources
+
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
