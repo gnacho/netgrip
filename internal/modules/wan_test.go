@@ -9,6 +9,13 @@ import (
 	"github.com/gnacho/netgrip/internal/executor"
 )
 
+// Fixtures here stay fake on purpose. With Digi, and with most Spanish ISPs,
+// the PPPoE username is the subscriber's phone number, so a fixture pasted
+// from a working `uci show network` puts a real account identifier in a
+// public repository - which is what happened in #1348 and took until #1417 to
+// notice. 600000000 is not an assigned number, and a capture used for a new
+// fixture gets its username, keys and public addresses replaced first.
+
 // The uplink of a router carrying a tagged WAN, as `uci show network`
 // prints it. Taken from a device in use, which is where #1330 was measured:
 // the VLAN is a device section, the interface only points at the device it
