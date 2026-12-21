@@ -108,15 +108,45 @@ func ReadWANConfig() WANConfig {
 	return cfg
 }
 
-// ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
-// config does not leave the router without connectivity.
-func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
+// wanPlan validates the form and builds the ops it implies, writing nothing.
+//
+// Apply and preview go through here, which is the point: a preview built by a
+// second reading of the form is a preview that can disagree with the save, and
+// the one thing it has to be is the same answer (#1351).
+func wanPlan(cfg WANConfig) (WANConfig, []executor.Op, error) {
 	if cfg.Proto != "dhcp" && cfg.Proto != "static" && cfg.Proto != "pppoe" {
-		return ReadWANConfig(), fmt.Errorf("invalid proto %q", cfg.Proto)
+		return cfg, nil, fmt.Errorf("invalid proto %q", cfg.Proto)
 	}
 	iface := ubus.ActiveWANInterfaceName()
 	sections := networkSections()
 	if err := validateWANConfig(iface, cfg, sections); err != nil {
+		return cfg, nil, err
+	}
+	cfg.Iface = iface
+	return cfg, wanOps(iface, cfg, sections), nil
+}
+
+// PlanWANConfig says what saving this form would write, as the pending-changes
+// dialog reads it: one entry per option, with the committed value next to the
+// staged one and the deletions marked.
+//
+// The uplink is the one form where pressing Save can take the house off the
+// internet, and until now the only way to know what it was about to write was
+// to know the module. Credentials are left out by redactSecrets (#1397): the
+// typed PPPoE password is in this plan and is not echoed back.
+func PlanWANConfig(cfg WANConfig) (WANPlan, error) {
+	_, ops, err := wanPlan(cfg)
+	if err != nil {
+		return WANPlan{Changes: []UCIChange{}, Reloads: []string{}}, err
+	}
+	return planFromOps(ops), nil
+}
+
+// ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
+// config does not leave the router without connectivity.
+func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
+	cfg, ops, err := wanPlan(cfg)
+	if err != nil {
 		return ReadWANConfig(), err
 	}
 	snap, err := executor.Snapshot("network")
@@ -127,8 +157,7 @@ func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
 		_ = executor.Restore("network", snap)
 		_ = execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
-	cfg.Iface = iface
-	if err := execOps(wanOps(iface, cfg, sections), nil); err != nil {
+	if err := execOps(ops, nil); err != nil {
 		rollback()
 		return ReadWANConfig(), err
 	}

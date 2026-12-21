@@ -50,6 +50,7 @@
 //   RepeaterProbe            GET /api/repeater
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 //   UCIChangesProbe          GET /api/uci/changes
+//   WANPlan                  POST /api/wan/plan
 //   ChangeJournal            GET /api/changes
 //   EthPort                  GET /api/ethports
 
@@ -906,6 +907,12 @@ export interface WANConfig {
   username?: string;
   password?: string;
   vlanid?: string;
+}
+
+/** POST /api/wan/plan */
+export interface WANPlan {
+  changes: UCIChange[];
+  reloads: string[];
 }
 
 export interface WanExposure {

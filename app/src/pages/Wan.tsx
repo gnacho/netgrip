@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { CloudOff, Globe, KeyRound, Pencil } from "lucide-react";
 import { api } from "../api";
 import type { PublicIP, WANConfig } from "../api";
-import type { MultiWanProbe, WanStatus } from "../types";
+import type { MultiWanProbe, WANPlan, WanStatus } from "../types";
 import {
   Banner, Button, Card, Field, Modal, Pill, SegmentedControl, SkeletonRows, UciPath, useToast,
 } from "../components/ui";
 import { MultiWanCard } from "../components/wan/MultiWanCard";
 import { ModeCard } from "../components/system/ModeCard";
 import { useRollbackConfirm } from "../components/rollback";
+import { UciChangeList } from "../components/system/UciChangeList";
 import { useLabs } from "../hooks/useLabs";
 
 const PROTO = ["dhcp", "static", "pppoe"] as const;
@@ -70,6 +71,8 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   const uci = (option: string) => `network.${cfg?.iface ?? "wan"}.${option}`;
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [plan, setPlan] = useState<WANPlan>();
   const [error, setError] = useState(false);
   const [publicIp, setPublicIp] = useState<PublicIP>();
   const [checking, setChecking] = useState(false);
@@ -99,10 +102,28 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   useEffect(() => { void checkPublic(false, true); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   const protoLabel = (p: string) => t(PROTO_KEY[p] ?? p);
 
+  // Pressing Save on the uplink form is the one place in the panel where the
+  // next thing that happens can be the house losing the internet, and until
+  // now the only way to know what it was about to write was to know the
+  // module. So Save asks first, and what comes back is the plan the save
+  // itself builds - not a second reading of the form (#1351).
+  const review = async () => {
+    setPlanning(true);
+    try {
+      setPlan(await api.wanPlan(form));
+    } catch (e) {
+      // The same refusal the save would give, before anything is written.
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setPlanning(false);
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
       const res = await api.setWanConfig(form, true);
+      setPlan(undefined);
       if (res.confirm) {
         rc.arm(res.confirm);
         setEditOpen(false);
@@ -230,7 +251,7 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
             <Button variant="ghost" onClick={() => { setForm(cfg ?? { proto: "dhcp" }); setEditOpen(false); }}>
               {t("common.cancel")}
             </Button>
-            <Button onClick={save} loading={saving}>{t("lan.save")}</Button>
+            <Button onClick={review} loading={planning}>{t("lan.save")}</Button>
           </>
         }
       >
@@ -271,6 +292,39 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
           <p className="text-caption text-muted">{t("wan.emptyClears")}</p>
           {cfg?.proto === "pppoe" && <p className="text-caption text-muted">{t("wan.passwordHidden")}</p>}
         </div>
+      </Modal>
+
+      {/* Lo que el guardado escribiria, opcion a opcion, antes de escribirlo.
+          Se lee con la misma lista que el aviso de cambios de otra sesion
+          porque es la misma pregunta mirando al otro lado (#1351). */}
+      <Modal
+        open={plan !== undefined}
+        onClose={() => setPlan(undefined)}
+        title={t("wan.planTitle")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPlan(undefined)}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={save} loading={saving}>{t("wan.planApply")}</Button>
+          </>
+        }
+      >
+        {plan && plan.changes.length === 0 ? (
+          // Nada que escribir, y decirlo evita el otro final: un apply que
+          // recarga la red para dejarla como estaba.
+          <p className="text-small text-muted">{t("wan.planEmpty")}</p>
+        ) : (
+          <>
+            <p className="text-small text-muted mb-3">{t("wan.planHint")}</p>
+            <UciChangeList changes={plan?.changes ?? []} />
+            {plan && plan.reloads.length > 0 && (
+              <p className="mt-3 text-caption text-warn">
+                {t("wan.planReloads", { services: plan.reloads.join(", ") })}
+              </p>
+            )}
+          </>
+        )}
       </Modal>
 
       {/* Dual WAN is stable now, not a lab: the card shows whenever this

@@ -148,6 +148,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/version", s.requireAuth(s.handleVersion))
 	s.mux.HandleFunc("GET /api/wan", s.requireAuth(s.handleWan))
 	s.mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.handleWanConfigGet))
+	s.mux.HandleFunc("POST /api/wan/plan", s.requireAuth(s.handleWanPlanPost))
 	s.mux.HandleFunc("POST /api/wan/config", s.requireAuth(s.oneApplyAtATime(s.handleWanConfigPost)))
 	s.mux.HandleFunc("POST /api/wan/public-ip", s.requireAuth(s.handleWanPublicIP))
 	s.mux.HandleFunc("GET /api/multiwan", s.requireAuth(s.handleMultiWanGet))
@@ -1123,6 +1124,26 @@ func (s *Server) handleMultiWanPrimary(w http.ResponseWriter, r *http.Request) {
 // installed, what it is doing with them. Read-only.
 func (s *Server) handleMultiWanGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeMultiWAN())
+}
+
+// handleWanPlanPost says what saving the form in the body would write,
+// without writing it (#1351). It is not behind oneApplyAtATime on purpose:
+// asking is not applying, and a preview that queues behind a running change
+// is a preview nobody waits for.
+func (s *Server) handleWanPlanPost(w http.ResponseWriter, r *http.Request) {
+	var cfg modules.WANConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	plan, err := modules.PlanWANConfig(cfg)
+	if err != nil {
+		// The same refusal the save would give, before anything is written:
+		// a form that cannot be applied has no plan to show.
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, plan)
 }
 
 func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {

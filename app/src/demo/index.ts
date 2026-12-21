@@ -279,6 +279,33 @@ export const demoApi: typeof api = {
       },
     };
   },
+  // El plan de la demo se construye contra la misma conexión que devuelve
+  // wanConfig: DHCP sobre "wan" con MTU 1500. Así la vista previa enseña lo
+  // que enseñaría de verdad - lo que cambia y nada más - en vez de una lista
+  // inventada que siempre dice lo mismo (#1351).
+  wanPlan: async (cfg) => {
+    await wait(200, 400);
+    const current: Record<string, string> = { proto: "dhcp", mtu: "1500" };
+    const typed: Record<string, string | undefined> = {
+      proto: cfg.proto, ipaddr: cfg.ipaddr, netmask: cfg.netmask, gateway: cfg.gateway,
+      dns: cfg.dns, mtu: cfg.mtu, username: cfg.username, password: cfg.password,
+    };
+    const changes: import("../types").UCIChange[] = [];
+    for (const [option, value] of Object.entries(typed)) {
+      const now = current[option] ?? "";
+      if ((value ?? "") === now) continue;
+      const secret = option === "password";
+      if (!value) {
+        if (now) changes.push({ config: "network", section: "wan", option, action: "delete", current: now, section_type: "interface" });
+        continue;
+      }
+      changes.push({
+        config: "network", section: "wan", option, action: "set", section_type: "interface",
+        ...(secret ? { secret: true } : { staged: value, ...(now ? { current: now } : {}) }),
+      });
+    }
+    return { changes, reloads: changes.length ? ["network"] : [] };
+  },
   setWanConfig: async (cfg) => { await wait(300, 600); return cfg; },
   wireless: () => get(state.wireless),
   leases: () => get(D.demoLeases),
