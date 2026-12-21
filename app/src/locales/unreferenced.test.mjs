@@ -31,40 +31,23 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import es from "./es.ts";
-import { filesUnder, leafKeys, localesDir, panelSources, PLURAL_SUFFIXES, repoRoot } from "./shared.mjs";
+import {
+  leafKeys,
+  literalKeys,
+  localesDir,
+  sourceText,
+  templateAffixes,
+  withoutPluralSuffix,
+} from "./shared.mjs";
 
 const baselinePath = join(localesDir, "unreferenced-baseline.txt");
 
-const sources = panelSources();
-const panelCode = sources.map((f) => readFileSync(f, "utf8")).join("\n");
-
-/** El servidor reparte claves suyas: el catalogo de paquetes opcionales lleva
- *  un i18n_key que el asistente traduce. Solo cuentan esos literales y no
- *  cualquier cadena con puntos de Go, que casi siempre es una ruta uci
- *  ("network.wan.proto") indistinguible de una clave. */
-const goCode = filesUnder(join(repoRoot, "internal"), (p) => p.endsWith(".go"))
-  .map((f) => readFileSync(f, "utf8"))
-  .join("\n");
-
-const literals = new Set();
-for (const m of panelCode.matchAll(/["'`]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)["'`]/g)) literals.add(m[1]);
-for (const m of goCode.matchAll(/I18nKey:\s*"([a-zA-Z0-9_.]+)"/g)) literals.add(m[1]);
-
-const prefixes = new Set();
-const suffixes = new Set();
-for (const m of panelCode.matchAll(/`([a-zA-Z0-9_.]*)\$\{[^}]*\}([a-zA-Z0-9_.]*)`/g)) {
-  if (m[1].includes(".")) prefixes.add(m[1]);
-  if (m[2].includes(".")) suffixes.add(m[2]);
-}
-// Una cadena que acaba en punto solo se escribe para pegarle algo detras.
-for (const m of panelCode.matchAll(/["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\.)["']/g)) prefixes.add(m[1]);
-
-function withoutPluralSuffix(key) {
-  for (const suffix of PLURAL_SUFFIXES.filter(Boolean)) {
-    if (key.endsWith(suffix)) return key.slice(0, -suffix.length);
-  }
-  return key;
-}
+// El barrido del fuente vive en shared.mjs: templated.test.mjs (#1385) mira
+// las mismas plantillas desde el otro lado y dos copias de estas regex es como
+// una se corrige y la otra se queda atras.
+const { sources, panel: panelCode, go: goCode } = sourceText();
+const literals = literalKeys(panelCode, goCode);
+const { prefixes, suffixes } = templateAffixes(panelCode);
 
 function hasReader(key) {
   const plain = withoutPluralSuffix(key);
