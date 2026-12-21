@@ -1,6 +1,7 @@
 import { useState, type InputHTMLAttributes, type SelectHTMLAttributes } from "react";
 import { ChevronDown, Eye, EyeOff, type LucideIcon } from "lucide-react";
 import { HelpTip } from "./HelpTip";
+import { UciPath } from "./UciPath";
 
 /**
  * Input (design-rev2 §4) — estilo "filled": fondo fill, borde transparente en
@@ -83,13 +84,15 @@ export function Select({ className = "", children, ...rest }: SelectHTMLAttribut
 }
 
 /** Field §4: label caption muted + control + ayuda/error debajo en caption. */
-export function Field({ label, hint, error, help, helpTitle, mono, icon, children, inputProps }: {
+export function Field({ label, hint, error, help, helpTitle, uciPath, mono, icon, children, inputProps }: {
   label: string;
   hint?: string;
   error?: string;
   /** clave de ayuda larga (help.*) o texto directo con helpTitle */
   help?: string;
   helpTitle?: string;
+  /** clave UCI que escribe este campo, en monospace al final de la etiqueta (#1335) */
+  uciPath?: string;
   mono?: boolean;
   icon?: LucideIcon;
   children?: React.ReactNode;
@@ -100,6 +103,7 @@ export function Field({ label, hint, error, help, helpTitle, mono, icon, childre
       <span className="mb-1.5 flex items-center gap-1 text-caption font-medium text-muted">
         {label}
         {help && helpTitle && <HelpTip title={helpTitle} body={help} />}
+        {uciPath && <span className="ml-auto pl-2"><UciPath path={uciPath} /></span>}
       </span>
       {children ?? <Input mono={mono} icon={icon} error={!!error} {...inputProps} />}
       {error

@@ -257,6 +257,8 @@ export default {
   },
   common: {
     edit: "Editar",
+    copied: "Copiado",
+    uciPathTitle: "Copiar «uci get {{path}}» para comprobarlo por SSH",
     loading: "Cargando…",
     movedTitle: "El panel se ha movido de dirección",
     movedBodyPort: "Estás en la dirección nueva del panel. Sin confirmar en {{seconds}} s, vuelve solo a la dirección anterior.",
@@ -326,7 +328,7 @@ export default {
   },
   wwan: {
     title: "WAN por USB",
-    hint: "Conecta el móvil por USB y activa el uso compartido de datos, o enchufa un adaptador USB Ethernet. La interfaz aparece aquí; darle uso crea una red DHCP en la zona wan con métrica 20, para que un WAN por cable siga teniendo prioridad.",
+    hint: "Conecta el móvil por USB con el uso compartido de datos activado, o enchufa un adaptador USB Ethernet: la interfaz aparece aquí.",
     up: "enlace",
     down: "sin enlace",
     usedAs: "en {{section}}",
@@ -453,7 +455,7 @@ export default {
     acmeStaging: "probar sin gastar cuota",
     acmeIssue: "Emitir certificado",
     acmeWorking: "Emitiendo...",
-    acmeHint: "Con HTTP-01, el nombre tiene que apuntar ya a este router y el puerto 80 estar accesible desde fuera: el reto se sirve ahí. Con DNS-01 no hace falta abrir nada, pero el proveedor tiene que estar en la lista dnsapi de acme.sh y las credenciales se guardan en /etc/config/acme (solo root). Se emite para el nombre, no para la IP, así que la URL pasa a ser https://ese-nombre.",
+    acmeHint: "Se emite para el nombre, no para la IP: la URL del panel pasa a ser https://ese-nombre.",
     acmeStarted: "Emisión lanzada. Tarda entre segundos y un par de minutos; esta página la sigue sola.",
     acmeIssued: "Certificado emitido y ya servido por el panel. Recarga si el navegador aún muestra el anterior.",
     acmeTimeout: "Tres minutos sin certificado. Mira el log del sistema (filtro acme) y comprueba que el nombre resuelve a este router y que el 80 llega desde fuera.",
@@ -783,6 +785,18 @@ export default {
     },
   },
   help: {
+    speedtest: {
+      title: "Cómo se mide",
+      body: "La bajada usa ocho flujos en paralelo, así que sigue a la línea. La subida la cifra la CPU del equipo y en equipos modestos se queda corta: tómala como un mínimo. Un test desde un PC o un móvil puede dar más, porque abre más conexiones y no pasa por esa CPU.",
+    },
+    acme: {
+      title: "HTTP-01 y DNS-01",
+      body: "Con HTTP-01 el nombre tiene que apuntar ya a este router y el puerto 80 estar accesible desde fuera: el reto se sirve ahí. Con DNS-01 no hace falta abrir nada, pero el proveedor tiene que estar en la lista dnsapi de acme.sh y las credenciales se guardan en /etc/config/acme, solo legible por root.",
+    },
+    snmp: {
+      title: "VLAN por SNMP",
+      body: "Lee las VLAN de un switch gestionado por el MIB estándar Q-BRIDGE. Escribir solo se habilita tras comprobar que el switch acepta SET: el panel cambia la membresía de VLAN existentes, con lectura de verificación y vuelta atrás, y nunca crea ni borra VLAN por SNMP.",
+    },
     wwan: {
       title: "WAN por USB",
       body: "Un móvil compartiendo datos por USB se comporta como un WAN normal: DHCP, NAT y su ruta por defecto. La métrica 20 lo deja por detrás del WAN principal, así que al desenchufar no se pierde nada. Los módems LTE con qmi (uqmi) o mbim (umbim) se configuran con su APN; los serie, con comgt sobre /dev/ttyUSB*.",
@@ -1815,7 +1829,7 @@ export default {
     renameTitle: "Nombre del usuario",
     showQr: "Ver QR",
     keylessTitle: "Sin clave guardada",
-    keylessBody: "Este usuario se creó antes de que el panel guardara su clave, así que el QR no se puede volver a pintar igual. Genera claves nuevas y escanea el QR que saldrá: el equipo anterior dejará de conectar hasta que importe el perfil nuevo.",
+    keylessBody: "Este usuario se creó antes de que el panel guardara su clave, así que el QR no se puede repintar. Con claves nuevas, el equipo anterior deja de conectar hasta que importe el perfil.",
     rotate: "Generar claves nuevas",
     rotated: "Claves nuevas generadas. Escanea el QR.",
     generateQr: "Generar claves y QR",
@@ -1981,7 +1995,7 @@ export default {
     revokeConsequence: "Ese cliente dejará de poder conectarse a la VPN.",
     revokeConfirm: "Revocar cliente",
     ddnsWarnTitle: "Tu IP pública puede cambiar",
-    ddnsWarnBody: "Las configs de cliente llevan ahora tu IP actual ({{ip}}) como dirección de conexión. Si tu proveedor te cambia la IP, dejarán de funcionar desde fuera. Define un dominio estable (DDNS de este router o externo) y las configs nuevas lo usarán.",
+    ddnsWarnBody: "Las configs llevan tu IP actual ({{ip}}) como dirección: dejarán de funcionar cuando el proveedor te la cambie. Con un dominio estable, las configs nuevas lo usan.",
     ddnsSuggest: "Dominios DDNS de este router:",
     ddnsPick: "Elegir dominio detectado…",
     publicHostLabel: "Dominio público (DDNS)",
@@ -2449,7 +2463,6 @@ export default {
   ports: {
     snmp: {
       title: "Switch de terceros (SNMP)",
-      help: "Lee las VLAN de un switch gestionado por el MIB estándar Q-BRIDGE. Escribir solo se habilita tras comprobar que el switch acepta SET: el panel cambia la membresía de VLANs existentes, con lectura de verificación y vuelta atrás, y nunca crea ni borra VLANs por SNMP.",
       host: "Dirección del switch",
       community: "Comunidad SNMP",
       communityStored: "Guardada: déjalo vacío para conservarla",
@@ -2597,7 +2610,6 @@ export default {
     ingress: "Entrada",
     egress: "Salida",
     isoTitle: "Aislamiento de bocas",
-    isoDesc: "Una boca aislada solo puede hablar con bocas NO aisladas: dos clientes aislados no se ven entre sí, aunque estén en la misma VLAN. Útil en redes de clientes (oficinas compartidas, habitaciones) para cortar el tráfico cliente a cliente.",
     isoUnsupported: "Este dispositivo no soporta el aislamiento de bocas (el kernel no expone brport/isolated).",
     isoEmpty: "No hay bocas aisladas. Añade una para cortar el tráfico cliente a cliente.",
     isoActive: "aislada",
@@ -3240,7 +3252,7 @@ export default {
     speedDownloading: "Midiendo la bajada…",
     speedUploading: "Midiendo la subida…",
     speedPing: "Latencia",
-    speedNote: "Medido desde el {{machine}} contra speed.cloudflare.com: es la velocidad de tu línea, no la del WiFi del móvil con el que abres el panel. La bajada usa ocho flujos en paralelo, así que sigue a la línea. La subida va cifrada por la CPU del {{machine}} y en equipos modestos se queda por debajo: tómala como un mínimo. Un test en un PC o un móvil puede dar más, porque usa más conexiones y no pasa por esa CPU.",
+    speedNote: "Medido desde el {{machine}} contra speed.cloudflare.com: es la velocidad de la línea, no la del WiFi del móvil con el que abres el panel.",
     speedIdle: "Sin medir todavía. El test tarda unos 20 s y consume datos.",
     speedHistory: "Historial de velocidad",
     speedHistoryPeak: "Máximo {{peak}} Mbps",
@@ -4089,7 +4101,7 @@ export default {
     relSec: "hace {{n}} s",
     relMin: "hace {{n}} min",
     relHour: "hace {{n}} h",
-    standaloneNotice: "Se ha detectado un agente netpulse independiente instalado aparte. Es incompatible con NetGrip (que ya lleva el agente integrado), así que se ha sustituido: la configuración se ha conservado y el agente externo se ha retirado.",
+    standaloneNotice: "Había un agente netpulse suelto, incompatible con el que NetGrip ya lleva dentro: se ha retirado conservando su configuración.",
   },
   mqtt: {
     title: "Integración MQTT",

@@ -257,6 +257,8 @@ export default {
   },
   common: {
     edit: "Edit",
+    copied: "Copied",
+    uciPathTitle: "Copy «uci get {{path}}» to check it over SSH",
     loading: "Loading…",
     movedTitle: "The panel has moved",
     movedBodyPort: "You are on the panel's new address. Without a confirmation in {{seconds}} s it goes back to the previous address on its own.",
@@ -326,7 +328,7 @@ export default {
   },
   wwan: {
     title: "WAN over USB",
-    hint: "Connect the phone by USB and turn on tethering, or plug a USB Ethernet adapter. The interface shows up here; using it creates a DHCP network in the wan zone with metric 20, so a wired WAN keeps priority.",
+    hint: "Connect the phone by USB with tethering on, or plug in a USB Ethernet adapter: the interface shows up here.",
     up: "link",
     down: "no link",
     usedAs: "in {{section}}",
@@ -453,7 +455,7 @@ export default {
     acmeStaging: "test without quota",
     acmeIssue: "Issue certificate",
     acmeWorking: "Issuing...",
-    acmeHint: "With HTTP-01 the name must already point at this router and port 80 must be reachable from outside: the challenge is served there. With DNS-01 nothing needs opening, but the provider must be in the dnsapi list of acme.sh and the credentials are stored in /etc/config/acme (root only). It is issued for the name, not the IP, so the panel URL becomes https://that-name.",
+    acmeHint: "It is issued for the name, not the IP: the panel URL becomes https://that-name.",
     acmeStarted: "Issuance started. It takes seconds to a couple of minutes; this page follows it on its own.",
     acmeIssued: "Certificate issued and served by the panel. Reload if the browser still shows the old one.",
     acmeTimeout: "Three minutes with no certificate. Check the system log (acme tag) and that the name resolves to this router and port 80 arrives from outside.",
@@ -783,6 +785,18 @@ export default {
     },
   },
   help: {
+    speedtest: {
+      title: "How it is measured",
+      body: "Download uses eight parallel streams, so it follows the line. Upload is encrypted by the box's CPU and on modest hardware falls short: read it as a minimum. A test from a PC or a phone can read higher, because it opens more connections and does not go through that CPU.",
+    },
+    acme: {
+      title: "HTTP-01 and DNS-01",
+      body: "With HTTP-01 the name must already point at this router and port 80 must be reachable from outside: the challenge is served there. With DNS-01 nothing needs opening, but the provider must be in the dnsapi list of acme.sh and the credentials are stored in /etc/config/acme, readable by root only.",
+    },
+    snmp: {
+      title: "VLANs over SNMP",
+      body: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, and never creates or removes VLANs over SNMP.",
+    },
     wwan: {
       title: "WAN over USB",
       body: "A phone tethering over USB behaves like a normal WAN: DHCP, NAT and its default route. Metric 20 puts it behind the main WAN, so unplugging it loses nothing. LTE modems with qmi (uqmi) or mbim (umbim) are configured with their APN; serial ones with comgt over /dev/ttyUSB*.",
@@ -1816,7 +1830,7 @@ export default {
     renameTitle: "User name",
     showQr: "Show QR",
     keylessTitle: "No stored key",
-    keylessBody: "This user was created before the panel stored its key, so the QR cannot be drawn again as it was. Generate new keys and scan the new QR: the previous device stops connecting until it imports the new profile.",
+    keylessBody: "This user was created before the panel stored its key, so the QR cannot be redrawn. With new keys, the previous device stops connecting until it imports the new profile.",
     rotate: "Generate new keys",
     rotated: "New keys generated. Scan the QR.",
     generateQr: "Generate keys and QR",
@@ -1983,7 +1997,7 @@ export default {
     revokeConsequence: "That client will no longer be able to connect to the VPN.",
     revokeConfirm: "Revoke client",
     ddnsWarnTitle: "Your public IP can change",
-    ddnsWarnBody: "Client configs currently embed your current address ({{ip}}) as the endpoint. When your provider changes it, they stop working from outside. Set a stable domain (DDNS from this router or external) and new configs will use it.",
+    ddnsWarnBody: "Configs embed your current address ({{ip}}): they stop working once your provider changes it. With a stable domain, new configs use that instead.",
     ddnsSuggest: "DDNS domains on this router:",
     ddnsPick: "Pick a detected domain…",
     publicHostLabel: "Public domain (DDNS)",
@@ -2451,7 +2465,6 @@ export default {
   ports: {
     snmp: {
       title: "Third-party switch (SNMP)",
-      help: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, and never creates or removes VLANs over SNMP.",
       host: "Switch address",
       community: "SNMP community",
       communityStored: "Stored: leave it empty to keep it",
@@ -2599,7 +2612,6 @@ export default {
     ingress: "Ingress",
     egress: "Egress",
     isoTitle: "Port isolation",
-    isoDesc: "An isolated port can only talk to NON-isolated ports: two isolated clients cannot see each other, even on the same VLAN. Handy on client networks (shared offices, hotel rooms) to cut client-to-client traffic.",
     isoUnsupported: "This device does not support port isolation (the kernel has no brport/isolated).",
     isoEmpty: "No isolated ports. Add one to cut client-to-client traffic.",
     isoActive: "isolated",
@@ -3242,7 +3254,7 @@ export default {
     speedDownloading: "Measuring download…",
     speedUploading: "Measuring upload…",
     speedPing: "Latency",
-    speedNote: "Measured from the {{machine}} against speed.cloudflare.com: this is your line, not the Wi-Fi of the phone you are using. Download uses eight parallel streams, so it follows the line. Upload is encrypted by the {{machine}} CPU and on modest boxes stays below it: read it as a minimum. A test on a PC or a phone can read higher, because it uses more connections and does not go through that CPU.",
+    speedNote: "Measured from the {{machine}} against speed.cloudflare.com: this is the line, not the Wi-Fi of the phone you are reading it on.",
     speedIdle: "Not measured yet. The test takes about 20 s and uses data.",
     speedHistory: "Speed history",
     speedHistoryPeak: "Peak {{peak}} Mbps",
@@ -4091,7 +4103,7 @@ export default {
     relSec: "{{n}} s ago",
     relMin: "{{n}} min ago",
     relHour: "{{n}} h ago",
-    standaloneNotice: "A separate standalone netpulse agent was detected. It is incompatible with NetGrip (which embeds its own agent), so it has been replaced: the configuration was kept and the external agent was removed.",
+    standaloneNotice: "A standalone netpulse agent was installed alongside the one NetGrip embeds: it has been removed, keeping its configuration.",
   },
   mqtt: {
     title: "MQTT integration",
