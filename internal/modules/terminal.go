@@ -1,38 +1,49 @@
 package modules
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 )
 
 // Web terminal (#1106). The panel can hand out a root shell through ttyd,
-// but only behind the panel's own session: ttyd binds to 127.0.0.1 with
-// random credentials the browser never sees, and every request is proxied by
-// the panel after requireAuth.
+// but only behind the panel's own session: ttyd listens on a unix socket in a
+// directory only root can enter, and every request is proxied by the panel
+// after requireAuth.
+//
+// It used to listen on 127.0.0.1 with random credentials passed as -c
+// user:pass. The credentials were the right idea and argv undid it: anything
+// on the router can read /proc/<pid>/cmdline, which is world readable, so an
+// unprivileged process or a script in any package could read them and open a
+// root shell through the local ttyd (#1333). A socket in a 0700 directory
+// needs no secret: the only accounts that can connect are the ones that
+// already have a shell.
 //
 // The process is a child of the panel, not a procd service: closing the panel
 // closes the shell, which is the property that makes this defensible. A crash
 // of the panel leaves no orphan shell listening.
 var (
-	terminalBin  = "ttyd"
-	terminalPort = 7681
+	terminalBin = "ttyd"
+	// terminalSocketDir holds the socket and is what actually keeps other
+	// local processes out: ttyd creates the socket 0660 root:root (measured
+	// on OpenWrt 25.12.5, ttyd 1.7.7), and a 0700 directory settles it
+	// without depending on the socket's own mode or on a race to chmod it.
+	// A var so tests can point it at a temp dir.
+	terminalSocketDir = "/var/run/netgrip-terminal"
 	// terminalStatePath is a var so tests can point it at a temp dir.
 	terminalStatePath = "/etc/netgrip/terminal.json"
 )
 
+func terminalSocket() string { return filepath.Join(terminalSocketDir, "ttyd.sock") }
+
 type terminalState struct {
-	User  string `json:"user"`
-	Pass  string `json:"pass"`
-	PID   int    `json:"pid"`
-	Port  int    `json:"port"`
-	Since int64  `json:"since"`
+	Socket string `json:"socket"`
+	PID    int    `json:"pid"`
+	Since  int64  `json:"since"`
 }
 
 // TerminalProbe is the API view.
@@ -40,23 +51,12 @@ type TerminalProbe struct {
 	// Available is false when the ttyd package is not installed.
 	Available bool `json:"available"`
 	Running   bool `json:"running"`
-	Port      int  `json:"port,omitempty"`
 }
 
 var (
 	terminalMu  sync.Mutex
 	terminalCmd *exec.Cmd
 )
-
-// terminalCredentials returns a random user and password for the local ttyd.
-// The browser never sees them: the panel injects them in the proxied request.
-func terminalCredentials() (user, pass string, err error) {
-	raw := make([]byte, 16)
-	if _, err := rand.Read(raw); err != nil {
-		return "", "", err
-	}
-	return "panel", hex.EncodeToString(raw), nil
-}
 
 // terminalAvailable reports whether ttyd is on PATH.
 func terminalAvailable() bool {
@@ -72,49 +72,47 @@ func ProbeTerminal() TerminalProbe {
 	terminalMu.Unlock()
 	if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
 		probe.Running = true
-		probe.Port = terminalPort
 	}
 	return probe
 }
 
-// startTerminal launches ttyd bound to loopback with a base path, so the
-// proxy can mount it under /terminal/.
+// startTerminal launches ttyd on a unix socket with a base path, so the proxy
+// can mount it under /terminal/.
 func startTerminal() error {
-	user, pass, err := terminalCredentials()
-	if err != nil {
-		return err
+	sock := terminalSocket()
+	// The directory is the access control, so it is made before ttyd runs
+	// and its mode is set explicitly: MkdirAll goes through the umask, and a
+	// 0755 directory would leave the socket's own 0660 as the only barrier.
+	if err := os.MkdirAll(terminalSocketDir, 0o700); err != nil {
+		return fmt.Errorf("terminal socket directory: %w", err)
 	}
-	// Fail early when the port is taken: ttyd would exit a second later and
-	// the panel would report a shell that never listened.
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", terminalPort))
-	if err != nil {
-		return fmt.Errorf("terminal port %d is busy: %w", terminalPort, err)
+	if err := os.Chmod(terminalSocketDir, 0o700); err != nil {
+		return fmt.Errorf("terminal socket directory mode: %w", err)
 	}
-	_ = ln.Close()
+	// A socket left behind by a killed ttyd stops the next one from binding.
+	_ = os.Remove(sock)
 
 	cmd := exec.Command(terminalBin,
-		"-i", "127.0.0.1",
-		"-p", fmt.Sprint(terminalPort),
+		"-i", sock,
 		"-b", "/terminal/",
-		"-c", user+":"+pass,
 		"-W",
 		"/bin/login",
 	)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start ttyd: %w", err)
 	}
-	// Give ttyd a moment to bind; if it died, say so instead of pretending.
-	// ProcessState is only filled in by Wait, so the wait has to be running
-	// already: reading it after a bare Sleep was always nil and this check
-	// never fired.
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	select {
-	case err := <-exited:
-		return fmt.Errorf("ttyd exited right after starting: %v", err)
-	case <-time.After(400 * time.Millisecond):
+	// Reaped from the start, so ProcessState is set the moment it dies and
+	// both the wait below and ProbeTerminal see a dead shell as dead.
+	gone := make(chan error, 1)
+	go func() { gone <- cmd.Wait() }()
+	// Wait for the socket rather than for a fixed delay: the answer to "is
+	// there a shell listening" is the socket being there, and an old ttyd
+	// without unix socket support exits instead of creating it.
+	if err := waitForSocket(gone, sock, 3*time.Second); err != nil {
+		_ = cmd.Process.Kill()
+		return err
 	}
-	state := terminalState{User: user, Pass: pass, PID: cmd.Process.Pid, Port: terminalPort, Since: time.Now().Unix()}
+	state := terminalState{Socket: sock, PID: cmd.Process.Pid, Since: time.Now().Unix()}
 	if data, err := json.MarshalIndent(state, "", "  "); err == nil {
 		_ = writeFileAtomic(terminalStatePath, data)
 	}
@@ -122,6 +120,24 @@ func startTerminal() error {
 	terminalCmd = cmd
 	terminalMu.Unlock()
 	return nil
+}
+
+// waitForSocket returns once ttyd has created its socket, or with the reason
+// it never will: it died, or it is still not there when the time is up.
+func waitForSocket(gone <-chan error, sock string, timeout time.Duration) error {
+	deadline := time.After(timeout)
+	for {
+		if fi, err := os.Stat(sock); err == nil && fi.Mode()&os.ModeSocket != 0 {
+			return nil
+		}
+		select {
+		case err := <-gone:
+			return fmt.Errorf("ttyd exited right after starting (%v): it may be too old for -i <socket>", err)
+		case <-deadline:
+			return fmt.Errorf("ttyd did not create %s", sock)
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 }
 
 func stopTerminal() {
@@ -132,6 +148,7 @@ func stopTerminal() {
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
+	_ = os.Remove(terminalSocket())
 	_ = os.Remove(terminalStatePath)
 }
 
@@ -158,24 +175,26 @@ func SetTerminal(enable bool) (TerminalProbe, error) {
 	return ProbeTerminal(), nil
 }
 
-// TerminalProxyTarget is where the panel proxies /terminal/: loopback and the
-// fixed port, never the LAN.
-func TerminalProxyTarget() (host string, user, pass string) {
+// TerminalProxyTarget is the unix socket the panel proxies /terminal/ to, or
+// "" when no shell is running. There is no host and no port: nothing listens
+// on TCP, so nothing on the network can reach the shell without going
+// through the panel's own session.
+func TerminalProxyTarget() string {
 	terminalMu.Lock()
 	cmd := terminalCmd
 	terminalMu.Unlock()
 	if cmd == nil {
-		return "", "", ""
+		return ""
 	}
 	data, err := os.ReadFile(terminalStatePath)
 	if err != nil {
-		return "", "", ""
+		return ""
 	}
 	var st terminalState
 	if err := json.Unmarshal(data, &st); err != nil {
-		return "", "", ""
+		return ""
 	}
-	return fmt.Sprintf("127.0.0.1:%d", st.Port), st.User, st.Pass
+	return st.Socket
 }
 
 // StopTerminalOnExit is what the panel calls on shutdown so no shell outlives
