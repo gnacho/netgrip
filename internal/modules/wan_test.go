@@ -283,3 +283,79 @@ func TestTheVLANIsReadFromTheDeviceSection(t *testing.T) {
 		t.Fatal("the password is never read back to the browser")
 	}
 }
+
+// A field that holds an address was written exactly as typed: the server
+// checked that it was there, not that it was an address. One comma instead of
+// a dot reached UCI, got committed and reloaded the network (#1403).
+func TestAnAddressThatIsNotAnAddressIsRefused(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+	static := func(cfg WANConfig) WANConfig {
+		cfg.Proto = "static"
+		if cfg.IPAddr == "" {
+			cfg.IPAddr = "10.0.0.2"
+		}
+		if cfg.Netmask == "" {
+			cfg.Netmask = "255.255.255.0"
+		}
+		return cfg
+	}
+
+	for _, bad := range []string{"192.168.1,1", "192.168.1", "192.168.1.300", "0.0.0.0",
+		"224.0.0.1", "2001:db8::1", "10.0.0.2/24", " 10.0.0.2"} {
+		if err := validateWANConfig("wan", static(WANConfig{IPAddr: bad}), sections); err == nil {
+			t.Errorf("address %q was accepted", bad)
+		}
+	}
+	for _, bad := range []string{"255.0.255.0", "255.255.255.256", "0.0.0.0", "veinticuatro", "/24"} {
+		if err := validateWANConfig("wan", static(WANConfig{Netmask: bad}), sections); err == nil {
+			t.Errorf("netmask %q was accepted", bad)
+		}
+	}
+	if err := validateWANConfig("wan", static(WANConfig{Gateway: "10.0.0,1"}), sections); err == nil {
+		t.Error("a gateway with a comma in it was accepted")
+	}
+
+	// And the shapes that are right stay right, including the two ends of
+	// the mask range and a gateway left empty on purpose.
+	for _, mask := range []string{"255.255.255.0", "255.255.255.252", "255.0.0.0", "255.255.255.255"} {
+		if err := validateWANConfig("wan", static(WANConfig{Netmask: mask}), sections); err != nil {
+			t.Errorf("netmask %q was refused: %v", mask, err)
+		}
+	}
+	if err := validateWANConfig("wan", static(WANConfig{Gateway: "10.0.0.1"}), sections); err != nil {
+		t.Errorf("a complete static config was refused: %v", err)
+	}
+}
+
+// The DNS box and the MTU box belong to every proto, so a typo in them is
+// written just the same on a DHCP uplink, where there is no address to check.
+func TestTheDNSAndMTUBoxesAreCheckedOnEveryProto(t *testing.T) {
+	sections := wanSectionsFrom(t, taggedPPPoEWAN)
+
+	// A comma between servers is the common way to write it and the one way
+	// netifd does not read it: the option is written and quietly ignored.
+	if err := validateWANConfig("wan", WANConfig{Proto: "dhcp", DNS: "1.1.1.1,9.9.9.9"}, sections); err == nil {
+		t.Error("a comma-separated DNS list was accepted")
+	}
+	for _, bad := range []string{"1.1.1.1 nueve", "ninguno", "1.1.1.1.1"} {
+		if err := validateWANConfig("wan", WANConfig{Proto: "dhcp", DNS: bad}, sections); err == nil {
+			t.Errorf("DNS %q was accepted", bad)
+		}
+	}
+	for _, ok := range []string{"", "1.1.1.1", "1.1.1.1 9.9.9.9", "2606:4700:4700::1111", "1.1.1.1 2606:4700:4700::1111"} {
+		if err := validateWANConfig("wan", WANConfig{Proto: "dhcp", DNS: ok}, sections); err != nil {
+			t.Errorf("DNS %q was refused: %v", ok, err)
+		}
+	}
+
+	for _, bad := range []string{"mil quinientos", "1500 ", "0", "68", "9217", "-1"} {
+		if err := validateWANConfig("wan", WANConfig{Proto: "pppoe", MTU: bad}, sections); err == nil {
+			t.Errorf("MTU %q was accepted", bad)
+		}
+	}
+	for _, ok := range []string{"", "576", "1492", "1500", "9000"} {
+		if err := validateWANConfig("wan", WANConfig{Proto: "pppoe", MTU: ok}, sections); err != nil {
+			t.Errorf("MTU %q was refused: %v", ok, err)
+		}
+	}
+}
