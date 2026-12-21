@@ -16,10 +16,8 @@ func TestWANHealthWatchable(t *testing.T) {
 		before modules.WANLink
 		want   bool
 	}{
-		{"healthy before is watchable", modules.WANLink{Up: true, Carries: true}, true},
+		{"up with an address before is watchable", modules.WANLink{Up: true}, true},
 		{"down before is not", modules.WANLink{}, false},
-		{"up but not carrying before is not", modules.WANLink{Up: true}, false},
-		{"still coming up before is not", modules.WANLink{Pending: true}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,7 +43,7 @@ func withLinkProbe(t *testing.T, links ...modules.WANLink) *int {
 	t.Helper()
 	calls := 0
 	old := probeWANLink
-	probeWANLink = func(string) modules.WANLink {
+	probeWANLink = func() modules.WANLink {
 		link := links[min(calls, len(links)-1)]
 		calls++
 		return link
@@ -57,7 +55,7 @@ func withLinkProbe(t *testing.T, links ...modules.WANLink) *int {
 func TestWatchWANHealthKeepsAHealthyLink(t *testing.T) {
 	s := &Server{}
 	id, reverts := armWatchedWindow(t, s)
-	withLinkProbe(t, modules.WANLink{Up: true, Carries: true, Gateway: "10.0.0.1"})
+	withLinkProbe(t, modules.WANLink{Up: true, Gateway: "10.0.0.1"})
 
 	s.watchWANHealth(id, "wan", time.Now().Add(time.Hour))
 
@@ -78,9 +76,9 @@ func TestWatchWANHealthWaitsForALateLink(t *testing.T) {
 	wanHealthPoll = time.Millisecond
 	t.Cleanup(func() { wanHealthPoll = old })
 	calls := withLinkProbe(t,
-		modules.WANLink{Pending: true},
-		modules.WANLink{Up: true},
-		modules.WANLink{Up: true, Carries: true, Gateway: "10.0.0.1"},
+		modules.WANLink{},
+		modules.WANLink{},
+		modules.WANLink{Up: true, Gateway: "10.0.0.1"},
 	)
 
 	s.watchWANHealth(id, "wan", time.Now().Add(time.Hour))
@@ -120,7 +118,7 @@ func TestWatchWANHealthStopsWhenTheWindowIsGone(t *testing.T) {
 	s := &Server{}
 	id, _ := armWatchedWindow(t, s)
 	s.keepConfirm(id)
-	calls := withLinkProbe(t, modules.WANLink{Up: true, Carries: true})
+	calls := withLinkProbe(t, modules.WANLink{Up: true})
 
 	s.watchWANHealth(id, "wan", time.Now().Add(time.Hour))
 
@@ -138,7 +136,7 @@ func TestWatchWANHealthDoesNotKeepSomebodyElsesWindow(t *testing.T) {
 	if id == other {
 		t.Fatal("the second arm reused the id, test proves nothing")
 	}
-	withLinkProbe(t, modules.WANLink{Up: true, Carries: true})
+	withLinkProbe(t, modules.WANLink{Up: true})
 
 	s.watchWANHealth(id, "wan", time.Now().Add(time.Hour))
 

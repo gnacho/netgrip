@@ -1141,7 +1141,7 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 	// Read the link BEFORE touching it: an uplink that was already down
 	// cannot be judged by staying down (#1330).
 	iface := req.Iface
-	before := modules.ProbeWANLink(iface)
+	before := modules.ProbeWANLink()
 	applied, err := modules.ApplyWANConfig(req.WANConfig)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -1154,7 +1154,9 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 		watch := wanHealthWatchable(before)
 		timeout := confirmTimeout
 		if watch {
-			timeout = wanConfirmTimeout
+			// The proto sets the pace, with a floor that leaves the operator
+			// time to read the dialog and press Keep.
+			timeout = max(wanConfirmTimeout, modules.WANHealthWindow(req.Proto))
 		}
 		id, expires := s.armConfirmSnapshots(snapshots, []string{"network"}, timeout)
 		if watch {
