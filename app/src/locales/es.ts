@@ -847,7 +847,7 @@ export default {
     },
     terminal: {
       title: "Terminal",
-      body: "Una shell de root servida por ttyd en 127.0.0.1 y proxada por el panel: solo entra quien tenga sesión aquí. Al cerrar el terminal o reiniciar el panel, el proceso muere.",
+      body: "Una shell de root servida por ttyd en un socket local que solo root puede abrir, y proxada por el panel: solo entra quien tenga sesión aquí. No escucha en ningún puerto. Al cerrar el terminal o reiniciar el panel, el proceso muere.",
     },
     dpiSites: {
       title: "Qué sitios se visitan",
