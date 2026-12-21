@@ -45,6 +45,9 @@ export function ThermalPage() {
 
   const current = samples.length ? samples[samples.length - 1] : undefined;
   const fanChips = probe.chips.filter((c) => c.fan);
+  // Stuck or faulty, never "stopped": a fan the controller turned off because
+  // the board is cool is the normal state of most routers (#1439).
+  const brokenFans = fanChips.filter((c) => c.fan?.state === "stuck" || c.fan?.state === "fault");
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,6 +104,17 @@ export function ThermalPage() {
           </div>
         )}
 
+        {brokenFans.length > 0 && (
+          <Banner tone="danger" className="mt-4">
+            {brokenFans.map((c) => (c.fan?.state === "fault"
+              ? t("thermal.fanFault", { chip: c.name })
+              : t("thermal.fanStuck", {
+                chip: c.name,
+                pct: Math.round(((c.fan?.pwm ?? 0) * 100) / (c.fan?.pwm_max || 255)),
+              }))).join(" ")}
+          </Banner>
+        )}
+
         {fanChips.length > 0 && (
           <div className="mt-4">
             <p className="text-small font-medium">{t("thermal.fans")}</p>
@@ -117,6 +131,14 @@ export function ThermalPage() {
                     </span>
                   )}
                   {c.fan?.enable !== undefined && <Pill tone="muted">{pwmLabel(t, c.fan.enable)}</Pill>}
+                  {/* #1439: a fan reading zero is normal on a cool board and
+                      alarming when a duty is written, so the verdict is shown
+                      instead of leaving the operator to compare two numbers. */}
+                  {c.fan?.state && (
+                    <Pill tone={c.fan.state === "ok" ? "ok" : c.fan.state === "stopped" ? "muted" : "danger"}>
+                      {t(`thermal.fanState.${c.fan.state}`)}
+                    </Pill>
+                  )}
                 </li>
               ))}
             </ul>

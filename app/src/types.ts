@@ -947,6 +947,19 @@ export interface CPUProbe {
   mem_procs?: CPUProc[];
   /** True until there are two samples to compare. */
   warming: boolean;
+  /** Present only when a fan controller is there and in trouble (#1439):
+   *  speed and duty live on the thermal page, this is the warning. */
+  fan?: FanAlert;
+}
+
+/** A fan that is stuck (duty written, nothing turning) or that the driver
+ *  itself reports as faulty. Absent on a healthy or stopped fan. */
+export interface FanAlert {
+  chip: string;
+  /** "stuck" or "fault". */
+  state: string;
+  rpm?: number;
+  pwm_pct?: number;
 }
 
 export interface NlbwUsage {

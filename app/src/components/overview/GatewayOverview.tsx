@@ -26,7 +26,7 @@ export function GatewayOverview(props: OverviewVariantProps) {
       <UplinkCard wan={wan} mode={mode} />
       <LiveTrafficCard />
       {/* CPU, memoria y almacenamiento comparten tarjeta (#601). */}
-      <ResourcesCard system={system} />
+      <ResourcesCard system={system} onNavigate={onNavigate} />
       {/* Las bocas usan el mismo modelo que el Resumen de AP (#602). */}
       <EthPortsCard ports={ethports} index={3} />
       <ClientsCard onNavigate={onNavigate} wireless={wireless} />

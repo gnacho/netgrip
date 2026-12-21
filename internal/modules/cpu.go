@@ -67,6 +67,11 @@ type CPUProbe struct {
 	// reading a healthy router as overheating.
 	TempC      *float64 `json:"temp_c,omitempty"`
 	TempSource string   `json:"temp_source,omitempty"`
+	// Fan is present only when a fan controller is both present and in
+	// trouble (#1439). A board without one, and a board whose fan is fine,
+	// send nothing at all, which is why the card is unchanged for almost
+	// everybody.
+	Fan *FanAlert `json:"fan,omitempty"`
 	// Procs: the heaviest processes since the previous poll.
 	Procs []CPUProc `json:"procs"`
 	// MemProcs: the processes holding the most resident memory, regardless
@@ -295,6 +300,7 @@ func ProbeCPU() *CPUProbe {
 	}
 	p.Governor = readString("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
 	p.TempC, p.TempSource = cpuTemp()
+	p.Fan = fanAlert()
 
 	now := time.Now()
 	cores := readCPUTimes()

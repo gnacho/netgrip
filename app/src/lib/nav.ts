@@ -75,13 +75,16 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
   },
   {
     group: "nav.group.system",
-    items: [{ page: "diagnostics" }, { page: "storage" }, { page: "fleet" }, { page: "system" }],
+    items: [{ page: "diagnostics" }, { page: "thermal" }, { page: "storage" }, { page: "fleet" }, { page: "system" }],
   },
 ];
 
 /** Pages that exist and have a route but stay out of the menu until their
- *  interface is polished (#1174). They are not deep-linkable by design. */
-export const OFF_MENU_PAGES: Page[] = ["processes", "startup", "terminal", "certificate", "thermal"];
+ *  interface is polished (#1174). They are not deep-linkable by design.
+ *
+ *  Thermal left this list in #1439: a page nothing can open is a page nobody
+ *  has, and the fan warning on the overview has to lead somewhere. */
+export const OFF_MENU_PAGES: Page[] = ["processes", "startup", "terminal", "certificate"];
 
 /** Pages no longer in the menu that live inside another one: opening their
  *  hash opens the container and scrolls to the block (#628). The mapping

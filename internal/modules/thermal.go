@@ -42,6 +42,22 @@ type HwmonTemp struct {
 	MaxC  float64 `json:"max_c,omitempty"`
 }
 
+// Fan states. A fan that is not turning is only news when something is
+// telling it to turn, which is the difference between a quiet router and a
+// seized bearing (#1439).
+const (
+	// FanStateOK is turning.
+	FanStateOK = "ok"
+	// FanStateStopped is not turning and not being asked to: the normal
+	// state of a router that is cool enough.
+	FanStateStopped = "stopped"
+	// FanStateStuck is not turning while the duty says it should be. A
+	// seized, blocked or unplugged fan reads exactly like this.
+	FanStateStuck = "stuck"
+	// FanStateFault is the driver's own fan1_fault or fan1_alarm.
+	FanStateFault = "fault"
+)
+
 // HwmonFan is the fan a chip controls. RPM is nil when the driver does not
 // report it, which is different from zero.
 type HwmonFan struct {
@@ -52,6 +68,45 @@ type HwmonFan struct {
 	PWMMax    int    `json:"pwm_max,omitempty"`
 	Enable    *int   `json:"enable,omitempty"`
 	EnableDoc string `json:"enable_doc,omitempty"`
+	// Fault and Alarm are the driver's own verdict (fan1_fault, fan1_alarm),
+	// nil when it does not publish one. They are kept separate from State so
+	// the panel can say who is complaining.
+	Fault *bool `json:"fault,omitempty"`
+	Alarm *bool `json:"alarm,omitempty"`
+	// State is the reading turned into something a person can act on, empty
+	// when there is no tachometer and no verdict to go on.
+	State string `json:"state,omitempty"`
+}
+
+// fanState judges a fan from what the chip publishes.
+//
+// Without a tachometer nothing can be judged from RPM, and saying "ok"
+// because a PWM was written would be inventing good news. The driver's own
+// fault bit still counts in that case.
+//
+// A fan reading zero is only stuck when something is asking it to turn: a
+// non-zero duty, or pwm1_enable at 0, which per the hwmon interface means the
+// chip is not regulating and the fan should be running flat out. Zero duty and
+// zero RPM is a cool router, not a broken one, and reporting it as a fault
+// would train the operator to ignore the warning that matters.
+func fanState(f *HwmonFan) string {
+	if f == nil {
+		return ""
+	}
+	if (f.Fault != nil && *f.Fault) || (f.Alarm != nil && *f.Alarm) {
+		return FanStateFault
+	}
+	if f.RPM == nil {
+		return ""
+	}
+	if *f.RPM > 0 {
+		return FanStateOK
+	}
+	driven := (f.PWM != nil && *f.PWM > 0) || (f.Enable != nil && *f.Enable == 0)
+	if driven {
+		return FanStateStuck
+	}
+	return FanStateStopped
 }
 
 // HwmonChip is one /sys/class/hwmon/hwmonN.
@@ -189,6 +244,18 @@ func parseHwmon(dir string) (HwmonChip, bool) {
 			chip.Fan.Enable = &v
 			chip.Fan.EnableDoc = pwmEnableDoc(v)
 		}
+		// The driver's own verdict, when it has one. Both are standard hwmon
+		// fields and both are optional: emc2305 publishes fan1_fault and no
+		// alarm, other drivers do the opposite.
+		if v, ok := readIntField(filepath.Join(dir, "fan1_fault")); ok {
+			b := v != 0
+			chip.Fan.Fault = &b
+		}
+		if v, ok := readIntField(filepath.Join(dir, "fan1_alarm")); ok {
+			b := v != 0
+			chip.Fan.Alarm = &b
+		}
+		chip.Fan.State = fanState(chip.Fan)
 	}
 	sort.Slice(chip.Temps, func(i, j int) bool { return chip.Temps[i].Label < chip.Temps[j].Label })
 	return chip, len(chip.Temps) > 0 || chip.Fan != nil
@@ -260,3 +327,69 @@ func probeThermalFrom(thermalRoot, hwmonRoot string) ThermalProbe {
 func ProbeThermal() ThermalProbe {
 	return probeThermalFrom(sysThermalRoot, sysHwmonRoot)
 }
+
+// FanAlert is the only fan detail the system card carries: a fan in trouble.
+// RPM and duty already live on the thermal page, and repeating them on the
+// overview would put the same number in two places that refresh apart, so this
+// exists purely to say "go look", and only when there is something to look at.
+type FanAlert struct {
+	Chip  string `json:"chip"`
+	State string `json:"state"`
+	// RPM and PWMPct are the evidence behind the verdict, so the warning can
+	// say "duty 70% and not turning" instead of asking for blind trust.
+	RPM    *int `json:"rpm,omitempty"`
+	PWMPct *int `json:"pwm_pct,omitempty"`
+}
+
+// fanAlertFrom scans hwmon for a fan that is stuck or faulty.
+//
+// It reads the four fan fields rather than calling parseHwmon, which would
+// also read every temperature of every chip: this runs on the CPU poll, every
+// five seconds, and the panel has already paid once for computing something
+// nobody asked for (#1434). A healthy fan, a stopped one and a board without
+// any fan all return nil, which is what keeps the card unchanged on the
+// overwhelming majority of devices.
+func fanAlertFrom(root string) *FanAlert {
+	dirs, _ := filepath.Glob(filepath.Join(root, "hwmon*"))
+	for _, dir := range dirs {
+		rpm, ok := readIntField(filepath.Join(dir, "fan1_input"))
+		fan := &HwmonFan{}
+		if ok {
+			fan.RPM = &rpm
+		} else if _, hasPWM := readIntField(filepath.Join(dir, "pwm1")); !hasPWM {
+			continue
+		}
+		if v, ok := readIntField(filepath.Join(dir, "pwm1")); ok {
+			fan.PWM = &v
+		}
+		if v, ok := readIntField(filepath.Join(dir, "pwm1_enable")); ok {
+			fan.Enable = &v
+		}
+		if v, ok := readIntField(filepath.Join(dir, "fan1_fault")); ok {
+			b := v != 0
+			fan.Fault = &b
+		}
+		if v, ok := readIntField(filepath.Join(dir, "fan1_alarm")); ok {
+			b := v != 0
+			fan.Alarm = &b
+		}
+		state := fanState(fan)
+		if state != FanStateStuck && state != FanStateFault {
+			continue
+		}
+		name := readString(filepath.Join(dir, "name"))
+		if name == "" {
+			name = filepath.Base(dir)
+		}
+		alert := &FanAlert{Chip: name, State: state, RPM: fan.RPM}
+		if fan.PWM != nil {
+			pct := (*fan.PWM * 100) / 255
+			alert.PWMPct = &pct
+		}
+		return alert
+	}
+	return nil
+}
+
+// fanAlert reads the live state.
+func fanAlert() *FanAlert { return fanAlertFrom(sysHwmonRoot) }
