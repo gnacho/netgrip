@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -98,7 +99,13 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 	}
 	// Captured before the change and used by the window if nobody confirms:
 	// the same snapshots the synchronous path takes.
-	snapshots := snapshotConfigs("network", "dhcp", "firewall")
+	snapshots, ok := s.snapshotOrFail(w, "network", "dhcp", "firewall")
+	if !ok {
+		// begin() already marked a change as running; it has to be let go of
+		// or the next attempt is refused with 409 forever.
+		modeApply.finish(false, errors.New("could not snapshot the configs this change would be undone with"))
+		return
+	}
 	go func() {
 		_, rolledBack, err := setModeFn(req.Target)
 		modeApply.finish(rolledBack, err)
