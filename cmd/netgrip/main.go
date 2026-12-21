@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
+	"github.com/gnacho/netgrip/internal/logx"
 	"github.com/gnacho/netgrip/internal/modules"
 	"github.com/gnacho/netgrip/internal/server"
 )
@@ -40,6 +41,11 @@ func serveHTTPRedirect(httpsPort int) {
 }
 
 func main() {
+	// Severity first, before anything that can log. An unset slog.Default
+	// writes through the log package to stderr, so every informational line
+	// from a library reached procd as daemon.err (#1424). Subcommands log
+	// too, which is why this goes above them and not after flag parsing.
+	logx.SetDefault()
 	// Maintenance subcommands run before any flag parsing: they are not the
 	// panel and must not start collectors or bind a port (#947, #949, #1281).
 	if code, handled := subcommand(os.Args[1:]); handled {
