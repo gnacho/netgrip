@@ -398,10 +398,10 @@ export const demoOffload: T.OffloadProbe = {
 };
 
 export const demoWifi: T.WifiUI[] = [
-  { section: "wifinet0", radio: "radio0", ifname: "phy0-ap0", band: "2g", ssid: "CasaGarcia", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:30", disabled: false, clients: [{ mac: "3A:7B:1C:44:20:11", signal: -58 }] },
-  { section: "wifinet1", radio: "radio1", ifname: "phy1-ap0", band: "5g", ssid: "CasaGarcia", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:40", disabled: false, clients: [{ mac: "9C:B6:D0:12:AB:77", signal: -52 }, { mac: "F0:18:98:5A:31:C2", signal: -47 }] },
-  { section: "wifinet2", radio: "radio0", ifname: "phy0-ap1", band: "2g", ssid: "CasaGarcia-Invitados", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:31", disabled: false, clients: [{ mac: "FA:22:9C:71:08:55", signal: -66 }] },
-  { section: "wifinet3", radio: "radio0", ifname: "phy0-ap2", band: "2g", ssid: "CasaGarcia-IoT", encryption: "psk2", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:32", disabled: false, clients: [{ mac: "B4:E6:2D:90:14:07", signal: -61 }, { mac: "C8:2B:96:33:77:19", signal: -72 }, { mac: "DC:A6:32:08:51:90", signal: -69 }] },
+  { section: "wifinet0", radio: "radio0", ifname: "phy0-ap0", band: "2g", channel: "6", htmode: "HE40", ssid: "CasaGarcia", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:30", disabled: false, clients: [{ mac: "3A:7B:1C:44:20:11", signal: -58 }] },
+  { section: "wifinet1", radio: "radio1", ifname: "phy1-ap0", band: "5g", channel: "44", htmode: "HE80", ssid: "CasaGarcia", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:40", disabled: false, clients: [{ mac: "9C:B6:D0:12:AB:77", signal: -52 }, { mac: "F0:18:98:5A:31:C2", signal: -47 }] },
+  { section: "wifinet2", radio: "radio0", ifname: "phy0-ap1", band: "2g", channel: "6", htmode: "HE40", ssid: "CasaGarcia-Invitados", encryption: "sae-mixed", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:31", disabled: false, clients: [{ mac: "FA:22:9C:71:08:55", signal: -66 }] },
+  { section: "wifinet3", radio: "radio0", ifname: "phy0-ap2", band: "2g", channel: "6", htmode: "HE40", ssid: "CasaGarcia-IoT", encryption: "psk2", has_key: true, hidden: false, mac: "", bssid: "8C:53:C3:11:22:32", disabled: false, clients: [{ mac: "B4:E6:2D:90:14:07", signal: -61 }, { mac: "C8:2B:96:33:77:19", signal: -72 }, { mac: "DC:A6:32:08:51:90", signal: -69 }] },
 ];
 
 export const demoWifiSchedules: T.WifiScheduleState[] = [

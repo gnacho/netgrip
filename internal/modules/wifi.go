@@ -64,10 +64,15 @@ func WirelessRadios() ([]RadioWithCountry, error) {
 // WifiUI is the state an interface editor needs: current values safe to
 // display (never the PSK) plus the BSSID and hidden state.
 type WifiUI struct {
-	Section    string                `json:"section"`
-	Radio      string                `json:"radio"`
-	Ifname     string                `json:"ifname"`
-	Band       string                `json:"band"`
+	Section string `json:"section"`
+	Radio   string `json:"radio"`
+	Ifname  string `json:"ifname"`
+	Band    string `json:"band"`
+	// Channel and Htmode come from the radio this interface sits on, so the
+	// panel can tell two networks with the same name apart without a scan
+	// (#1435). Empty when the radio is down or not reported.
+	Channel    string                `json:"channel,omitempty"`
+	Htmode     string                `json:"htmode,omitempty"`
 	SSID       string                `json:"ssid"`
 	Encryption string                `json:"encryption"`
 	HasKey     bool                  `json:"has_key"`
@@ -93,6 +98,8 @@ func ProbeWifiUI() ([]WifiUI, error) {
 				Radio:      r.Name,
 				Ifname:     iface.Ifname,
 				Band:       r.Band,
+				Channel:    r.Channel,
+				Htmode:     r.Htmode,
 				SSID:       iface.SSID,
 				Encryption: iface.Encryption,
 				Hidden:     iface.Hidden,

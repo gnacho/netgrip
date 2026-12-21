@@ -3,9 +3,12 @@ import { useTranslation } from "react-i18next";
 import { RefreshCw, Wifi } from "lucide-react";
 import { api } from "../../api";
 import type { FleetActionRow, FleetWifiDrift } from "../../types";
+import { bandKey, encryptionChoice, groupBySSID, type NetworkChoice } from "../../lib/wifiNetworkChoices";
 import { Button, Card, Field, Input, Modal, Pill, Toggle, useToast } from "../ui";
 
-/** #1307: paridad Wi-Fi de la flota (SSID y contraseñas) + opciones para igualarla. */
+/** #1307: paridad Wi-Fi de la flota (SSID y contraseñas) + opciones para igualarla.
+ *  #1435: la red de origen se elige de la lista que emite este router, con su
+ *  sección, radio, banda y canal, en vez de escribir el SSID de memoria. */
 export function FleetWifiCard({ index = 0, canManage = true }: { index?: number; canManage?: boolean }) {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -19,6 +22,8 @@ export function FleetWifiCard({ index = 0, canManage = true }: { index?: number;
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<FleetActionRow[]>();
+  const [choices, setChoices] = useState<NetworkChoice[]>();
+  const [choicesLoading, setChoicesLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,6 +37,29 @@ export function FleetWifiCard({ index = 0, canManage = true }: { index?: number;
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // The networks of this router are read when the form opens, not on page
+  // load: nobody needs them until they are choosing one.
+  const openForm = async () => {
+    setWifiOpen(true);
+    if (choices || choicesLoading) return;
+    setChoicesLoading(true);
+    try {
+      setChoices(groupBySSID((await api.wifi()).interfaces ?? []));
+    } catch {
+      setChoices([]);
+    } finally {
+      setChoicesLoading(false);
+    }
+  };
+
+  const pick = (choice: NetworkChoice) => {
+    setFromSsid(choice.ssid);
+    setSsid(choice.ssid);
+    setHidden(choice.hidden);
+    const mode = encryptionChoice(choice.encryption);
+    if (mode) setEncryption(mode);
+  };
 
   const applyWifi = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +101,7 @@ export function FleetWifiCard({ index = 0, canManage = true }: { index?: number;
               <RefreshCw size={14} />
             </Button>
             {canManage && (
-              <Button size="sm" icon={Wifi} onClick={() => setWifiOpen(true)} disabled={busy}>
+              <Button size="sm" icon={Wifi} onClick={() => void openForm()} disabled={busy}>
                 {t("fleet.wifiAll")}
               </Button>
             )}
@@ -133,8 +161,65 @@ export function FleetWifiCard({ index = 0, canManage = true }: { index?: number;
                 <p className="text-sm text-muted">{t("fleet.wifiHint")}</p>
               </div>
             </div>
-            <Field label={t("fleet.wifiFrom")}>
-              <Input value={fromSsid} onChange={(e) => setFromSsid(e.target.value)} placeholder="Casa" />
+            <Field label={t("fleet.wifiFrom")} hint={t("fleet.wifiPickHint")}>
+              {choicesLoading && <p className="text-caption text-muted">{t("fleet.wifiPickLoading")}</p>}
+              {choices && choices.length > 0 && (
+                <ul role="radiogroup" aria-label={t("fleet.wifiFrom")} className="flex flex-col gap-1.5">
+                  {choices.map((choice) => {
+                    const selected = fromSsid === choice.ssid;
+                    return (
+                      <li key={choice.ssid}>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={choice.disabled}
+                          onClick={() => pick(choice)}
+                          className={`w-full rounded-md border px-3 py-2 text-left ring-focus transition-colors
+                            duration-[var(--dur-fast)] disabled:cursor-not-allowed disabled:opacity-60
+                            ${selected ? "border-accent bg-accent/5" : "border-border hover:border-border-strong"}`}
+                        >
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="text-body font-medium">{choice.ssid}</span>
+                            {choice.disabled && <Pill tone="muted">{t("fleet.wifiPickDisabled")}</Pill>}
+                            {choice.ifaces.length > 1 && (
+                              <Pill tone="muted">{t("fleet.wifiPickRadios", { count: choice.ifaces.length })}</Pill>
+                            )}
+                          </span>
+                          {choice.ifaces.map((iface) => {
+                            const band = bandKey(iface.band);
+                            return (
+                              <span key={iface.section + iface.ifname} className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-muted">
+                                <span className="font-mono">{iface.section}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono">{iface.radio}</span>
+                                {band && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{t(`topology.band.${band}`)}</span>
+                                  </>
+                                )}
+                                {iface.channel && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{t("fleet.wifiPickChannel", { channel: iface.channel })}</span>
+                                  </>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {choices && choices.length === 0 && (
+                <>
+                  <p className="text-caption text-muted">{t("fleet.wifiPickEmpty")}</p>
+                  <Input className="mt-1.5" value={fromSsid} onChange={(e) => setFromSsid(e.target.value)} placeholder="Casa" />
+                </>
+              )}
             </Field>
             <Field label={t("fleet.wifiSsid")}>
               <Input value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder={fromSsid || "Casa"} />

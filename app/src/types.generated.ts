@@ -1015,6 +1015,8 @@ export interface WifiUI {
   radio: string;
   ifname: string;
   band: string;
+  channel?: string;
+  htmode?: string;
   ssid: string;
   encryption: string;
   has_key: boolean;
