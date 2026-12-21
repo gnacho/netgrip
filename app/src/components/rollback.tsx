@@ -14,6 +14,12 @@ export interface PendingConfirm {
   address?: string;
   /** The address the panel change came from, for navigating back on revert. */
   from?: { port: number; https: boolean };
+  /**
+   * The router is checking this change by itself and will keep it as soon as
+   * it works: a WAN change whose uplink was healthy before (#1330). Changes
+   * what the dialog says, not what the buttons do - Keep still keeps.
+   */
+  watched?: boolean;
 }
 
 /**
@@ -28,6 +34,10 @@ export interface PendingConfirm {
 
 let pending: PendingConfirm | null = null;
 let hintAddress: string | undefined;
+// Same reason as hintAddress: the poller reads the window back from the
+// router, which reports the countdown but not why it is long, so what the
+// card knew when it armed it has to survive here.
+let hintWatched = false;
 const listeners = new Set<() => void>();
 
 function publish(next: PendingConfirm | null) {
@@ -73,7 +83,7 @@ async function refresh(force = false) {
         const lan = await api.lan().catch(() => undefined);
         if (lan?.ipaddr && lan.ipaddr !== window.location.hostname) address = withHost(lan.ipaddr);
       }
-      publish({ id: status.id, expires: status.expires, kind: "config", address });
+      publish({ id: status.id, expires: status.expires, kind: "config", address, watched: hintWatched });
       return;
     }
     if (!checkAccess) return;
@@ -174,10 +184,17 @@ function usePolledWindow(): { pending: PendingConfirm | null; seconds: number } 
 export function useRollbackConfirm() {
   const { pending: current, seconds } = usePolledWindow();
 
-  const arm = (confirm?: { id: string; expires: number }, hint?: { address?: string }) => {
+  const arm = (
+    confirm?: { id: string; expires: number; watched?: boolean },
+    hint?: { address?: string },
+  ) => {
     if (!confirm) return;
     hintAddress = hint?.address;
-    publish({ id: confirm.id, expires: confirm.expires, kind: "config", address: hint?.address });
+    hintWatched = Boolean(confirm.watched);
+    publish({
+      id: confirm.id, expires: confirm.expires, kind: "config",
+      address: hint?.address, watched: hintWatched,
+    });
   };
 
   return {
@@ -279,7 +296,13 @@ export function GlobalConfirmRibbon() {
                     // change now, so the text says so instead of asking for a
                     // click the operator cannot make from here (#1328).
                     t("common.rollbackMovedBody")
-                  : t("common.rollbackKeepBody")}
+                  : current.watched
+                    ? // The router is checking this one itself, so the long
+                      // countdown is the uplink coming up and not a stall
+                      // (#1330). Keep is still there for a link that is
+                      // expected to stay down.
+                      t("common.rollbackWatchedBody")
+                    : t("common.rollbackKeepBody")}
             </p>
           </div>
         </div>

@@ -281,6 +281,7 @@ export default {
     revert: "Revert",
     rollbackKeepTitle: "Keep these changes?",
     rollbackKeepBody: "The settings were applied. If you can still reach the router, press Keep. If something broke, wait or press Revert: the router restores the previous settings on its own.",
+    rollbackWatchedBody: "The settings were applied and the router is checking the internet connection. As soon as traffic passes again the change keeps itself: there is nothing to press. If the link never comes up, the router restores the previous settings. Press Keep if you expect the link to stay down.",
     rollbackMovedBody: "The settings are applied and the panel now answers on its new address. Open it and log in: that confirms the change, nothing else to press. If you cannot reach it, the router puts the previous settings back on its own.",
     rollbackPending: "Pending confirm",
     rollbackCountdown: "Reverting in {{seconds}}s",
