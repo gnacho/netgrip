@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: ./.github/actions/trim-apt-sources
+
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
 
@@ -70,6 +72,29 @@ jobs:
           # shell job stops protecting anything.
           if [ "$count" -eq 0 ]; then
             echo "::error::no shell files found"
+            exit 1
+          fi
+          exit "$bad"
+
+      # Syntax and shellcheck say a script is well formed, not that it does the
+      # right thing. The ones with branches worth checking carry a .test.sh
+      # next to them and run here.
+      - name: Run the shell tests
+        run: |
+          set -u
+          bad=0
+          count=0
+          for f in $(git ls-files '*.test.sh'); do
+            count=$((count + 1))
+            echo "--- $f"
+            if ! sh "$f"; then
+              echo "::error file=$f::shell test failed"
+              bad=1
+            fi
+          done
+          echo "ran $count shell tests"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no shell tests found"
             exit 1
           fi
           exit "$bad"
