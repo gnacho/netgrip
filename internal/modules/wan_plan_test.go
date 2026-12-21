@@ -43,7 +43,7 @@ func changesFor(t *testing.T, show string, cfg WANConfig) map[string]UCIChange {
 // changes", not as a twelve-line diff of the form against itself.
 func TestWANPlanSavingTheSameConfigChangesNothing(t *testing.T) {
 	got := changesFor(t, taggedPPPoEWAN, WANConfig{
-		Proto: "pppoe", Username: "912283066@digi", MTU: "1492",
+		Proto: "pppoe", Username: "600000000@isp", MTU: "1492",
 		Device: "wan", VlanID: "20",
 	})
 	if len(got) != 0 {
@@ -54,7 +54,7 @@ func TestWANPlanSavingTheSameConfigChangesNothing(t *testing.T) {
 // What the preview is for: the one field that moves, with both sides of it.
 func TestWANPlanReportsTheOptionThatChanges(t *testing.T) {
 	got := changesFor(t, taggedPPPoEWAN, WANConfig{
-		Proto: "pppoe", Username: "912283066@digi", MTU: "1500",
+		Proto: "pppoe", Username: "600000000@isp", MTU: "1500",
 		Device: "wan", VlanID: "20",
 	})
 	mtu, ok := got["network.wan.mtu"]
@@ -95,7 +95,7 @@ func TestWANPlanMarksDeletions(t *testing.T) {
 // than any option and the one most worth seeing before it happens.
 func TestWANPlanReportsASectionRemoval(t *testing.T) {
 	got := changesFor(t, taggedPPPoEWAN, WANConfig{
-		Proto: "pppoe", Username: "912283066@digi", MTU: "1492", Device: "wan",
+		Proto: "pppoe", Username: "600000000@isp", MTU: "1492", Device: "wan",
 	})
 	section, ok := got["network.wan20"]
 	if !ok {
@@ -114,7 +114,7 @@ func TestWANPlanReportsASectionRemoval(t *testing.T) {
 // browser (#1397).
 func TestWANPlanRedactsThePassword(t *testing.T) {
 	got := changesFor(t, taggedPPPoEWAN, WANConfig{
-		Proto: "pppoe", Username: "912283066@digi", Password: "otra", MTU: "1492",
+		Proto: "pppoe", Username: "600000000@isp", Password: "otra", MTU: "1492",
 		Device: "wan", VlanID: "20",
 	})
 	pw, ok := got["network.wan.password"]
@@ -133,7 +133,7 @@ func TestWANPlanRedactsThePassword(t *testing.T) {
 // is to compare before redacting.
 func TestWANPlanRetypingTheSamePasswordIsNotAChange(t *testing.T) {
 	got := changesFor(t, taggedPPPoEWAN, WANConfig{
-		Proto: "pppoe", Username: "912283066@digi", Password: "secret", MTU: "1492",
+		Proto: "pppoe", Username: "600000000@isp", Password: "secret", MTU: "1492",
 		Device: "wan", VlanID: "20",
 	})
 	if len(got) != 0 {
