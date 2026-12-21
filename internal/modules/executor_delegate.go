@@ -109,6 +109,12 @@ func ExecuteOps(req ExecutorRequest) ExecutorResponse {
 		internal, ok, err := translateExecutorOp(op)
 		if err == nil && ok {
 			err = executor.Validate(internal)
+			if err == nil {
+				// Refused before anything runs, like the shape checks: a
+				// batch that would close the door must not get as far as
+				// applying the half of it that comes first.
+				err = checkRemoteOpPolicy(internal)
+			}
 			internals = append(internals, internal)
 		}
 		if err != nil {
@@ -118,14 +124,35 @@ func ExecuteOps(req ExecutorRequest) ExecutorResponse {
 			}
 		}
 	}
+
+	// Taken before the batch runs and recorded after it succeeds, so the
+	// operator can undo a remote change from the panel. Until now this path
+	// wrote to flash leaving nothing behind: no journal entry, so the History
+	// page did not even show that a change had happened.
+	touched := stagedUCIConfigs(internals)
+	snapshots := snapshotRemoteBatch(touched)
+
 	for i, op := range req.Ops {
 		if err := runExecutorOp(op); err != nil {
 			msg := fmt.Sprintf("op %d (%s): %s", i, op.Kind, err)
 			if rerr := executor.RevertStaged(stagedUCIConfigs(internals)...); rerr != nil {
 				msg += "; dropping staged changes failed: " + rerr.Error()
 			}
+			// Deliberately not rolling back what was already committed:
+			// NetPulse owns that decision and has its own plan rollback,
+			// which builds inverse ops. Two reverts racing over the same
+			// configs is worse than one, so this records what the batch
+			// overwrote and says the change is partial.
+			if len(snapshots) > 0 {
+				if entry := RecordChange(snapshots, reloadsForRemoteBatch(touched)); entry.ID != "" {
+					msg += fmt.Sprintf("; partially applied, undo entry %s", entry.ID)
+				}
+			}
 			return ExecutorResponse{Ok: false, Error: msg}
 		}
+	}
+	if len(snapshots) > 0 {
+		RecordChange(snapshots, reloadsForRemoteBatch(touched))
 	}
 	return ExecutorResponse{Ok: true}
 }

@@ -48,7 +48,10 @@ func TestExecuteOpsDropsStagedOnFailure(t *testing.T) {
 	if resp.Ok {
 		t.Fatal("the failing commit must be reported")
 	}
-	if got, want := calls(), "set network.wan.proto=dhcp|commit network|revert network|"; got != want {
+	// The export at the front is the snapshot the batch is recorded against,
+	// so a remote change can be undone from the panel (#1329). It has to come
+	// before the first write or it would capture the change itself.
+	if got, want := calls(), "export network|set network.wan.proto=dhcp|commit network|revert network|"; got != want {
 		t.Fatalf("uci calls = %q, want %q", got, want)
 	}
 }
