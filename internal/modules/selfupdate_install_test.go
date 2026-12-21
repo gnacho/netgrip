@@ -108,3 +108,57 @@ func TestInstallSelfUpdateMissingCurrent(t *testing.T) {
 		t.Fatalf("installed binary = %q, want new content", got)
 	}
 }
+
+// A write that fails after the current binary was unlinked must put the
+// previous one back: otherwise the next restart finds no panel on disk.
+func TestInstallSelfUpdateRestoresOnWriteFailure(t *testing.T) {
+	dir := t.TempDir()
+	current := filepath.Join(dir, "netgrip")
+	if err := os.WriteFile(current, []byte("old-binary"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	// A directory stats fine but cannot be read as a file: the copy of the
+	// "new binary" fails halfway, after the unlink.
+	staged := filepath.Join(t.TempDir(), "netgrip.update")
+	if err := os.Mkdir(staged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := filepath.Join(t.TempDir(), "netgrip.prev")
+	origPrev := prevBinaryPath
+	prevBinaryPath = prev
+	t.Cleanup(func() { prevBinaryPath = origPrev })
+
+	if err := installSelfUpdate(staged, current); err == nil {
+		t.Fatal("a failed write must be reported")
+	}
+	got, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatalf("current binary missing after a failed install: %v", err)
+	}
+	if string(got) != "old-binary" {
+		t.Fatalf("current binary = %q, want the previous one restored", got)
+	}
+}
+
+// Without a rescue copy the update must not touch the current binary.
+func TestInstallSelfUpdateAbortsWithoutRescueCopy(t *testing.T) {
+	dir := t.TempDir()
+	current := filepath.Join(dir, "netgrip")
+	if err := os.WriteFile(current, []byte("old-binary"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(t.TempDir(), "netgrip.update")
+	if err := os.WriteFile(staged, []byte("new-binary"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origPrev := prevBinaryPath
+	prevBinaryPath = filepath.Join(t.TempDir(), "no-such-dir", "netgrip.prev")
+	t.Cleanup(func() { prevBinaryPath = origPrev })
+
+	if err := installSelfUpdate(staged, current); err == nil {
+		t.Fatal("an install without a rescue copy must be refused")
+	}
+	if got, _ := os.ReadFile(current); string(got) != "old-binary" {
+		t.Fatalf("current binary = %q, want it untouched", got)
+	}
+}

@@ -59,36 +59,95 @@ type ExecutorResponse struct {
 	Error string `json:"error,omitempty"`
 }
 
-func runExecutorOp(op executor.Op) error {
+// translateExecutorOp maps a remote op onto the internal allowlisted op it
+// runs as. ok is false for kinds that are not plain executor ops
+// (mqtt.configure validates and applies itself).
+func translateExecutorOp(op executor.Op) (internal executor.Op, ok bool, err error) {
 	switch op.Kind {
 	case "uci_set", "uci_add_list", "uci_del_list", "uci_delete", "uci_commit":
-		return executor.Run(op)
+		return op, true, nil
 	case "service":
 		if len(op.Args) < 2 {
-			return fmt.Errorf("service requires 2 args")
+			return executor.Op{}, false, fmt.Errorf("service requires 2 args")
 		}
 		action := op.Args[1]
 		if action == "enable" || action == "disable" || action == "start" || action == "stop" || action == "restart" || action == "reload" {
-			return executor.Run(executor.Op{Kind: "initd", Args: []string{op.Args[0], action}})
+			return executor.Op{Kind: "initd", Args: []string{op.Args[0], action}}, true, nil
 		}
-		return fmt.Errorf("unsupported service action: %s", action)
+		return executor.Op{}, false, fmt.Errorf("unsupported service action: %s", action)
 	case "install", "apk_install":
-		return executor.Run(executor.Op{Kind: "pkg_add", Args: op.Args})
+		return executor.Op{Kind: "pkg_add", Args: op.Args}, true, nil
 	case "mqtt.configure":
-		return applyMQTTConfigureOp(op)
+		return executor.Op{}, false, nil
 	default:
-		return fmt.Errorf("op kind %q not supported by NetGrip executor", op.Kind)
+		return executor.Op{}, false, fmt.Errorf("op kind %q not supported by NetGrip executor", op.Kind)
 	}
 }
 
+func runExecutorOp(op executor.Op) error {
+	internal, ok, err := translateExecutorOp(op)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return applyMQTTConfigureOp(op)
+	}
+	return executor.Run(internal)
+}
+
+// ExecuteOps runs a remote batch.
+//
+// Every op is validated before the first one runs, so a malformed op at the
+// end of a plan no longer leaves the earlier sets staged. If an op fails
+// halfway, the uncommitted deltas of the configs the batch wrote are
+// dropped: they would otherwise ride along with the next commit of that
+// config, from this panel or from anyone else. What was already committed
+// stays (there is no snapshot on this path yet).
 func ExecuteOps(req ExecutorRequest) ExecutorResponse {
+	internals := make([]executor.Op, 0, len(req.Ops))
 	for i, op := range req.Ops {
-		if err := runExecutorOp(op); err != nil {
+		internal, ok, err := translateExecutorOp(op)
+		if err == nil && ok {
+			err = executor.Validate(internal)
+			internals = append(internals, internal)
+		}
+		if err != nil {
 			return ExecutorResponse{
 				Ok:    false,
-				Error: fmt.Sprintf("op %d (%s): %s", i, op.Kind, err),
+				Error: fmt.Sprintf("op %d (%s) rejected, nothing applied: %s", i, op.Kind, err),
 			}
 		}
 	}
+	for i, op := range req.Ops {
+		if err := runExecutorOp(op); err != nil {
+			msg := fmt.Sprintf("op %d (%s): %s", i, op.Kind, err)
+			if rerr := executor.RevertStaged(stagedUCIConfigs(internals)...); rerr != nil {
+				msg += "; dropping staged changes failed: " + rerr.Error()
+			}
+			return ExecutorResponse{Ok: false, Error: msg}
+		}
+	}
 	return ExecutorResponse{Ok: true}
+}
+
+// stagedUCIConfigs lists, once each, the configs the uci ops write to.
+func stagedUCIConfigs(ops []executor.Op) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, op := range ops {
+		switch op.Kind {
+		case "uci_set", "uci_add_list", "uci_del_list", "uci_delete":
+		default:
+			continue
+		}
+		if len(op.Args) == 0 {
+			continue
+		}
+		config, _, _ := strings.Cut(op.Args[0], ".")
+		if config != "" && !seen[config] {
+			seen[config] = true
+			out = append(out, config)
+		}
+	}
+	return out
 }
