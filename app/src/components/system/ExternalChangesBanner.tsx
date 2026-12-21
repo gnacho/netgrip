@@ -95,7 +95,13 @@ export function ExternalChangesBanner() {
                     {t(c.source === "session" ? "uciChanges.fromSession" : "uciChanges.fromCli")}
                   </span>
                 )}
-                {c.action === "delete" ? (
+                {/* Una credencial se dice, no se enseña: el servidor no manda
+                    su valor y aqui no hay nada que ocultar a medias (#1397). */}
+                {c.secret ? (
+                  <span className="text-muted">
+                    {c.action === "delete" ? t("uciChanges.secretRemoved") : t("uciChanges.secretChanged")}
+                  </span>
+                ) : c.action === "delete" ? (
                   <span className="text-muted">{t("uciChanges.willRemove", { value: c.current || "…" })}</span>
                 ) : c.staged ? (
                   <span className="text-muted">

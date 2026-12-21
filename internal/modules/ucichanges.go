@@ -45,6 +45,47 @@ type UCIChange struct {
 	// readable label ("Network interface: IP address") instead of the key
 	// itself (#1224). Empty when the lookup was skipped or failed.
 	SectionType string `json:"section_type,omitempty"`
+	// Secret marks a change whose value is a credential. The change still
+	// travels - that the Wi-Fi key is about to change is exactly what the
+	// banner is for - but Staged and Current are left empty and the panel
+	// says the value is hidden (#1397).
+	Secret bool `json:"secret,omitempty"`
+}
+
+// secretOption says whether an option's value is a credential. Redacting one
+// that is not costs a hidden value in a banner; printing one that is cannot be
+// taken back, so the doubtful cases go here.
+//
+// The exclusions are the options that name or pair with a secret without being
+// one: a public key is meant to be read, and a path is a path.
+func secretOption(option string) bool {
+	o := strings.ToLower(option)
+	switch o {
+	case "public_key", "pubkey", "key_path", "keyfile", "key_file", "secret_file":
+		return false
+	}
+	for _, needle := range []string{"password", "passwd", "passphrase", "secret", "token", "psk", "key"} {
+		if strings.Contains(o, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+// redactSecrets empties the credentials before anything else looks at the
+// list. It runs on the parsed changes, so fillCurrentValues never even asks
+// uci for a value it would have to throw away: a value that is never read
+// cannot be leaked by the next person to touch this file.
+func redactSecrets(changes []UCIChange) {
+	for i := range changes {
+		c := &changes[i]
+		if c.Option == "" || !secretOption(c.Option) {
+			continue
+		}
+		c.Secret = true
+		c.Staged = ""
+		c.Current = ""
+	}
 }
 
 // UCIChangesProbe is what GET /api/uci/changes returns.
@@ -79,6 +120,7 @@ func ProbeUCIChanges() UCIChangesProbe {
 		// A failed `uci changes` says nothing about the sessions, so those
 		// are still worth reporting rather than hiding behind the error.
 		staged := sessionStagedChanges()
+		redactSecrets(staged)
 		fillCurrentValues(staged)
 		fillSectionTypes(staged)
 		sortUCIChanges(staged)
@@ -101,6 +143,7 @@ func ProbeUCIChanges() UCIChangesProbe {
 		changes = changes[:uciChangesLimit]
 		truncated = true
 	}
+	redactSecrets(changes)
 	fillCurrentValues(changes)
 	fillSectionTypes(changes)
 	sortUCIChanges(changes)
@@ -240,7 +283,7 @@ func fillCurrentValues(changes []UCIChange) {
 			return
 		}
 		c := &changes[i]
-		if c.Option == "" || c.Action == "add" || c.Action == "remove" {
+		if c.Option == "" || c.Action == "add" || c.Action == "remove" || c.Secret {
 			continue
 		}
 		lookups++
