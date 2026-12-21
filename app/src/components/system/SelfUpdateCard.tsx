@@ -5,12 +5,22 @@ import { api } from "../../api";
 import type { SelfUpdateCheck, SelfUpdateSchedule } from "../../types";
 import { Button, Card, HelpTip, Pill, Select, SkeletonRows, Toggle } from "../ui";
 import { SelfUpdateDialog } from "./SelfUpdateDialog";
+import { parseLastResult } from "../../lib/selfupdateResult";
 
 const fmtTime = (unix: number) =>
   unix > 0 ? new Date(unix * 1000).toLocaleString() : "-";
 
 export function SelfUpdateCard({ index = 2 }: { index?: number }) {
   const { t } = useTranslation();
+  // El estado del programador se nombra con una clave compuesta, y hasta
+  // #1382 se partia por el espacio: "error: check failed" pedia
+  // "selfupdate.result_error:" y, con los dos puntos haciendo de separador de
+  // namespace en i18next, el aviso se quedaba sin texto justo cuando la
+  // comprobacion habia fallado. El corte vive en lib/, probado sin React.
+  const lastResultText = (lastResult: string) => {
+    const parsed = parseLastResult(lastResult);
+    return parsed ? t(parsed.key, { detail: parsed.detail }) : "-";
+  };
   const [check, setCheck] = useState<SelfUpdateCheck>();
   const [sched, setSched] = useState<SelfUpdateSchedule>();
   const [saving, setSaving] = useState(false);
@@ -102,7 +112,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
                 <span className="text-small">{t("selfupdate.auto")}</span>
                 <HelpTip
                   title={t("selfupdate.auto")}
-                  body={`${t("selfupdate.autoHint")}${st ? ` · ${t("selfupdate.lastCheck")}: ${fmtTime(st.lastCheck)} · ${t("selfupdate.lastResult")}: ${st.lastResult ? t(`selfupdate.result_${st.lastResult.split(" ")[0]}`, { version: st.lastResult.split(" ")[1] ?? "" }) : "-"}` : ""}`}
+                  body={`${t("selfupdate.autoHint")}${st ? ` · ${t("selfupdate.lastCheck")}: ${fmtTime(st.lastCheck)} · ${t("selfupdate.lastResult")}: ${lastResultText(st.lastResult)}` : ""}`}
                 />
               </span>
               {cfg.enabled && (
