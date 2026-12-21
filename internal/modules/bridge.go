@@ -96,7 +96,7 @@ func parseUCIValues(val string) []string {
 }
 
 func uciShowNetwork() (string, error) {
-	out, err := deadlineOutput("uci", "show", "network")
+	out, err := uciExec("show", "network")
 	if err != nil {
 		return "", err
 	}
