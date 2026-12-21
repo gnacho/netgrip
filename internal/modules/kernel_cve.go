@@ -49,6 +49,11 @@ type KernelCVEFinding struct {
 	// Updatable is false when the branch in use is not maintained in the
 	// table: the panel can only say "unknown", not "safe".
 	Updatable bool `json:"updatable"`
+	// FixedRelease is the OpenWrt release that ships a kernel carrying this
+	// fix for this device's target, empty when it could not be established
+	// (#1432). A kernel version is a fact about upstream; this is the thing
+	// the operator can actually install.
+	FixedRelease string `json:"fixed_release,omitempty"`
 }
 
 // KernelCVEProbe is the API view.
@@ -62,6 +67,15 @@ type KernelCVEProbe struct {
 	// applies to the whole answer: when it cannot be told, it is "unknown",
 	// never "clear" (#1426).
 	State string `json:"state"`
+	// FixRelease is the newest OpenWrt release upstream, examined for this
+	// device's target, and FixKernel the kernel it ships. Both empty unless
+	// the lookup ran and succeeded (#1432).
+	FixRelease string `json:"fix_release,omitempty"`
+	FixKernel  string `json:"fix_kernel,omitempty"`
+	// FixState is "named" | "not_yet" | "no_newer" | "unknown", and is empty
+	// when the kernel is not exposed, because then there is nothing to look
+	// up and no read is made.
+	FixState string `json:"fix_state,omitempty"`
 }
 
 // The three honest answers. Named here so the panel's catalogue keys and the

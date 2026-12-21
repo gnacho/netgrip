@@ -2907,9 +2907,11 @@ func (s *Server) handleApkPinSet(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleKernelCVEGet reports the known CVEs the running kernel is exposed to
-// (#1042).
-func (s *Server) handleKernelCVEGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, modules.ProbeKernelCVE())
+// (#1042) and, when it is exposed, which OpenWrt release closes them (#1432).
+// The release lookup reads the network at most once a day and only for an
+// exposed kernel; a clear answer never leaves the router.
+func (s *Server) handleKernelCVEGet(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, modules.ProbeKernelCVEWithFix(r.Context()))
 }
 
 // handleReleaseSupportGet answers whether the running OpenWrt series is still
