@@ -68,6 +68,7 @@ var registry = []entry{
 	{Value: modules.BanipProbe{}, Endpoint: "GET /api/banip"},
 	{Value: modules.BanipStatus{}, Endpoint: "GET /api/banip/status"},
 	{Value: modules.WANConfig{}, Endpoint: "GET /api/wan/config"},
+	{Value: modules.WANPlan{}, Endpoint: "POST /api/wan/config/plan"},
 	{Value: modules.PublicIP{}, Endpoint: "GET /api/wan/public-ip"},
 	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},

@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { CloudOff, Globe, KeyRound, Pencil } from "lucide-react";
 import { api } from "../api";
 import type { PublicIP, WANConfig } from "../api";
-import type { MultiWanProbe, WanStatus } from "../types";
+import type { MultiWanProbe, WANPlan, WanStatus } from "../types";
 import {
   Banner, Button, Card, Field, Modal, Pill, SegmentedControl, SkeletonRows, UciPath, useToast,
 } from "../components/ui";
 import { MultiWanCard } from "../components/wan/MultiWanCard";
 import { ModeCard } from "../components/system/ModeCard";
+import { UCIChangeList } from "../components/system/UCIChangeList";
 import { useRollbackConfirm } from "../components/rollback";
 import { useLabs } from "../hooks/useLabs";
 
@@ -69,6 +70,9 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   // el propio payload, así que la ruta se construye con él y no a ojo.
   const uci = (option: string) => `network.${cfg?.iface ?? "wan"}.${option}`;
   const [editOpen, setEditOpen] = useState(false);
+  // The planned diff, which is also what the review dialog being open means:
+  // there is no save in flight until it is confirmed (#1351).
+  const [plan, setPlan] = useState<WANPlan>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [publicIp, setPublicIp] = useState<PublicIP>();
@@ -99,18 +103,41 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   useEffect(() => { void checkPublic(false, true); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   const protoLabel = (p: string) => t(PROTO_KEY[p] ?? p);
 
+  // Save asks what the save would do before doing it (#1351). The answer is
+  // also the validation: a config the server would reject now says so with
+  // the form still open, instead of after the apply has already started.
+  const review = async () => {
+    setSaving(true);
+    try {
+      const p = await api.planWanConfig(form);
+      if (p.changes.length === 0) {
+        // Nothing to write, so nothing is written: the form posts every field
+        // it owns, and applying anyway would reload the network and open a
+        // confirm window to end up exactly where it started.
+        setEditOpen(false);
+        push({ tone: "ok", text: t("wan.plan.none") });
+        return;
+      }
+      setPlan(p);
+      setEditOpen(false);
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
       const res = await api.setWanConfig(form, true);
+      setPlan(undefined);
       if (res.confirm) {
         rc.arm(res.confirm);
-        setEditOpen(false);
         return;
       }
       setCfg(res);
       setForm(res);
-      setEditOpen(false);
       push({ tone: "ok", text: t("wan.saved") });
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
@@ -219,6 +246,26 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
         )}
       </Card>
 
+      {/* Lo que el guardado va a escribir, antes de escribirlo (#1351).
+          Volver reabre el formulario con lo tecleado intacto: el diff es una
+          parada en el camino, no un callejón que obliga a empezar de nuevo. */}
+      <Modal
+        open={!!plan}
+        onClose={() => { setPlan(undefined); setEditOpen(true); }}
+        title={t("wan.plan.title")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => { setPlan(undefined); setEditOpen(true); }}>
+              {t("wan.plan.back")}
+            </Button>
+            <Button onClick={save} loading={saving}>{t("wan.plan.apply")}</Button>
+          </>
+        }
+      >
+        <p className="text-small text-muted mb-3">{t("wan.plan.hint", { iface: plan?.iface })}</p>
+        <UCIChangeList changes={plan?.changes ?? []} />
+      </Modal>
+
       {/* Los ajustes de la conexión viven en un modal: la tarjeta de arriba
           ya cuenta cómo va Internet y el detalle se abre al editar (#619). */}
       <Modal
@@ -230,7 +277,7 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
             <Button variant="ghost" onClick={() => { setForm(cfg ?? { proto: "dhcp" }); setEditOpen(false); }}>
               {t("common.cancel")}
             </Button>
-            <Button onClick={save} loading={saving}>{t("lan.save")}</Button>
+            <Button onClick={review} loading={saving}>{t("wan.plan.review")}</Button>
           </>
         }
       >

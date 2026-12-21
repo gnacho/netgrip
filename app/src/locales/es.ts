@@ -1197,6 +1197,14 @@ export default {
     wizardFailed: "No se pudo abrir el asistente",
   },
   wan: {
+    plan: {
+      review: "Ver cambios",
+      title: "Esto es lo que se va a guardar",
+      hint: "Cambios que se escribirán en la conexión {{iface}}. Nada se ha aplicado todavía.",
+      apply: "Aplicar cambios",
+      back: "Volver a editar",
+      none: "No hay nada que cambiar: la configuración ya es esa.",
+    },
     edit: "Editar",
     title: "Conexión a Internet",
     absent: "Sin interfaz WAN (modo punto de acceso)",

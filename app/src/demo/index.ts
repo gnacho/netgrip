@@ -279,6 +279,31 @@ export const demoApi: typeof api = {
       },
     };
   },
+  // The demo plans against the demo config, so the review dialog shows the
+  // fields that actually differ from `wanConfig` above instead of a canned
+  // list that contradicts the form the visitor just filled in.
+  planWanConfig: async (cfg) => {
+    await wait(200, 400);
+    const current: Record<string, string> = { proto: "dhcp", device: "wan", mtu: "1500" };
+    const typed = cfg as unknown as Record<string, string | undefined>;
+    const changes: T.UCIChange[] = ["proto", "device", "mtu", "ipaddr", "netmask", "gateway", "dns", "username", "vlanid"]
+      .flatMap((option) => {
+        const staged = typed[option] ?? "";
+        const value = current[option] ?? "";
+        if (staged === value) return [];
+        const base = { config: "network", section: "wan", option, section_type: "interface" };
+        return [staged
+          ? { ...base, action: "set" as const, staged, current: value }
+          : { ...base, action: "delete" as const, current: value }];
+      });
+    if (cfg.password) {
+      changes.push({
+        config: "network", section: "wan", option: "password", section_type: "interface",
+        action: "set", staged: "", current: "", secret: true,
+      });
+    }
+    return { iface: "wan", changes };
+  },
   setWanConfig: async (cfg) => { await wait(300, 600); return cfg; },
   wireless: () => get(state.wireless),
   leases: () => get(D.demoLeases),
