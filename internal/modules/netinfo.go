@@ -102,33 +102,56 @@ type EthPort struct {
 	TXBytes int64 `json:"tx_bytes"`
 }
 
-// wanPortBase resolves the physical port name that carries the active WAN
-// uplink, so EthPorts can mark it dynamically instead of assuming the port
-// is named "wan" (routers with more than one port, or where the physical
-// WAN port has a different name - e.g. a PPPoE uplink wired to "lan1" while
-// a cellular failover interface is named "wan" with no Ethernet port at
-// all - both of which occur in the wild). Strips a VLAN suffix (e.g.
-// "lan1.7") to match the base port name; returns "" when the active uplink
-// is not on any known physical port (a modem, a bridge, or nothing found).
-func wanPortBase() string {
-	return wanPortBaseFrom("")
+// The two inputs the WAN port resolution depends on, behind seams. Both read
+// the kernel directly - ubus for the active interface, /sys/class/net for what
+// counts as a port - which is why only linkParents and physicalParent had
+// tests: the function that wires them together could not be exercised without
+// a board, so the reported case (#1319) was only ever reasoned about.
+var (
+	activeWANDevice = ubus.ActiveWANDevice
+	physicalEthPort = isPhysicalEthPort
+)
+
+// SetWANPortSeamsForTest swaps the active-device and physical-port lookups, so
+// a board's topology can be described instead of being present.
+func SetWANPortSeamsForTest(t testT, device func() string, physical func(string) bool) {
+	t.Helper()
+	oldDevice, oldPhysical := activeWANDevice, physicalEthPort
+	activeWANDevice, physicalEthPort = device, physical
+	t.Cleanup(func() { activeWANDevice, physicalEthPort = oldDevice, oldPhysical })
 }
 
-// wanPortBaseFrom is wanPortBase with the `ip -o link` output already read, so
-// a caller that has it does not pay for a second call. It is also where the
-// VLAN parent is resolved: stripping the suffix only works when the parent is
-// named after the VLAN (wan.20 -> wan), and a board whose parent has another
-// name (wan.20@eth1) left the uplink on no port at all (#1319).
+// wanPortBaseFrom resolves the physical port name that carries the active WAN
+// uplink, so EthPorts can mark it dynamically instead of assuming the port is
+// named "wan" (routers with more than one port, or where the physical WAN port
+// has a different name - e.g. a PPPoE uplink wired to "lan1" while a cellular
+// failover interface is named "wan" with no Ethernet port at all - both of
+// which occur in the wild).
+//
+// It takes the `ip -o link` output so a caller that already has it does not pay
+// for a second call, and reads it itself when given "".
+//
+// Three ways to reach the port, in the order they are cheap. The device may
+// already be a port; a VLAN may be named after its parent (wan.20 -> wan); or
+// the parent may be named something else entirely (wan.20@eth1), which is the
+// case that left the uplink on no port at all until #1321 and only `ip -o link`
+// can answer.
+//
+// What it returns when none of that resolves is the device name itself, not "".
+// Deliberate, and worth stating because the old doc comment promised the
+// opposite: a caller comparing it against port names finds no match either way,
+// but a caller naming the uplink gets "wan.20" rather than a blank, and the
+// Overview prefers the board declaration over both (#1322).
 func wanPortBaseFrom(ipLink string) string {
-	device := ubus.ActiveWANDevice()
+	device := activeWANDevice()
 	if device == "" {
 		return ""
 	}
-	if isPhysicalEthPort(device) {
+	if physicalEthPort(device) {
 		return device
 	}
 	if i := strings.LastIndexByte(device, '.'); i > 0 {
-		if base := device[:i]; isPhysicalEthPort(base) {
+		if base := device[:i]; physicalEthPort(base) {
 			return base
 		}
 	}
@@ -137,7 +160,7 @@ func wanPortBaseFrom(ipLink string) string {
 			ipLink = string(out)
 		}
 	}
-	if p := physicalParent(device, linkParents(ipLink), isPhysicalEthPort); p != "" {
+	if p := physicalParent(device, linkParents(ipLink), physicalEthPort); p != "" {
 		return p
 	}
 	return device
@@ -179,7 +202,7 @@ func physicalParent(device string, parents map[string]string, physical func(stri
 	return ""
 }
 
-// wanPortName is wanPortBase with the conventional fallback, for callers
+// wanPortName is wanPortBaseFrom with the conventional fallback, for callers
 // that need a port to act on even when no WAN interface is currently up -
 // an AP-mode router has none, and that is exactly when the mode switch
 // needs to name the port.
