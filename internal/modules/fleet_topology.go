@@ -80,9 +80,70 @@ func FleetTopology() (FleetTopologyReport, error) {
 		return strings.ToLower(nodes[i].Name) < strings.ToLower(nodes[j].Name)
 	})
 
+	nameUnnamedClients(nodes)
 	dropGhostWiredClients(nodes)
 
 	return FleetTopologyReport{Nodes: nodes}, nil
+}
+
+// nameUnnamedClients fills in the names a peer could not resolve (#1425).
+//
+// A dumb AP has no dnsmasq and no lease file, so every client of that node
+// arrives with an empty name and the map falls back to drawing its MAC.
+// This report is assembled on the gateway, which is exactly the node that
+// holds every lease and every user-assigned name, so the pass that already
+// walks the merged result can answer what the peer could not. No SSH, no
+// key on each AP, and the outcome does not depend on whether a given peer
+// could reach the gateway when it was probed.
+//
+// Only empty names are filled: a peer that did resolve a name knows its own
+// clients better than a lease file read here.
+func nameUnnamedClients(nodes []TopologyFleetNode) {
+	known := topologyIdentities()
+	if len(known) == 0 {
+		return
+	}
+	for i := range nodes {
+		if nodes[i].Node == nil {
+			continue
+		}
+		for pi := range nodes[i].Node.Ports {
+			for di := range nodes[i].Node.Ports[pi].Devices {
+				d := &nodes[i].Node.Ports[pi].Devices[di]
+				id, ok := known[strings.ToLower(d.MAC)]
+				if !ok {
+					continue
+				}
+				if d.Name == "" {
+					d.Name = id.name
+				}
+				if d.IP == "" {
+					d.IP = id.ip
+				}
+				if d.Kind == "" {
+					d.Kind = id.kind
+				}
+			}
+		}
+		for wi := range nodes[i].Node.Wifi {
+			for ci := range nodes[i].Node.Wifi[wi].Clients {
+				c := &nodes[i].Node.Wifi[wi].Clients[ci]
+				id, ok := known[strings.ToLower(c.MAC)]
+				if !ok {
+					continue
+				}
+				if c.Name == "" {
+					c.Name = id.name
+				}
+				if c.IP == "" {
+					c.IP = id.ip
+				}
+				if c.Kind == "" {
+					c.Kind = id.kind
+				}
+			}
+		}
+	}
 }
 
 // dropGhostWiredClients removes a wired-port entry that is really a

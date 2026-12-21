@@ -119,8 +119,16 @@ func topologyIdentities() map[string]topologyIdentity {
 			out[mac] = id
 		}
 	}
-	for mac, id := range out {
-		id.kind = meta[mac].DeviceType
+	// A name the user typed on the Clients page beats the DHCP hostname,
+	// which is whatever the device decided to call itself (#1425). The MAC
+	// may have no lease at all, so metadata also creates entries.
+	for rawMAC, m := range meta {
+		mac := strings.ToLower(rawMAC)
+		id := out[mac]
+		if m.Name != "" {
+			id.name = m.Name
+		}
+		id.kind = m.DeviceType
 		out[mac] = id
 	}
 	return out
