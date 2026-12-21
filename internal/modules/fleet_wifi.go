@@ -47,7 +47,20 @@ func ValidateFleetWifi(cfg FleetWifiConfig) error {
 	return nil
 }
 
-// ApplyFleetWifi sends the template to each node, one at a time.
+type preparedFleetWifi struct {
+	session  fleetSession
+	sections []string
+}
+
+type armedFleetWifi struct {
+	session   fleetSession
+	confirmID string
+	changeID  string
+}
+
+// ApplyFleetWifi standardises one SSID across the fleet as one change: every
+// selected node is read first, all of them arm a confirm window before any
+// is kept, and a failure on one reverts the ones already applied (#1356).
 func ApplyFleetWifi(ids []string, all bool, cfg FleetWifiConfig) ([]FleetActionRow, error) {
 	if err := ValidateFleetWifi(cfg); err != nil {
 		return nil, err
@@ -56,31 +69,142 @@ func ApplyFleetWifi(ids []string, all bool, cfg FleetWifiConfig) ([]FleetActionR
 	if err != nil {
 		return nil, err
 	}
+
+	prepared := []preparedFleetWifi{}
 	for _, node := range nodes {
-		rows = append(rows, applyFleetWifiNode(node, cfg))
+		session, err := openFleetSession(node, 10*time.Second)
+		if err != nil {
+			return fleetPreflightAbort(rows, nodes, node, err), nil
+		}
+		sections, err := fleetWifiSections(session.client, session.base, cfg.FromSSID)
+		if err != nil {
+			return fleetPreflightAbort(rows, nodes, node, err), nil
+		}
+		if len(sections) == 0 {
+			rows = append(rows, FleetActionRow{
+				ID:    node.ID,
+				Name:  node.Name,
+				State: fleetSkipped,
+				Error: fmt.Sprintf("no AP broadcasts %q on this node", cfg.FromSSID),
+			})
+			continue
+		}
+		prepared = append(prepared, preparedFleetWifi{session: session, sections: sections})
 	}
-	return rows, nil
+	if len(prepared) == 0 {
+		return rows, nil
+	}
+
+	out := make([]FleetActionRow, len(prepared))
+	for i, p := range prepared {
+		out[i] = FleetActionRow{ID: p.session.node.ID, Name: p.session.node.Name}
+	}
+	armed := make([]armedFleetWifi, len(prepared))
+
+	fail := func(i int, row FleetActionRow, reason string) []FleetActionRow {
+		failedName := prepared[i].session.node.Name
+		out[i] = row
+		for j := range prepared {
+			switch {
+			case j == i:
+			case j < i && armed[j].confirmID != "":
+				if rbErr := fleetConfirmRollback(armed[j].session, armed[j].confirmID); rbErr != nil {
+					out[j].State = fleetUnconfirmed
+					out[j].Error = "rollback failed after " + failedName + " failed: " + rbErr.Error()
+				} else {
+					out[j].State = fleetRolledBack
+					out[j].Error = "reverted because " + failedName + " failed: " + reason
+				}
+			case j > i:
+				out[j].State = fleetSkipped
+				out[j].Error = "not applied: " + failedName + " failed"
+			}
+		}
+		return append(rows, out...)
+	}
+
+	// Phase 1: apply every node and leave its 30 s window armed.
+	for i, p := range prepared {
+		payload := fleetWifiPayload(cfg, p.sections)
+		raw, status, err := fleetPost(p.session.client, p.session.base+"/api/wifi", payload)
+		if err != nil {
+			return fail(i, FleetActionRow{ID: p.session.node.ID, Name: p.session.node.Name, State: fleetFailed, Error: err.Error()}, err.Error()), nil
+		}
+		answer := parseFleetApplyAnswer(raw)
+		if answer.RolledBack || answer.Status == fleetRolledBack {
+			msg := answer.Error
+			if msg == "" {
+				msg = "the node undid the change"
+			}
+			return fail(i, FleetActionRow{ID: p.session.node.ID, Name: p.session.node.Name, State: fleetRolledBack, Error: msg}, msg), nil
+		}
+		if status < 200 || status >= 300 || answer.Status != fleetApplied {
+			msg := answer.Error
+			if msg == "" {
+				msg = "the node did not confirm the change"
+			}
+			return fail(i, FleetActionRow{ID: p.session.node.ID, Name: p.session.node.Name, State: fleetFailed, Error: msg}, msg), nil
+		}
+		if answer.Confirm == nil || answer.Confirm.ID == "" {
+			msg := "applied, but the node returned no confirm id"
+			return fail(i, FleetActionRow{ID: p.session.node.ID, Name: p.session.node.Name, State: fleetUnconfirmed, Error: msg}, msg), nil
+		}
+		armed[i] = armedFleetWifi{session: p.session, confirmID: answer.Confirm.ID, changeID: answer.Change}
+		out[i].Detail = fmt.Sprintf("%d %s", len(p.sections), pluralInterfaces(len(p.sections)))
+	}
+
+	// Phase 2: every node is applied and armed; keep them all. If a keep
+	// fails, undo the nodes already kept and roll back the remaining armed
+	// ones so none of the fleet is left split.
+	for i, p := range prepared {
+		if err := fleetConfirmKeep(p.session, armed[i].confirmID); err != nil {
+			failedName := p.session.node.Name
+			out[i] = FleetActionRow{
+				ID:    p.session.node.ID,
+				Name:  p.session.node.Name,
+				State: fleetUnconfirmed,
+				Error: "applied, but keeping the change failed: " + err.Error(),
+			}
+			for j := range prepared {
+				switch {
+				case j < i:
+					if armed[j].changeID == "" {
+						out[j].State = fleetUnconfirmed
+						out[j].Error = "kept, but could not undo: the node returned no change id"
+						continue
+					}
+					if undoErr := fleetUndoKeptChange(armed[j].session, armed[j].changeID); undoErr != nil {
+						out[j].State = fleetUnconfirmed
+						out[j].Error = "kept, but undoing failed: " + undoErr.Error()
+					} else {
+						out[j].State = fleetRolledBack
+						out[j].Error = "reverted because keeping failed on " + failedName
+					}
+				case j == i:
+					if rbErr := fleetConfirmRollback(p.session, armed[i].confirmID); rbErr == nil {
+						out[i].State = fleetRolledBack
+						out[i].Error = "reverted because keeping failed: " + err.Error()
+					} else {
+						out[i].Error += "; rollback failed: " + rbErr.Error()
+					}
+				case j > i:
+					if rbErr := fleetConfirmRollback(armed[j].session, armed[j].confirmID); rbErr != nil {
+						out[j].State = fleetUnconfirmed
+						out[j].Error = "rollback failed after keeping failed on " + failedName + ": " + rbErr.Error()
+					} else {
+						out[j].State = fleetRolledBack
+						out[j].Error = "reverted because keeping failed on " + failedName
+					}
+				}
+			}
+			return append(rows, out...), nil
+		}
+		out[i].State = fleetApplied
+	}
+	return append(rows, out...), nil
 }
 
-func applyFleetWifiNode(node FleetNode, cfg FleetWifiConfig) FleetActionRow {
-	row := FleetActionRow{ID: node.ID, Name: node.Name}
-	client, base, err := fleetLogin(node.Address, node.Password, 10*time.Second)
-	if err != nil {
-		row.State, row.Error = fleetFailed, err.Error()
-		return row
-	}
-
-	sections, err := fleetWifiSections(client, base, cfg.FromSSID)
-	if err != nil {
-		row.State, row.Error = fleetFailed, err.Error()
-		return row
-	}
-	if len(sections) == 0 {
-		row.State = fleetSkipped
-		row.Error = fmt.Sprintf("no AP broadcasts %q on this node", cfg.FromSSID)
-		return row
-	}
-
+func fleetWifiPayload(cfg FleetWifiConfig, sections []string) map[string]any {
 	payload := map[string]any{
 		"section":  sections[0],
 		"sections": sections,
@@ -98,62 +222,7 @@ func applyFleetWifiNode(node FleetNode, cfg FleetWifiConfig) FleetActionRow {
 	if cfg.Hidden != nil {
 		payload["hidden"] = *cfg.Hidden
 	}
-
-	raw, status, err := fleetPost(client, base+"/api/wifi", payload)
-	if err != nil {
-		row.State, row.Error = fleetFailed, err.Error()
-		return row
-	}
-	var answer struct {
-		Status     string `json:"status"`
-		RolledBack bool   `json:"rolled_back"`
-		Error      string `json:"error"`
-		Confirm    *struct {
-			ID string `json:"id"`
-		} `json:"confirm"`
-	}
-	_ = json.Unmarshal(raw, &answer)
-
-	if answer.RolledBack || answer.Status == fleetRolledBack {
-		row.State = fleetRolledBack
-		row.Error = answer.Error
-		if row.Error == "" {
-			row.Error = "the node undid the change"
-		}
-		return row
-	}
-	if status < 200 || status >= 300 || answer.Status != fleetApplied {
-		row.State = fleetFailed
-		row.Error = answer.Error
-		if row.Error == "" {
-			row.Error = "the node did not confirm the change"
-		}
-		return row
-	}
-
-	// The node armed its 30 s rollback window. Keeping it now is the fleet
-	// equivalent of the operator pressing Keep: the same session that sent
-	// the change proves the node is reachable.
-	if answer.Confirm == nil || answer.Confirm.ID == "" {
-		row.State = fleetUnconfirmed
-		row.Error = "applied, but the node returned no confirm id"
-		return row
-	}
-	keepRaw, keepStatus, keepErr := fleetPost(client, base+"/api/config/confirm", map[string]any{"id": answer.Confirm.ID})
-	if keepErr != nil {
-		row.State = fleetUnconfirmed
-		row.Error = "applied, but keeping the change failed: " + keepErr.Error()
-		return row
-	}
-	if keepStatus < 200 || keepStatus >= 300 {
-		row.State = fleetUnconfirmed
-		row.Error = "applied, but keeping the change failed: " + nodeMessage(keepRaw, keepStatus)
-		return row
-	}
-
-	row.State = fleetApplied
-	row.Detail = fmt.Sprintf("%d %s", len(sections), pluralInterfaces(len(sections)))
-	return row
+	return payload
 }
 
 func pluralInterfaces(n int) string {

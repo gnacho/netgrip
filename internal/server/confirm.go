@@ -400,6 +400,11 @@ func reloadFor(name string) executor.Op {
 		return executor.Op{Kind: "wifi_reload"}
 	case "dhcp":
 		return executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}}
+	case "sqm", "usteer":
+		// Neither init script re-reads its config on reload: their service
+		// has to be restarted for a revert to take effect on the running
+		// stack (#1356).
+		return executor.Op{Kind: "initd", Args: []string{name, "restart"}}
 	default:
 		return executor.Op{Kind: "initd", Args: []string{name, "reload"}}
 	}
@@ -498,17 +503,24 @@ func (s *Server) finishRiskyApplyReachable(w http.ResponseWriter, probe any, rol
 		return
 	}
 	// A change that rolled itself back left nothing to undo.
+	change := modules.Change{}
 	if !rolledBack {
-		modules.RecordChange(snapshots, reloads)
+		change = modules.RecordChange(snapshots, reloads)
 	}
 	if confirm {
 		id, expires := s.armConfirmReachable(snapshots, reloads, timeout, reachAt)
-		writeJSON(w, map[string]any{
+		body := map[string]any{
 			"state":       probe,
 			"rolled_back": rolledBack,
 			"status":      "applied",
 			"confirm":     map[string]any{"id": id, "expires": expires.Unix()},
-		})
+		}
+		// The change id lets a fleet coordinator undo this node after its
+		// confirm window was kept, if keeping another node fails (#1356).
+		if change.ID != "" {
+			body["change"] = change.ID
+		}
+		writeJSON(w, body)
 		return
 	}
 	writeModuleResult(w, probe, rolledBack, nil)
