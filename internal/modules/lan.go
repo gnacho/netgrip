@@ -346,7 +346,10 @@ func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, erro
 		return ProbeLAN(), false, fmt.Errorf("reservations only apply on the gateway (static IP + dnsmasq)")
 	}
 	mac = strings.ToLower(mac)
-	if !reMac.MatchString(mac) || (reserved && !reIPv4.MatchString(ip)) {
+	if !reMac.MatchString(mac) || (reserved && ip != "" && !reIPv4.MatchString(ip)) {
+		return ProbeLAN(), false, fmt.Errorf("invalid mac/ip")
+	}
+	if reserved && ip == "" && strings.TrimSpace(name) == "" {
 		return ProbeLAN(), false, fmt.Errorf("invalid mac/ip")
 	}
 	snap, err := executor.Snapshot("dhcp")
@@ -369,8 +372,12 @@ func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, erro
 		ops = append(ops,
 			executor.Op{Kind: "uci_set", Args: []string{base, "host"}},
 			executor.Op{Kind: "uci_set", Args: []string{base + ".mac", mac}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".ip", ip}},
 		)
+		// An empty ip keeps a name-only host alias: no fixed address, and an
+		// existing reservation keeps its IP when only the name changes.
+		if ip != "" {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".ip", ip}})
+		}
 		if name != "" {
 			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".name", name}})
 		}

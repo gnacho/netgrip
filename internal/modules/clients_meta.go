@@ -108,41 +108,29 @@ func normalizeMac(mac string) string {
 }
 
 // setClientName writes the single name for a client. On the gateway it edits
-// (or creates) the DHCP reservation; on an AP it does the same on the gateway
-// over the read-only ssh key.
+// (or creates) the DHCP host entry; on an AP it does the same on the gateway
+// over the read-only ssh key. The entry carries MAC and name only, so naming a
+// client does not force a fixed IP; an existing reservation keeps its IP.
 func setClientName(mac, name string) error {
 	if len(name) > 32 || strings.ContainsAny(name, "'\"\n\r") {
 		return fmt.Errorf("invalid name")
 	}
-	ip := clientIPFor(mac)
-	if ip == "" {
-		return fmt.Errorf("no address for %s yet; connect it once", mac)
-	}
 	if lanApplicable() {
-		_, _, err := SetReservation(mac, ip, name, true)
+		_, _, err := SetReservation(mac, "", name, true)
 		return err
 	}
-	return gatewaySSHExec(gatewayRenameScript(mac, ip, name))
-}
-
-// clientIPFor returns the address the client has right now (lease, arp or
-// reservation), which is what a new reservation needs.
-func clientIPFor(mac string) string {
-	for _, c := range ListClients("") {
-		if strings.EqualFold(c.MAC, mac) && c.IP != "" {
-			return c.IP
-		}
-	}
-	return ""
+	return gatewaySSHExec(gatewayRenameScript(mac, name))
 }
 
 // gatewayRenameScript updates the name of the host section for mac, creating
-// netgrip_host_<mac> when the gateway has no reservation for it yet.
-func gatewayRenameScript(mac, ip, name string) string {
+// netgrip_host_<mac> with just MAC and name when the gateway has none yet.
+// No IP is added: the name does not reserve an address, and an existing
+// reservation keeps its IP untouched.
+func gatewayRenameScript(mac, name string) string {
 	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
 	return fmt.Sprintf(`sec=$(uci show dhcp | grep -i "mac=.*%s" | head -1 | sed "s/^dhcp\.\([^.]*\)\..*/\1/")
-[ -z "$sec" ] && { uci set dhcp.%s=host; uci set dhcp.%s.mac=%s; uci set dhcp.%s.ip=%s; sec=%s; }
+[ -z "$sec" ] && { uci set dhcp.%s=host; uci set dhcp.%s.mac=%s; sec=%s; }
 uci set dhcp.$sec.name='%s'
 uci commit dhcp
-/etc/init.d/dnsmasq reload`, mac, section, section, mac, section, ip, section, name)
+/etc/init.d/dnsmasq reload`, mac, section, section, mac, section, name)
 }
