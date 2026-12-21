@@ -3,19 +3,6 @@
 # y no puede quedarse rancia. Al retirar una de estas cadenas de los dos
 # idiomas hay que quitar tambien su linea de aqui.
 # Regenerar: UPDATE_BASELINE=1 node --test src/locales/unreferenced.test.mjs
-access.confirmNewSshPort
-access.confirmNewUrl
-access.intro
-access.panelOneChangeAtATime
-access.portKeep
-access.portPendingBody
-access.portPendingTitle
-access.portRevertNow
-access.sensitiveNote
-access.ssh
-access.webForce
-access.webHint
-access.webNotInstalled
 announcement.dismiss
 apps.available
 apps.unavailable
@@ -100,21 +87,6 @@ portRoles.noLink
 portStats.intro
 portStats.port
 portTemplates.savedTemplates
-ports.empty
-ports.hintDirect
-ports.hintManaged
-ports.learnedOn
-ports.legendActive
-ports.legendFree
-ports.legendReduced
-ports.macs_one
-ports.macs_other
-ports.noMacs
-ports.switchDetected
-ports.unknownDevice
-ports.unmanaged
-ports.vlanMode.noInternet
-ports.wanInternet
 remote.intro
 roles.confirmMsg
 roles.isolated
@@ -135,19 +107,6 @@ speedtest.failedNoNumber
 speedtest.last
 speedtest.ping
 speedtest.undeclared
-sqm.applied
-sqm.failed
-sqm.gradeA
-sqm.iface
-sqm.lastTests
-sqm.noWan
-sqm.profileBalancedDesc
-sqm.profileCustomDesc
-sqm.profileGamingDesc
-sqm.profileStreamingDesc
-sqm.queue
-sqm.rates
-sqm.rolledBack
 storage.devices
 storage.free
 storage.noDevices
