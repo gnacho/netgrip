@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -862,9 +863,16 @@ func isNewerVersion(tag, current string) bool {
 		return normalizeVer(tag) != normalizeVer(current)
 	}
 	for i := 0; i < 3; i++ {
-		if nt[i] != nc[i] {
-			return nt[i] > nc[i]
+		if nt.num[i] != nc.num[i] {
+			return nt.num[i] > nc.num[i]
 		}
+	}
+	// Same numbers: a pre-release precedes the release it leads up to (semver
+	// 11), so a box on 0.92.0-preview5 is offered 0.92.0. Without this the
+	// updater went quiet for anyone running a build of a version that had
+	// since shipped (#1442).
+	if nt.pre != nc.pre {
+		return nc.pre
 	}
 	return false
 }
@@ -873,13 +881,41 @@ func normalizeVer(v string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(v), "v"), "V")
 }
 
-// parseSemver extracts major.minor.patch; ok=false when it does not parse.
-func parseSemver(v string) (out [3]int, ok bool) {
-	var a, b, c int
-	if n, _ := fmt.Sscanf(normalizeVer(v), "%d.%d.%d", &a, &b, &c); n != 3 {
-		return out, false
+// semver is major.minor.patch plus whether a pre-release suffix follows them.
+// The suffix is not ordered against other suffixes: the only question that
+// comes up here is whether a build leading up to a version loses to that
+// version, and ranking preview5 against rc2 would be inventing a policy
+// nothing publishes.
+type semver struct {
+	num [3]int
+	pre bool
+}
+
+// packageIteration matches the -r<N> that OpenWrt appends when a package is
+// rebuilt without the program changing. It is NOT a pre-release: 0.23.0-r1 is
+// the same application as 0.23.0, and treating it as earlier would offer that
+// box an update to the version it is already running, forever.
+var packageIteration = regexp.MustCompile(`^r[0-9]+$`)
+
+// parseSemver extracts major.minor.patch and notes a pre-release suffix;
+// ok=false when the numbers do not parse.
+func parseSemver(v string) (out semver, ok bool) {
+	s := normalizeVer(v)
+	// Build metadata (+sha) is ignored for precedence per semver 10; a dash
+	// introduces a suffix that may or may not count.
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
 	}
-	return [3]int{a, b, c}, true
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		out.pre = !packageIteration.MatchString(s[i+1:])
+		s = s[:i]
+	}
+	var a, b, c int
+	if n, _ := fmt.Sscanf(s, "%d.%d.%d", &a, &b, &c); n != 3 {
+		return semver{}, false
+	}
+	out.num = [3]int{a, b, c}
+	return out, true
 }
 
 // downloadAttempts is how many times a release asset fetch is tried. The check
