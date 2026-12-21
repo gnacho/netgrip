@@ -1945,7 +1945,6 @@ export default {
     upload: "Upload (kbit/s)",
     bufferbloat: "Anti-bufferbloat rating",
     gradeA: "A",
-    explain: "SQM (CAKE) keeps latency stable under load by avoiding bufferbloat: the rating improves the less the ping varies when the link is saturated (A = excellent, D = poor). With SQM active the rating is the best possible; turning it off can degrade it.",
     cardTitle: "Keep Internet from clogging up",
     desc: "Stops a big upload (cloud photos, backups) from freezing video calls and games.",
     tech: "SQM/CAKE",
@@ -3083,15 +3082,6 @@ export default {
     save: "Save configuration",
     saved: "SNMP configuration saved",
     rolledBack: "SNMP did not come up with the new configuration; the previous one was restored.",
-  },
-  advanced: {
-    toggleTitle: "Advanced mode",
-    toggleLabel: "Show the advanced Ports tabs",
-    toggleHint: "Unlocks the STP and storms and Profiles and security tabs inside Ports: storm control, MAC ACLs, IGMP snooping, STP, profiles and port modes. These tools can lock you out of the network if misused.",
-    toggleFailed: "Failed to change advanced mode",
-    confirmTitle: "Enable advanced mode",
-    confirmConsequence: "The advanced Ports tabs (STP, storm control, MAC ACLs, IGMP snooping, profiles, templates and port modes) write low-level network configuration. A mistake can leave the {{machine}} or its clients without connectivity. Only enable it if you know what you are doing.",
-    confirmBtn: "Enable advanced mode",
   },
   tools: {
     physTitle: "Ports and cables",
