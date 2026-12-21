@@ -277,6 +277,7 @@ export default {
     revert: "Revertir",
     rollbackKeepTitle: "¿Mantener estos cambios?",
     rollbackKeepBody: "Los ajustes se han aplicado. Si sigues llegando al router, pulsa Mantener. Si algo se ha roto, espera o pulsa Revertir: el router recupera solo los ajustes anteriores.",
+    rollbackMovedBody: "Los ajustes se han aplicado y el panel responde ahora en la dirección nueva. Ábrela e inicia sesión: con eso queda confirmado, no hace falta pulsar nada más. Si no consigues llegar, el router recupera solo los ajustes anteriores.",
     rollbackPending: "Sin confirmar",
     rollbackCountdown: "Se revierte en {{seconds}} s",
     rollbackReachable: "Router accesible",
