@@ -11,6 +11,7 @@ import {
 import { useRollbackConfirm } from "../rollback";
 import { useActionCycle } from "../wifi/action";
 import { classifySchemeChange, schemeWarningKey } from "../../lib/schemeWarning";
+import { defaultPort, planPanelApply } from "../../lib/panelApply";
 
 /** Which certificate the panel serves. "custom" is a pair somebody
  *  configured by hand; it is offered so that saving anything else in the card
@@ -134,7 +135,6 @@ export function AccessCard({ index = 2 }: { index?: number }) {
     `${https ? "https" : "http"}://${window.location.hostname}:${port}/`;
 
   // La dirección "sin puerto": el puerto estándar del esquema no se escribe.
-  const defaultPort = (https: boolean) => (https ? 443 : 80);
   const bareUrl = (https: boolean, port: number) =>
     `${https ? "https" : "http"}://${window.location.hostname}${port === defaultPort(https) ? "" : `:${port}`}/`;
 
@@ -208,45 +208,60 @@ export function AccessCard({ index = 2 }: { index?: number }) {
   // button says will not happen.
   const applyPanel = () =>
     panel.run(async () => {
-      const schemeChanged = panelHttps !== appliedHttps;
-      const certChanged = panelHttps && panelCert !== appliedCert;
-      const portChanged = panelPort !== probe?.panel.http_port;
+      // Que hay que aplicar lo decide planPanelApply, fuera del componente y
+      // con prueba propia (#1378). Antes era una cadena de if cuyo ultimo
+      // tramo - el unico que trataba el certificado sin tocar el puerto - era
+      // inalcanzable, porque certChanged compartia condicion con el esquema.
+      const plan = planPanelApply({
+        https: panelHttps,
+        cert: panelCert,
+        port: panelPort,
+        appliedHttps,
+        appliedCert,
+        appliedPort: probe?.panel.http_port ?? panelPort,
+      });
       await api.setPanelSessionTtl(ttlMin);
-      if (schemeChanged || certChanged) {
+      if (plan.kind === "none") return { status: "applied" as const };
+
+      if (plan.kind === "scheme") {
         // Simplificado a propósito: HTTPS va al puerto estándar (443) y HTTP
         // al suyo (80), en el mismo reinicio. Dejar TLS en 8090 obliga a
         // escribir el puerto y HTTP en ese mismo puerto responde "Client sent
         // an HTTP request to an HTTPS server".
-        const targetPort = defaultPort(panelHttps);
-        setPanelPort(targetPort);
-        const res = await api.setPanelHttps(panelHttps, panelCert, targetPort);
+        setPanelPort(plan.port);
+        // El puerto escrito se descarta, pero se dice: cambiarlo en silencio
+        // es lo que convertia una regla razonable en una sorpresa.
+        if (plan.discardedPort !== undefined) {
+          push({ tone: "warn", text: t("access.panelPortDiscarded", { typed: plan.discardedPort, port: plan.port }) });
+        }
+        const res = await api.setPanelHttps(panelHttps, panelCert, plan.port);
         setAppliedHttps(panelHttps);
         setAppliedCert(panelCert);
         if (!res.restarting) return { status: "applied" as const };
         push({ tone: "ok", text: t("access.panelHttpsRestarting") });
         if (!(await waitForRestart())) {
-          push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(panelHttps, targetPort) }) });
+          push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(panelHttps, plan.port) }) });
           return { status: "applied" as const };
         }
-        window.location.href = bareUrl(panelHttps, targetPort);
+        window.location.href = bareUrl(panelHttps, plan.port);
         return { status: "applied" as const };
       }
-      if (portChanged) {
-        const res = await api.setPanelPort(panelPort);
+
+      if (plan.kind === "port") {
+        const res = await api.setPanelPort(plan.port);
         if (res.restarting) {
-          push({ tone: "ok", text: t("access.panelPortRestarting", { port: panelPort }) });
+          push({ tone: "ok", text: t("access.panelPortRestarting", { port: plan.port }) });
           if (!(await waitForRestart())) {
             push({ tone: "danger", text: t("access.panelPortNoRestart") });
             return { status: "applied" as const };
           }
-          window.location.href = bareUrl(panelHttps, panelPort);
+          window.location.href = bareUrl(panelHttps, plan.port);
         }
         return { status: "applied" as const };
       }
-      if (!schemeChanged && !certChanged) return { status: "applied" as const };
 
+      // Solo el certificado: reinicia, pero la puerta no se mueve.
       const res = await api.setPanelHttps(panelHttps, panelCert);
-      setAppliedHttps(panelHttps);
       setAppliedCert(panelCert);
       // The server decides whether a restart is owed; it answers
       // "unchanged" when the running state already matches. Waiting for a
@@ -256,15 +271,14 @@ export function AccessCard({ index = 2 }: { index?: number }) {
       // Changing the certificate without changing the scheme restarts too,
       // but the URL does not move: waiting for it to come back is enough.
       push({ tone: "ok", text: t("access.panelHttpsRestarting") });
-      const target = schemeTarget(panelHttps);
       if (!(await waitForRestart())) {
-        // The restart never happened, so the old scheme is still the live
-        // one. Following the new URL here would land on a port that is not
-        // speaking it; say so and leave the tab where it works.
-        push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: target }) });
+        // The restart never happened, so the certificate in use is still the
+        // old one. The URL does not move either way, so there is nothing to
+        // follow: say so and leave the tab where it is.
+        push({ tone: "danger", text: t("access.panelHttpsNoRestart", { url: bareUrl(panelHttps, probe?.panel.http_port ?? panelPort) }) });
         return { status: "applied" as const };
       }
-      window.location.href = target;
+      reload();
       return { status: "applied" as const };
     }).then((res) => { if (res?.status === "applied") { setEditing(false); reload(); } });
 
