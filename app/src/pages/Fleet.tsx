@@ -12,6 +12,7 @@ import { UsteerCard } from "../components/fleet/UsteerCard";
 import { fleetProblemKey } from "../lib/fleetProblem";
 import { FleetActions } from "../components/fleet/FleetActions";
 import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
+import { FleetDriftCard } from "../components/fleet/FleetDriftCard";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -287,6 +288,7 @@ export function FleetPage() {
       {/* ════ 3. Roaming + igualar Wi-Fi ════ */}
       <UsteerCard index={1} canManage={canManage} />
       <FleetWifiCard index={1} canManage={canManage} />
+      <FleetDriftCard index={1} canManage={canManage} />
 
       {/* ════ 4. Equipos descubiertos no adoptados (al final, en chips) ════ */}
       {discoveryEnabled && canManage && !loadingNodes && !nodesError && discoveredError && (

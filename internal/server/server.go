@@ -483,6 +483,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/read-token", s.requireOwner(s.handleFleetReadToken))
 	s.mux.HandleFunc("POST /api/fleet/roster", s.requireOwner(s.handleFleetRosterSet))
 	s.mux.HandleFunc("GET /api/fleet/wifi-drift", s.requireAuth(s.handleFleetWifiDrift))
+	s.mux.HandleFunc("GET /api/fleet/drift", s.requireAuth(s.handleFleetDrift))
+	s.mux.HandleFunc("POST /api/fleet/drift/baseline", s.requireFleetGateway(s.handleFleetDriftBaseline))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
@@ -4930,6 +4932,29 @@ func (s *Server) handleFleetGet(w http.ResponseWriter, _ *http.Request) {
 // The gateway calls it with its stored password; members never see passwords.
 func (s *Server) handleFleetWifiDrift(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.FleetWifiDriftReport())
+}
+
+// handleFleetDrift reports network, dhcp and firewall drift on every node
+// (#1408).
+func (s *Server) handleFleetDrift(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeFleetDrift())
+}
+
+// handleFleetDriftBaseline asks one member to take a new snapshot baseline.
+func (s *Server) handleFleetDriftBaseline(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.ID) == "" {
+		writeError(w, http.StatusBadRequest, "id required")
+		return
+	}
+	node, err := modules.AcceptFleetDriftBaseline(body.ID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, node)
 }
 
 func (s *Server) handleFleetReadToken(w http.ResponseWriter, _ *http.Request) {

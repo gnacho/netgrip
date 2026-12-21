@@ -1993,6 +1993,26 @@ export interface FleetWifiDrift {
   members: FleetWifiDriftMember[];
 }
 
+export interface FleetDriftNode {
+  id: string;
+  name: string;
+  local: boolean;
+  reachable: boolean;
+  error?: string;
+  has_baseline: boolean;
+  snapshot_id?: string;
+  snapshot_ts?: number;
+  changes: number;
+  configs: DriftConfig[];
+}
+
+export interface FleetDriftReport {
+  nodes: FleetDriftNode[];
+  drifted: number;
+  unreachable: number;
+  no_baseline: number;
+}
+
 export interface FleetWifiConfig {
   from_ssid: string;
   ssid?: string;

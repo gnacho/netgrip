@@ -1782,6 +1782,26 @@ export const demoApi: typeof api = {
       ...state.fleet.map((n) => ({ id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error, ssids: n.reachable ? ["temiscira"] : [] })),
     ],
   }),
+  fleetDrift: () => get({
+    nodes: [
+      {
+        id: "gw", name: "casa", local: true, reachable: true, has_baseline: true,
+        snapshot_id: "20261221-120000", snapshot_ts: Math.floor(Date.now() / 1000), changes: 1,
+        configs: [{ config: "dhcp", lines: [{ kind: "added" as const, text: "option dns '1.1.1.1'" }] }],
+      },
+      ...state.fleet.map((n) => ({
+        id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error,
+        has_baseline: n.reachable, changes: 0, configs: [],
+      })),
+    ],
+    drifted: 1,
+    unreachable: state.fleet.filter((n) => !n.reachable).length,
+    no_baseline: 0,
+  }),
+  fleetDriftBaseline: (id) => get({
+    id, name: state.fleet.find((n) => n.id === id)?.name || id, local: false, reachable: true,
+    has_baseline: true, changes: 0, configs: [],
+  }),
   fleetWifi: async (ids, all, cfg) => {
     await wait(700, 1400);
     const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));

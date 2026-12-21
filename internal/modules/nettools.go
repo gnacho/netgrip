@@ -391,14 +391,21 @@ func init() {
 }
 
 func ProbeDrift() *DriftProbe {
+	return probeDriftConfigs(uciConfigs)
+}
+
+// probeDriftConfigs compares only the given UCI configs against the latest
+// snapshot. The fleet drift (#1408) uses it to keep the report to network,
+// dhcp and firewall.
+func probeDriftConfigs(configs []string) *DriftProbe {
 	snaps := ListSnapshots()
 	if len(snaps) == 0 {
 		return &DriftProbe{HasBaseline: false, Configs: []DriftConfig{}}
 	}
 	latest := snaps[0]
 	dir := filepath.Join(snapshotDir, latest.ID)
-	changed := make([]DriftConfig, 0, len(uciConfigs))
-	for _, cfg := range uciConfigs {
+	changed := make([]DriftConfig, 0, len(configs))
+	for _, cfg := range configs {
 		baseContent, err := os.ReadFile(filepath.Join(dir, cfg+".uci"))
 		if err != nil {
 			continue
