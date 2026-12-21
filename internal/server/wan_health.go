@@ -7,18 +7,18 @@ import (
 	"github.com/gnacho/netgrip/internal/modules"
 )
 
-// wanConfirmTimeout is the window for a WAN change. The 30 s of a normal
-// confirm is the wrong number here for the opposite reason to #1328: not
-// because the operator has to go anywhere, but because the router does.
-// PPPoE on a cold link spends a good while in "pending" before it either
-// authenticates or gives up, and a window that closes first would revert a
-// change that was about to work.
-const wanConfirmTimeout = 3 * time.Minute
+// wanConfirmTimeout is the floor for a WAN window: the proto decides the rest
+// (modules.WANHealthWindow), and whatever it says, the operator still needs
+// long enough to read the dialog and press Keep for a link that is expected
+// to stay down. The 30 s of a normal confirm is the wrong number here for the
+// opposite reason to #1328: not because the operator has to go anywhere, but
+// because the router does.
+const wanConfirmTimeout = 30 * time.Second
 
-// wanHealthPoll is how often the watcher asks. Each ask costs a ubus call and
-// at most one ping, so this is cheap enough to be frequent and frequent
-// enough that a link which comes up early is kept early.
-var wanHealthPoll = 5 * time.Second
+// wanHealthPoll is how often the watcher asks. netifd answers from its own
+// state, so an ask is cheap, and a short step is what makes a fast DHCP lease
+// release the window at once instead of sitting out the whole thing.
+var wanHealthPoll = time.Second
 
 // probeWANLink is the read, behind a var so the watcher's own behaviour can be
 // tested without a router: the probe has its own tests next to the module.
@@ -47,13 +47,13 @@ func (s *Server) watchWANHealth(id string, iface string, deadline time.Time) {
 			// Let the window's own timer revert it. Saying so in the log is
 			// the difference between "the panel reverted my WAN" and "the
 			// uplink never came up, so the panel put the old one back".
-			log.Printf("netgrip: confirm %s: uplink %s never carried traffic, leaving the window to revert", id, iface)
+			log.Printf("netgrip: confirm %s: uplink %s never came up with an address, leaving the window to revert", id, iface)
 			return
 		}
-		link := probeWANLink(iface)
+		link := probeWANLink()
 		if link.Healthy() {
 			if s.keepConfirm(id) {
-				log.Printf("netgrip: confirm %s kept: uplink %s is up and %s answers", id, iface, link.Gateway)
+				log.Printf("netgrip: confirm %s kept: uplink %s is up with an address, via %s", id, iface, link.Gateway)
 			}
 			return
 		}
