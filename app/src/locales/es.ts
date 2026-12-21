@@ -767,6 +767,14 @@ export default {
     },
   },
   help: {
+    ntfy: {
+      title: "Servidor ntfy",
+      body: "A dónde se publica el aviso. Vacío significa https://ntfy.sh, el servidor público: ahí un topic lo lee cualquiera que acierte su nombre, así que conviene uno largo y poco adivinable. Con un servidor propio va su URL completa, con http:// o https://. El token solo hace falta si ese servidor pide autenticación para publicar.",
+    },
+    telegram: {
+      title: "Token del bot",
+      body: "El token que da @BotFather al crear el bot, con la forma 123456789:AA... El panel lo comprueba contra la API de Telegram y, si vale, enseña debajo el nombre del bot. Cuidado con el orden: un bot no puede escribir primero, así que tienes que hablarle tú desde la cuenta o el grupo del Chat ID antes de que el router pueda mandar nada.",
+    },
     speedtest: {
       title: "Cómo se mide",
       body: "La bajada usa ocho flujos en paralelo, así que sigue a la línea. La subida la cifra la CPU del equipo y en equipos modestos se queda corta: tómala como un mínimo. Un test desde un PC o un móvil puede dar más, porque abre más conexiones y no pasa por esa CPU.",
