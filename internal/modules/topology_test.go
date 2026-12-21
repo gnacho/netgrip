@@ -1,6 +1,10 @@
 package modules
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestClassifyWifiSectionGroupsByTheSectionThatCreatedIt(t *testing.T) {
 	cases := map[string]string{
@@ -48,5 +52,29 @@ func TestProbeTopologyNeverReturnsNilSlices(t *testing.T) {
 		if w.Clients == nil {
 			t.Fatalf("network %q has nil Clients", w.SSID)
 		}
+	}
+}
+
+func TestTopologyIdentitiesPrefersTheNameTheUserTyped(t *testing.T) {
+	dir := t.TempDir()
+	leases := filepath.Join(dir, "dhcp.leases")
+	if err := os.WriteFile(leases, []byte("1766000000 aa:bb:cc:dd:ee:ff 192.168.1.50 android-9f2c1 *\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	meta := filepath.Join(dir, "clients.json")
+	if err := os.WriteFile(meta, []byte(`{"AA:BB:CC:DD:EE:FF":{"name":"Movil de Marta","device_type":"phone"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SetClientsSeamsForTest(t, ClientsSeams{LeaseFile: leases, ArpFile: filepath.Join(dir, "arp"), ClientMetaPath: meta})
+
+	id := topologyIdentities()["aa:bb:cc:dd:ee:ff"]
+	if id.name != "Movil de Marta" {
+		t.Fatalf("gano el hostname DHCP sobre el nombre del usuario: %+v", id)
+	}
+	if id.kind != "phone" {
+		t.Fatalf("se perdio el tipo de dispositivo: %+v", id)
+	}
+	if id.ip != "192.168.1.50" {
+		t.Fatalf("se perdio la direccion del lease: %+v", id)
 	}
 }

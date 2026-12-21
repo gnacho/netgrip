@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -116,5 +118,82 @@ func TestDropGhostWiredClientsKeepsEverythingWithNoWifiClients(t *testing.T) {
 
 	if len(nodes[0].Node.Ports[0].Devices) != 1 {
 		t.Fatalf("no deberia haber quitado nada: %+v", nodes[0].Node.Ports[0].Devices)
+	}
+}
+
+func TestNameUnnamedClientsFillsInWhatADumbAPCouldNotResolve(t *testing.T) {
+	dir := t.TempDir()
+	leases := filepath.Join(dir, "dhcp.leases")
+	if err := os.WriteFile(leases, []byte("1766000000 aa:bb:cc:dd:ee:ff 192.168.1.50 portatil-marta *\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SetClientsSeamsForTest(t, ClientsSeams{LeaseFile: leases, ArpFile: filepath.Join(dir, "arp")})
+
+	// The AP has no lease file of its own, so it reports the MAC bare.
+	ap := TopologyNode{
+		Wifi: []TopologyWifiNetwork{
+			{SSID: "casa", Band: "5g", Clients: []TopologyWifiClient{{MAC: "aa:bb:cc:dd:ee:ff"}}},
+		},
+	}
+	nodes := []TopologyFleetNode{
+		{ID: "local", Local: true, Node: &TopologyNode{}},
+		{ID: "ap", Node: &ap},
+	}
+
+	nameUnnamedClients(nodes)
+
+	got := nodes[1].Node.Wifi[0].Clients[0]
+	if got.Name != "portatil-marta" {
+		t.Fatalf("el nombre del gateway no llego al cliente del AP: %+v", got)
+	}
+	if got.IP != "192.168.1.50" {
+		t.Fatalf("la direccion tampoco: %+v", got)
+	}
+}
+
+func TestNameUnnamedClientsNeverOverwritesWhatThePeerResolved(t *testing.T) {
+	dir := t.TempDir()
+	leases := filepath.Join(dir, "dhcp.leases")
+	if err := os.WriteFile(leases, []byte("1766000000 aa:bb:cc:dd:ee:ff 192.168.1.50 nombre-del-gateway *\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SetClientsSeamsForTest(t, ClientsSeams{LeaseFile: leases, ArpFile: filepath.Join(dir, "arp")})
+
+	ap := TopologyNode{
+		Ports: []TopologyPort{
+			{Name: "lan1", Devices: []TopologyPortDevice{
+				{MAC: "aa:bb:cc:dd:ee:ff", Name: "nombre-del-nodo", IP: "192.168.1.99"},
+			}},
+		},
+	}
+	nodes := []TopologyFleetNode{{ID: "ap", Node: &ap}}
+
+	nameUnnamedClients(nodes)
+
+	got := nodes[0].Node.Ports[0].Devices[0]
+	if got.Name != "nombre-del-nodo" || got.IP != "192.168.1.99" {
+		t.Fatalf("se piso lo que el nodo ya sabia: %+v", got)
+	}
+}
+
+func TestNameUnnamedClientsLeavesAnUnknownMACAlone(t *testing.T) {
+	dir := t.TempDir()
+	leases := filepath.Join(dir, "dhcp.leases")
+	if err := os.WriteFile(leases, []byte("1766000000 11:22:33:44:55:66 192.168.1.60 otro *\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SetClientsSeamsForTest(t, ClientsSeams{LeaseFile: leases, ArpFile: filepath.Join(dir, "arp")})
+
+	ap := TopologyNode{
+		Wifi: []TopologyWifiNetwork{
+			{SSID: "casa", Band: "2g", Clients: []TopologyWifiClient{{MAC: "aa:bb:cc:dd:ee:ff"}}},
+		},
+	}
+	nodes := []TopologyFleetNode{{ID: "ap", Node: &ap}}
+
+	nameUnnamedClients(nodes)
+
+	if got := nodes[0].Node.Wifi[0].Clients[0]; got.Name != "" {
+		t.Fatalf("se invento un nombre para una MAC que nadie conoce: %+v", got)
 	}
 }
