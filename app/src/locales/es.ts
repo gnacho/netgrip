@@ -2870,6 +2870,7 @@ export default {
     outOfDate_other: "{{count}} paquetes desactualizados",
     upToDate: "Todo al día",
     pillNew: "Actualización disponible",
+    pillRunning: "Actualización en curso",
     pillNoOwut: "Sin actualización automática",
     heroUpToDate: "Tu {{machine}} está al día",
     checkNow: "Buscar actualizaciones",
@@ -2909,6 +2910,7 @@ export default {
     stepCheck: "Comprobando que todo vuelve",
     runningBanner: "La actualización sigue en marcha. Te avisaremos cuando el {{machine}} vuelva.",
     doneToast: "Actualización completada. Bienvenido de nuevo.",
+    notRebooted: "La actualización no llegó a reiniciar el {{machine}}. Revisa el registro de owut en /tmp/netgrip.upgrade.log.",
   },
   error: {
     load: "Error cargando datos",

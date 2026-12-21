@@ -1245,6 +1245,7 @@ export const demoApi: typeof api = {
 
   // sistema / herramientas
   updateCheck: () => get(D.demoUpdate),
+  updateStatus: () => get({ upgrade_started: false }),
   startUpdate: async () => { await wait(800, 1500); return { started: true, reboot_pending: true }; },
   packages: () => get({ upgradable: state.packages }),
   optionalPackages: () => get({ packages: state.optionalPkgs }),

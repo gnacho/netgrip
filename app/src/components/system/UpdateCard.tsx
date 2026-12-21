@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download } from "lucide-react";
-import { api } from "../../api";
-import type { Board, SysUpdateSchedule, UpdateCheck } from "../../types";
+import { api, isDemo } from "../../api";
+import type { Board, SysUpdateSchedule, UpdateCheck, UpgradeStatus } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, Select, SkeletonRows, Toggle, useToast } from "../ui";
 import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
+import { initialUpgradeWatch, observeUpgrade, type UpgradeWatchEvent, type UpgradeWatchState } from "../../lib/upgradeWatch";
 
 const STEP_KEYS = ["update.stepDownload", "update.stepInstall", "update.stepReboot", "update.stepCheck"] as const;
-/** Ms cosméticos por paso; la verdad la da el sondeo a /api/me. */
+/** Ms cosméticos por paso; solo se usan en el modo demo. */
 const STEP_TIMERS = [2500, 5000] as const;
 const MIN_ELAPSED_MS = 6000; // el recorrido demo dura ~6 s en total
+/** Sondeo del estado de owut mientras la imagen se construye y se instala. */
+const POLL_MS = 2500;
+/** Margen tras salir owut con éxito para que llegue el reinicio. */
+const REBOOT_GRACE_MS = 20000;
+const DONE_KEY = "netgrip:update-done";
 
 /** Warnings de owut reexpresados en llano (system.md §2). */
 function plainWarning(w: string, t: (k: string) => string): string {
@@ -31,13 +37,28 @@ export function UpdateCard({ board, update, onChange }: {
   /** fase del flujo de actualización con overlay a pantalla completa */
   const [phase, setPhase] = useState<"idle" | "overlay" | "background">("idle");
   const [step, setStep] = useState(0);
+  /** hay una actualización en vuelo y se está sondeando su estado */
+  const [watching, setWatching] = useState(false);
   const [sched, setSched] = useState<SysUpdateSchedule>();
   const [schedSaving, setSchedSaving] = useState(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const watchRef = useRef<UpgradeWatchState>(initialUpgradeWatch);
+  const dismissedRef = useRef(false);
 
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   useEffect(() => { api.sysUpdateSchedule().then(setSched).catch(() => {}); }, []);
+
+  // El reinicio trae página nueva: el aviso de "completada" viaja en
+  // sessionStorage y se muestra aquí tras la recarga.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(DONE_KEY)) {
+        sessionStorage.removeItem(DONE_KEY);
+        push({ tone: "ok", text: t("update.doneToast") });
+      }
+    } catch { /* sin sessionStorage el aviso se pierde */ }
+  }, [push, t]);
 
   const saveSched = async (patch: { enabled?: boolean; intervalHours?: number; windowStart?: number; windowEnd?: number }) => {
     setSchedSaving(true);
@@ -68,25 +89,105 @@ export function UpdateCard({ board, update, onChange }: {
     }
   };
 
-  const finish = () => {
+  const finish = useCallback(() => {
+    setWatching(false);
     setPhase("idle");
-    push({ tone: "ok", text: t("update.doneToast") });
-    // refresco para que el badge del Shell quede coherente
-    api.updateCheck().then(onChange).catch(() => {});
-  };
+    if (isDemo()) {
+      push({ tone: "ok", text: t("update.doneToast") });
+      api.updateCheck().then(onChange).catch(() => {});
+      return;
+    }
+    // El router ya volvió con la versión nueva: recargar refresca la identidad
+    // y el estado de todas las tarjetas; el aviso viaja en sessionStorage.
+    try { sessionStorage.setItem(DONE_KEY, "1"); } catch { /* sin sessionStorage el aviso se pierde */ }
+    window.location.reload();
+  }, [onChange, push, t]);
 
-  // sondeo /api/me cada 5 s (sigue aunque el overlay pase a segundo plano)
-  useMeBack(phase !== "idle", MIN_ELAPSED_MS, finish);
+  const fail = useCallback((reason?: string) => {
+    setWatching(false);
+    setPhase("idle");
+    dismissedRef.current = true;
+    push({ tone: "danger", text: reason ? `${t("update.failed")}: ${reason}` : t("update.failed") });
+    api.updateCheck().then(onChange).catch(() => {});
+  }, [onChange, push, t]);
+
+  // Demo: el router simulado no se cae; se conserva el recorrido de ~6 s.
+  useMeBack(isDemo() && phase !== "idle", MIN_ELAPSED_MS, finish);
+
+  // Una actualización ya en marcha al abrir la página (recarga, otra pestaña)
+  // se reanuda desde el estado que guarda el servidor.
+  useEffect(() => {
+    if (!update?.upgrade_started || isDemo()) {
+      if (!update?.upgrade_started) dismissedRef.current = false;
+      return;
+    }
+    if (watching || phase !== "idle" || dismissedRef.current) return;
+    watchRef.current = { ...initialUpgradeWatch };
+    setWatching(true);
+    setPhase("background");
+    setStep(0);
+  }, [update?.upgrade_started, watching, phase]);
+
+  // Sondeo real mientras owut trabaja: la actualización no acaba cuando el
+  // panel la lanza, sino cuando el router se reinicia y vuelve con la
+  // versión nueva. Mientras tanto /api/me sigue respondiendo: por eso el
+  // flujo antiguo daba éxito a los 6 s con owut aún en la cola del ASU.
+  useEffect(() => {
+    if (!watching || isDemo()) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      if (stopped) return;
+      let event: UpgradeWatchEvent;
+      try {
+        const status: UpgradeStatus = await api.updateStatus();
+        event = { reachable: true, status };
+      } catch {
+        event = { reachable: false };
+      }
+      if (stopped) return;
+      const next = observeUpgrade(watchRef.current, event, Date.now(), REBOOT_GRACE_MS);
+      watchRef.current = next.state;
+      if (next.decision === "done") {
+        finish();
+        return;
+      }
+      if (next.decision === "failed") {
+        fail(next.error);
+        return;
+      }
+      if (next.decision === "reboot") setStep(2);
+      if (next.decision === "installing") setStep((s) => (s < 1 ? 1 : s));
+      if (next.decision === "verify") {
+        const chk = await api.updateCheck().catch(() => undefined);
+        if (stopped) return;
+        if (chk && !chk.available) finish();
+        else fail(t("update.notRebooted"));
+        return;
+      }
+      if (!stopped) timer = setTimeout(() => { void tick(); }, POLL_MS);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [watching, finish, fail, t]);
 
   const start = async () => {
     setConfirm(false);
     setPhase("overlay");
     setStep(0);
+    watchRef.current = { ...initialUpgradeWatch };
+    dismissedRef.current = false;
     try {
       await api.startUpdate();
-      setStep(1);
-      timersRef.current = STEP_TIMERS.map((ms, i) => setTimeout(() => setStep(i + 2), ms));
+      setWatching(true);
+      if (isDemo()) {
+        timersRef.current = STEP_TIMERS.map((ms, i) => setTimeout(() => setStep(i + 2), ms));
+      }
     } catch (e) {
+      setWatching(false);
       setPhase("idle");
       push({ tone: "danger", text: e instanceof Error ? e.message : t("update.failed") });
     }
@@ -102,11 +203,13 @@ export function UpdateCard({ board, update, onChange }: {
   // muestra la actualización oficial del firmware.
   const showUpgrade = update !== undefined && update.available && !update.same_version;
   const showAction = showUpgrade;
+  const upgradeRunning = watching || Boolean(update?.upgrade_started && !dismissedRef.current && phase === "idle");
 
   return (
     <Card index={0} title={t("update.title")} icon={Download}
       iconTone={showAction ? "warn" : "ok"} help="firmware"
       status={update === undefined ? undefined
+        : upgradeRunning ? <Pill tone="warn">{t("update.pillRunning")}</Pill>
         : update.owut_present === false ? <Pill tone="warn">{t("update.pillNoOwut")}</Pill>
         : showUpgrade ? <Pill tone="warn">{t("update.pillNew")}</Pill>
         : <Pill tone="ok">{t("update.upToDate")}</Pill>}>
@@ -134,7 +237,7 @@ export function UpdateCard({ board, update, onChange }: {
                 </Button>
               ) : (
                 showAction && (
-                  <Button onClick={() => setConfirm(true)} disabled={blocked || phase !== "idle"}>
+                  <Button onClick={() => setConfirm(true)} disabled={blocked || phase !== "idle" || watching || update.upgrade_started}>
                     {t("update.updateNow")}
                   </Button>
                 )
