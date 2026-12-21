@@ -60,3 +60,45 @@ fi
 
 echo
 echo "Coherente: el Makefile y GitHub sirven lo mismo para v$version."
+
+# Coherente no es lo mismo que al día: el pin puede apuntar a una versión
+# antigua y seguir cuadrando con lo que GitHub sirve para ESA versión. Pasó:
+# el Makefile se quedó en 0.83.0 desde el 28-Nov y saltó a 0.90.0 el 14-Dic,
+# seis releases después (0.84.0, 0.85.0, 0.86.0, 0.87.0, 0.88.0, 0.89.1). Nadie
+# se enteró porque esta comprobación decía "ok" todo el tiempo.
+#
+# La última publicada se lee del redirect de /releases/latest y no de la API,
+# que sin token limita por IP y contesta 403 justo cuando más se usa.
+latest="${NETGRIP_LATEST_TAG:-}"
+if [ -z "$latest" ]; then
+	latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+		https://github.com/gnacho/netgrip/releases/latest 2>/dev/null) || latest=""
+	latest="${latest##*/tag/}"
+fi
+latest="${latest#v}"
+
+if [ -z "$latest" ]; then
+	echo "AVISO: no he podido leer la última release publicada; pin sin comprobar."
+	exit 0
+fi
+if [ "$latest" = "$version" ]; then
+	echo "Al día: v$version es la última publicada."
+	exit 0
+fi
+# Fijado por delante de lo publicado es imposible aquí: una versión sin
+# publicar no tiene tarball, así que el 404 ya habría salido arriba.
+if [ "$(printf '%s\n%s\n' "$version" "$latest" | sort -V | head -1)" = "$version" ]; then
+	echo
+	echo "FALLA: el paquete del feed sigue en v$version y la última publicada es v$latest."
+	echo "El feed instalaría una versión vieja. Para ponerlo al día, en el Makefile:"
+	echo
+	printf '  PKG_VERSION:=%s\n' "$latest"
+	printf '  PKG_HASH:=%s\n' \
+		"$(curl -fsSL --retry 3 "https://codeload.github.com/gnacho/netgrip/tar.gz/v$latest" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+	printf '  FRONTEND_HASH:=%s\n' \
+		"$(curl -fsSL --retry 3 "https://github.com/gnacho/netgrip/releases/download/v$latest/netgrip-frontend-$latest.tar.gz" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+	echo
+	echo "Y vuelve a ejecutar esto para confirmarlo."
+	exit 1
+fi
+echo "AVISO: v$version va por delante de la última publicada (v$latest)."
