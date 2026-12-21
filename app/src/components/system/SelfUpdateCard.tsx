@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { api } from "../../api";
-import type { SelfUpdateCheck, SelfUpdateSchedule } from "../../types";
+import type { SelfUpdateSchedule } from "../../types";
 import { Button, Card, HelpTip, Pill, Select, SkeletonRows, Toggle } from "../ui";
 import { SelfUpdateDialog } from "./SelfUpdateDialog";
 import { parseLastResult } from "../../lib/selfupdateResult";
+import { useSelfUpdateCheck } from "../../hooks/useSelfUpdateCheck";
 
 const fmtTime = (unix: number) =>
   unix > 0 ? new Date(unix * 1000).toLocaleString() : "-";
@@ -21,7 +22,11 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
     const parsed = parseLastResult(lastResult);
     return parsed ? t(parsed.key, { detail: parsed.detail }) : "-";
   };
-  const [check, setCheck] = useState<SelfUpdateCheck>();
+  // The check is shared with the ribbon and revalidated there: Settings keeps
+  // a visited section mounted and only hides it, so a card that fetched once
+  // on mount went on offering an update applied from a shell, the scheduler or
+  // another tab until the page was reloaded (#1440).
+  const { check, pending, refresh } = useSelfUpdateCheck();
   const [sched, setSched] = useState<SelfUpdateSchedule>();
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(0);
@@ -30,7 +35,6 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
   const [checkedAt, setCheckedAt] = useState(0);
 
   useEffect(() => {
-    api.selfUpdateCheck().then(setCheck).catch(() => {});
     api.selfUpdateSchedule().then(setSched).catch(() => {});
   }, []);
 
@@ -40,10 +44,8 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
   // distingue de un botón muerto (#1336).
   const recheck = async () => {
     setChecking(true);
-    try {
-      setCheck(await api.selfUpdateCheck(true));
-      setCheckedAt(Date.now());
-    } catch { /* se conserva el estado anterior */ }
+    // Sin respuesta no hay hora que enseñar: el estado anterior se conserva.
+    if (await refresh()) setCheckedAt(Date.now());
     setChecking(false);
   };
 
@@ -68,7 +70,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
     <Card index={index} title={t("selfupdate.title")} icon={Sparkles}
       action={check && (check.check_error
         ? <Pill tone="danger">{t("selfupdate.checkFailed")}</Pill>
-        : check.available
+        : pending
           ? <Pill tone="warn">{t("selfupdate.available")}</Pill>
           : <Pill tone="ok">{t("selfupdate.upToDate")}</Pill>)}>
       {!check ? (
@@ -79,7 +81,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
           <span className="inline-flex items-center gap-2">
             <span className="text-small text-muted">{t("selfupdate.current")}</span>
             <span className="font-mono text-small font-medium">{check.current}</span>
-            {check.available && (
+            {pending && (
               <>
                 <span className="text-faint" aria-hidden="true">→</span>
                 <span className="font-mono text-small font-semibold text-warn">{check.latest}</span>
@@ -88,7 +90,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
           </span>
 
           <span className="inline-flex items-center gap-2">
-            {check.available && (
+            {pending && (
               <Button size="sm" onClick={() => setDialogOpen(true)}>{t("selfupdate.update")}</Button>
             )}
             <Button size="sm" variant="secondary" loading={checking} onClick={recheck}>
