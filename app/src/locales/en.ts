@@ -277,6 +277,7 @@ export default {
     revert: "Revert",
     rollbackKeepTitle: "Keep these changes?",
     rollbackKeepBody: "The settings were applied. If you can still reach the router, press Keep. If something broke, wait or press Revert: the router restores the previous settings on its own.",
+    rollbackMovedBody: "The settings are applied and the panel now answers on its new address. Open it and log in: that confirms the change, nothing else to press. If you cannot reach it, the router puts the previous settings back on its own.",
     rollbackPending: "Pending confirm",
     rollbackCountdown: "Reverting in {{seconds}}s",
     rollbackReachable: "Router reachable",

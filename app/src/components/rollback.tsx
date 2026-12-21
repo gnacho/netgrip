@@ -272,7 +272,14 @@ export function GlobalConfirmRibbon() {
               <Pill tone="warn">{t("common.rollbackPending")}</Pill>
             </div>
             <p className="text-small text-muted mt-1.5">
-              {isPort ? t("common.movedBodyPort", { seconds }) : t("common.rollbackKeepBody")}
+              {isPort
+                ? t("common.movedBodyPort", { seconds })
+                : realAddress
+                  ? // Reaching the new address and logging in is what keeps the
+                    // change now, so the text says so instead of asking for a
+                    // click the operator cannot make from here (#1328).
+                    t("common.rollbackMovedBody")
+                  : t("common.rollbackKeepBody")}
             </p>
           </div>
         </div>

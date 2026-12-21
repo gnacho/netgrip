@@ -124,7 +124,7 @@ func TestExpiryClearsTheMarker(t *testing.T) {
 	s := &Server{}
 	reverted := make(chan struct{}, 1)
 	id, _ := s.armConfirm(func() error { reverted <- struct{}{}; return nil }, 20*time.Millisecond)
-	persistApplyPending(id, time.Now().Add(20*time.Millisecond), map[string]string{"network": "x\n"}, nil)
+	persistApplyPending(id, time.Now().Add(20*time.Millisecond), map[string]string{"network": "x\n"}, nil, "")
 
 	select {
 	case <-reverted:

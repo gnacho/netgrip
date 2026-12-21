@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,6 +30,16 @@ import (
 // current default timeout is 30s").
 const confirmTimeout = 30 * time.Second
 
+// addressConfirmTimeout is the window for a change that moves the panel's own
+// address. 30 s is the right number for a change the operator can confirm
+// from the page they are already on; it is the wrong number for this one,
+// where they have to reach a different address, possibly renew a DHCP lease
+// and log in again, because the session cookie is bound to the host the
+// browser used and does not travel to the new one. In practice the timer
+// always won and the change was always reverted, which made the feature
+// unusable for the case it was built for (#1328).
+const addressConfirmTimeout = 2 * time.Minute
+
 // confirmEntry is a single pending apply-rollback window. The revert closure
 // restores the pre-change UCI state; it is captured so tests can inject a
 // no-op and assert on timer/keep/revert behaviour without a real uci binary.
@@ -40,6 +51,11 @@ type confirmEntry struct {
 	expires   time.Time
 	snapshots map[string]string
 	reloads   []string
+	// reachAt is the address the change moved the panel to, when it moved it.
+	// An authenticated request arriving there answers the only question the
+	// window asks - can you still reach the router - so it keeps the change
+	// without anybody having to press anything (#1328).
+	reachAt string
 }
 
 // applyGateWait is how long a second risky apply waits for the first to
@@ -98,8 +114,55 @@ func (s *Server) armConfirm(revert func() error, timeout time.Duration) (id stri
 // outlives the process that armed it (#1325).
 func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []string, timeout time.Duration) (string, time.Time) {
 	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
-	persistApplyPending(id, expires, eff, effReloads)
+	persistApplyPending(id, expires, eff, effReloads, "")
 	return id, expires
+}
+
+// armConfirmReachable is armConfirmSnapshots for a change that moves the
+// panel's own address: reachAt is where the operator has to end up, and
+// getting there is what confirms it.
+func (s *Server) armConfirmReachable(snapshots map[string]string, reloads []string, timeout time.Duration, reachAt string) (string, time.Time) {
+	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
+	s.confirmMu.Lock()
+	if s.confirm != nil && s.confirm.id == id {
+		s.confirm.reachAt = reachAt
+	}
+	s.confirmMu.Unlock()
+	persistApplyPending(id, expires, eff, effReloads, reachAt)
+	if reachAt == "" {
+		return id, expires
+	}
+	log.Printf("netgrip: confirm %s will keep itself if %s answers an authenticated request", id, reachAt)
+	return id, expires
+}
+
+// keepIfReached keeps the pending window when an authenticated request shows
+// up on the address the change moved the panel to.
+//
+// This is the whole fix for #1328 and it needs no token: only somebody with
+// the router's password gets this far, and if the change had broken the way
+// in, nobody would. A request to the old address does not count - that one
+// proves nothing about whether the change worked.
+func (s *Server) keepIfReached(r *http.Request) {
+	s.confirmMu.Lock()
+	e := s.confirm
+	if e == nil || e.reachAt == "" {
+		s.confirmMu.Unlock()
+		return
+	}
+	id, want := e.id, e.reachAt
+	s.confirmMu.Unlock()
+
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if !strings.EqualFold(host, want) {
+		return
+	}
+	if s.keepConfirm(id) {
+		log.Printf("netgrip: confirm %s kept: an authenticated request reached the panel on %s", id, want)
+	}
 }
 
 // armConfirmEntry installs the pending window and returns what it will
@@ -423,6 +486,13 @@ func orderedNames(names []string) []string {
 // where the change journal records what was overwritten (#1223): the entry
 // exists for the user to undo, and undo goes back through this same window.
 func (s *Server) finishRiskyApply(w http.ResponseWriter, probe any, rolledBack bool, err error, confirm bool, snapshots map[string]string, reloads []string) {
+	s.finishRiskyApplyReachable(w, probe, rolledBack, err, confirm, snapshots, reloads, "", confirmTimeout)
+}
+
+// finishRiskyApplyReachable is finishRiskyApply for a change that moves the
+// panel's address: reachAt is where the operator has to end up and timeout is
+// how long they have to get there.
+func (s *Server) finishRiskyApplyReachable(w http.ResponseWriter, probe any, rolledBack bool, err error, confirm bool, snapshots map[string]string, reloads []string, reachAt string, timeout time.Duration) {
 	if err != nil {
 		writeModuleResult(w, probe, rolledBack, err)
 		return
@@ -432,7 +502,7 @@ func (s *Server) finishRiskyApply(w http.ResponseWriter, probe any, rolledBack b
 		modules.RecordChange(snapshots, reloads)
 	}
 	if confirm {
-		id, expires := s.armConfirmSnapshots(snapshots, reloads, confirmTimeout)
+		id, expires := s.armConfirmReachable(snapshots, reloads, timeout, reachAt)
 		writeJSON(w, map[string]any{
 			"state":       probe,
 			"rolled_back": rolledBack,

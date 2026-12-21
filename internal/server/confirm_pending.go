@@ -51,6 +51,10 @@ type applyPending struct {
 	BootID  string            `json:"boot_id"`
 	Blobs   map[string]string `json:"blobs"`
 	Reloads []string          `json:"reloads"`
+	// ReachAt is the address the change moved the panel to, carried across a
+	// restart so a window re-armed on boot still keeps itself when the
+	// operator gets there (#1328).
+	ReachAt string `json:"reach_at,omitempty"`
 }
 
 // reSafeName guards the names that reach the generated script. They come from
@@ -98,7 +102,17 @@ func removeApplyPending() {
 // watchdog. Best effort by design: a router that cannot write the marker
 // still gets the in-process window it had before, which is strictly better
 // than refusing the change.
-func persistApplyPending(id string, expires time.Time, snapshots map[string]string, reloads []string) {
+// timeoutFor is the fresh window a pending apply gets when it is re-armed
+// after a reboot. A change that moved the panel's address needs the longer
+// one, for the same reason it had it the first time (#1328).
+func timeoutFor(p *applyPending) time.Duration {
+	if p.ReachAt != "" {
+		return addressConfirmTimeout
+	}
+	return confirmTimeout
+}
+
+func persistApplyPending(id string, expires time.Time, snapshots map[string]string, reloads []string, reachAt string) {
 	if len(snapshots) == 0 {
 		return
 	}
@@ -121,6 +135,7 @@ func persistApplyPending(id string, expires time.Time, snapshots map[string]stri
 		BootID:  modules.BootID(),
 		Blobs:   blobs,
 		Reloads: reloads,
+		ReachAt: reachAt,
 	}
 	if err := writeApplyPending(p); err != nil {
 		log.Printf("netgrip: confirm %s: cannot write the pending marker, the window will not survive a restart: %v", id, err)
@@ -274,11 +289,11 @@ func (s *Server) ResolvePendingApplyOnBoot() {
 	switch {
 	case rebooted:
 		log.Printf("netgrip: pending apply %s survived a reboot, re-arming the confirm window", p.ID)
-		id, expires := s.armConfirmSnapshots(snapshots, p.Reloads, confirmTimeout)
+		id, expires := s.armConfirmReachable(snapshots, p.Reloads, timeoutFor(p), p.ReachAt)
 		log.Printf("netgrip: pending apply re-armed as %s, expires %s", id, expires.UTC().Format(time.RFC3339))
 	case left > 0:
 		log.Printf("netgrip: pending apply %s survived a restart, %s left to confirm", p.ID, left.Round(time.Second))
-		id, expires := s.armConfirmSnapshots(snapshots, p.Reloads, left)
+		id, expires := s.armConfirmReachable(snapshots, p.Reloads, left, p.ReachAt)
 		log.Printf("netgrip: pending apply re-armed as %s, expires %s", id, expires.UTC().Format(time.RFC3339))
 	default:
 		log.Printf("netgrip: pending apply %s expired while the panel was down, reverting", p.ID)
