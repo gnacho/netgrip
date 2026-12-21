@@ -31,31 +31,16 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import es from "./es.ts";
-import {
-  leafKeys,
-  literalKeys,
-  localesDir,
-  sourceText,
-  templateAffixes,
-  withoutPluralSuffix,
-} from "./shared.mjs";
+import { keyReaders, leafKeys, localesDir } from "./shared.mjs";
 
 const baselinePath = join(localesDir, "unreferenced-baseline.txt");
 
-// El barrido del fuente vive en shared.mjs: templated.test.mjs (#1385) mira
-// las mismas plantillas desde el otro lado y dos copias de estas regex es como
-// una se corrige y la otra se queda atras.
-const { sources, panel: panelCode, go: goCode } = sourceText();
-const literals = literalKeys(panelCode, goCode);
-const { prefixes, suffixes } = templateAffixes(panelCode);
+// Quien lee una clave lo resuelve shared.mjs: templated.test.mjs (#1385) hace
+// la pregunta contraria sobre las mismas plantillas y dos copias de esto es
+// como una se corrige y la otra se queda atras.
+const { sources, go: goCode, literals, prefixes, suffixes, readerOf } = keyReaders();
 
-function hasReader(key) {
-  const plain = withoutPluralSuffix(key);
-  if (literals.has(key) || literals.has(plain)) return true;
-  for (const prefix of prefixes) if (plain.startsWith(prefix)) return true;
-  for (const suffix of suffixes) if (plain.endsWith(suffix)) return true;
-  return false;
-}
+const hasReader = (key) => readerOf(key) !== null;
 
 const unreferenced = leafKeys(es).filter((key) => !hasReader(key)).sort();
 

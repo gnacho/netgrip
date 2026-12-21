@@ -24,34 +24,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import es from "./es.ts";
 import en from "./en.ts";
-import {
-  leafKeys,
-  literalKeys,
-  localesDir,
-  sourceText,
-  templateAffixes,
-  variants,
-  withoutPluralSuffix,
-} from "./shared.mjs";
+import { keyReaders, leafKeys, localesDir, variants } from "./shared.mjs";
 
 const baselinePath = join(localesDir, "templated-baseline.txt");
 
-const { sources, panel: panelCode, go: goCode } = sourceText();
-const literals = literalKeys(panelCode, goCode);
-const { prefixes, suffixes } = templateAffixes(panelCode);
+const { sources, prefixes, suffixes, readerOf } = keyReaders();
 
-/** La plantilla que mantiene viva una clave, o null si la nombra alguien. Se
- *  devuelve el afijo mas largo que encaja: con `help.` y `help.lan.` en el
- *  fuente, help.lan.title cuenta en la segunda, que es la que la describe. */
+/** La plantilla que mantiene viva una clave, o null si la nombra alguien o no
+ *  la alcanza nadie - esos dos casos ya los cubre unreferenced.test.mjs. */
 function keptAliveBy(key) {
-  const plain = withoutPluralSuffix(key);
-  if (literals.has(key) || literals.has(plain)) return null;
-  const longest = (set, matches) =>
-    [...set].filter((affix) => matches(affix)).sort((a, b) => b.length - a.length)[0];
-  const prefix = longest(prefixes, (p) => plain.startsWith(p));
-  if (prefix) return `${prefix}\${}`;
-  const suffix = longest(suffixes, (s) => plain.endsWith(s));
-  return suffix ? `\${}${suffix}` : null;
+  const reader = readerOf(key);
+  return reader && reader !== "literal" ? reader : null;
 }
 
 /** Las claves vivas solo por plantilla, agrupadas por la plantilla que las
