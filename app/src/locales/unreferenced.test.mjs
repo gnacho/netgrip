@@ -28,40 +28,15 @@
 // UPDATE_BASELINE=1 node --test src/locales/unreferenced.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import es from "./es.ts";
+import { filesUnder, leafKeys, localesDir, panelSources, PLURAL_SUFFIXES, repoRoot } from "./shared.mjs";
 
-const localesDir = dirname(fileURLToPath(import.meta.url));
-const srcRoot = join(localesDir, "..");
-const repoRoot = join(srcRoot, "..", "..");
 const baselinePath = join(localesDir, "unreferenced-baseline.txt");
 
-/** Toda ruta hoja del arbol de traducciones, con puntos. Los arrays son hoja:
- *  i18next los devuelve enteros. */
-function leafKeys(obj, prefix = "") {
-  return Object.entries(obj).flatMap(([key, value]) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? leafKeys(value, `${prefix}${key}.`)
-      : [`${prefix}${key}`],
-  );
-}
-
-function filesUnder(dir, matches) {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) {
-      return entry === "node_modules" ? [] : filesUnder(path, matches);
-    }
-    return matches(path) ? [path] : [];
-  });
-}
-
-/** El fuente que puede pintar una clave: todo src menos los propios locales,
- *  porque una clave citada solo en es.ts o en estas pruebas no tiene lector. */
-const panelSources = filesUnder(srcRoot, (p) => /\.(ts|tsx|mjs)$/.test(p) && !p.startsWith(localesDir));
-const panelCode = panelSources.map((f) => readFileSync(f, "utf8")).join("\n");
+const sources = panelSources();
+const panelCode = sources.map((f) => readFileSync(f, "utf8")).join("\n");
 
 /** El servidor reparte claves suyas: el catalogo de paquetes opcionales lleva
  *  un i18n_key que el asistente traduce. Solo cuentan esos literales y no
@@ -84,9 +59,8 @@ for (const m of panelCode.matchAll(/`([a-zA-Z0-9_.]*)\$\{[^}]*\}([a-zA-Z0-9_.]*)
 // Una cadena que acaba en punto solo se escribe para pegarle algo detras.
 for (const m of panelCode.matchAll(/["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\.)["']/g)) prefixes.add(m[1]);
 
-const PLURAL_SUFFIXES = ["_zero", "_one", "_two", "_few", "_many", "_other"];
 function withoutPluralSuffix(key) {
-  for (const suffix of PLURAL_SUFFIXES) {
+  for (const suffix of PLURAL_SUFFIXES.filter(Boolean)) {
     if (key.endsWith(suffix)) return key.slice(0, -suffix.length);
   }
   return key;
@@ -124,7 +98,7 @@ if (process.env.UPDATE_BASELINE === "1") {
 // Sin este suelo la prueba de abajo se convierte en una prueba de nada: si una
 // regex deja de casar, todo pasa a estar "referenciado" y no falla nadie.
 test("the detector still sees the panel", () => {
-  assert.ok(panelSources.length > 150, `solo ${panelSources.length} fuentes recorridos`);
+  assert.ok(sources.length > 150, `solo ${sources.length} fuentes recorridos`);
   assert.ok(literals.size > 2000, `solo ${literals.size} literales con forma de clave`);
   assert.ok(prefixes.size > 20, `solo ${prefixes.size} prefijos compuestos`);
   assert.ok(suffixes.size > 5, `solo ${suffixes.size} sufijos compuestos`);

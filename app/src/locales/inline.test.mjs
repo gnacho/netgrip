@@ -11,24 +11,15 @@
 // esto falle, y moverla a la ayuda es la manera de arreglarlo.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import es from "./es.ts";
 import en from "./en.ts";
-
-const srcRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { panelSources, srcRoot, variants } from "./shared.mjs";
 
 /** Límite en caracteres de una cadena que se lee pegada a un control. */
 const INLINE_MAX = 220;
 
-function tsxFiles(dir) {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) return entry === "locales" ? [] : tsxFiles(path);
-    return entry.endsWith(".tsx") ? [path] : [];
-  });
-}
+
 
 /** Componentes cuyo contenido es el destino del detalle: lo que hay dentro no
  *  se lee de pasada, se abre a proposito. Un <p> dentro de uno de estos no es
@@ -77,7 +68,7 @@ const INLINE_SITES = [
 
 function inlineKeys() {
   const keys = new Map();
-  for (const file of tsxFiles(srcRoot)) {
+  for (const file of panelSources(/\.tsx$/)) {
     const src = readFileSync(file, "utf8");
     const exempt = exemptRanges(src);
     for (const site of INLINE_SITES) {
@@ -90,18 +81,7 @@ function inlineKeys() {
   return keys;
 }
 
-const value = (tree, key) => key.split(".").reduce((node, part) => node?.[part], tree);
 
-/** Las formas que puede tener una clave: la llana y las de plural, que es
- *  como se declaran las que se pintan con { count } ("wifi.devices" vive en
- *  el fichero como devices_one / devices_other). */
-const PLURAL_SUFFIXES = ["", "_zero", "_one", "_two", "_few", "_many", "_other"];
-
-function variants(tree, key) {
-  return PLURAL_SUFFIXES
-    .map((suffix) => value(tree, key + suffix))
-    .filter((text) => typeof text === "string");
-}
 
 test("the regexes still find the render sites", () => {
   const keys = inlineKeys();
