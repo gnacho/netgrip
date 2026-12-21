@@ -728,7 +728,8 @@ export interface BlockedClient {
 export type DeviceType =
   | "pc" | "phone" | "tablet" | "camera" | "wearable" | "laptop" | "printer"
   | "audio" | "tv" | "iot" | "gaming" | "gateway" | "nas" | "server"
-  | "appliance" | "ac" | "speaker" | "vacuum" | "pool" | "mower" | "other";
+  | "appliance" | "ac" | "speaker" | "vacuum" | "pool" | "mower"
+  | "solar" | "intercom" | "alarm" | "other";
 
 export interface ConfigSnapshot {
   id: string;
