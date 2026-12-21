@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../lib/clipboard";
+import { firstInvalidCIDR, parseWGNetworks } from "../../lib/wgNetworks";
 import { Pencil, Plus, QrCode, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "../../api";
 import type { WGPeer, WGProbe } from "../../types";
@@ -109,6 +110,13 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
   // Where the new peer sends its traffic. Full tunnel by default, which is
   // what "the VPN just works" means to most people.
   const [peerRouting, setPeerRouting] = useState<"full" | "lan" | "split">("full");
+  // Split-mode networks, typed as a comma or space separated list. Without
+  // them the backend refuses the mode, so the option was unusable (#1357).
+  const [peerNetworks, setPeerNetworks] = useState("");
+  // Peer whose routing is being switched to split: the networks are asked for
+  // before the request, because an empty list is an error and not a state.
+  const [splitPeer, setSplitPeer] = useState<WGPeer>();
+  const [splitDraft, setSplitDraft] = useState("");
   const [qrConfig, setQrConfig] = useState<string>();
   const [endpointOpen, setEndpointOpen] = useState(false);
   const [endpointDraft, setEndpointDraft] = useState("");
@@ -178,40 +186,82 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
     }
   };
 
+  const resetAddForm = () => {
+    setPeerName(""); setPeerKey(""); setPeerAdmin(false);
+    setPeerRouting("full"); setPeerNetworks("");
+  };
+
+  // The networks only travel in split mode: the other two are built by the
+  // backend from the router's own configuration.
+  const addNetworks = peerRouting === "split" ? parseWGNetworks(peerNetworks) : undefined;
+  const addNetworksError = (() => {
+    if (peerRouting !== "split") return undefined;
+    const nets = parseWGNetworks(peerNetworks);
+    if (nets.length === 0) return t("wg.networksRequired");
+    const bad = firstInvalidCIDR(nets);
+    return bad ? t("wg.networksInvalid", { value: bad }) : undefined;
+  })();
+
   const addWithQr = async () => {
+    if (addNetworksError) return;
     setDoneMsg(undefined);
     const res = await run(async () => {
-      const r = await api.addWgPeerQr(peerName, peerAdmin, peerRouting);
+      const r = await api.addWgPeerQr(peerName, peerAdmin, peerRouting, addNetworks);
       return { status: "applied" as const, state: r.state, config: r.config };
     });
     if (res) {
       onChange(res.state);
       setQrConfig(res.config);
       setAddOpen(false);
-      setPeerName(""); setPeerKey(""); setPeerAdmin(false); setPeerRouting("full");
+      resetAddForm();
     } else {
       onChange(await api.wireguard());
     }
   };
 
-  const addWithKey = () =>
-    apply(() => api.addWgPeer(peerName, peerKey, peerAdmin, peerRouting), t("wg.peerAdded")).then((res) => {
+  const addWithKey = () => {
+    if (addNetworksError) return Promise.resolve(undefined);
+    return apply(() => api.addWgPeer(peerName, peerKey, peerAdmin, peerRouting, addNetworks), t("wg.peerAdded")).then((res) => {
       if (res?.status === "applied") {
         setAddOpen(false);
-        setPeerName(""); setPeerKey(""); setPeerAdmin(false); setPeerRouting("full");
+        resetAddForm();
       }
+      return res;
     });
+  };
 
-  const setPeerRoutingMode = async (peer: WGPeer, mode: "full" | "lan" | "split") => {
+  const setPeerRoutingMode = async (peer: WGPeer, mode: "full" | "lan" | "split", networks?: string[]) => {
+    // Split without networks is refused by the backend, so the card asks for
+    // them first instead of sending a request that can only fail (#1357).
+    if (mode === "split" && !networks) {
+      setSplitDraft((peer.routing_networks ?? []).join(", "));
+      setSplitPeer(peer);
+      return;
+    }
     setPeerBusy(peer.public_key);
     try {
-      const r = await api.setWgPeerRouting(peer.public_key, mode);
+      const r = await api.setWgPeerRouting(peer.public_key, mode, networks);
       if (r.state) onChange(r.state);
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
       setPeerBusy(undefined);
     }
+  };
+
+  const splitNetworks = parseWGNetworks(splitDraft);
+  const splitError = splitNetworks.length === 0
+    ? t("wg.networksRequired")
+    : (() => {
+      const bad = firstInvalidCIDR(splitNetworks);
+      return bad ? t("wg.networksInvalid", { value: bad }) : undefined;
+    })();
+
+  const saveSplitNetworks = async () => {
+    if (!splitPeer || splitError) return;
+    const peer = splitPeer;
+    setSplitPeer(undefined);
+    await setPeerRoutingMode(peer, "split", splitNetworks);
   };
 
   const saveEndpoint = async (value: string) => {
@@ -443,10 +493,23 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
                 />
                 <p className="mt-1 text-caption text-muted">{t(`wg.routeHint.${peerRouting}`)}</p>
               </div>
+              {/* Las redes de split se piden aquí: sin ellas el backend
+                  rechaza el modo y el alta no llegaría a crear nada. */}
+              {peerRouting === "split" && (
+                <div>
+                  <Input mono value={peerNetworks} onChange={(e) => setPeerNetworks(e.target.value)}
+                    placeholder="192.168.1.0/24, 10.0.0.0/8"
+                    aria-label={t("wg.networksLabel")}
+                    aria-invalid={!!addNetworksError} />
+                  <p className={`mt-1 text-caption ${addNetworksError ? "text-danger" : "text-muted"}`}>
+                    {addNetworksError ?? t("wg.networksHelp")}
+                  </p>
+                </div>
+              )}
               <p className="text-caption text-muted">
                 {t("wg.qrUses", { host: probe.endpoint || t("wg.endpointWanIp") })}
               </p>
-              <Button icon={QrCode} loading={busy} onClick={addWithQr}>
+              <Button icon={QrCode} loading={busy} disabled={!!addNetworksError} onClick={addWithQr}>
                 {t("wg.generateQr")}
               </Button>
               <AdvancedDisclosure label={t("wg.advancedKey")}>
@@ -458,7 +521,8 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
                     {t("wg.peerAdmin")}
                   </label>
                   <div>
-                    <Button variant="secondary" size="sm" loading={busy} disabled={!peerKey.trim()} onClick={addWithKey}>
+                    <Button variant="secondary" size="sm" loading={busy}
+                      disabled={!peerKey.trim() || !!addNetworksError} onClick={addWithKey}>
                       {t("wg.addWithKey")}
                     </Button>
                   </div>
@@ -469,6 +533,31 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
 
           {/* Modal: QR grande + descarga de la config recién creada */}
           <QrConfigModal config={qrConfig} onClose={() => setQrConfig(undefined)} />
+
+          {/* Redes del modo "redes concretas", preguntadas antes de aplicar */}
+          <Modal
+            open={!!splitPeer}
+            onClose={() => setSplitPeer(undefined)}
+            title={t("wg.networksTitle")}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setSplitPeer(undefined)}>{t("common.cancel")}</Button>
+                <Button disabled={!!splitError}
+                  loading={splitPeer ? peerBusy === splitPeer.public_key : false}
+                  onClick={saveSplitNetworks}>
+                  {t("common.save")}
+                </Button>
+              </>
+            }
+          >
+            <Input mono value={splitDraft} onChange={(e) => setSplitDraft(e.target.value)}
+              placeholder="192.168.1.0/24, 10.0.0.0/8"
+              aria-label={t("wg.networksLabel")}
+              aria-invalid={!!splitError} autoFocus />
+            <p className={`mt-2 text-caption ${splitError ? "text-danger" : "text-muted"}`}>
+              {splitError ?? t("wg.networksHelp")}
+            </p>
+          </Modal>
 
           <Modal
             open={!!renamePeer}

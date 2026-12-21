@@ -1664,6 +1664,10 @@ type wgPeerQRRequest struct {
 	Admin    bool   `json:"admin"`
 	Endpoint string `json:"endpoint"`
 	Routing  string `json:"routing,omitempty"`
+	// Networks are the split-mode networks. Without them this endpoint could
+	// not create a split peer at all: the mode is refused when the list is
+	// empty, so "specific networks" was unusable from the QR path (#1357).
+	Networks []string `json:"networks,omitempty"`
 }
 
 func (s *Server) handleWGPeerQR(w http.ResponseWriter, r *http.Request) {
@@ -1672,7 +1676,7 @@ func (s *Server) handleWGPeerQR(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	config, probe, err := modules.AddWGPeerGeneratedRouted(req.Name, req.Admin, req.Endpoint, req.Routing)
+	config, probe, err := modules.AddWGPeerGeneratedRouted(req.Name, req.Admin, req.Endpoint, req.Routing, req.Networks...)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

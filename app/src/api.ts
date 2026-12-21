@@ -319,11 +319,11 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ public_key }),
     }),
-  addWgPeerQr: (name: string, admin: boolean, routing?: string) =>
+  addWgPeerQr: (name: string, admin: boolean, routing?: string, networks?: string[]) =>
     request<{ config: string; state: import("./types").WGProbe }>("/api/wireguard/peers/qr", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, admin, routing }),
+      body: JSON.stringify({ name, admin, routing, networks }),
     }),
   deleteWgPeer: (publicKey: string) =>
     request<import("./types").ModuleResult<import("./types").WGProbe>>(
