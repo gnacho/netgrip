@@ -3,7 +3,7 @@
 //
 // Estaba escrito dos veces y con esta prueba iban a ser tres (#1374), que es
 // como una se arregla y las otras se quedan atras.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,6 +50,51 @@ export function isDeclared(tree, key) {
     const text = value(tree, key + suffix);
     return typeof text === "string" || Array.isArray(text);
   });
+}
+
+/** El fuente del panel y el del servidor, como un solo texto cada uno. Los
+ *  dos barridos que buscan quien lee una clave los necesitan enteros. */
+export function sourceText() {
+  const sources = panelSources();
+  return {
+    sources,
+    panel: sources.map((f) => readFileSync(f, "utf8")).join("\n"),
+    go: filesUnder(join(repoRoot, "internal"), (p) => p.endsWith(".go"))
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n"),
+  };
+}
+
+/** Las claves citadas literalmente. Del servidor solo los valores de I18nKey:
+ *  cualquier otra cadena con puntos de Go suele ser una ruta uci
+ *  ("network.wan.proto"), indistinguible de una clave. */
+export function literalKeys(panel, go) {
+  const literals = new Set();
+  for (const m of panel.matchAll(/["'`]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)["'`]/g)) literals.add(m[1]);
+  for (const m of go.matchAll(/I18nKey:\s*"([a-zA-Z0-9_.]+)"/g)) literals.add(m[1]);
+  return literals;
+}
+
+/** Los trozos fijos de las claves compuestas: `help.${h}.title` deja el
+ *  prefijo "help." y el sufijo ".title". Una cadena que acaba en punto tambien
+ *  es un prefijo: solo se escribe asi para pegarle algo detras. */
+export function templateAffixes(panel) {
+  const prefixes = new Set();
+  const suffixes = new Set();
+  for (const m of panel.matchAll(/`([a-zA-Z0-9_.]*)\$\{[^}]*\}([a-zA-Z0-9_.]*)`/g)) {
+    if (m[1].includes(".")) prefixes.add(m[1]);
+    if (m[2].includes(".")) suffixes.add(m[2]);
+  }
+  for (const m of panel.matchAll(/["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\.)["']/g)) prefixes.add(m[1]);
+  return { prefixes, suffixes };
+}
+
+/** La clave sin su sufijo de plural, que es como se cita en el fuente. */
+export function withoutPluralSuffix(key) {
+  for (const suffix of PLURAL_SUFFIXES.filter(Boolean)) {
+    if (key.endsWith(suffix)) return key.slice(0, -suffix.length);
+  }
+  return key;
 }
 
 /** Toda ruta hoja de un arbol de traducciones, con puntos. Los arrays son
