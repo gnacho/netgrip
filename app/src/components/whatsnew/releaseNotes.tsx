@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, EyeOff, FolderSymlink, HardDrive, Network, Save, ShieldCheck, Stethoscope, Tag, Wifi } from "lucide-react";
+import { ChartColumn, EyeOff, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -17,6 +17,27 @@ export interface ReleaseNote {
   /** Pull request that shipped it. */
   pr?: number;
   Demo?: ComponentType;
+}
+
+/** Node cards collapsing into rows, which is what the fleet list does now. */
+function FleetRowsDemo() {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between text-caption">
+        <span className="font-medium text-text">Fleet</span>
+        <span className="font-mono text-faint">3 nodes</span>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className="h-8 w-full rounded-md border border-border bg-surface-2"
+            style={{ animation: `whatsnew-collapse 5s ${i * 0.3}s infinite` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Small port strip that lights up one port at a time. */
@@ -78,6 +99,47 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "fleet-rows",
+    version: "0.92.0",
+    icon: Rows3,
+    title: "The fleet fits on one screen",
+    body: "Nodes are rows inside the fleet card instead of a full card each, which takes a node from 224 px down to 54 px and the page from 2142 px to 1678 px. Nothing the card showed is gone, and fleet actions, roaming, Wi-Fi matching and drift now start above the fold.",
+    pr: 1428,
+    Demo: FleetRowsDemo,
+  },
+  {
+    id: "fleet-wifi-pick",
+    version: "0.92.0",
+    icon: ListChecks,
+    title: "Pick the network to copy",
+    body: "Matching Wi-Fi across the fleet no longer asks you to type the SSID. It lists one row per network this router broadcasts, with its radios, band and channel, and clicking one fills the target SSID and preselects the security that network already runs.",
+    pr: 1436,
+  },
+  {
+    id: "fleet-drift",
+    version: "0.92.0",
+    icon: GitCompareArrows,
+    title: "Drift on every node",
+    body: "The gateway reads network, DHCP and firewall drift from every member at once, not only from the router you are on, and gives you the changed files, a diff per node and a new baseline per node. A node that does not answer counts as unreachable, never as clean.",
+    pr: 1410,
+  },
+  {
+    id: "kernel-fix-release",
+    version: "0.92.0",
+    icon: ShieldAlert,
+    title: "The advisory says what to install",
+    body: "A kernel security notice used to say \"fixed in 6.12.119\" and leave you to work out what that meant. It now names the OpenWrt release that carries the fix for this board, and says so plainly when the newest release is still short of it.",
+    pr: 1438,
+  },
+  {
+    id: "topology-names",
+    version: "0.92.0",
+    icon: Waypoints,
+    title: "Names for an access point's clients",
+    body: "On the network map, clients of a node that holds no leases of its own read as MAC addresses: 16 of 49 on the fleet this was measured against. The gateway now fills in the name, address and device type it knows for each one, and a name you typed beats the hostname the device chose for itself.",
+    pr: 1431,
+  },
   {
     id: "history-windows",
     version: "0.91.0",

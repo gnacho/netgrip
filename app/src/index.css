@@ -351,8 +351,13 @@ input[type="number"] {
   25%, 75% { opacity: 1; transform: none; }
   90%, 100% { opacity: 0; transform: translateY(4px); }
 }
+@keyframes whatsnew-collapse {
+  0%, 18% { height: 2rem; }
+  40%, 74% { height: 0.6rem; }
+  94%, 100% { height: 2rem; }
+}
 @media (prefers-reduced-motion: reduce) {
-  [style*="whatsnew-port"], [style*="whatsnew-fade"] { animation: none !important; }
+  [style*="whatsnew-port"], [style*="whatsnew-fade"], [style*="whatsnew-collapse"] { animation: none !important; }
 }
 
 /* Privacy mode (#1278): one switch blurs every value that identifies a
