@@ -1,5 +1,5 @@
 /internal/server/dist/
-/app/node_modules/
+/app/node_modules
 /dist/
 /owpanel
 *.test
@@ -8,8 +8,10 @@
 
 # OpenWrt SDK tarball restored by the QEMU job
 /.cache/
-# Dependencies of the headless browser check (#1159)
-/ci/e2e/node_modules/
+# Dependencies of the headless browser check (#1159). No trailing slash:
+# with one the pattern only matches a directory, and a symlink called
+# node_modules walks straight past it into a commit (#1411).
+/ci/e2e/node_modules
 # Bytecode caches. ci/smoke.py runs as a script, so nothing imports it and
 # nothing reads these; one got committed by accident in #1119 (#1346).
 __pycache__/

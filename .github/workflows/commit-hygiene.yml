@@ -32,3 +32,31 @@ jobs:
             exit 1
           fi
           echo "commit messages clean"
+
+  no-absolute-symlinks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: reject tracked symlinks pointing outside the repo
+        run: |
+          set -euo pipefail
+          # app/node_modules reached main as a symlink to a scratch directory
+          # on one laptop (#1411). The .gitignore rule meant to stop it had a
+          # trailing slash, which only matches directories, so a symlink with
+          # that name walked past it. A tracked symlink is mode 120000 and its
+          # blob is the target it points at.
+          git ls-files -s | awk '$1 == "120000" { print $2 "\t" $4 }' > symlinks.txt
+          bad=0
+          while IFS="$(printf '\t')" read -r sha path; do
+            target=$(git cat-file -p "$sha")
+            case "$target" in
+              /*)
+                echo "::error file=$path::tracked symlink points outside the repository: $target"
+                bad=1
+                ;;
+            esac
+          done < symlinks.txt
+          rm -f symlinks.txt
+          [ "$bad" -eq 0 ] || exit 1
+          echo "no tracked symlink leaves the repository"
