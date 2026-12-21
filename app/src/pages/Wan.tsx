@@ -264,6 +264,14 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
       >
         <p className="text-small text-muted mb-3">{t("wan.plan.hint", { iface: plan?.iface })}</p>
         <UCIChangeList changes={plan?.changes ?? []} />
+        {/* Lo que una lista de opciones escritas NO puede ensenar: el
+            reinicio que tira el enlace. Sale de los propios ops del plan, asi
+            que un plan sin reinicio no lo anuncia (#1404). */}
+        {!!plan?.reload?.length && (
+          <p className="mt-3 text-caption text-warn">
+            {t("wan.plan.reload", { services: plan.reload.join(", ") })}
+          </p>
+        )}
       </Modal>
 
       {/* Los ajustes de la conexión viven en un modal: la tarjeta de arriba
