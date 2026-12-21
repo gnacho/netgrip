@@ -1,0 +1,76 @@
+name: go-hygiene
+
+# Nothing checked Go formatting, and it showed: nine files on main were
+# unformatted, one of them landed the same day the gap was found (#1414). This
+# is the Go half of what shell.yml already does for shell scripts.
+#
+# Deliberately its own workflow rather than two more steps in coverage.yml: the
+# formatting check needs no toolchain beyond Go and finishes in seconds, so a
+# misaligned struct tag should not wait behind `npm ci`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gofmt:
+    name: Go formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Printing the names is not enough to act on, so the diff goes in the log
+      # and the fix is spelled out. gofmt parses, it does not build, so this
+      # runs over the whole tree without the frontend being present.
+      - name: gofmt
+        run: |
+          set -u
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted" | while read -r f; do
+              echo "::error file=$f::not gofmt'd"
+            done
+            echo
+            echo "--- what gofmt wants to change ---"
+            # shellcheck disable=SC2086
+            gofmt -d $unformatted
+            echo
+            echo "Fix with: gofmt -w $(echo $unformatted | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "gofmt clean"
+
+  vet:
+    name: Go vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # internal/server embeds the built interface with `//go:embed all:dist`,
+      # and an embed pattern that matches nothing is a compile error, so vet
+      # cannot load the package at all on a clean checkout:
+      #   internal/server/server.go:33:12: pattern all:dist: no matching files found
+      # Building the real frontend would mean npm for a check that never looks
+      # at it, so a one-file placeholder satisfies the pattern instead.
+      # Verified: with only this index.html, `go vet ./internal/server/` is rc=0.
+      - name: Placeholder for the embedded frontend
+        run: |
+          mkdir -p internal/server/dist
+          printf '<!doctype html>\n' > internal/server/dist/index.html
+
+      - name: go vet
+        run: go vet ./...

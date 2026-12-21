@@ -156,7 +156,6 @@ func TestTcInstalledEnforcesDeadline(t *testing.T) {
 	}
 }
 
-
 // hostSections reads the DHCP hosts list on every clients render: a wedged
 // uci must cost the deadline, not the page (#1046).
 func TestHostSectionsEnforcesDeadline(t *testing.T) {

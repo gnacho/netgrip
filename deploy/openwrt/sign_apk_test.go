@@ -103,7 +103,7 @@ func TestSignAPKLaysOutFeedByArchitecture(t *testing.T) {
 		pkgs: map[string][3]string{
 			"netgrip-0.79.0-r1-arm64.apk":              {"netgrip", "0.79.0-r1", "aarch64_cortex-a53"},
 			"netgrip-0.79.0-r1-aarch64_cortex-a72.apk": {"netgrip", "0.79.0-r1", "aarch64_cortex-a72"},
-			"netgrip-extra-0.79.0-r1.apk":             {"netgrip-extra", "0.79.0-r1", "noarch"},
+			"netgrip-extra-0.79.0-r1.apk":              {"netgrip-extra", "0.79.0-r1", "noarch"},
 		},
 		verify: "packages.adb: OK",
 	}

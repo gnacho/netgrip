@@ -21,7 +21,7 @@ type Client struct {
 	IP         string   `json:"ip,omitempty"`
 	MAC        string   `json:"mac"`
 	Type       string   `json:"type" tsenum:"wifi24|wifi5|cable"` // never wifi6: see #1049
-	DeviceType string   `json:"device_type,omitempty"` // user-assigned: pc | phone | ...
+	DeviceType string   `json:"device_type,omitempty"`            // user-assigned: pc | phone | ...
 	Iface      string   `json:"iface,omitempty"`
 	Signal     int      `json:"signal,omitempty"`
 	RxBytes    int64    `json:"rx_bytes"` // client upload (AP rx)

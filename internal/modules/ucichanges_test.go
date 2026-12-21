@@ -139,7 +139,7 @@ func TestProbeUCIChangesResolvesSectionType(t *testing.T) {
 	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
 		if len(args) == 1 && args[0] == "changes" {
 			return []byte(strings.Join([]string{
-				"network.lan.ipaddr='192.168.1.10'",  // existing named section: needs a lookup
+				"network.lan.ipaddr='192.168.1.10'",   // existing named section: needs a lookup
 				"network.lan.netmask='255.255.255.0'", // same section: should reuse the cached lookup
 				"network.wwan2=interface",             // new named section: type comes from Staged
 				"dhcp.@host[0].name='portatil'",       // anonymous section: type comes from the name
