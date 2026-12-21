@@ -114,6 +114,14 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ force }),
     }),
+  /** Lo que escribiria este formulario, sin escribirlo (#1351). Lo construye
+   *  el mismo codigo que el guardado, asi que no puede decir otra cosa. */
+  wanPlan: (cfg: WANConfig) =>
+    request<import("./types").WANPlan>("/api/wan/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg),
+    }),
   setWanConfig: (cfg: WANConfig, confirm?: boolean) =>
     request<WANConfig & { confirm?: { id: string; expires: number; watched?: boolean } }>("/api/wan/config", {
       method: "POST",

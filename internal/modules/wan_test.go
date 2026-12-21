@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -281,5 +282,209 @@ func TestTheVLANIsReadFromTheDeviceSection(t *testing.T) {
 	}
 	if cfg.Password != "" {
 		t.Fatal("the password is never read back to the browser")
+	}
+}
+
+// wanPlanHarness answers `uci show network` with the tagged PPPoE uplink and
+// resolves committed values from the same text, so what the plan reports as
+// "current" is the config the ops were built against and not a second source.
+func wanPlanHarness(t *testing.T, show string) *[]executor.Op {
+	t.Helper()
+	sections := parseUCIShow(show, "network")
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		switch {
+		case len(args) == 2 && args[0] == "show" && args[1] == "network":
+			return []byte(show), nil
+		case len(args) == 3 && args[0] == "-q" && args[1] == "get":
+			config, section, option, ok := splitUCIKey(args[2])
+			if !ok || config != "network" {
+				return nil, fmt.Errorf("uci: Entry not found")
+			}
+			if option == "" {
+				// `uci -q get network.wan` answers the section type, which
+				// is what turns a raw key into a readable label.
+				if t := sections[section].Type; t != "" {
+					return []byte(t + "\n"), nil
+				}
+				return nil, fmt.Errorf("uci: Entry not found")
+			}
+			if v := sections[section].Option(option); v != "" {
+				return []byte(v + "\n"), nil
+			}
+			return nil, fmt.Errorf("uci: Entry not found")
+		}
+		return nil, fmt.Errorf("unexpected uci call: %s", strings.Join(args, " "))
+	})
+	var ran []executor.Op
+	old := execOps
+	execOps = func(ops []executor.Op, _ []executor.Op) error {
+		ran = append(ran, ops...)
+		return nil
+	}
+	t.Cleanup(func() { execOps = old })
+	return &ran
+}
+
+// The preview is only worth reading if it is the same answer the save gives.
+// Both build their ops through wanPlan, and this crosses the two halves that
+// could still drift: the builder emits ops, the converter turns them into the
+// dialog's vocabulary, and an op kind the converter does not know is dropped
+// in silence. Every write has to come out the other side, and no more.
+func TestThePlanIsExactlyWhatTheSaveWouldWrite(t *testing.T) {
+	ran := wanPlanHarness(t, taggedPPPoEWAN)
+	cfg := WANConfig{Proto: "static", IPAddr: "10.0.0.2", Netmask: "255.255.255.0",
+		Gateway: "10.0.0.1", MTU: "1500", VlanID: "20", Device: "wan"}
+
+	plan, err := PlanWANConfig(cfg)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if len(*ran) != 0 {
+		t.Fatalf("the preview wrote something: %+v", *ran)
+	}
+
+	// The ops the save would run, from the same builder the save calls.
+	_, ops, err := wanPlan(cfg)
+	if err != nil {
+		t.Fatalf("wanPlan: %v", err)
+	}
+	planned := map[string]bool{}
+	for _, c := range plan.Changes {
+		key := c.Config + "." + c.Section
+		if c.Option != "" {
+			key += "." + c.Option
+		}
+		planned[c.Action+" "+key] = true
+	}
+	verb := map[string]string{"uci_set": "set", "uci_delete": "delete",
+		"uci_add_list": "add", "uci_del_list": "remove"}
+	writes := 0
+	for _, op := range ops {
+		v, isWrite := verb[op.Kind]
+		if !isWrite {
+			continue
+		}
+		writes++
+		if !planned[v+" "+op.Args[0]] {
+			t.Errorf("the save writes %s %s and the preview did not say so", v, op.Args[0])
+		}
+	}
+	if writes != len(plan.Changes) {
+		t.Errorf("the save makes %d writes and the preview lists %d: %+v", writes, len(plan.Changes), plan.Changes)
+	}
+	// The reload is the part a list of option writes does not show, and the
+	// part that drops the link.
+	if len(plan.Reloads) != 1 || plan.Reloads[0] != "network" {
+		t.Errorf("reloads = %v, want [network]", plan.Reloads)
+	}
+}
+
+// Apply and preview are two doors into wanPlan, so a form the save would
+// refuse has to be refused here too, with the same words. Otherwise the
+// preview becomes a promise the save does not keep.
+func TestThePreviewRefusesWhatTheSaveRefuses(t *testing.T) {
+	wanPlanHarness(t, taggedPPPoEWAN)
+	for _, cfg := range []WANConfig{
+		{Proto: "static", IPAddr: "10.0.0.2"},
+		{Proto: "carrier-pigeon"},
+		{Proto: "dhcp", VlanID: "9999", Device: "wan"},
+	} {
+		_, _, planErr := wanPlan(cfg)
+		if planErr == nil {
+			t.Errorf("%+v was planned", cfg)
+			continue
+		}
+		_, apiErr := PlanWANConfig(cfg)
+		if apiErr == nil || apiErr.Error() != planErr.Error() {
+			t.Errorf("%+v: preview says %v, the save would say %v", cfg, apiErr, planErr)
+		}
+	}
+}
+
+// A plan carries the password the user just typed, which is the one value
+// that must not come back out (#1397).
+func TestThePlanDoesNotEchoTheTypedPassword(t *testing.T) {
+	// The stored password gets a name of its own: "secret" is also the name
+	// of the field that marks a redacted entry, so looking for it in the
+	// body would find the mark and not the leak.
+	wanPlanHarness(t, strings.Replace(taggedPPPoEWAN, "password='secret'", "password='la-guardada'", 1))
+
+	plan, err := PlanWANConfig(WANConfig{Proto: "pppoe", Username: "600000000@isp",
+		Password: "la-que-acabo-de-escribir", VlanID: "20", Device: "wan"})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	body, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, credential := range []string{"la-que-acabo-de-escribir", "la-guardada"} {
+		if strings.Contains(string(body), credential) {
+			t.Errorf("%q travels back to the browser:\n%s", credential, body)
+		}
+	}
+	var password, username UCIChange
+	for _, c := range plan.Changes {
+		switch c.Option {
+		case "password":
+			password = c
+		case "username":
+			username = c
+		}
+	}
+	if !password.Secret || password.Action != "set" {
+		t.Errorf("password = %+v, want a secret set", password)
+	}
+	// What is not a credential keeps its before and after: the user name is
+	// on the form in plain sight and is how you tell which account this is.
+	if username.Staged != "600000000@isp" || username.Current != "600000000@isp" {
+		t.Errorf("username = %+v, want the pair in clear", username)
+	}
+}
+
+// An emptied field clears the option, and a preview that only showed writes
+// would show nothing at all for it - which is the case #1351 names.
+func TestThePlanMarksWhatWouldBeCleared(t *testing.T) {
+	wanPlanHarness(t, taggedPPPoEWAN+"network.wan.dns='9.9.9.9'\n")
+
+	plan, err := PlanWANConfig(WANConfig{Proto: "pppoe", Username: "u", VlanID: "20", Device: "wan"})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	var dns, mtu UCIChange
+	for _, c := range plan.Changes {
+		switch c.Option {
+		case "dns":
+			dns = c
+		case "mtu":
+			mtu = c
+		}
+	}
+	if dns.Action != "delete" || dns.Current != "9.9.9.9" {
+		t.Errorf("dns = %+v, want a delete that says what is there now", dns)
+	}
+	if mtu.Action != "delete" || mtu.Current != "1492" {
+		t.Errorf("mtu = %+v, want a delete that says what is there now", mtu)
+	}
+	// The section type is what turns network.wan.dns into a readable label.
+	if dns.SectionType != "interface" {
+		t.Errorf("dns.section_type = %q, want interface", dns.SectionType)
+	}
+}
+
+// A form that cannot be applied has no plan to show, and says so with the
+// same refusal the save would give rather than an empty list.
+func TestAnImpossibleFormHasNoPlan(t *testing.T) {
+	ran := wanPlanHarness(t, taggedPPPoEWAN)
+
+	plan, err := PlanWANConfig(WANConfig{Proto: "static", IPAddr: "10.0.0.2"})
+	if err == nil {
+		t.Fatalf("a static uplink with no netmask was planned: %+v", plan)
+	}
+	if len(plan.Changes) != 0 || len(plan.Reloads) != 0 {
+		t.Errorf("plan = %+v, want it empty next to the error", plan)
+	}
+	if len(*ran) != 0 {
+		t.Fatalf("the refused preview wrote something: %+v", *ran)
 	}
 }

@@ -88,6 +88,7 @@ export type {
   DeviceLED,
   UpnpRule,
   WANConfig,
+  WANPlan,
   WanStatus,
   WebDAVProbe,
   WifiChanMove,

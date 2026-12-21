@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
 
 // UCI changes staged by another session (LuCI, a shell, another admin) and
@@ -238,29 +240,92 @@ func parseUCIChangeLine(raw string) (UCIChange, bool) {
 			line = strings.TrimSuffix(line, "-")
 		}
 	}
-	dot := strings.Index(line, ".")
-	if dot <= 0 {
+	config, section, option, ok := splitUCIKey(line)
+	if !ok {
 		return UCIChange{}, false
 	}
-	c.Config = line[:dot]
-	rest := line[dot+1:]
+	c.Config, c.Section, c.Option = config, section, option
+	return c, true
+}
+
+// splitUCIKey breaks config.section.option, with the option optional. Both the
+// `uci changes` reader and the plan builder go through here so a key means the
+// same thing coming from either direction.
+func splitUCIKey(key string) (config, section, option string, ok bool) {
+	dot := strings.Index(key, ".")
+	if dot <= 0 {
+		return "", "", "", false
+	}
+	config = key[:dot]
+	rest := key[dot+1:]
 	if rest == "" {
-		return UCIChange{}, false
+		return "", "", "", false
 	}
 	// Anonymous sections reach this point as @type[index], dots only separate
 	// the option, and section names never contain one.
 	if sep := strings.LastIndex(rest, "."); sep > 0 {
-		c.Section = rest[:sep]
-		c.Option = rest[sep+1:]
+		section, option = rest[:sep], rest[sep+1:]
 	} else if sep == 0 {
-		return UCIChange{}, false
+		return "", "", "", false
 	} else {
-		c.Section = rest
+		section = rest
 	}
-	if c.Section == "" {
-		return UCIChange{}, false
+	if section == "" {
+		return "", "", "", false
 	}
-	return c, true
+	return config, section, option, true
+}
+
+// WANPlan is what POST /api/wan/plan returns: the writes a save would make,
+// and the services it would reload to make them count.
+type WANPlan struct {
+	Changes []UCIChange `json:"changes"`
+	// Reloads are the services the apply would restart, which is the part a
+	// list of option writes does not show and the part that drops the link.
+	Reloads []string `json:"reloads"`
+}
+
+// planFromOps turns the ops a module would run into the vocabulary the
+// pending-changes dialog already speaks, so a preview reads like the banner
+// and not like a second invention of the same idea.
+//
+// A commit is not a change - it is what makes the writes above it count - and
+// an op this does not recognise is dropped rather than guessed at: a preview
+// that invents an entry is worse than one that is short, because the user
+// checks it against what they typed.
+func planFromOps(ops []executor.Op) WANPlan {
+	plan := WANPlan{Changes: []UCIChange{}, Reloads: []string{}}
+	seenReload := map[string]bool{}
+	for _, op := range ops {
+		if op.Kind == "initd" {
+			if len(op.Args) > 0 && !seenReload[op.Args[0]] {
+				seenReload[op.Args[0]] = true
+				plan.Reloads = append(plan.Reloads, op.Args[0])
+			}
+			continue
+		}
+		action := map[string]string{
+			"uci_set": "set", "uci_delete": "delete",
+			"uci_add_list": "add", "uci_del_list": "remove",
+		}[op.Kind]
+		if action == "" || len(op.Args) == 0 {
+			continue
+		}
+		config, section, option, ok := splitUCIKey(op.Args[0])
+		if !ok {
+			continue
+		}
+		c := UCIChange{Config: config, Section: section, Option: option, Action: action}
+		if len(op.Args) > 1 {
+			c.Staged = op.Args[1]
+		}
+		plan.Changes = append(plan.Changes, c)
+	}
+	redactSecrets(plan.Changes)
+	fillCurrentValues(plan.Changes)
+	fillSectionTypes(plan.Changes)
+	sortUCIChanges(plan.Changes)
+	return plan
 }
 
 // trimUCILiteral strips the single quotes uci prints around values and undoes
