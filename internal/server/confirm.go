@@ -4,7 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -66,7 +70,13 @@ func (s *Server) expireConfirm(id string) {
 	rev := e.revert
 	s.confirmMu.Unlock()
 	if rev != nil {
-		_ = rev()
+		// Nobody is waiting on this call: a silent failure here means the
+		// router stays in the state the window was supposed to undo.
+		if err := rev(); err != nil {
+			log.Printf("netgrip: confirm %s expired, auto-revert FAILED: %v", id, err)
+		} else {
+			log.Printf("netgrip: confirm %s expired, change reverted", id)
+		}
 	}
 }
 
@@ -93,7 +103,9 @@ func (s *Server) revertConfirm(id string) bool {
 	rev := e.revert
 	s.confirmMu.Unlock()
 	if rev != nil {
-		_ = rev()
+		if err := rev(); err != nil {
+			log.Printf("netgrip: confirm %s revert requested, revert FAILED: %v", id, err)
+		}
 	}
 	return true
 }
@@ -126,18 +138,99 @@ func captureRiskySnapshots() map[string]string {
 	return snapshotConfigs("network", "wireless")
 }
 
-// revertSnapshots restores the captured configs and reloads the given init.d
-// services so the restored state takes effect on the running stack.
+// restoreOrder is the order configs are put back in: the network first,
+// then what hangs from it. Configs not listed go after, alphabetically.
+var restoreOrder = []string{"network", "wireless", "firewall", "dhcp"}
+
+// reloadFor maps a config (or a reload name callers pass, which is usually
+// the config name) to the op that makes the running stack pick it up.
+//
+// "wireless" has no init script on OpenWrt: the radios are netifd's and are
+// reloaded with `wifi reload`. Passing it to initd ran a script that does
+// not exist, so a Wi-Fi revert restored the file and left the radio on the
+// new SSID/key - exactly the lockout the window is there to undo.
+// "dhcp" is served by dnsmasq (and odhcpd, which follows procd triggers).
+func reloadFor(name string) executor.Op {
+	switch name {
+	case "wireless":
+		return executor.Op{Kind: "wifi_reload"}
+	case "dhcp":
+		return executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}}
+	default:
+		return executor.Op{Kind: "initd", Args: []string{name, "reload"}}
+	}
+}
+
+// orderedConfigs returns the keys of snapshots in restoreOrder.
+func orderedConfigs(snapshots map[string]string) []string {
+	rank := map[string]int{}
+	for i, c := range restoreOrder {
+		rank[c] = i + 1
+	}
+	out := make([]string, 0, len(snapshots))
+	for c := range snapshots {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ri, rj := rank[out[i]], rank[out[j]]
+		switch {
+		case ri != 0 && rj != 0:
+			return ri < rj
+		case ri != 0:
+			return true
+		case rj != 0:
+			return false
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// revertSnapshots restores the captured configs and reloads what they feed,
+// so the restored state takes effect on the running stack.
+//
+// It never stops at the first failure: a revert that put network back and
+// gave up before wireless or firewall leaves a mix no one asked for. Every
+// config is attempted, every service it touched is reloaded (the explicit
+// reloads plus the ones implied by the restored configs), and all errors
+// are reported together.
 func revertSnapshots(snapshots map[string]string, reloads []string) error {
-	for config, content := range snapshots {
-		if err := executor.Restore(config, content); err != nil {
-			return err
+	var errs []error
+	names := []string{}
+	seen := map[string]bool{}
+	add := func(n string) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			names = append(names, n)
 		}
 	}
-	for _, svc := range reloads {
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{svc, "reload"}})
+	for _, config := range orderedConfigs(snapshots) {
+		if err := executor.Restore(config, snapshots[config]); err != nil {
+			errs = append(errs, err)
+		}
+		switch config {
+		case "network", "wireless", "firewall", "dhcp":
+			add(config)
+		}
 	}
-	return nil
+	for _, r := range reloads {
+		add(r)
+	}
+	for _, n := range orderedNames(names) {
+		if err := executor.Run(reloadFor(n)); err != nil {
+			errs = append(errs, fmt.Errorf("reload %s: %w", n, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// orderedNames sorts reload names with the same precedence as configs.
+func orderedNames(names []string) []string {
+	m := make(map[string]string, len(names))
+	for _, n := range names {
+		m[n] = ""
+	}
+	return orderedConfigs(m)
 }
 
 // finishRiskyApply writes a module result, arming a confirm timer when the

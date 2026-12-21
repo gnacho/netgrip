@@ -104,9 +104,15 @@ func startTerminal() error {
 		return fmt.Errorf("start ttyd: %w", err)
 	}
 	// Give ttyd a moment to bind; if it died, say so instead of pretending.
-	time.Sleep(400 * time.Millisecond)
-	if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-		return fmt.Errorf("ttyd exited right after starting")
+	// ProcessState is only filled in by Wait, so the wait has to be running
+	// already: reading it after a bare Sleep was always nil and this check
+	// never fired.
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	select {
+	case err := <-exited:
+		return fmt.Errorf("ttyd exited right after starting: %v", err)
+	case <-time.After(400 * time.Millisecond):
 	}
 	state := terminalState{User: user, Pass: pass, PID: cmd.Process.Pid, Port: terminalPort, Since: time.Now().Unix()}
 	if data, err := json.MarshalIndent(state, "", "  "); err == nil {
@@ -115,7 +121,6 @@ func startTerminal() error {
 	terminalMu.Lock()
 	terminalCmd = cmd
 	terminalMu.Unlock()
-	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
