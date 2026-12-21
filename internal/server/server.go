@@ -1166,12 +1166,16 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 	// cannot be judged by staying down (#1330).
 	iface := req.Iface
 	before := modules.ProbeWANLink()
-	applied, err := modules.ApplyWANConfig(req.WANConfig)
+	applied, changed, err := modules.ApplyWANConfig(req.WANConfig)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if req.Confirm {
+	// Nothing written means nothing to confirm (#1409): a window asking the
+	// operator to keep a change that never happened counts down over a link
+	// that never dropped, and ends by restoring a snapshot of the state it is
+	// already in.
+	if req.Confirm && changed {
 		// A change that can be judged by the link gets the longer window and
 		// a watcher that keeps it as soon as traffic passes; anything else
 		// keeps the plain manual window.
