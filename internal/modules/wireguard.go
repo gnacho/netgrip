@@ -882,8 +882,10 @@ func AddWGPeerGenerated(name string, admin bool, endpoint string) (string, *WGPr
 	return AddWGPeerGeneratedRouted(name, admin, endpoint, "")
 }
 
-// AddWGPeerGeneratedRouted is the QR path with a routing mode.
-func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string) (string, *WGProbe, error) {
+// AddWGPeerGeneratedRouted is the QR path with a routing mode. The networks
+// are variadic because split is the only mode that needs them, and every
+// caller of the other two would have to pass a nil otherwise.
+func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string, networks ...string) (string, *WGProbe, error) {
 	privOut, err := wgExec("", "wg", "genkey")
 	if err != nil {
 		return "", nil, fmt.Errorf("wg genkey: %w", err)
@@ -893,7 +895,7 @@ func AddWGPeerGeneratedRouted(name string, admin bool, endpoint, routing string)
 	if pub == "" {
 		return "", nil, fmt.Errorf("wg pubkey failed")
 	}
-	probe, _, err := AddWGPeerRouted(name, pub, nil, admin, routing)
+	probe, _, err := AddWGPeerRouted(name, pub, networks, admin, routing)
 	if err != nil {
 		return "", probe, err
 	}
