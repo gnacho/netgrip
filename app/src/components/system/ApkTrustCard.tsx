@@ -83,10 +83,10 @@ export function ApkTrustCard({ index = 2 }: { index?: number }) {
                             onChange={(ev) => setEditing({ name: e.name, version: ev.target.value })}
                           />
                           <Button size="sm" disabled={busy || !editing.version} onClick={() => apply(e.name, editing.version)}>
-                            {t("action.save")}
+                            {t("common.save")}
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => setEditing(undefined)}>
-                            {t("action.cancel")}
+                            {t("common.cancel")}
                           </Button>
                         </>
                       ) : (

@@ -11,16 +11,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import es from "./es.ts";
 import en from "./en.ts";
+import { leafKeys } from "./shared.mjs";
 
-/** Every leaf path of a nested translation object, dotted. Arrays count as
- * leaves: i18next returns them whole. */
-function leafKeys(obj, prefix = "") {
-  return Object.entries(obj).flatMap(([k, v]) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? leafKeys(v, `${prefix}${k}.`)
-      : [`${prefix}${k}`],
-  );
-}
+
 
 test("es and en declare exactly the same keys", () => {
   const spanish = new Set(leafKeys(es));

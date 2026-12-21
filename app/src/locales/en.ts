@@ -767,6 +767,14 @@ export default {
     },
   },
   help: {
+    ntfy: {
+      title: "The ntfy server",
+      body: "Where the notice gets published. Empty means https://ntfy.sh, the public server: a topic there is readable by anyone who guesses its name, so make it a long one. With your own server, put its full URL, with http:// or https://. The token is only needed if that server asks for authentication to publish.",
+    },
+    telegram: {
+      title: "The bot token",
+      body: "The token @BotFather hands out when you create the bot, shaped like 123456789:AA... The panel checks it against the Telegram API and, if it is good, shows the bot name underneath. Mind the order: a bot cannot write first, so you have to message it from the account or the group of the Chat ID before the router can send anything.",
+    },
     speedtest: {
       title: "How it is measured",
       body: "Download uses eight parallel streams, so it follows the line. Upload is encrypted by the box's CPU and on modest hardware falls short: read it as a minimum. A test from a PC or a phone can read higher, because it opens more connections and does not go through that CPU.",
