@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Search, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
-import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SelfUpdateCheck, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
+import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
 import { useMode } from "../hooks/useMode";
+import { useSelfUpdateCheck } from "../hooks/useSelfUpdateCheck";
 import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { Banner, Button, ConfirmDialog, Drawer, Pill, PrivacyToggle, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
@@ -166,7 +167,9 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   // usteerError kept: the channels page tolerates a missing usteer, but the
   // failure is still tracked for the mesh row.
   const [, setUsteerError] = useState(false);
-  const [selfUpdate, setSelfUpdate] = useState<SelfUpdateCheck>();
+  // Shared with the Settings cards: one check, revalidated in one place
+  // (#1440).
+  const { check: selfUpdate, pending: selfUpdatePending, refresh: refreshSelfUpdate } = useSelfUpdateCheck();
   const [drift, setDrift] = useState<DriftProbe>();
   const [storage, setStorage] = useState<StorageProbe>();
   const [wireless, setWireless] = useState<WirelessRadio[]>();
@@ -217,24 +220,6 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     return () => clearTimeout(id);
   }, [loadError, failCount, load]);
 
-  // Slow checks (owut hits the ASU server): load in the background.
-  // The self-update check is not a one-shot: an update can be applied from
-  // the scheduler, another tab or the card on the System page, and the
-  // ribbon that offers it must go away without a manual refresh (#977).
-  const refreshSelfUpdate = useCallback(() => {
-    api.selfUpdateCheck().then(setSelfUpdate).catch(() => { /* se conserva */ });
-  }, []);
-
-  useEffect(() => {
-    const onVisible = () => { if (!document.hidden) refreshSelfUpdate(); };
-    document.addEventListener("visibilitychange", onVisible);
-    const id = window.setInterval(refreshSelfUpdate, 15 * 60 * 1000);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(id);
-    };
-  }, [refreshSelfUpdate]);
-
   useEffect(() => {
     // Boot fires these probes for every hub, but fourteen at once queue ahead
     // of the one the landing page needs: on a loaded router the first paint
@@ -244,7 +229,6 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     const first = [
       api.updateCheck().then(setUpdate).catch(() => {}),
       api.ethports().then((r) => setEthports(r.ports)).catch(() => {}),
-      api.selfUpdateCheck().then(setSelfUpdate).catch(() => {}),
     ];
     void Promise.all(first).then(() => {
       const second = [
@@ -622,14 +606,10 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
     </header>
   );
 
-  // A stale check can say "available" while the running version is already
-  // the latest: the ribbon follows the version that is actually serving.
-  const selfUpdatePending = !!selfUpdate?.available && !!selfUpdate.latest
-    && selfUpdate.current.replace(/^v/, "") !== selfUpdate.latest.replace(/^v/, "");
   const updateBanner = selfUpdatePending ? (
     <Banner tone="info" icon={Download} className="mb-4"
       action={<Button variant="secondary" size="sm" onClick={() => setSelfUpdateDialogOpen(true)}>{t("selfupdate.update")}</Button>}>
-      {t("selfupdate.bannerText", { version: selfUpdate.latest })}
+      {t("selfupdate.bannerText", { version: selfUpdate?.latest })}
     </Banner>
   ) : null;
 
@@ -713,7 +693,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       </Suspense>
       <SelfUpdateDialog
         open={selfUpdateDialogOpen}
-        onClose={() => { setSelfUpdateDialogOpen(false); refreshSelfUpdate(); }}
+        onClose={() => { setSelfUpdateDialogOpen(false); void refreshSelfUpdate(); }}
         initialCheck={selfUpdate}
       />
     </>

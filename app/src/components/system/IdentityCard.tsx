@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Info, RotateCcw, Star } from "lucide-react";
-import { api, isDemo } from "../../api";
-import type { Board, SelfUpdateCheck } from "../../types";
+import { isDemo } from "../../api";
+import type { Board } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, KeyValue, useToast } from "../ui";
 import { WaitOverlay, useCountdown, useMeBack } from "./WaitOverlay";
+import { useSelfUpdateCheck } from "../../hooks/useSelfUpdateCheck";
 
 // El repo es lo único que la interfaz sigue enlazando tras retirar Acerca
 // de (#681).
@@ -31,11 +32,10 @@ export function IdentityCard({ board, index = 1 }: { board: Board | undefined; i
   const [confirm, setConfirm] = useState(false);
   const [phase, setPhase] = useState<"idle" | "overlay" | "background">("idle");
   const [starting, setStarting] = useState(false);
-  const [selfUpdate, setSelfUpdate] = useState<SelfUpdateCheck>();
-
-  useEffect(() => {
-    api.selfUpdateCheck().then(setSelfUpdate).catch(() => {});
-  }, []);
+  // Misma fuente que el ribbon y la tarjeta de actualización: la versión que
+  // se enseña aquí seguía siendo la de la carga de la página tras actualizar
+  // desde fuera de esta pestaña (#1440).
+  const { check: selfUpdate } = useSelfUpdateCheck();
 
   const left = useCountdown(phase !== "idle", REBOOT_SECONDS);
 
