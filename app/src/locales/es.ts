@@ -1943,7 +1943,6 @@ export default {
     upload: "Subida (kbit/s)",
     bufferbloat: "Calidad anti-bufferbloat",
     gradeA: "A",
-    explain: "SQM (CAKE) mantiene la latencia estable bajo carga evitando el bufferbloat: la calidad mejora cuanto menos varía el ping con el enlace saturado (A = excelente, D = mala). Con SQM activo la nota es la mejor posible; si lo apagas puede degradarse.",
     cardTitle: "Que Internet no se atasque",
     desc: "Evita que una subida grande (fotos al cloud, backups) congele videollamadas y juegos.",
     tech: "SQM/CAKE",
@@ -3081,15 +3080,6 @@ export default {
     save: "Guardar configuración",
     saved: "Configuración SNMP guardada",
     rolledBack: "SNMP no arrancó con la nueva configuración; se restauró la anterior.",
-  },
-  advanced: {
-    toggleTitle: "Modo avanzado",
-    toggleLabel: "Mostrar las pestañas avanzadas de Puertos",
-    toggleHint: "Desbloquea las pestañas STP y tormentas y Perfiles y seguridad dentro de Puertos: control de tormentas, listas MAC, IGMP snooping, STP, perfiles y modos de puerto. Estas herramientas pueden dejarte fuera de la red si se usan mal.",
-    toggleFailed: "No se pudo cambiar el modo avanzado",
-    confirmTitle: "Activar el modo avanzado",
-    confirmConsequence: "Las pestañas avanzadas de Puertos (STP, control de tormentas, listas MAC, IGMP snooping, perfiles, plantillas y modos de puerto) escriben configuración de red de bajo nivel. Un error puede dejar el {{machine}} o los clientes sin conectividad. Actívalo solo si sabes lo que haces.",
-    confirmBtn: "Activar modo avanzado",
   },
   tools: {
     physTitle: "Bocas y cables",
