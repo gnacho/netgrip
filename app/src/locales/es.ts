@@ -483,7 +483,10 @@ export default {
     running: "abierta",
     stopped: "cerrada",
     notInstalledTitle: "Falta ttyd",
-    notInstalledBody: "El terminal usa ttyd. Instálalo desde Servicios o con opkg/apk y vuelve a esta página.",
+    notInstalledBody: "El terminal usa ttyd. Instálalo en el router con apk add ttyd (o opkg install ttyd, según el firmware) y vuelve a esta página.",
+    packagedRunning: "El servicio propio de ttyd está escuchando en la LAN por HTTP sin cifrar y pide ahí la contraseña de root. El panel no lo usa: le basta el binario.",
+    packagedEnabled: "El servicio propio de ttyd está parado, pero arrancará solo en el próximo reinicio y escucha en la LAN por HTTP sin cifrar. El panel no lo usa: le basta el binario.",
+    packagedFix: "Para quitarlo: /etc/init.d/ttyd disable && /etc/init.d/ttyd stop",
     demoNote: "En la demo no hay terminal real.",
   },
   leds: {
