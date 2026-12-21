@@ -110,29 +110,49 @@ func ReadWANConfig() WANConfig {
 
 // ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
 // config does not leave the router without connectivity.
-func ApplyWANConfig(cfg WANConfig) (WANConfig, error) {
+// It also waits for the uplink to come back when it was up before the change
+// and keepIfDown is false, rolling back when it does not: the confirm window
+// cannot see a dead WAN because the operator is on the LAN (#1330). The
+// second return value says whether that rollback happened.
+func ApplyWANConfig(cfg WANConfig, keepIfDown bool) (WANConfig, bool, error) {
 	if cfg.Proto != "dhcp" && cfg.Proto != "static" && cfg.Proto != "pppoe" {
-		return ReadWANConfig(), fmt.Errorf("invalid proto %q", cfg.Proto)
+		return ReadWANConfig(), false, fmt.Errorf("invalid proto %q", cfg.Proto)
 	}
 	iface := ubus.ActiveWANInterfaceName()
 	sections := networkSections()
 	if err := validateWANConfig(iface, cfg, sections); err != nil {
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
 	}
-	snap, err := executor.Snapshot("network")
+	snap, err := execSnapshot("network")
 	if err != nil {
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snap)
+		_ = execRestore("network", snap)
 		_ = execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
 	cfg.Iface = iface
+	// Measured before the change, because the check only applies to an
+	// uplink that was working: see wan_health.go.
+	wasUp := false
+	if st, err := wanStatusFn(); err == nil {
+		wasUp = WANIsUp(st)
+	}
 	if err := execOps(wanOps(iface, cfg, sections), nil); err != nil {
 		rollback()
-		return ReadWANConfig(), err
+		return ReadWANConfig(), false, err
 	}
-	return ReadWANConfig(), nil
+	if !wasUp || keepIfDown {
+		return ReadWANConfig(), false, nil
+	}
+	window := wanHealthWindow(cfg.Proto)
+	if !awaitWANUp(wanStatusFn, window, wanHealthStep, wanHealthSleep) {
+		rollback()
+		return ReadWANConfig(), true, fmt.Errorf(
+			"the uplink did not come back within %s, so the change was rolled back: it was working before and this left it without an address. Apply it again with \"keep it anyway\" if the link is expected to be down",
+			window)
+	}
+	return ReadWANConfig(), false, nil
 }
 
 // wanManagedOptions are the options of the interface section this form owns.

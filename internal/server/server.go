@@ -1129,6 +1129,10 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		modules.WANConfig
 		Confirm bool `json:"confirm,omitempty"`
+		// KeepIfDown skips the uplink health check, for the cases where the
+		// link is expected to be down: configuring a WAN port with no cable
+		// in it yet, or a modem that is not plugged in (#1330).
+		KeepIfDown bool `json:"keepIfDown,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -1138,8 +1142,22 @@ func (s *Server) handleWanConfigPost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	applied, err := modules.ApplyWANConfig(req.WANConfig)
+	// The apply waits for the uplink when it was up before, which takes up to
+	// 45 s on PPPoE. Announced like the mode change does, so a proxy in front
+	// does not cut a request that is doing exactly what it was asked to.
+	if !req.KeepIfDown {
+		w.Header().Set("X-NetGrip-Slow-Apply", "wan")
+	}
+	applied, rolledBack, err := modules.ApplyWANConfig(req.WANConfig, req.KeepIfDown)
 	if err != nil {
+		if rolledBack {
+			// Distinguishable without reading the message: the page offers
+			// "keep it anyway" only for this one.
+			writeJSONStatus(w, http.StatusBadGateway, map[string]any{
+				"error": err.Error(), "wanDown": true, "rolledBack": true,
+			})
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

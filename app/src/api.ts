@@ -18,7 +18,10 @@ export class RateLimitedError extends Error {
  *  código porque hay fallos que el usuario arregla de forma distinta: un 502
  *  en el login es rpcd sin responder, no un panel caído (#813). */
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** El cuerpo JSON del error, cuando lo trae: algunos endpoints añaden
+   *  campos que distinguen el fallo sin tener que leer el texto (p.ej.
+   *  wanDown en /api/wan/config, #1330). */
+  constructor(readonly status: number, message: string, readonly body: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -87,7 +90,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new HttpError(res.status, (body as { error?: string }).error || `HTTP ${res.status}`);
+    throw new HttpError(
+      res.status,
+      (body as { error?: string }).error || `HTTP ${res.status}`,
+      (body ?? {}) as Record<string, unknown>,
+    );
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -114,11 +121,11 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ force }),
     }),
-  setWanConfig: (cfg: WANConfig, confirm?: boolean) =>
+  setWanConfig: (cfg: WANConfig, confirm?: boolean, keepIfDown?: boolean) =>
     request<WANConfig & { confirm?: { id: string; expires: number } }>("/api/wan/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...cfg, confirm }),
+      body: JSON.stringify({ ...cfg, confirm, keepIfDown }),
     }),
   wireless: () => request<import("./types").WirelessRadio[]>("/api/wireless"),
   leases: () => request<import("./types").Lease[]>("/api/leases"),

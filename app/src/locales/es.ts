@@ -1268,6 +1268,8 @@ export default {
     saved: "Configuración de la conexión guardada.",
     passwordHidden: "La contraseña no se muestra por seguridad; si lo dejas vacío se conserva la guardada.",
     vlanHint: "Crea el dispositivo etiquetado (8021q) sobre el de abajo. Vacío = sin etiquetar.",
+    linkDownBody: "El enlace estaba funcionando y con este cambio no volvió a levantar, así que se deshizo. Revisa el proto, las credenciales o el VLAN; si el enlace tiene que estar caído ahora mismo, aplícalo igualmente.",
+    keepAnyway: "Aplicar igualmente",
     emptyClears: "Un campo vacío borra la opción. Al cambiar de protocolo se quitan las que no usa el nuevo.",
   },
   wifi: {

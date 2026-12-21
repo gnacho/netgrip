@@ -37,9 +37,15 @@ type Zone struct {
 // execOps and execRun are seams (like uciExec) so tests exercise the whole
 // apply path without a uci binary or init scripts. They default to the real
 // executor.
+// execSnapshot and execRestore are the same kind of seam for the pair that
+// makes a rollback possible: without them a test of an apply-then-roll-back
+// path stops at `uci export`, which is the part that needs a router, and the
+// rollback itself - the thing worth testing - never runs (#1330).
 var (
-	execOps = executor.Apply
-	execRun = executor.Run
+	execOps      = executor.Apply
+	execRun      = executor.Run
+	execSnapshot = executor.Snapshot
+	execRestore  = executor.Restore
 )
 
 var (

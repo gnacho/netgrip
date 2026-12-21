@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CloudOff, Globe, KeyRound, Pencil } from "lucide-react";
-import { api } from "../api";
+import { api, HttpError } from "../api";
 import type { PublicIP, WANConfig } from "../api";
 import type { MultiWanProbe, WanStatus } from "../types";
 import {
@@ -70,6 +70,9 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   const uci = (option: string) => `network.${cfg?.iface ?? "wan"}.${option}`;
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Mensaje del enlace revertido: no nulo = el cambio se deshizo porque el
+  // uplink no volvió, y hay que ofrecer aplicarlo igualmente (#1330).
+  const [wanDown, setWanDown] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [publicIp, setPublicIp] = useState<PublicIP>();
   const [checking, setChecking] = useState(false);
@@ -99,10 +102,14 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
   useEffect(() => { void checkPublic(false, true); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   const protoLabel = (p: string) => t(PROTO_KEY[p] ?? p);
 
-  const save = async () => {
+  // El servidor espera a que el enlace vuelva cuando estaba levantado antes
+  // del cambio, y lo revierte si no vuelve (#1330). Ese caso llega marcado
+  // con wanDown, para ofrecer "aplicar igualmente" sin leer el texto.
+  const save = async (keepIfDown = false) => {
     setSaving(true);
     try {
-      const res = await api.setWanConfig(form, true);
+      const res = await api.setWanConfig(form, true, keepIfDown);
+      setWanDown(null);
       if (res.confirm) {
         rc.arm(res.confirm);
         setEditOpen(false);
@@ -113,6 +120,10 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
       setEditOpen(false);
       push({ tone: "ok", text: t("wan.saved") });
     } catch (e) {
+      if (e instanceof HttpError && e.body.wanDown === true) {
+        setWanDown(e.message);
+        return;
+      }
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
@@ -223,18 +234,28 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
           ya cuenta cómo va Internet y el detalle se abre al editar (#619). */}
       <Modal
         open={editOpen}
-        onClose={() => { setForm(cfg ?? { proto: "dhcp" }); setEditOpen(false); }}
+        onClose={() => { setForm(cfg ?? { proto: "dhcp" }); setWanDown(null); setEditOpen(false); }}
         title={t("wan.configTitle")}
         footer={
           <>
-            <Button variant="ghost" onClick={() => { setForm(cfg ?? { proto: "dhcp" }); setEditOpen(false); }}>
+            <Button variant="ghost" onClick={() => { setForm(cfg ?? { proto: "dhcp" }); setWanDown(null); setEditOpen(false); }}>
               {t("common.cancel")}
             </Button>
-            <Button onClick={save} loading={saving}>{t("lan.save")}</Button>
+            <Button onClick={() => void save()} loading={saving}>{t("lan.save")}</Button>
           </>
         }
       >
         <div className="space-y-3">
+          {wanDown !== null && (
+            <Banner tone="danger">
+              <p>{t("wan.linkDownBody")}</p>
+              <div className="mt-2">
+                <Button variant="danger" loading={saving} onClick={() => void save(true)}>
+                  {t("wan.keepAnyway")}
+                </Button>
+              </div>
+            </Banner>
+          )}
           <div className="flex items-center gap-1">
             <span className="text-caption text-muted">{t("wan.proto")}</span>
             <span className="ml-auto"><UciPath path={uci("proto")} /></span>
