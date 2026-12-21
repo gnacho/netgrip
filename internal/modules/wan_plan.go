@@ -168,4 +168,3 @@ func wanOpsAsChanges(ops []executor.Op, sections map[string]uciSection) (wanDiff
 	diff.changes = changes
 	return diff, nil
 }
-
