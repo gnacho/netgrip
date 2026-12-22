@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download } from "lucide-react";
 import { api, isDemo } from "../../api";
-import type { Board, SysUpdateHealth, SysUpdateSchedule, UpdateCheck, UpgradeStatus } from "../../types";
+import type { Board, SysUpdateHealth, SysUpdateSchedule, UpdateCheck, UpgradeProgress, UpgradeStatus } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, Select, SkeletonRows, Toggle, useToast } from "../ui";
 import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 import { initialUpgradeWatch, observeUpgrade, type UpgradeWatchEvent, type UpgradeWatchState } from "../../lib/upgradeWatch";
+import { upgradeProgressLine, upgradeProgressTiming } from "../../lib/upgradeProgress";
 
 const STEP_KEYS = ["update.stepDownload", "update.stepInstall", "update.stepReboot", "update.stepCheck"] as const;
 /** Ms cosméticos por paso; solo se usan en el modo demo. */
@@ -17,6 +18,19 @@ const POLL_MS = 2500;
 /** Margen tras salir owut con éxito para que llegue el reinicio. */
 const REBOOT_GRACE_MS = 20000;
 const DONE_KEY = "netgrip:update-done";
+
+/** El guión de fases del recorrido demo (#1430). La cola del ASU es donde se
+ *  va el tiempo de una actualización de verdad, así que la demo enseña eso y
+ *  no un mensaje indefinido. Local y diminuto a propósito: importar los datos
+ *  de demo desde un componente los metería en el bundle principal. */
+const DEMO_PROGRESS: UpgradeProgress[] = [
+  { phase: "queued", queue_ahead: 12, total_seconds: 3, queue_seconds: 3, build_seconds: 0 },
+  { phase: "queued", queue_ahead: 4, total_seconds: 31, queue_seconds: 31, build_seconds: 0 },
+  { phase: "building", queue_ahead: -1, builder_status: "setup", total_seconds: 94, queue_seconds: 78, build_seconds: 16 },
+  { phase: "installing", queue_ahead: -1, total_seconds: 151, queue_seconds: 78, build_seconds: 73 },
+];
+/** Ms de cada salto del guión; solo se usan en el modo demo. */
+const DEMO_PROGRESS_TIMERS = [0, 1500, 3200, 5200] as const;
 
 /** Whether the post-upgrade check found anything worth reading even though
  *  the blocking checks passed: a package the flash dropped, or a service
@@ -45,6 +59,10 @@ export function UpdateCard({ board, update, onChange }: {
   const [dismissedError, setDismissedError] = useState("");
   /** timestamp del veredicto post-actualización que el usuario ya ha leído */
   const [dismissedHealth, setDismissedHealth] = useState(0);
+  /** Fase real de owut mientras trabaja (#1430): la cola del ASU, la
+   *  compilación o el flasheo. Sin esto el panel decía lo mismo durante
+   *  media hora y no se distinguía de un cuelgue. */
+  const [progress, setProgress] = useState<UpgradeProgress>();
   /** fase del flujo de actualización con overlay a pantalla completa */
   const [phase, setPhase] = useState<"idle" | "overlay" | "background">("idle");
   const [step, setStep] = useState(0);
@@ -153,6 +171,7 @@ export function UpdateCard({ board, update, onChange }: {
       let event: UpgradeWatchEvent;
       try {
         const status: UpgradeStatus = await api.updateStatus();
+        setProgress(status.progress);
         event = { reachable: true, status };
       } catch {
         event = { reachable: false };
@@ -190,6 +209,10 @@ export function UpdateCard({ board, update, onChange }: {
     setConfirm(false);
     setPhase("overlay");
     setStep(0);
+    // Un intento anterior no debe dejar su fase pegada en el nuevo.
+    setProgress(undefined);
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
     watchRef.current = { ...initialUpgradeWatch };
     dismissedRef.current = false;
     setDismissedError("");
@@ -197,7 +220,10 @@ export function UpdateCard({ board, update, onChange }: {
       await api.startUpdate();
       setWatching(true);
       if (isDemo()) {
-        timersRef.current = STEP_TIMERS.map((ms, i) => setTimeout(() => setStep(i + 2), ms));
+        timersRef.current = [
+          ...STEP_TIMERS.map((ms, i) => setTimeout(() => setStep(i + 2), ms)),
+          ...DEMO_PROGRESS_TIMERS.map((ms, i) => setTimeout(() => setProgress(DEMO_PROGRESS[i]), ms)),
+        ];
       }
     } catch (e) {
       setWatching(false);
@@ -209,6 +235,17 @@ export function UpdateCard({ board, update, onChange }: {
   const currentCaption = board?.release
     ? `${board.release.distribution} ${board.release.version} (${board.release.revision})`
     : update ? `OpenWrt ${update.version_from}` : "…";
+
+  // La fase real de owut, ya traducida, con el reparto cola/compilación
+  // detrás. Vacía mientras el servidor no diga nada reconocible: entonces
+  // se mantiene el mensaje indefinido de siempre (criterio de #1430).
+  const progressLine = upgradeProgressLine(progress);
+  const progressTiming = upgradeProgressTiming(progress);
+  const progressText = progressLine
+    ? [t(progressLine.key, progressLine.vars), progressTiming && t(progressTiming.key, progressTiming.vars)]
+        .filter(Boolean)
+        .join(" ")
+    : "";
 
   const blocked = update ? !update.safe_to_proceed && !update.safe_with_reinstall : false;
   // Una release nueva de OpenWrt: la actualización de firmware de siempre.
@@ -340,7 +377,16 @@ export function UpdateCard({ board, update, onChange }: {
       )}
 
       {phase === "background" && (
-        <Banner tone="info" className="mt-3">{t("update.runningBanner")}</Banner>
+        <Banner tone="info" className="mt-3">
+          {progressText ? (
+            <>
+              <span className="font-medium">{progressText}</span>
+              <span className="block text-small mt-1">{t("update.runningBanner")}</span>
+            </>
+          ) : (
+            t("update.runningBanner")
+          )}
+        </Banner>
       )}
 
       {health && dismissedHealth !== health.at && (
@@ -385,6 +431,7 @@ export function UpdateCard({ board, update, onChange }: {
       <WaitOverlay
         open={phase === "overlay"}
         title={t("update.overlayTitle")}
+        subtitle={progressText || undefined}
         steps={STEP_KEYS.map((k) => t(k))}
         step={step}
         onBackground={() => setPhase("background")}

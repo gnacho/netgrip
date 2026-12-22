@@ -169,11 +169,13 @@ func TestCheckUpdateRetriesWithIgnoredDefaults(t *testing.T) {
 
 func TestOwutUpgradeArgsCarryIgnoredDefaults(t *testing.T) {
 	got := strings.Join(owutUpgradeArgs(true, []string{"wpad-basic-mbedtls"}), " ")
-	want := "owut upgrade -q -r netgrip --ignored-defaults wpad-basic-mbedtls"
+	// No -q: it decremented owut's zero verbosity and dropped the ASU queue
+	// position the card now shows (#1430).
+	want := "owut upgrade -r netgrip --ignored-defaults wpad-basic-mbedtls"
 	if got != want {
 		t.Fatalf("upgrade args = %q, want %q", got, want)
 	}
-	if got := strings.Join(owutUpgradeArgs(false, nil), " "); got != "owut upgrade -q" {
+	if got := strings.Join(owutUpgradeArgs(false, nil), " "); got != "owut upgrade" {
 		t.Fatalf("plain upgrade args = %q", got)
 	}
 }
