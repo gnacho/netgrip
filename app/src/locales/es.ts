@@ -162,6 +162,7 @@ export default {
       vpn: "VPN",
       services: "Tráfico y calidad",
       system: "Sistema",
+      maintenance: "Mantenimiento",
     },
     desc: {
       overview: "Cómo está tu {{machine}} ahora",
