@@ -9,7 +9,10 @@ service and asserts:
 
   - the process is running and the init script is enabled,
   - the panel answers 401 from the host (up, auth on),
-  - logread has no netgrip errors,
+  - logread has no netgrip errors and no netgrip line filed as daemon.err,
+    which are different questions: the first reads the message, the second
+    reads the severity, and only the second catches an informational line
+    routed to stderr (#1424, #1429, #1433),
   - with --e2e, a headless browser logs in, opens Overview and checks that the
     LAN card refuses an invalid address (ci/e2e/panel.mjs, #1159).
 
@@ -358,6 +361,35 @@ def main():
                          "| grep -v audit.json | head -5", key, timeout=60)
         if logs.strip():
             failures.append("logread has netgrip errors: %s" % logs.strip()[:300])
+
+        # The check above reads the message text. Which syslog severity the
+        # line was filed under is a separate question, and the one #1424,
+        # #1429 and #1433 were about: an informational line arriving as
+        # daemon.err contains neither "panic" nor "error", so the grep above
+        # says nothing about it.
+        #
+        # Measured on this very boot, same image, same script, only the
+        # binary differing (#1454):
+        #
+        #   pre-#1429 binary:  23 daemon.err,  0 daemon.info
+        #   with the fix:       0 daemon.err, 23 daemon.info
+        #
+        # The same 23 lines, inverted, and the grep above returned clean both
+        # times. Hence this, which is the assertion that can tell them apart.
+        _, sev = vm.ssh("logread | grep 'netgrip\\[' | grep -o 'daemon\\.[a-z]*' "
+                        "| sort | uniq -c | tr '\\n' ' '", key, timeout=60)
+        if sev.strip():
+            log("netgrip log severities: %s" % " ".join(sev.split()))
+        _, errlines = vm.ssh("logread | grep 'netgrip\\[' | grep 'daemon.err' | head -5",
+                             key, timeout=60)
+        if errlines.strip():
+            # Zero is what a clean boot measures. A line here is either a
+            # severity regression - something informational routed to stderr
+            # again - or a subsystem that has started warning on a guest with
+            # no WAN, no radios and no netifyd, which is worth a look either
+            # way.
+            failures.append("netgrip lines filed as daemon.err: %s"
+                            % errlines.strip()[:300])
 
     finally:
         if vm:
