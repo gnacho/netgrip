@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, CircleArrowUp, EyeOff, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, RefreshCw, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi } from "lucide-react";
+import { ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -99,6 +99,30 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "fan-stuck",
+    version: "0.92.2",
+    icon: Fan,
+    title: "A fan that stopped says so",
+    body: "A router with a fan can cook quietly: the temperature climbs, the panel shows the number and nobody reads it in time. The overview now warns when the fan is reporting a fault or when something asks it to spin and the tachometer stays at zero, with a link to the thermal page. A fan deliberately idle at low temperature is not an alarm, and a board without a tachometer is not judged at all.",
+    pr: 1447,
+  },
+  {
+    id: "maintenance-hub",
+    version: "0.92.2",
+    icon: Wrench,
+    title: "Four pages come back to the menu",
+    body: "Processes, Startup, Terminal and Certificate were parked out of the sidebar eleven days ago until their interface was polished, and the polishing never came up again. They were finished, and they were being compiled, translated and tested for nobody: even pasting their address landed you on the overview. They are back, as tabs of a new Maintenance entry under System.",
+    pr: 1450,
+  },
+  {
+    id: "update-defaults",
+    version: "0.92.2",
+    icon: PackageCheck,
+    title: "Swapping a default package no longer blocks updates",
+    body: "Replacing a default package, say wpad-basic-mbedtls for wpad-openssl, made the update check end in \"Checks reveal errors\" with nothing to do about it. The missing defaults are now detected and passed to the builder as ignored, both for the check and for the install. An upgrade that fails also stops disappearing in silence: the error is kept and shown on the update card.",
+    pr: 1449,
+  },
   {
     id: "selfupdate-fresh",
     version: "0.92.1",
