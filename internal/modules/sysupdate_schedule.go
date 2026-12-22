@@ -48,6 +48,9 @@ type SysUpdateState struct {
 type SysUpdateSchedule struct {
 	Config SysUpdateConfig `json:"config"`
 	State  SysUpdateState  `json:"state"`
+	// Health is the verdict of the last post-upgrade check (#1437), absent
+	// until this router has been upgraded by the panel at least once.
+	Health *SysUpdateHealth `json:"health,omitempty"`
 }
 
 func (c SysUpdateConfig) normalized() SysUpdateConfig {
@@ -177,7 +180,7 @@ func sysUpdateAction(c *UpdateCheck) (action string, withReinstall bool) {
 
 // SysUpdateScheduleOf returns config + state for the API.
 func SysUpdateScheduleOf() SysUpdateSchedule {
-	return SysUpdateSchedule{Config: ReadSysUpdateConfig(), State: sysUpdateSchedState()}
+	return SysUpdateSchedule{Config: ReadSysUpdateConfig(), State: sysUpdateSchedState(), Health: SysUpdateHealthOf()}
 }
 
 // StartSysUpdateScheduler runs the loop: every 20 minutes it checks whether
@@ -249,7 +252,7 @@ func scheduledSysUpdateTick() {
 		// withReinstall solo cuando hace falta conservar paquetes propios
 		// (netgrip entre ellos): EnsureSurvival deja sus ficheros en
 		// /etc/sysupgrade.conf, así que el panel vuelve tras el reinicio.
-		if err := StartUpgrade(withReinstall, check.VersionFrom, check.VersionTo, check.IgnoredDefaults); err != nil {
+		if err := StartUpgrade(withReinstall, check.VersionFrom, check.VersionTo, check.IgnoredDefaults, true); err != nil {
 			st.LastResult = "error: " + err.Error()
 			failed = true
 		} else {

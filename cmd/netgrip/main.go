@@ -150,6 +150,10 @@ func main() {
 	modules.StartSelfUpdateScheduler(version)
 	modules.StartSpeedTestScheduler()
 	modules.StartSysUpdateScheduler()
+	// A firmware upgrade is not done when the router reboots, it is done
+	// when the router comes back working. If a flash left a preflight
+	// snapshot behind, measure against it now (#1437).
+	modules.StartSysUpdateVerification()
 	modules.StartParentalScheduler()
 	modules.StartQuotaScheduler()
 	modules.StartFleetDiscovery(version, *port)

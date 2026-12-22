@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download } from "lucide-react";
 import { api, isDemo } from "../../api";
-import type { Board, SysUpdateSchedule, UpdateCheck, UpgradeStatus } from "../../types";
+import type { Board, SysUpdateHealth, SysUpdateSchedule, UpdateCheck, UpgradeStatus } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, Select, SkeletonRows, Toggle, useToast } from "../ui";
 import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
@@ -17,6 +17,13 @@ const POLL_MS = 2500;
 /** Margen tras salir owut con éxito para que llegue el reinicio. */
 const REBOOT_GRACE_MS = 20000;
 const DONE_KEY = "netgrip:update-done";
+
+/** Whether the post-upgrade check found anything worth reading even though
+ *  the blocking checks passed: a package the flash dropped, or a service
+ *  that came back disabled (#1437). */
+function healthFindings(h: SysUpdateHealth): boolean {
+  return (h.missingPackages?.length ?? 0) > 0 || (h.reenabledServices?.length ?? 0) > 0 || (h.stillDisabled?.length ?? 0) > 0;
+}
 
 /** Warnings de owut reexpresados en llano (system.md §2). */
 function plainWarning(w: string, t: (k: string) => string): string {
@@ -36,12 +43,15 @@ export function UpdateCard({ board, update, onChange }: {
   const [confirm, setConfirm] = useState(false);
   /** error de la última actualización que el usuario decidió ocultar */
   const [dismissedError, setDismissedError] = useState("");
+  /** timestamp del veredicto post-actualización que el usuario ya ha leído */
+  const [dismissedHealth, setDismissedHealth] = useState(0);
   /** fase del flujo de actualización con overlay a pantalla completa */
   const [phase, setPhase] = useState<"idle" | "overlay" | "background">("idle");
   const [step, setStep] = useState(0);
   /** hay una actualización en vuelo y se está sondeando su estado */
   const [watching, setWatching] = useState(false);
   const [sched, setSched] = useState<SysUpdateSchedule>();
+  const health = sched?.health;
   const [schedSaving, setSchedSaving] = useState(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const watchRef = useRef<UpgradeWatchState>(initialUpgradeWatch);
@@ -331,6 +341,36 @@ export function UpdateCard({ board, update, onChange }: {
 
       {phase === "background" && (
         <Banner tone="info" className="mt-3">{t("update.runningBanner")}</Banner>
+      )}
+
+      {health && dismissedHealth !== health.at && (
+        <Banner
+          tone={!health.ok ? "danger" : healthFindings(health) ? "warn" : "ok"}
+          className="mt-3"
+          onDismiss={() => setDismissedHealth(health.at)}
+        >
+          <span className="font-medium">
+            {health.ok ? t("update.healthOk", { version: health.release || health.versionTo }) : t("update.healthBad", { version: health.release || health.versionTo })}
+          </span>{" "}
+          <span className="text-small">
+            {t("update.healthMeasurements", {
+              wan: health.wan ? t("update.healthWanUp", { gateway: health.gateway || "?" }) : t("update.healthWanDown"),
+              dns: health.dns ? t("update.healthDnsOk") : t("update.healthDnsBad"),
+              outbound: health.outbound,
+              outboundOf: health.outboundOf,
+              seconds: health.waitedSeconds,
+            })}
+          </span>
+          {(health.missingPackages?.length ?? 0) > 0 && (
+            <span className="block text-small mt-1">{t("update.healthMissingPkgs", { list: health.missingPackages!.join(", ") })}</span>
+          )}
+          {(health.reenabledServices?.length ?? 0) > 0 && (
+            <span className="block text-small mt-1">{t("update.healthReenabled", { list: health.reenabledServices!.join(", ") })}</span>
+          )}
+          {(health.stillDisabled?.length ?? 0) > 0 && (
+            <span className="block text-small mt-1">{t("update.healthStillDisabled", { list: health.stillDisabled!.join(", ") })}</span>
+          )}
+        </Banner>
       )}
 
       <ConfirmDialog
