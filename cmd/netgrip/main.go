@@ -95,6 +95,20 @@ func main() {
 	// one of them could not reach a router that only self-updates (#577).
 	modules.SyncHelperScriptsAtBoot(version)
 
+	// The persisted per-device limits and traffic quotas, re-applied.
+	//
+	// Both used to be package init() calls, which run before main's first
+	// statement. That put them ahead of the severity split for the log, so
+	// anything they had to say reached syslog as daemon.err, and ahead of
+	// the subcommand guard, so `netgrip version` and `netgrip doctor`
+	// rebuilt an nftables table and re-applied tc rules on their way to
+	// printing a line (#1433, the same class of bug as #1281).
+	//
+	// The boot hook calls `netgrip -restore-client-limits` separately and
+	// that path returns above, so the restore route is unchanged.
+	modules.ApplyClientLimitsAtBoot()
+	modules.ApplyQuotaAtBoot()
+
 	// Fan control (#1138): a saved mode is re-applied and the curve loop
 	// starts. Automatic mode touches nothing.
 	modules.LoadFanConfig()
@@ -142,6 +156,8 @@ func main() {
 	addr := fmt.Sprintf("%s:%d", *listen, *port)
 	modules.StartHistoryCollector()
 	modules.StartMonitor()
+	// Also an ex-init(): see ApplyQuotaAtBoot above.
+	modules.StartNetifydClientIfRunning()
 	modules.StartNetPulseAgent(version)
 	modules.StartMQTT(version)
 	// Before anything reports a version: turn the last update from

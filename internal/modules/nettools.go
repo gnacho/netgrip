@@ -386,10 +386,6 @@ func SetIGMP(enabled bool) (*IGMPProbe, error) {
 	return ProbeIGMP(), nil
 }
 
-func init() {
-	os.MkdirAll(snapshotDir, 0755)
-}
-
 func ProbeDrift() *DriftProbe {
 	return probeDriftConfigs(uciConfigs)
 }

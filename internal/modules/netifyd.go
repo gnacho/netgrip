@@ -205,8 +205,16 @@ func defaultNetifydContext() *netifydContext {
 	}
 }
 
-func init() {
-	// If netifyd is already running when NetGrip starts, connect immediately.
+// StartNetifydClientIfRunning connects to the netifyd socket when netifyd is
+// already up, which is the normal case on a router that has it enabled.
+//
+// This used to be a package init(). That ran before main's first statement,
+// which is where the severity split for the log is installed, so the
+// successful connection reached procd's stderr and syslog filed it as
+// daemon.err (#1433). It also ran for `netgrip version`, `netgrip doctor`
+// and the restore modes, none of which are the panel and none of which
+// should be opening a socket to a collector (#1281).
+func StartNetifydClientIfRunning() {
 	if netifydRunningFn() {
 		StartNetifydClient()
 	}

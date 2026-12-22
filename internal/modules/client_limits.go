@@ -270,6 +270,10 @@ func ApplyClientLimitsPublic(entries []ClientLimitsEntry) (ClientLimitsProbe, bo
 // ApplyClientLimitsAtBoot reapplies the persisted limits. Called by the boot
 // hook path right after the per-port rules are restored.
 func ApplyClientLimitsAtBoot() {
+	// Primero la migracion: mueve los limites del fichero nftables retirado
+	// al actual, asi que si queda algo por migrar, loadClientLimits no lo
+	// veria todavia.
+	migrateNftQoSLimits()
 	limits := loadClientLimits()
 	if len(limits) == 0 || !tcInstalled() || !hasUplink() {
 		return
@@ -326,10 +330,6 @@ func migrateNftQoSLimits() {
 // path (it also covers the case where the binary starts before the bridge).
 // The one-time nftables migration runs first so a device capped with the old
 // limiter keeps its cap after the switch to tc.
-func init() {
-	migrateNftQoSLimits()
-	ApplyClientLimitsAtBoot()
-}
 
 // ShapingPackages is what an OpenWrt 25.12 box needs for per-device shaping,
 // verified against openwrt-25.12/package/kernel/linux/modules/netsupport.mk:
