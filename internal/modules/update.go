@@ -27,6 +27,7 @@ type UpdateCheck struct {
 	SafeToProceed     bool     `json:"safe_to_proceed"`
 	MissingPackages   []string `json:"missing_packages"`
 	SafeWithReinstall bool     `json:"safe_with_reinstall"`
+	IgnoredDefaults   []string `json:"ignored_defaults"`
 	UpgradeStarted    bool     `json:"upgrade_started"`
 	UpgradeError      string   `json:"upgrade_error,omitempty"`
 }
@@ -54,6 +55,7 @@ func CheckUpdate() *UpdateCheck {
 		return &UpdateCheck{
 			Warnings:        []string{},
 			MissingPackages: []string{},
+			IgnoredDefaults: []string{},
 			OwutPresent:     true,
 			UpgradeStarted:  true,
 			VersionFrom:     rec.VersionFrom,
@@ -62,14 +64,32 @@ func CheckUpdate() *UpdateCheck {
 			Available:       rec.VersionFrom != "" && !same,
 		}
 	}
-	check := &UpdateCheck{Warnings: []string{}, MissingPackages: []string{}}
 	out, err := deadlineCombined(deadlineAction, "owut", "check", "-v")
 	if err != nil && len(out) == 0 {
-		check.OwutPresent = false
-		return check
+		return &UpdateCheck{OwutPresent: false, Warnings: []string{}, MissingPackages: []string{}, IgnoredDefaults: []string{}}
 	}
-	check.OwutPresent = true
 	text := string(out)
+	// Default packages the user replaced (e.g. wpad-openssl instead of
+	// wpad-basic-mbedtls) show up as "not installed" in the default analysis
+	// and make owut report errors. Re-run with them explicitly ignored so the
+	// check answers with reality instead of staying unsafe forever.
+	if missing, _ := parseDefaultAnalysis(text); len(missing) > 0 {
+		args := append([]string{"check", "-v"}, ignoredDefaultsFlags(missing)...)
+		if out2, _ := deadlineCombined(deadlineAction, "owut", args...); len(out2) > 0 && reVersionFrom.Match(out2) {
+			text = string(out2)
+		}
+	}
+	check := parseOwutCheck(text)
+	st := ProbeUpgrade()
+	check.UpgradeStarted = st.UpgradeStarted
+	check.UpgradeError = st.UpgradeError
+	return check
+}
+
+// parseOwutCheck turns the text of `owut check -v` into the API view.
+func parseOwutCheck(text string) *UpdateCheck {
+	check := &UpdateCheck{Warnings: []string{}, MissingPackages: []string{}, IgnoredDefaults: []string{}}
+	check.OwutPresent = true
 	if m := reVersionFrom.FindStringSubmatch(text); m != nil {
 		check.VersionFrom = strings.TrimSpace(m[1])
 	}
@@ -87,6 +107,8 @@ func CheckUpdate() *UpdateCheck {
 	for _, m := range reMissingPkg.FindAllStringSubmatch(text, -1) {
 		check.MissingPackages = append(check.MissingPackages, m[1])
 	}
+	_, ignored := parseDefaultAnalysis(text)
+	check.IgnoredDefaults = ignored
 	check.SafeToProceed = reSafe.MatchString(text)
 	// Safe with reinstall: the ONLY packages unknown to the ASU server are
 	// netgrip itself. Those can be excluded from the image build
@@ -97,10 +119,63 @@ func CheckUpdate() *UpdateCheck {
 	// paquetes desactualizados se ignoran a propósito: el panel anuncia
 	// únicamente firmware oficial, no el churn de paquetes.
 	check.Available = !check.SameVersion
-	st := ProbeUpgrade()
-	check.UpgradeStarted = st.UpgradeStarted
-	check.UpgradeError = st.UpgradeError
 	return check
+}
+
+// parseDefaultAnalysis reads the "Default package analysis" table printed by
+// `owut check -v` and returns the default packages that are not installed and
+// the ones the user already ignored.
+func parseDefaultAnalysis(text string) (missing, ignored []string) {
+	missing, ignored = []string{}, []string{}
+	inSection := false
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimRight(raw, "\r")
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "Default package analysis:") {
+			inSection = true
+			continue
+		}
+		if !inSection {
+			continue
+		}
+		if trimmed == "" {
+			inSection = false
+			continue
+		}
+		if line == trimmed { // next section starts at column 0
+			inSection = false
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] == "Default" {
+			continue
+		}
+		switch strings.Join(fields[1:], " ") {
+		case "not installed":
+			missing = append(missing, fields[0])
+		case "user ignored":
+			ignored = append(ignored, fields[0])
+		}
+	}
+	return missing, ignored
+}
+
+// ignoredDefaultsFlags builds the owut flag for the explicitly ignored
+// default packages. owut accepts a comma or space separated list.
+func ignoredDefaultsFlags(packages []string) []string {
+	if len(packages) == 0 {
+		return nil
+	}
+	return []string{"--ignored-defaults", strings.Join(packages, ",")}
+}
+
+// owutUpgradeArgs is the full command line for the detached upgrade.
+func owutUpgradeArgs(withReinstall bool, ignoredDefaults []string) []string {
+	args := []string{"owut", "upgrade", "-q"}
+	if withReinstall {
+		args = append(args, "-r", "netgrip")
+	}
+	return append(args, ignoredDefaultsFlags(ignoredDefaults)...)
 }
 
 func onlyNetgrip(pkgs []string) bool {
@@ -237,7 +312,7 @@ func reapUpgrade(cmd *exec.Cmd, startedAt int64, from, to string) {
 // is the locally installed netgrip package (unknown to the ASU server),
 // it is excluded from the build with -r netgrip and restored from the
 // files preserved by sysupgrade (see EnsureSurvival).
-func StartUpgrade(withReinstall bool, versionFrom, versionTo string) error {
+func StartUpgrade(withReinstall bool, versionFrom, versionTo string, ignoredDefaults []string) error {
 	upgradeMu.Lock()
 	defer upgradeMu.Unlock()
 	if ProbeUpgrade().UpgradeStarted {
@@ -248,10 +323,7 @@ func StartUpgrade(withReinstall bool, versionFrom, versionTo string) error {
 			return fmt.Errorf("ensure survival: %w", err)
 		}
 	}
-	args := []string{"owut", "upgrade", "-q"}
-	if withReinstall {
-		args = append(args, "-r", "netgrip")
-	}
+	args := owutUpgradeArgs(withReinstall, ignoredDefaults)
 	logFile, err := os.OpenFile(upgradeLogPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("open owut log: %w", err)

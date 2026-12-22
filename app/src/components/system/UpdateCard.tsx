@@ -34,6 +34,8 @@ export function UpdateCard({ board, update, onChange }: {
   const { begin, running: installing, job } = useInstallJob();
   const [checking, setChecking] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  /** error de la última actualización que el usuario decidió ocultar */
+  const [dismissedError, setDismissedError] = useState("");
   /** fase del flujo de actualización con overlay a pantalla completa */
   const [phase, setPhase] = useState<"idle" | "overlay" | "background">("idle");
   const [step, setStep] = useState(0);
@@ -107,7 +109,7 @@ export function UpdateCard({ board, update, onChange }: {
     setWatching(false);
     setPhase("idle");
     dismissedRef.current = true;
-    push({ tone: "danger", text: reason ? `${t("update.failed")}: ${reason}` : t("update.failed") });
+    push({ tone: "danger", text: reason ? `${t("update.upgradeFailed")}: ${reason}` : t("update.upgradeFailed") });
     api.updateCheck().then(onChange).catch(() => {});
   }, [onChange, push, t]);
 
@@ -180,6 +182,7 @@ export function UpdateCard({ board, update, onChange }: {
     setStep(0);
     watchRef.current = { ...initialUpgradeWatch };
     dismissedRef.current = false;
+    setDismissedError("");
     try {
       await api.startUpdate();
       setWatching(true);
@@ -317,6 +320,13 @@ export function UpdateCard({ board, update, onChange }: {
             </Banner>
           )}
         </>
+      )}
+
+      {!upgradeRunning && update?.upgrade_error && dismissedError !== update.upgrade_error && (
+        <Banner tone="danger" className="mt-3" onDismiss={() => setDismissedError(update.upgrade_error || "")}>
+          <span className="font-medium">{t("update.upgradeFailed")}:</span>{" "}
+          <span className="whitespace-pre-line break-words">{update.upgrade_error}</span>
+        </Banner>
       )}
 
       {phase === "background" && (

@@ -2784,6 +2784,7 @@ export default {
     runningBanner: "La actualización sigue en marcha. Te avisaremos cuando el {{machine}} vuelva.",
     doneToast: "Actualización completada. Bienvenido de nuevo.",
     notRebooted: "La actualización no llegó a reiniciar el {{machine}}. Revisa el registro de owut en /tmp/netgrip.upgrade.log.",
+    upgradeFailed: "La actualización falló",
   },
   error: {
     network: "No pudimos hablar con el {{machine}}. Reintentando…",

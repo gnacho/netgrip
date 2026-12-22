@@ -43,6 +43,141 @@ func TestParseOwutVerboseNetgripMissing(t *testing.T) {
 	}
 }
 
+const owutCheckMissingDefault = `ASU-Server     https://sysupgrade.openwrt.org
+Upstream       https://downloads.openwrt.org
+Target         mediatek/filogic
+Profile        test_device
+Package-arch   aarch64_cortex-a53
+Version-from   25.12.6 r33311-981c978eff (kernel 6.12.112)
+Version-to     25.12.7 r33553-be3d18fc70 (kernel 6.12.122)
+154 packages are out-of-date
+  netgrip                             0.80.1-r1                       missing to-version
+1 packages missing in target version, cannot upgrade
+
+Default package analysis:
+  Default                             Provided-by
+  nftables                            nftables-json
+  wpad-basic-mbedtls                  not installed
+
+There are currently package build failures for 25.12.7 aarch64_cortex-a53:
+  Feed: packages
+    1 unshown
+
+WARNING: There are 1 missing default packages, confirm this is expected before proceeding
+ERROR: Checks reveal errors, do not upgrade
+`
+
+const owutCheckIgnoredDefault = `ASU-Server     https://sysupgrade.openwrt.org
+Upstream       https://downloads.openwrt.org
+Target         mediatek/filogic
+Profile        test_device
+Package-arch   aarch64_cortex-a53
+Version-from   25.12.6 r33311-981c978eff (kernel 6.12.112)
+Version-to     25.12.7 r33553-be3d18fc70 (kernel 6.12.122)
+154 packages are out-of-date
+
+Default package analysis:
+  Default                             Provided-by
+  nftables                            nftables-json
+  wpad-basic-mbedtls                  user ignored
+
+It is safe to proceed with an upgrade
+`
+
+func TestParseDefaultAnalysis(t *testing.T) {
+	missing, ignored := parseDefaultAnalysis(owutCheckMissingDefault)
+	if len(missing) != 1 || missing[0] != "wpad-basic-mbedtls" {
+		t.Fatalf("missing defaults = %v, want [wpad-basic-mbedtls]", missing)
+	}
+	if len(ignored) != 0 {
+		t.Fatalf("ignored = %v, want none", ignored)
+	}
+	missing, ignored = parseDefaultAnalysis(owutCheckIgnoredDefault)
+	if len(missing) != 0 {
+		t.Fatalf("ignored sample should have no missing defaults, got %v", missing)
+	}
+	if len(ignored) != 1 || ignored[0] != "wpad-basic-mbedtls" {
+		t.Fatalf("ignored = %v, want [wpad-basic-mbedtls]", ignored)
+	}
+}
+
+func TestParseOwutCheckAfterIgnoringDefault(t *testing.T) {
+	check := parseOwutCheck(owutCheckIgnoredDefault)
+	if !check.SafeToProceed {
+		t.Fatalf("safe sample should be safe to proceed: %+v", check)
+	}
+	if len(check.IgnoredDefaults) != 1 || check.IgnoredDefaults[0] != "wpad-basic-mbedtls" {
+		t.Fatalf("ignored defaults lost: %v", check.IgnoredDefaults)
+	}
+	if !check.Available || check.SameVersion || check.VersionFrom == "" || check.VersionTo == "" {
+		t.Fatalf("versions should be parsed: %+v", check)
+	}
+	if len(check.Warnings) != 0 || len(check.MissingPackages) != 0 {
+		t.Fatalf("unexpected warnings or missing packages: %+v", check)
+	}
+}
+
+func TestCheckUpdateRetriesWithIgnoredDefaults(t *testing.T) {
+	dir := pinUpgradePaths(t, false)
+	bin := t.TempDir()
+	argsLog := filepath.Join(dir, "owut-args.log")
+	first := filepath.Join(dir, "first.txt")
+	second := filepath.Join(dir, "second.txt")
+	if err := os.WriteFile(first, []byte(owutCheckMissingDefault), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	retry := strings.Replace(owutCheckIgnoredDefault, "It is safe to proceed with an upgrade\n", "", 1)
+	retry = strings.Replace(retry, "154 packages are out-of-date\n",
+		"154 packages are out-of-date\n  netgrip                             0.80.1-r1                       missing to-version\n1 packages missing in target version, cannot upgrade\n", 1)
+	retry += "ERROR: Checks reveal errors, do not upgrade\n"
+	if err := os.WriteFile(second, []byte(retry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n" +
+		"echo \"$@\" >> \"$OWUT_ARGS\"\n" +
+		"case \"$*\" in\n" +
+		"  *--ignored-defaults*) /bin/cat \"$OWUT_SECOND\" ;;\n" +
+		"  *) /bin/cat \"$OWUT_FIRST\" ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "owut"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("OWUT_ARGS", argsLog)
+	t.Setenv("OWUT_FIRST", first)
+	t.Setenv("OWUT_SECOND", second)
+
+	check := CheckUpdate()
+	if !check.OwutPresent || !check.SafeWithReinstall || check.SafeToProceed {
+		t.Fatalf("unexpected check result: %+v", check)
+	}
+	if len(check.IgnoredDefaults) != 1 || check.IgnoredDefaults[0] != "wpad-basic-mbedtls" {
+		t.Fatalf("ignored defaults not exposed: %v", check.IgnoredDefaults)
+	}
+	raw, err := os.ReadFile(argsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(calls) != 2 {
+		t.Fatalf("expected two owut calls, got %d: %q", len(calls), raw)
+	}
+	if !strings.Contains(calls[1], "--ignored-defaults wpad-basic-mbedtls") {
+		t.Fatalf("retry missing ignored defaults flag: %q", calls[1])
+	}
+}
+
+func TestOwutUpgradeArgsCarryIgnoredDefaults(t *testing.T) {
+	got := strings.Join(owutUpgradeArgs(true, []string{"wpad-basic-mbedtls"}), " ")
+	want := "owut upgrade -q -r netgrip --ignored-defaults wpad-basic-mbedtls"
+	if got != want {
+		t.Fatalf("upgrade args = %q, want %q", got, want)
+	}
+	if got := strings.Join(owutUpgradeArgs(false, nil), " "); got != "owut upgrade -q" {
+		t.Fatalf("plain upgrade args = %q", got)
+	}
+}
+
 func TestOnlyNetgrip(t *testing.T) {
 	if onlyNetgrip([]string{"netgrip", "luci-app-usteer"}) {
 		t.Fatal("should be false with other packages")
@@ -191,7 +326,7 @@ func TestReapUpgradeRecordsFailureAndTail(t *testing.T) {
 func TestStartUpgradeRefusesASecondRun(t *testing.T) {
 	pinUpgradePaths(t, true)
 	writeUpgradeState(t, upgradeState{PID: 4242, StartedAt: 100, VersionFrom: "25.12.6", VersionTo: "25.12.7"})
-	if err := StartUpgrade(false, "25.12.6", "25.12.7"); !errors.Is(err, ErrUpgradeRunning) {
+	if err := StartUpgrade(false, "25.12.6", "25.12.7", nil); !errors.Is(err, ErrUpgradeRunning) {
 		t.Fatalf("second start = %v, want ErrUpgradeRunning", err)
 	}
 }

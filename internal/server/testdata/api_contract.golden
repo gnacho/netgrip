@@ -108,6 +108,7 @@
   ],
   "/api/update": [
     "available",
+    "ignored_defaults",
     "missing_packages",
     "out_of_date_packages",
     "owut_present",
