@@ -5,7 +5,14 @@
  *
  *  A hub is only a presentation group: the pages inside it are the same
  *  components with the same role gating. A hub disappears from the menu when
- *  the role hides every one of its tabs. */
+ *  the role hides every one of its tabs.
+ *
+ *  Every page in `Page` is reachable: it is either a sidebar entry, a tab of
+ *  a hub or composed inside another page. There is no off-menu list any more
+ *  (#1446). A page nothing can open still ships, still gets translated and
+ *  still gets maintained, for nobody - `activePage` falls back to the
+ *  overview, so even its own hash does not reach it. Hiding a page is not a
+ *  way to postpone it: either it goes in the menu or it leaves the build. */
 
 export type Page =
   | "overview"
@@ -61,6 +68,7 @@ export const HUBS: Hub[] = [
   { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp", "lanservices"] },
   { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["traffic", "quality"] },
+  { id: "maintenance", labelKey: "nav.hub.maintenance", tabs: ["processes", "startup", "terminal", "certificate"] },
 ];
 
 /** A sidebar entry is either a plain page or a hub that opens on its first
@@ -75,16 +83,9 @@ export const NAV_GROUPS: { group: string | null; items: NavItem[] }[] = [
   },
   {
     group: "nav.group.system",
-    items: [{ page: "diagnostics" }, { page: "thermal" }, { page: "storage" }, { page: "fleet" }, { page: "system" }],
+    items: [{ page: "diagnostics" }, { hub: "maintenance" }, { page: "thermal" }, { page: "storage" }, { page: "fleet" }, { page: "system" }],
   },
 ];
-
-/** Pages that exist and have a route but stay out of the menu until their
- *  interface is polished (#1174). They are not deep-linkable by design.
- *
- *  Thermal left this list in #1439: a page nothing can open is a page nobody
- *  has, and the fan warning on the overview has to lead somewhere. */
-export const OFF_MENU_PAGES: Page[] = ["processes", "startup", "terminal", "certificate"];
 
 /** Pages no longer in the menu that live inside another one: opening their
  *  hash opens the container and scrolls to the block (#628). The mapping

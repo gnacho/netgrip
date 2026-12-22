@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Search, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound } from "lucide-react";
+import { Activity, ArrowLeftRight, FileLock2, Radio, Thermometer, Usb, Blocks, Cpu, Power, SquareTerminal, ChartColumn, Download, EyeOff, Forward, Gauge, Globe, HardDrive, Link2, Lock, Search, Shield, LayoutDashboard, LogOut, Menu, Network, Radar, Server, Settings, ShieldAlert, ShieldBan, Smartphone, Wifi, ShieldOff, Share2, UserRound, Wrench } from "lucide-react";
 import { api, disableDemo, isDemo } from "../api";
 import type { Board, DDNSProbe, DriftProbe, EthPort, GuestProbe, IoTProbe, IPv6Probe, MultiWanProbe, OVPNProbe, PhysPortsProbe, SQMProbe, StorageProbe, SystemInfo, TSProbe, UsteerAP, UpdateCheck, WanStatus, WGProbe, WirelessRadio } from "../types";
 import { useHealthScore } from "../hooks/useHealthScore";
@@ -102,6 +102,7 @@ const HUB_ICONS: Record<string, LucideIcon> = {
   vpn: Lock,
   services: Activity,
   system: Settings,
+  maintenance: Wrench,
 };
 
 /** Badge de rol en la cabecera del sidebar (#487): colores del mockup de
