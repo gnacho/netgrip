@@ -201,6 +201,8 @@ export interface UpdateCheck {
   safe_to_proceed: boolean;
   missing_packages: string[];
   safe_with_reinstall: boolean;
+  /** Default packages the check was told to ignore (replaced by the user). */
+  ignored_defaults: string[];
   /** A firmware upgrade is building/installing right now. */
   upgrade_started: boolean;
   /** Why the last upgrade attempt stopped without rebooting. */

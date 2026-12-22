@@ -1618,7 +1618,7 @@ func (s *Server) handleUpdateStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "owut reports it is not safe to proceed")
 		return
 	}
-	if err := modules.StartUpgrade(check.SafeWithReinstall && !check.SafeToProceed, check.VersionFrom, check.VersionTo); err != nil {
+	if err := modules.StartUpgrade(check.SafeWithReinstall && !check.SafeToProceed, check.VersionFrom, check.VersionTo, check.IgnoredDefaults); err != nil {
 		if errors.Is(err, modules.ErrUpgradeRunning) {
 			writeError(w, http.StatusConflict, err.Error())
 			return

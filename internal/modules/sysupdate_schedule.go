@@ -249,7 +249,7 @@ func scheduledSysUpdateTick() {
 		// withReinstall solo cuando hace falta conservar paquetes propios
 		// (netgrip entre ellos): EnsureSurvival deja sus ficheros en
 		// /etc/sysupgrade.conf, así que el panel vuelve tras el reinicio.
-		if err := StartUpgrade(withReinstall, check.VersionFrom, check.VersionTo); err != nil {
+		if err := StartUpgrade(withReinstall, check.VersionFrom, check.VersionTo, check.IgnoredDefaults); err != nil {
 			st.LastResult = "error: " + err.Error()
 			failed = true
 		} else {
