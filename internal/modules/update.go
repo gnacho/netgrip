@@ -171,7 +171,12 @@ func ignoredDefaultsFlags(packages []string) []string {
 
 // owutUpgradeArgs is the full command line for the detached upgrade.
 func owutUpgradeArgs(withReinstall bool, ignoredDefaults []string) []string {
-	args := []string{"owut", "upgrade", "-q"}
+	// Deliberately not -q. owut's verbosity starts at zero and -q decrements
+	// it, which dropped every level-0 line: the ASU queue position, the
+	// imagebuilder phase and the queue/build time split. Those are the only
+	// way to tell "queued behind two hundred builds" from "wedged" (#1430),
+	// and they cost about two short lines every two seconds in the log.
+	args := []string{"owut", "upgrade"}
 	if withReinstall {
 		args = append(args, "-r", "netgrip")
 	}
@@ -208,6 +213,10 @@ var ErrUpgradeRunning = errors.New("an upgrade is already in progress")
 type UpgradeStatus struct {
 	UpgradeStarted bool   `json:"upgrade_started"`
 	UpgradeError   string `json:"upgrade_error,omitempty"`
+	// Progress is where owut actually is while it runs (#1430): queued on
+	// the ASU server and how far back, building, downloading or flashing.
+	// Absent once the upgrade is no longer running.
+	Progress *UpgradeProgress `json:"progress,omitempty"`
 }
 
 // upgradeState is the persisted record of the last attended sysupgrade. It
@@ -267,7 +276,8 @@ func ProbeUpgrade() UpgradeStatus {
 	}
 	if st.PID > 0 {
 		if upgradeProcessAlive(st.PID) {
-			return UpgradeStatus{UpgradeStarted: true}
+			prog := parseUpgradeProgress(upgradeLogTail(upgradeProgressTail))
+			return UpgradeStatus{UpgradeStarted: true, Progress: &prog}
 		}
 		// The process is gone and no reaper wrote a result: the panel was
 		// restarted while owut ran, or the child was killed. Never claim the
@@ -279,23 +289,25 @@ func ProbeUpgrade() UpgradeStatus {
 	return UpgradeStatus{UpgradeError: st.Error}
 }
 
+// upgradeProgressTail is how much of the log the progress parser needs: the
+// phase and the timings live in the last few lines, and owut appends about
+// 75 bytes every two seconds.
+const upgradeProgressTail = 4096
+
 func upgradeLogTail(max int) string {
-	data, err := os.ReadFile(upgradeLogPath)
-	if err != nil {
-		return ""
-	}
-	s := strings.TrimSpace(string(data))
-	if len(s) > max {
-		s = strings.TrimSpace(s[len(s)-max:])
-	}
-	return s
+	return tailFile(upgradeLogPath, max)
 }
 
 func reapUpgrade(cmd *exec.Cmd, startedAt int64, from, to string) {
 	err := cmd.Wait()
 	st := upgradeState{StartedAt: startedAt, FinishedAt: time.Now().Unix(), VersionFrom: from, VersionTo: to}
 	if err != nil {
-		detail := upgradeLogTail(400)
+		// Compacted: without -q the tail is mostly repeated queue lines,
+		// and the line that says what broke would be pushed out of view.
+		detail := compactUpgradeLog(upgradeLogTail(upgradeProgressTail))
+		if len(detail) > 400 {
+			detail = strings.TrimSpace(detail[len(detail)-400:])
+		}
 		if detail != "" {
 			st.Error = fmt.Sprintf("owut: %v: %s", err, detail)
 		} else {

@@ -238,9 +238,27 @@ export interface UpdateCheck {
 }
 
 /** Cheap poll while a firmware upgrade runs (no owut call). */
+/** Where owut actually is while a firmware update runs (#1430). The first
+ *  minutes are spent waiting in the ASU build queue, shared by every OpenWrt
+ *  user, so the wait is one minute or thirty with nothing to tell them apart
+ *  unless the server says so. */
+export interface UpgradeProgress {
+  /** "" while owut has not said anything recognisable yet. */
+  phase: "" | "queued" | "building" | "built" | "downloaded" | "installing" | "build-failed";
+  /** Builds in front of this one. Negative means the ASU server sent no
+   *  queue header; zero is a real answer and means next in line. */
+  queue_ahead: number;
+  /** The imagebuilder's own phase word ("setup"...), shown verbatim. */
+  builder_status?: string;
+  total_seconds: number;
+  queue_seconds: number;
+  build_seconds: number;
+}
+
 export interface UpgradeStatus {
   upgrade_started: boolean;
   upgrade_error?: string;
+  progress?: UpgradeProgress;
 }
 
 export interface WGPeer {
