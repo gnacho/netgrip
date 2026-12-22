@@ -115,6 +115,28 @@ export const demoUpdate: T.UpdateCheck = {
   upgrade_started: false,
 };
 
+/** Verdict of the last post-upgrade check (#1437). The interesting case is
+ *  not the all-green one: the router came back working, and the flash still
+ *  took a package away and left a service disabled. That is exactly what
+ *  nobody noticed before this existed. */
+export const demoSysUpdateHealth: T.SysUpdateHealth = {
+  at: Math.floor(Date.now() / 1000) - 36 * 3600,
+  versionFrom: "25.12.5",
+  versionTo: "25.12.6",
+  release: "25.12.6",
+  unattended: true,
+  ok: true,
+  wan: true,
+  gateway: "10.0.0.1",
+  dns: true,
+  outbound: 2,
+  outboundOf: 2,
+  dhcp: true,
+  waitedSeconds: 48,
+  missingPackages: ["ethtool-full"],
+  reenabledServices: ["netgrip"],
+};
+
 export const demoWg: T.WGProbe = {
   installed: true,
   endpoint: "casa.midominio.net",

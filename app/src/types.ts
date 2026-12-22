@@ -185,9 +185,37 @@ export interface IPv6SetResult {
   error?: string;
 }
 
+/** Verdict of the check that runs on the first boot after a firmware
+ *  upgrade (#1437). Absent until this router has been upgraded once. */
+export interface SysUpdateHealth {
+  at: number;
+  versionFrom: string;
+  versionTo: string;
+  release: string;
+  /** The upgrade ran unattended, from the scheduler, with nobody watching. */
+  unattended: boolean;
+  /** Blocking verdict: uplink up with an address and DNS resolving. */
+  ok: boolean;
+  wan: boolean;
+  gateway?: string;
+  dns: boolean;
+  /** Reported, never blocking: an ISP dropping ICMP is a policy, not an outage. */
+  outbound: number;
+  outboundOf: number;
+  dhcp: boolean;
+  waitedSeconds: number;
+  /** Installed before the flash and gone after it. */
+  missingPackages?: string[];
+  /** Came back disabled and were switched back on. */
+  reenabledServices?: string[];
+  /** Came back disabled and could not be switched back on. */
+  stillDisabled?: string[];
+}
+
 export interface SysUpdateSchedule {
   config: { enabled: boolean; intervalHours: number; windowStart: number; windowEnd: number };
   state: { lastCheck: number; lastResult: string; lastApply: number; lastVersion: string };
+  health?: SysUpdateHealth;
 }
 
 export interface UpdateCheck {

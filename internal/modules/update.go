@@ -312,7 +312,12 @@ func reapUpgrade(cmd *exec.Cmd, startedAt int64, from, to string) {
 // is the locally installed netgrip package (unknown to the ASU server),
 // it is excluded from the build with -r netgrip and restored from the
 // files preserved by sysupgrade (see EnsureSurvival).
-func StartUpgrade(withReinstall bool, versionFrom, versionTo string, ignoredDefaults []string) error {
+//
+// unattended says whether the scheduler started this with nobody watching.
+// It only travels as far as the preflight snapshot, which is where it
+// matters: the post-boot check reports it so a failure at 04:00 reads as
+// what it is (#1437).
+func StartUpgrade(withReinstall bool, versionFrom, versionTo string, ignoredDefaults []string, unattended bool) error {
 	upgradeMu.Lock()
 	defer upgradeMu.Unlock()
 	if ProbeUpgrade().UpgradeStarted {
@@ -344,6 +349,14 @@ func StartUpgrade(withReinstall bool, versionFrom, versionTo string, ignoredDefa
 		// Not fatal: the upgrade still runs. Without the marker the panel
 		// cannot tell it is in flight, so say so in the log.
 		log.Printf("netgrip: system upgrade: cannot record the running upgrade: %v", err)
+	}
+	// Snapshot of the router as it is now, for the post-boot check to
+	// compare against (#1437). Once the image is replaced there is no other
+	// record of what used to be installed, so it has to happen here, and it
+	// must never stop an upgrade the user asked for: a snapshot that cannot
+	// be written only costs the verification, not the update.
+	if err := WriteSysUpdatePreflight(versionFrom, versionTo, unattended); err != nil {
+		log.Printf("netgrip: system upgrade: cannot record the preflight snapshot: %v", err)
 	}
 	// Reap the child so it does not stay as a zombie if it exits without
 	// rebooting (an ASU error, a failed sysupgrade); the result is recorded

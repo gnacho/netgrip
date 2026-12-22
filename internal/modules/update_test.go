@@ -326,7 +326,7 @@ func TestReapUpgradeRecordsFailureAndTail(t *testing.T) {
 func TestStartUpgradeRefusesASecondRun(t *testing.T) {
 	pinUpgradePaths(t, true)
 	writeUpgradeState(t, upgradeState{PID: 4242, StartedAt: 100, VersionFrom: "25.12.6", VersionTo: "25.12.7"})
-	if err := StartUpgrade(false, "25.12.6", "25.12.7", nil); !errors.Is(err, ErrUpgradeRunning) {
+	if err := StartUpgrade(false, "25.12.6", "25.12.7", nil, false); !errors.Is(err, ErrUpgradeRunning) {
 		t.Fatalf("second start = %v, want ErrUpgradeRunning", err)
 	}
 }

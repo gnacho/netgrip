@@ -852,10 +852,10 @@ export const demoApi: typeof api = {
     return get(speedTestProbe());
   },
   sysUpdateSchedule: () => get({ config: { enabled: false, intervalHours: 168, windowStart: 3, windowEnd: 5 },
-    state: { lastCheck: 0, lastResult: "", lastApply: 0, lastVersion: "" } }),
+    state: { lastCheck: 0, lastResult: "", lastApply: 0, lastVersion: "" }, health: D.demoSysUpdateHealth }),
   sysUpdateScheduleSave: async (patch) => {
     const cur = await get({ config: { enabled: false, intervalHours: 168, windowStart: 3, windowEnd: 5 },
-      state: { lastCheck: 0, lastResult: "", lastApply: 0, lastVersion: "" } });
+      state: { lastCheck: 0, lastResult: "", lastApply: 0, lastVersion: "" }, health: D.demoSysUpdateHealth });
     return get({ ...cur, config: { ...cur.config, ...patch } });
   },
   dpi: () => get(D.demoDpi),
