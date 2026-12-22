@@ -506,10 +506,6 @@ func ApplyQuotaAtBoot() {
 	}
 }
 
-func init() {
-	ApplyQuotaAtBoot()
-}
-
 var (
 	quotaStartOnce sync.Once
 	quotaLastSave  time.Time
