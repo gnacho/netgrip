@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pendingUpdates, reachedVersion, runFleetUpdateBatch, waitForVersion } from "./fleetBatch.ts";
+import { bareVersion, pendingUpdates, reachedVersion, runFleetUpdateBatch, waitForVersion } from "./fleetBatch.ts";
 
 const node = (id, extra = {}) => ({
   id, name: id, address: `192.168.1.${id.length}`, reachable: true,
@@ -93,4 +93,13 @@ test("cada cambio de fila se avisa con la lista completa, para pintar el progres
   const seen = [];
   await runFleetUpdateBatch([node("ap1")], { ...deps, onRows: (r) => seen.push(r.map((x) => x.state).join()) }, timing);
   assert.deepEqual(seen, ["pending", "updating", "waiting", "done"]);
+});
+
+test("la versión se pinta sin la v del tag, venga con ella o sin ella", () => {
+  // selfUpdateCheck da "v0.92.3" y los nodos "0.92.3": el aviso del gateway
+  // salía como "vv0.92.3" en el router real.
+  assert.equal(bareVersion("v0.92.3"), "0.92.3");
+  assert.equal(bareVersion("0.92.3"), "0.92.3");
+  assert.equal(bareVersion(" V0.92.3 "), "0.92.3");
+  assert.equal(bareVersion(undefined), "");
 });

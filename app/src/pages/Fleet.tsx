@@ -10,7 +10,7 @@ import {
 import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
 import { fleetProblemKey } from "../lib/fleetProblem";
-import { pendingUpdates, runFleetUpdateBatch, type FleetBatchRow, type FleetBatchState } from "../lib/fleetBatch";
+import { bareVersion, pendingUpdates, runFleetUpdateBatch, type FleetBatchRow, type FleetBatchState } from "../lib/fleetBatch";
 import { FleetActions } from "../components/fleet/FleetActions";
 import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
 import { FleetDriftCard } from "../components/fleet/FleetDriftCard";
@@ -178,7 +178,7 @@ export function FleetPage() {
       if (rows.every((r) => r.state === "done")) {
         try {
           const self = await api.selfUpdateCheck();
-          if (self.available) setGatewayLatest(self.latest);
+          if (self.available) setGatewayLatest(bareVersion(self.latest));
         } catch {
           /* sin dato del gateway no se ofrece nada */
         }
