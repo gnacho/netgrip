@@ -148,14 +148,13 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 
 	// Disable: SSID off, infra kept for the next enable.
 	if !cfg.Enabled {
-		for _, section := range guestSections() {
+		sections := guestSections()
+		for _, section := range sections {
 			set("wireless."+section+".disabled", "1")
 		}
-		if len(guestSections()) > 0 {
+		if len(sections) > 0 {
 			ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"wireless"}})
-			for _, device := range guestRadios(ProbeGuestBand()) {
-				ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{device}})
-			}
+			ops = append(ops, guestReconfOps(radiosForSections(sections))...)
 		}
 		return ops, nil
 	}
@@ -209,9 +208,7 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}},
 			executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
 		)
-		for _, device := range devices {
-			ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{device}})
-		}
+		ops = append(ops, guestReconfOps(devices)...)
 		return ops, nil
 	}
 
@@ -283,11 +280,23 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 		)
 	}
 	if changed {
-		for _, device := range radiosForSections(sections) {
-			ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{device}})
-		}
+		ops = append(ops, guestReconfOps(radiosForSections(sections))...)
 	}
 	return ops, nil
+}
+
+// guestReconfOps applies wireless changes with a single `wifi reconf`
+// instead of `wifi reload`: reload reconfigures the whole radios and briefly
+// disconnected clients on the main WiFi (#1461), while reconf keeps the
+// existing BSS and stations. One call covers every radio, so a dual-band
+// guest does not run `ubus call network reload` once per radio.
+func guestReconfOps(radios []string) []executor.Op {
+	for _, radio := range radios {
+		if radio != "" {
+			return []executor.Op{{Kind: "wifi_reconf"}}
+		}
+	}
+	return nil
 }
 
 // guestCreateInfraOps builds the guest network infrastructure: a dedicated
