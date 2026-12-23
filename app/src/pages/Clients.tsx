@@ -8,6 +8,7 @@ import { usePolling } from "../hooks/usePolling";
 import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
+import { clientMatchesQuery } from "../lib/clientSearch";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
@@ -293,14 +294,8 @@ export function ClientsPage() {
   const filtered = useMemo(() => {
     if (!clients) return undefined;
     const byFilter = clients.filter((c) => matchesFilter(c, filter));
-    const q = query.trim().toLowerCase();
-    if (!q) return byFilter;
-    return byFilter.filter((c) =>
-      c.name.toLowerCase().includes(q) ||
-      (c.ip ?? "").includes(q) ||
-      c.mac.toLowerCase().includes(q) ||
-      (c.device_type ?? "").includes(q)
-    );
+    if (!query.trim()) return byFilter;
+    return byFilter.filter((c) => clientMatchesQuery(c, query));
   }, [clients, query, filter]);
 
   const sorted = useMemo(() => {
@@ -425,8 +420,15 @@ export function ClientsPage() {
               {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
             </span>
           </span>
-          <span className="block text-caption text-muted">
-            {c.device_type ? t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other") : c.mac}
+          {/* The MAC stays visible once a device has a name or a type (#1463):
+              it is what gets copied into a reservation, a log search or
+              another panel. Without a name it is already the title above. */}
+          <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted">
+            {c.device_type && (
+              <span className="shrink-0">{t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other")}</span>
+            )}
+            {c.device_type && c.name && <span aria-hidden="true">·</span>}
+            {c.name && <span className="truncate font-mono pii">{c.mac}</span>}
           </span>
         </span>
       </>
