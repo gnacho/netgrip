@@ -755,7 +755,7 @@ function makeDemoTimeline(): T.NetifydTimeline {
 export const demoNetifydTimeline = makeDemoTimeline();
 
 export const demoFleet: T.FleetNodeStatus[] = [
-  { id: "ap-atico", name: "ap-atico", address: "192.168.8.2", reachable: true, current_version: "0.1.2", latest_version: "0.1.2", update_available: false },
+  { id: "ap-atico", name: "ap-atico", address: "192.168.8.2", reachable: true, current_version: "0.1.1", latest_version: "0.1.2", update_available: true },
   { id: "switch-garaje", name: "switch-garaje", address: "192.168.8.3", reachable: true, current_version: "0.1.1", latest_version: "0.1.2", update_available: true },
 ];
 
