@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -614,6 +615,12 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		control = req.Serial
 		if !probe.PPP {
 			return &probe, false, fmt.Errorf("comgt is not installed (install comgt and kmod-usb-serial)")
+		}
+		// Only a serial port the probe found (#1484): the value becomes the
+		// PPP device and receives AT commands as root, so any other path
+		// is refused, the same way Control is checked against the probe.
+		if !slices.Contains(probe.Serials, req.Serial) {
+			return &probe, false, fmt.Errorf("%s is not a serial port on this router", req.Serial)
 		}
 		if _, err := os.Stat(req.Serial); err != nil {
 			return &probe, false, fmt.Errorf("%s does not exist", req.Serial)
