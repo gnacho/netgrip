@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
+import { Cable, ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -99,6 +99,54 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "mesh-wireless-clients",
+    version: "0.92.3",
+    icon: Wifi,
+    title: "Phones on another access point are wireless again",
+    body: "On a gateway with access points behind it, every station associated to one of those APs showed up as a cable device: usteer was only asked about this router's own radios. The panel now reads the whole mesh from usteer, counts only real associations (not a phone that merely probed an AP) and puts each station on one AP. On the house network that moved 32 devices from cable to Wi-Fi.",
+    pr: 1468,
+  },
+  {
+    id: "idle-wired",
+    version: "0.92.3",
+    icon: Cable,
+    title: "Quiet wired devices stop vanishing",
+    body: "A wired device that rarely talks to the router, a managed switch for example, dropped out of Clients five minutes after its last packet while it was still up. It now stays listed as long as the router still has a live neighbor entry for it on the LAN. DHCP leases are deliberately not used for this: they outlive switched-off devices by hours and would have listed them as connected.",
+    pr: 1469,
+  },
+  {
+    id: "clients-search",
+    version: "0.92.3",
+    icon: Search,
+    title: "The MAC stays in view, and search finds it any way you paste it",
+    body: "Giving a device a type used to hide its MAC from the row. Both are shown now. The search matches a MAC with colons, dashes, dots or no separators at all, in any case, and matches the device type by the name you see on screen, in your language. Two types were also renamed: Gateway is now Networks, and NAS is now Storage.",
+    pr: 1470,
+  },
+  {
+    id: "upgrade-health",
+    version: "0.92.3",
+    icon: Stethoscope,
+    title: "A firmware upgrade is checked after the reboot",
+    body: "An upgrade used to be marked applied before the router even rebooted, and nothing looked again. Now the router's state is recorded just before flashing and compared after it comes back: release, uplink, packages and services enabled at boot. An upgrade that leaves the router without internet, or loses NetGrip or a package on the way, says so instead of passing in silence.",
+    pr: 1452,
+  },
+  {
+    id: "asu-progress",
+    version: "0.92.3",
+    icon: ListChecks,
+    title: "Waiting for a firmware build shows where you are",
+    body: "While the upgrade server builds a custom image, the panel now shows your real position in its queue and then the build phase, with the time spent in each, instead of a spinner with no end in sight.",
+    pr: 1453,
+  },
+  {
+    id: "guest-wifi-fixes",
+    version: "0.92.3",
+    icon: Waypoints,
+    title: "Guest Wi-Fi works on both bands and no longer blips the main network",
+    body: "On some routers guest clients got an address but no internet, and the 2.4 GHz guest network got no address at all. Both are fixed, and existing setups are repaired the next time guest Wi-Fi is saved. Turning guest Wi-Fi on or off also stops disconnecting everyone on the main network for a moment.",
+    pr: 1460,
+  },
   {
     id: "fan-stuck",
     version: "0.92.2",
