@@ -1,18 +1,23 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"strings"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 const (
 	guestSection        = "netgrip_guest"
-	guestZoneName       = "netgrip_guest"
+	guestZoneSection    = "netgrip_guest"
+	guestZoneLabel      = "netgrip-guest"
 	guestFwdName        = "netgrip_guest_wan"
+	guestBridgeSection  = "netgrip_guest_dev"
+	guestBridgeName     = "br-guest"
 	guestNetmask        = "255.255.255.0"
 	guestMaxSubnetTries = 20
 )
@@ -112,7 +117,7 @@ func SetGuest(cfg GuestConfig) (*GuestProbe, bool, error) {
 		for range 75 {
 			p := ProbeGuest()
 			if cfg.Enabled {
-				if p.Active && len(p.Ifaces) > 0 {
+				if p.Active && len(p.Ifaces) > 0 && guestInterfaceUp() {
 					return true
 				}
 			} else if !p.Active {
@@ -169,26 +174,7 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 		if err != nil {
 			return nil, err
 		}
-		set("network.guest", "interface")
-		set("network.guest.proto", "static")
-		set("network.guest.ipaddr", guestRouterIP(cfg.Subnet, subnet))
-		set("network.guest.netmask", guestNetmask)
-		set("dhcp.guest", "dhcp")
-		set("dhcp.guest.interface", "guest")
-		set("dhcp.guest.start", "100")
-		set("dhcp.guest.limit", "150")
-		set("dhcp.guest.leasetime", "12h")
-		// Zone: clients may reach the router (DHCP/DNS) and the
-		// internet, but no forwarding to lan exists, so no LAN access.
-		set("firewall."+guestZoneName, "zone")
-		set("firewall."+guestZoneName+".name", "netgrip-guest")
-		set("firewall."+guestZoneName+".input", "ACCEPT")
-		set("firewall."+guestZoneName+".output", "ACCEPT")
-		set("firewall."+guestZoneName+".forward", "REJECT")
-		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + guestZoneName + ".network", "guest"}})
-		set("firewall."+guestFwdName, "forwarding")
-		set("firewall."+guestFwdName+".src", "guest")
-		set("firewall."+guestFwdName+".dest", internetZone())
+		ops = append(ops, guestCreateInfraOps(guestRouterIP(cfg.Subnet, subnet), guestZoneLabel, internetZone())...)
 	}
 
 	if creating {
@@ -219,6 +205,7 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
 			executor.Op{Kind: "uci_commit", Args: []string{"wireless"}},
 			executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
+			executor.Op{Kind: "ifup", Args: []string{"guest"}},
 			executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}},
 			executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
 		)
@@ -228,12 +215,30 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 		return ops, nil
 	}
 
-	// Update: network.guest already exists. Only apply what the caller set
-	// (SSID/key change, re-enable, or an isolation toggle).
+	// Update: network.guest already exists. Repair the infrastructure left by
+	// older releases (missing bridge, forwarding pointing at the network name
+	// instead of the zone label) and apply what the caller set (SSID/key
+	// change, re-enable, or an isolation toggle).
 	sections := guestSections()
 	if len(sections) == 0 {
 		return nil, fmt.Errorf("guest wifi-iface not found")
 	}
+	var repair []executor.Op
+	netFix, fwFix := false, false
+	if uciSectionExists("firewall." + guestZoneSection) {
+		zoneLabel := uciGet("firewall." + guestZoneSection + ".name")
+		repair, netFix, fwFix = guestRepairOps(
+			uciGet("network.guest.device"),
+			uciSectionExists("network."+guestBridgeSection),
+			uciGet("network."+guestBridgeSection+".bridge_empty") == "1",
+			uciSectionExists("firewall."+guestFwdName),
+			uciGet("firewall."+guestFwdName+".src"),
+			zoneLabel,
+			internetZone(),
+		)
+	}
+	ops = append(ops, repair...)
+
 	changed := false
 	if cfg.SSID != "" || cfg.Key != "" {
 		if cfg.Key != "" && len(cfg.Key) < 8 {
@@ -258,14 +263,127 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 		}
 		changed = true
 	}
-	if !changed {
+	if !changed && len(repair) == 0 {
 		return nil, fmt.Errorf("nothing to change")
 	}
-	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"wireless"}})
-	for _, device := range radiosForSections(sections) {
-		ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{device}})
+	if changed {
+		ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"wireless"}})
+	}
+	if netFix {
+		ops = append(ops,
+			executor.Op{Kind: "uci_commit", Args: []string{"network"}},
+			executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
+			executor.Op{Kind: "ifup", Args: []string{"guest"}},
+		)
+	}
+	if fwFix {
+		ops = append(ops,
+			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
+			executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
+		)
+	}
+	if changed {
+		for _, device := range radiosForSections(sections) {
+			ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{device}})
+		}
 	}
 	return ops, nil
+}
+
+// guestCreateInfraOps builds the guest network infrastructure: a dedicated
+// bridge so every guest radio joins the same L3 interface, a static address,
+// the DHCP scope, the firewall zone and a guest -> uplink forwarding whose
+// src is the zone label (fw4 resolves forwards by zone name, not by the
+// network interface name).
+func guestCreateInfraOps(routerIP, zoneLabel, uplinkZone string) []executor.Op {
+	var ops []executor.Op
+	set := func(key, value string) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{key, value}})
+	}
+	set("network."+guestBridgeSection, "device")
+	set("network."+guestBridgeSection+".name", guestBridgeName)
+	set("network."+guestBridgeSection+".type", "bridge")
+	set("network."+guestBridgeSection+".bridge_empty", "1")
+	set("network.guest", "interface")
+	set("network.guest.device", guestBridgeName)
+	set("network.guest.proto", "static")
+	set("network.guest.ipaddr", routerIP)
+	set("network.guest.netmask", guestNetmask)
+	set("dhcp.guest", "dhcp")
+	set("dhcp.guest.interface", "guest")
+	set("dhcp.guest.start", "100")
+	set("dhcp.guest.limit", "150")
+	set("dhcp.guest.leasetime", "12h")
+	// Zone: clients may reach the router (DHCP/DNS) and the internet, but no
+	// forwarding to lan exists, so no LAN access.
+	set("firewall."+guestZoneSection, "zone")
+	set("firewall."+guestZoneSection+".name", zoneLabel)
+	set("firewall."+guestZoneSection+".input", "ACCEPT")
+	set("firewall."+guestZoneSection+".output", "ACCEPT")
+	set("firewall."+guestZoneSection+".forward", "REJECT")
+	ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + guestZoneSection + ".network", "guest"}})
+	set("firewall."+guestFwdName, "forwarding")
+	set("firewall."+guestFwdName+".src", zoneLabel)
+	set("firewall."+guestFwdName+".dest", uplinkZone)
+	return ops
+}
+
+// guestRepairOps repairs guest infrastructure written by older releases: a
+// network.guest without a bridge (only one radio got the interface), a bridge
+// section without bridge_empty (netifd may leave it without device until a
+// radio is attached) and a forwarding src set to the network name instead of
+// the zone label (fw4 skipped the section). It respects any custom device
+// already configured.
+func guestRepairOps(guestDevice string, bridgeSectionExists, bridgeEmpty, fwdExists bool, fwdSrc, zoneLabel, uplinkZone string) (ops []executor.Op, netFix, fwFix bool) {
+	set := func(key, value string) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{key, value}})
+	}
+	if guestDevice == "" || guestDevice == guestBridgeName {
+		if !bridgeSectionExists {
+			set("network."+guestBridgeSection, "device")
+			set("network."+guestBridgeSection+".name", guestBridgeName)
+			set("network."+guestBridgeSection+".type", "bridge")
+			set("network."+guestBridgeSection+".bridge_empty", "1")
+			netFix = true
+		} else if !bridgeEmpty {
+			set("network."+guestBridgeSection+".bridge_empty", "1")
+			netFix = true
+		}
+		if guestDevice == "" {
+			set("network.guest.device", guestBridgeName)
+			netFix = true
+		}
+	}
+	if zoneLabel != "" {
+		if !fwdExists {
+			set("firewall."+guestFwdName, "forwarding")
+			set("firewall."+guestFwdName+".src", zoneLabel)
+			set("firewall."+guestFwdName+".dest", uplinkZone)
+			fwFix = true
+		} else if fwdSrc != zoneLabel {
+			set("firewall."+guestFwdName+".src", zoneLabel)
+			fwFix = true
+		}
+	}
+	return ops, netFix, fwFix
+}
+
+// guestInterfaceUp reports whether netifd has the guest interface up on its
+// L3 device. ProbeGuest alone only sees the wireless SSIDs, so without this
+// the apply could report success while br-guest is missing or down.
+func guestInterfaceUp() bool {
+	raw, err := ubus.Call("network.interface.guest", "status")
+	if err != nil {
+		return false
+	}
+	var status struct {
+		Up       bool   `json:"up"`
+		L3Device string `json:"l3_device"`
+	}
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return false
+	}
+	return status.Up && status.L3Device != ""
 }
 
 // isolateValue encodes a bool as the UCI option value ("1"/"0").

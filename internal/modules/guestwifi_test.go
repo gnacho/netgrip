@@ -3,7 +3,140 @@ package modules
 import (
 	"fmt"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
+
+// uciSetValue returns the value of the last uci_set op for key.
+func uciSetValue(ops []executor.Op, key string) (string, bool) {
+	val, ok := "", false
+	for _, op := range ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 && op.Args[0] == key {
+			val, ok = op.Args[1], true
+		}
+	}
+	return val, ok
+}
+
+// TestGuestCreateInfraUsesBridgeAndZoneLabel pins the two invariants fw4 and
+// netifd need: the guest interface is backed by a bridge (so every guest
+// radio joins) and the forwarding src uses the zone label, not the network
+// name (fw4 skips forwards whose src is not a zone name).
+func TestGuestCreateInfraUsesBridgeAndZoneLabel(t *testing.T) {
+	ops := guestCreateInfraOps("192.168.10.1", guestZoneLabel, "wan")
+	if got, _ := uciSetValue(ops, "network.guest.device"); got != guestBridgeName {
+		t.Fatalf("network.guest.device = %q, want %q", got, guestBridgeName)
+	}
+	if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".type"); got != "bridge" {
+		t.Fatalf("guest bridge type = %q, want bridge", got)
+	}
+	if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".name"); got != guestBridgeName {
+		t.Fatalf("guest bridge name = %q, want %q", got, guestBridgeName)
+	}
+	if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".bridge_empty"); got != "1" {
+		t.Fatalf("guest bridge bridge_empty = %q, want 1", got)
+	}
+	zoneName, _ := uciSetValue(ops, "firewall."+guestZoneSection+".name")
+	if zoneName != "netgrip-guest" {
+		t.Fatalf("guest zone name = %q, want netgrip-guest", zoneName)
+	}
+	src, _ := uciSetValue(ops, "firewall."+guestFwdName+".src")
+	if src != zoneName {
+		t.Fatalf("forwarding src = %q, want zone label %q", src, zoneName)
+	}
+	if src == "guest" {
+		t.Fatalf("forwarding src must not be the network name %q", src)
+	}
+	if got, _ := uciSetValue(ops, "firewall."+guestFwdName+".dest"); got != "wan" {
+		t.Fatalf("forwarding dest = %q, want wan", got)
+	}
+	foundList := false
+	for _, op := range ops {
+		if op.Kind == "uci_add_list" && len(op.Args) == 2 &&
+			op.Args[0] == "firewall."+guestZoneSection+".network" && op.Args[1] == "guest" {
+			foundList = true
+		}
+	}
+	if !foundList {
+		t.Fatalf("missing firewall zone network list op")
+	}
+}
+
+// TestGuestRepairLegacyInfra covers the migration of installs created by
+// older releases and the no-op path on healthy or custom configurations.
+func TestGuestRepairLegacyInfra(t *testing.T) {
+	t.Run("legacy no bridge and bad forwarding src", func(t *testing.T) {
+		ops, netFix, fwFix := guestRepairOps("", false, false, true, "guest", "netgrip-guest", "wan")
+		if !netFix || !fwFix {
+			t.Fatalf("netFix=%v fwFix=%v, want both true", netFix, fwFix)
+		}
+		if got, _ := uciSetValue(ops, "network.guest.device"); got != guestBridgeName {
+			t.Fatalf("network.guest.device = %q, want %q", got, guestBridgeName)
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".name"); got != guestBridgeName {
+			t.Fatalf("bridge name = %q, want %q", got, guestBridgeName)
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".type"); got != "bridge" {
+			t.Fatalf("bridge type = %q, want bridge", got)
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".bridge_empty"); got != "1" {
+			t.Fatalf("bridge_empty = %q, want 1", got)
+		}
+		if got, _ := uciSetValue(ops, "firewall."+guestFwdName+".src"); got != "netgrip-guest" {
+			t.Fatalf("forwarding src = %q, want netgrip-guest", got)
+		}
+	})
+
+	t.Run("healthy config is a no-op", func(t *testing.T) {
+		ops, netFix, fwFix := guestRepairOps(guestBridgeName, true, true, true, "netgrip-guest", "netgrip-guest", "wan")
+		if netFix || fwFix || len(ops) != 0 {
+			t.Fatalf("healthy config produced ops=%d netFix=%v fwFix=%v", len(ops), netFix, fwFix)
+		}
+	})
+
+	t.Run("custom device is respected", func(t *testing.T) {
+		ops, netFix, fwFix := guestRepairOps("br-custom", true, true, true, "netgrip-guest", "netgrip-guest", "wan")
+		if netFix || fwFix || len(ops) != 0 {
+			t.Fatalf("custom device produced ops=%d netFix=%v fwFix=%v", len(ops), netFix, fwFix)
+		}
+	})
+
+	t.Run("missing bridge section for our bridge is recreated", func(t *testing.T) {
+		ops, netFix, _ := guestRepairOps(guestBridgeName, false, false, true, "netgrip-guest", "netgrip-guest", "wan")
+		if !netFix {
+			t.Fatalf("netFix = false, want true")
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".type"); got != "bridge" {
+			t.Fatalf("bridge type = %q, want bridge", got)
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".bridge_empty"); got != "1" {
+			t.Fatalf("bridge_empty = %q, want 1", got)
+		}
+	})
+
+	t.Run("bridge section without bridge_empty is repaired", func(t *testing.T) {
+		ops, netFix, fwFix := guestRepairOps(guestBridgeName, true, false, true, "netgrip-guest", "netgrip-guest", "wan")
+		if !netFix || fwFix {
+			t.Fatalf("netFix=%v fwFix=%v, want netFix true and fwFix false", netFix, fwFix)
+		}
+		if got, _ := uciSetValue(ops, "network."+guestBridgeSection+".bridge_empty"); got != "1" {
+			t.Fatalf("bridge_empty = %q, want 1", got)
+		}
+	})
+
+	t.Run("missing forwarding is recreated", func(t *testing.T) {
+		ops, _, fwFix := guestRepairOps(guestBridgeName, true, true, false, "", "netgrip-guest", "wan")
+		if !fwFix {
+			t.Fatalf("fwFix = false, want true")
+		}
+		if got, _ := uciSetValue(ops, "firewall."+guestFwdName+".src"); got != "netgrip-guest" {
+			t.Fatalf("forwarding src = %q, want netgrip-guest", got)
+		}
+		if got, _ := uciSetValue(ops, "firewall."+guestFwdName+".dest"); got != "wan" {
+			t.Fatalf("forwarding dest = %q, want wan", got)
+		}
+	})
+}
 
 // TestGuestSectionName pins the section naming contract between guestOps and
 // ProbeGuest: the base section must always exist, extra radios get _N (#315).
