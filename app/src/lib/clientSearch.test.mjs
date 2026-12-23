@@ -46,3 +46,14 @@ test("una búsqueda vacía lo deja pasar todo", () => {
 test("macDigits quita separadores y mayúsculas", () => {
   assert.equal(macDigits("E4-AE:e4.E5 69"), "e4aee4e569");
 });
+
+test("el tipo encaja por su etiqueta traducida, no solo por la clave (#1472)", () => {
+  assert.equal(clientMatchesQuery(nas, "almacen", "Almacenamiento"), true);
+  assert.equal(clientMatchesQuery(nas, "ALMACEN", "Almacenamiento"), true);
+  assert.equal(clientMatchesQuery(nas, "nas", "Almacenamiento"), true);
+  assert.equal(clientMatchesQuery(nas, "impresora", "Almacenamiento"), false);
+});
+
+test("sin etiqueta se comporta como antes", () => {
+  assert.equal(clientMatchesQuery(nas, "almacen"), false);
+});

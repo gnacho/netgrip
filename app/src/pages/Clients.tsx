@@ -295,8 +295,9 @@ export function ClientsPage() {
     if (!clients) return undefined;
     const byFilter = clients.filter((c) => matchesFilter(c, filter));
     if (!query.trim()) return byFilter;
-    return byFilter.filter((c) => clientMatchesQuery(c, query));
-  }, [clients, query, filter]);
+    return byFilter.filter((c) => clientMatchesQuery(c, query,
+      c.device_type ? t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other") : undefined));
+  }, [clients, query, filter, t]);
 
   const sorted = useMemo(() => {
     if (!filtered) return undefined;

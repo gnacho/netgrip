@@ -28,13 +28,17 @@ function looksLikeIPv4(q: string): boolean {
  * substrings, as before. The MAC also matches with or without separators and
  * in any case, because an address copied from a CLI log or another panel
  * usually comes as "e4aee4e56976" or "E4-AE-E4-E5-69-76".
+ *
+ * `typeLabel` is the device type as the page shows it, translated (#1472):
+ * the key alone ("nas") is not what a user reads on the row ("Almacenamiento").
  */
-export function clientMatchesQuery(c: SearchableClient, query: string): boolean {
+export function clientMatchesQuery(c: SearchableClient, query: string, typeLabel?: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   if (c.name.toLowerCase().includes(q)) return true;
   if ((c.ip ?? "").includes(q)) return true;
   if ((c.device_type ?? "").includes(q)) return true;
+  if (typeLabel && typeLabel.toLowerCase().includes(q)) return true;
   if (c.mac.toLowerCase().includes(q)) return true;
   if (looksLikeIPv4(q)) return false;
   const digits = macDigits(q);
