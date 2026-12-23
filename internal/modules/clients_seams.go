@@ -18,6 +18,9 @@ var (
 	serviceEnabledFn = executor.ServiceEnabled
 	probeModeFn      = ProbeMode
 	cableBlockedFn   = cableBlockedSetImpl
+	// lanBridgeFn names the LAN bridge for the idle-wired ARP filter (#1467);
+	// the default falls back to the host's sysfs, so tests pin it.
+	lanBridgeFn = LANBridge
 )
 
 // ClientsSeams overrides the device reads on the clients path. Every
@@ -59,6 +62,7 @@ func SetClientsSeamsForTest(t testT, seams ClientsSeams) {
 	oldClock := routerLocalNow
 	oldParental, oldApplied := parentalPath, parentalAppliedPath
 	oldCable, oldMeta := cableBlockedFn, clientMetaPath
+	oldBridge := lanBridgeFn
 	oldQuotaCfg, oldQuotaState := quotaConfigFile, quotaStateFile
 	t.Cleanup(func() {
 		leasesFilePath, arpFilePath = oldLeases, oldArp
@@ -66,6 +70,7 @@ func SetClientsSeamsForTest(t testT, seams ClientsSeams) {
 		routerLocalNow = oldClock
 		parentalPath, parentalAppliedPath = oldParental, oldApplied
 		clientMetaPath = oldMeta
+		lanBridgeFn = oldBridge
 		quotaConfigFile, quotaStateFile = oldQuotaCfg, oldQuotaState
 	})
 	if seams.LeaseFile != "" {
