@@ -604,13 +604,30 @@ func UpdateFleetNode(id string) error {
 		return err
 	}
 
-	updateResp, err := client.Post(base+"/api/selfupdate", "application/json", nil)
+	return triggerPeerSelfUpdate(client, base)
+}
+
+// triggerPeerSelfUpdate asks a peer panel to update itself. The peer's
+// POST /api/selfupdate refuses a request without {"confirm": true}, a guard
+// against a stray POST that has been there since the self-updater was added
+// (#87). The fleet was written the same day and sent an empty body, so every
+// fleet update was answered 400 and no node was ever updated from here
+// (#1477). The peer's own error is passed through: "HTTP 400" alone hid it.
+func triggerPeerSelfUpdate(client *http.Client, base string) error {
+	updateResp, err := client.Post(base+"/api/selfupdate", "application/json", strings.NewReader(`{"confirm":true}`))
 	if err != nil {
 		return fmt.Errorf("update: %v", err)
 	}
 	defer updateResp.Body.Close()
 
-	if updateResp.StatusCode != 200 {
+	if updateResp.StatusCode != http.StatusOK {
+		var body struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(io.LimitReader(updateResp.Body, 4096)).Decode(&body)
+		if body.Error != "" {
+			return fmt.Errorf("update failed: HTTP %d: %s", updateResp.StatusCode, body.Error)
+		}
 		return fmt.Errorf("update failed: HTTP %d", updateResp.StatusCode)
 	}
 

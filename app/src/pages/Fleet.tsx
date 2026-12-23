@@ -10,6 +10,7 @@ import {
 import { IlluFleet } from "../components/ui/illustrations";
 import { UsteerCard } from "../components/fleet/UsteerCard";
 import { fleetProblemKey } from "../lib/fleetProblem";
+import { pendingUpdates, runFleetUpdateBatch, type FleetBatchRow, type FleetBatchState } from "../lib/fleetBatch";
 import { FleetActions } from "../components/fleet/FleetActions";
 import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
 import { FleetDriftCard } from "../components/fleet/FleetDriftCard";
@@ -56,6 +57,12 @@ export function FleetPage() {
   const [checkingAll, setCheckingAll] = useState(false);
   const [toRemove, setToRemove] = useState<FleetNodeStatus>();
   const [toUpdate, setToUpdate] = useState<FleetNodeStatus>();
+  // Lote de actualización (#1477): la confirmación, las filas de progreso y,
+  // al acabar, la versión que espera este router si tiene una pendiente.
+  const [askBatch, setAskBatch] = useState<FleetNodeStatus[]>();
+  const [batch, setBatch] = useState<FleetBatchRow[]>();
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [gatewayLatest, setGatewayLatest] = useState("");
   const [toAdopt, setToAdopt] = useState<DiscoveredFleetPeer>();
   const [dialogBusy, setDialogBusy] = useState(false);
   const [discoveryLoading, setDiscoveryLoading] = useState(false);
@@ -149,22 +156,39 @@ export function FleetPage() {
     }
   };
 
-  const doUpdate = async () => {
-    if (!toUpdate) return;
-    setDialogBusy(true);
+  // Un nodo o varios van por el mismo camino: "hecho" es verlo volver con la
+  // versión nueva, no que acepte la petición (#1477).
+  const startBatch = async (list: FleetNodeStatus[]) => {
+    setToUpdate(undefined);
+    setAskBatch(undefined);
+    setGatewayLatest("");
+    setBatchRunning(true);
     try {
-      await api.updateFleetNode(toUpdate.id);
-      setNodes((prev) => prev?.map((n) => (n.id === toUpdate.id
-        ? { ...n, current_version: n.latest_version, update_available: false }
-        : n)));
-      toast.push({ tone: "ok", text: t("fleet.updatedOk", { name: toUpdate.name }) });
-      setToUpdate(undefined);
-    } catch (e) {
-      toast.push({ tone: "danger", text: t("common.loadError"), detail: e instanceof Error ? e.message : String(e) });
+      const rows = await runFleetUpdateBatch(list, {
+        trigger: (id) => api.updateFleetNode(id),
+        check: async (id) => {
+          const status = await api.checkFleetNode(id);
+          checkedOne(status);
+          return status;
+        },
+        sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+        now: () => Date.now(),
+        onRows: setBatch,
+      });
+      if (rows.every((r) => r.state === "done")) {
+        try {
+          const self = await api.selfUpdateCheck();
+          if (self.available) setGatewayLatest(self.latest);
+        } catch {
+          /* sin dato del gateway no se ofrece nada */
+        }
+      }
     } finally {
-      setDialogBusy(false);
+      setBatchRunning(false);
     }
   };
+
+  const pending = nodes ? pendingUpdates(nodes) : [];
 
   const toggleDiscovery = async (enabled: boolean) => {
     setDiscoveryLoading(true);
@@ -215,6 +239,15 @@ export function FleetPage() {
             >
               {checkingAll ? t("fleet.checking") : t("fleet.checkAll")}
             </Button>
+            {canManage && pending.length >= 2 && (
+              <Button
+                variant="secondary" size="sm" icon={Download}
+                disabled={batchRunning || checkingAll}
+                onClick={() => setAskBatch(pending)}
+              >
+                {t("fleet.batchButton", { n: pending.length })}
+              </Button>
+            )}
             {canManage && (
               <Button size="sm" icon={Plus} onClick={() => setShowAdd(true)}>
                 {t("fleet.addNode")}
@@ -348,11 +381,24 @@ export function FleetPage() {
       <ConfirmDialog
         open={!!toUpdate}
         onClose={() => setToUpdate(undefined)}
-        onConfirm={doUpdate}
+        onConfirm={() => { if (toUpdate) void startBatch([toUpdate]); }}
         title={t("fleet.updateTitle", { name: toUpdate?.name ?? "" })}
         consequence={t("fleet.updateConsequence", { name: toUpdate?.name ?? "" })}
         confirmLabel={t("fleet.updateConfirm")}
-        busy={dialogBusy}
+      />
+      <ConfirmDialog
+        open={!!askBatch}
+        onClose={() => setAskBatch(undefined)}
+        onConfirm={() => { if (askBatch) void startBatch(askBatch); }}
+        title={t("fleet.batchTitle", { n: askBatch?.length ?? 0 })}
+        consequence={t("fleet.batchConsequence", { names: (askBatch ?? []).map((n) => n.name).join(", ") })}
+        confirmLabel={t("fleet.batchConfirm")}
+      />
+      <FleetBatchModal
+        rows={batch}
+        running={batchRunning}
+        gatewayLatest={gatewayLatest}
+        onClose={() => { setBatch(undefined); setGatewayLatest(""); }}
       />
       <ConfirmDialog
         open={!!toRemove}
@@ -364,6 +410,71 @@ export function FleetPage() {
         busy={dialogBusy}
       />
     </div>
+  );
+}
+
+/* ══════════════ Progreso del lote de actualización (#1477) ══════════════ */
+
+const BATCH_TONE: Record<FleetBatchState, "ok" | "warn" | "danger" | "muted"> = {
+  pending: "muted", updating: "warn", waiting: "warn", done: "ok", failed: "danger", skipped: "muted",
+};
+
+// Claves literales y no `fleet.batchState.${state}`: las pruebas de i18n
+// buscan cada clave escrita en el código.
+const BATCH_LABEL: Record<FleetBatchState, string> = {
+  pending: "fleet.batchState.pending",
+  updating: "fleet.batchState.updating",
+  waiting: "fleet.batchState.waiting",
+  done: "fleet.batchState.done",
+  failed: "fleet.batchState.failed",
+  skipped: "fleet.batchState.skipped",
+};
+
+function FleetBatchModal({ rows, running, gatewayLatest, onClose }: {
+  rows?: FleetBatchRow[];
+  running: boolean;
+  gatewayLatest: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  // Mientras corre no se cierra: cerrar no pararía nada y dejaría de verse.
+  const close = () => { if (!running) onClose(); };
+  return (
+    <Modal
+      open={!!rows}
+      onClose={close}
+      title={t("fleet.batchProgressTitle")}
+      footer={
+        <Button variant="secondary" onClick={close} disabled={running}>
+          {t("common.close")}
+        </Button>
+      }
+    >
+      {running && <p className="mb-3 text-small text-muted">{t("fleet.batchKeepOpen")}</p>}
+      <ul className="flex flex-col divide-y divide-border">
+        {(rows ?? []).map((row) => (
+          <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <span className="min-w-0 flex-1 truncate text-body font-medium">{row.name}</span>
+            <span className="font-mono text-caption text-muted">v{row.from} → v{row.to}</span>
+            <Pill tone={BATCH_TONE[row.state]} live={row.state === "updating" || row.state === "waiting"}>
+              {t(BATCH_LABEL[row.state])}
+            </Pill>
+            {row.error && <p className="basis-full text-caption text-danger break-words">{row.error}</p>}
+          </li>
+        ))}
+      </ul>
+      {!running && gatewayLatest && (
+        <div className="mt-4 rounded-md border border-border bg-surface-2 px-3 py-2">
+          <p className="text-small">{t("fleet.batchGateway", { version: `v${gatewayLatest}` })}</p>
+          <Button
+            size="sm" icon={Download} className="mt-2"
+            onClick={() => { onClose(); window.location.hash = "#/system?tab=updates"; }}
+          >
+            {t("fleet.batchGatewayButton")}
+          </Button>
+        </div>
+      )}
+    </Modal>
   );
 }
 
