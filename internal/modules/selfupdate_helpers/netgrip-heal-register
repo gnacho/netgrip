@@ -11,10 +11,21 @@
 #
 # This script runs in the background from the init script and reinstalls
 # the running version from the latest GitHub release:
-#   - apk (OpenWrt 25): the matching netgrip-<ver>-r1-<arch>.apk asset,
-#     installed with --allow-untrusted (custom feeds would need a
-#     PGP-signed packages.adb, which the CI cannot produce yet)
+#   - apk (OpenWrt 25): the matching netgrip-<ver>-r1-<arch>.apk asset
 #   - opkg (OpenWrt 24): the matching netgrip_<ver>-1_<arch>.ipk asset
+#
+# Trust (#1478): every release asset ships with <asset>.sha256 and an
+# ed25519 signature over it, <asset>.sha256.sig (deploy/sign-release.go).
+# The running binary carries the public key and checks both with
+# `netgrip verify-release`, the same check the self-update runs. Nothing is
+# installed unless it passes.
+#
+# The apk install still needs --allow-untrusted, for a different reason:
+# the packages themselves are unsigned (the OpenWrt SDK cannot sign them, see
+# deploy/openwrt/sign-apk.sh) and a local file has no index to be checked
+# against. The signed apk feed is not used here because it is opt-in and its
+# repository and key are not kept across the sysupgrade this script repairs.
+#
 # Dev builds newer than the latest release are left alone. Failures are
 # logged and retried on the next boot. Never blocks the panel.
 
@@ -111,25 +122,38 @@ if [ -n "$ver" ]; then
 	esac
 fi
 
+cleanup_pkg() { rm -f "$pkgfile" "$pkgfile.sha256" "$pkgfile.sha256.sig"; }
+
 if ! wget -q -O "$pkgfile" -T 120 "$url"; then
-	rm -f "$pkgfile"
+	cleanup_pkg
 	log "download failed: $url"
+	exit 1
+fi
+if ! wget -q -O "$pkgfile.sha256" -T 30 "$url.sha256" ||
+	! wget -q -O "$pkgfile.sha256.sig" -T 30 "$url.sha256.sig"; then
+	cleanup_pkg
+	log "no signed digest for $url: not installing it"
+	exit 1
+fi
+if ! verify_out=$("$BIN" verify-release "$pkgfile" 2>&1); then
+	cleanup_pkg
+	log "signature check failed, not installing: $verify_out"
 	exit 1
 fi
 
 if command -v apk >/dev/null 2>&1; then
 	if apk add --allow-untrusted "$pkgfile" >/dev/null 2>&1; then
-		rm -f "$pkgfile"
+		cleanup_pkg
 		log "restored from $url"
 		exit 0
 	fi
 else
 	if opkg install "$pkgfile" >/dev/null 2>&1; then
-		rm -f "$pkgfile"
+		cleanup_pkg
 		log "restored from $url"
 		exit 0
 	fi
 fi
-rm -f "$pkgfile"
+cleanup_pkg
 log "install failed"
 exit 1

@@ -98,3 +98,31 @@ func TestSubcommandClaimsTheMaintenanceWords(t *testing.T) {
 		}
 	}
 }
+
+// verify-release is claimed, and fails closed: a wrong argument count and an
+// asset with no signed digest beside it are both a non-zero exit, which is
+// what keeps the heal script from installing it (#1478).
+func TestSubcommandVerifyReleaseFailsClosed(t *testing.T) {
+	unsigned := t.TempDir() + "/netgrip.apk"
+	if err := os.WriteFile(unsigned, []byte("package"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{[]string{"verify-release"}, 2},
+		{[]string{"verify-release", "a", "b"}, 2},
+		{[]string{"verify-release", unsigned}, 1},
+	} {
+		var code int
+		var handled bool
+		captureBoth(t, func() { code, handled = subcommand(tc.args) })
+		if !handled {
+			t.Fatalf("subcommand(%q) was not claimed", tc.args)
+		}
+		if code != tc.want {
+			t.Fatalf("subcommand(%q) exit %d, want %d", tc.args, code, tc.want)
+		}
+	}
+}
