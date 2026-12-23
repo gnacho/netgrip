@@ -187,6 +187,30 @@ func ListClients(requesterIP string) []Client {
 				clients = append(clients, c)
 			}
 		}
+
+		// Wired devices that stay quiet age out of the FDB after the bridge
+		// ageing time (300 s) and vanished from the list while still up: a
+		// managed switch talks to the gateway rarely (#1467). See
+		// idleWiredMACs for what qualifies.
+		wireless := map[string]bool{}
+		for _, c := range clients {
+			if c.Type != "cable" {
+				wireless[c.MAC] = true
+			}
+		}
+		for _, mac := range idleWiredMACs(lanBridgeFn(), seenWired, wireless) {
+			c := Client{MAC: mac, Type: "cable", Blocked: len(denied[mac]) > 0 || cableBlk[mac]}
+			if band, ok := wifiElsewhere[mac]; ok {
+				c.Via = "wireless-ap"
+				c.ViaBand = band
+			}
+			fillIdentity(&c, mac, requesterIP, leaseSource, byMac, arp, reservations)
+			res, hasRes := reservations[mac]
+			c.Reserved = hasRes && res.IP != ""
+			c.Reservable = c.IP != ""
+			c.Blockable = firewallOn
+			clients = append(clients, c)
+		}
 	}
 
 	// One row per device (#1002). A station reported by more than one hostapd
@@ -369,6 +393,58 @@ func parseProcArp(content string) map[string]string {
 		arp[mac] = ip
 	}
 	return arp
+}
+
+// idleWiredMACs returns, sorted, the devices that belong in the list as
+// wired although the bridge FDB has forgotten them (#1467).
+//
+// The FDB entry of a quiet device ages out after 300 s; its neighbor entry
+// outlives it. So a device qualifies when it has a resolved ARP entry on the
+// LAN bridge:
+//
+//   - a DHCP lease is not the signal: it outlives the device by hours.
+//     Measured on the house gateway, 16 leases belonged to devices that were
+//     off (none answered ping), and listing leases - what LuCI's lease table
+//     does - would have put all of them back as connected;
+//   - a resolved ARP entry is what says the device is still there: dead ones
+//     go to flags 0x0 (failed) or leave the table, and parseProcArp drops
+//     0x0. On the same gateway, none of the 16 had a resolved entry;
+//   - the device column has to be the LAN bridge: a phone that just left the
+//     guest Wi-Fi keeps an entry on br-guest, and the upstream router has one
+//     on the WAN;
+//   - no lease is required, so an idle device with a static address stays
+//     listed too, as it does while it is in the FDB (#212).
+//
+// Already-listed MACs (in the FDB, or wireless here) are skipped.
+func idleWiredMACs(lanBridge string, inFDB, wireless map[string]bool) []string {
+	raw, err := os.ReadFile(arpFilePath)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for mac := range parseProcArpOnDevice(string(raw), lanBridge) {
+		if inFDB[mac] || wireless[mac] {
+			continue
+		}
+		out = append(out, mac)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// parseProcArpOnDevice is parseProcArp restricted to one device column.
+func parseProcArpOnDevice(content, device string) map[string]string {
+	if device == "" {
+		return map[string]string{}
+	}
+	var kept []string
+	for i, line := range strings.Split(content, "\n") {
+		fields := strings.Fields(line)
+		if i == 0 || (len(fields) >= 6 && fields[5] == device) {
+			kept = append(kept, line)
+		}
+	}
+	return parseProcArp(strings.Join(kept, "\n"))
 }
 
 // mergeArp fills gaps in base with entries from extra (base wins on
