@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netgrip
-PKG_VERSION:=0.91.1
+PKG_VERSION:=0.92.3
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -22,7 +22,7 @@ PKG_SOURCE_URL:=https://codeload.github.com/gnacho/netgrip/tar.gz/v$(PKG_VERSION
 # It is only valid while the tag points where it did: this one was re-read
 # after the history rewrite of #1417 moved v0.91.1. deploy/check-feed-pins.sh
 # re-reads both hashes from their URLs.
-PKG_HASH:=8e07b77fc52eddbdc1e16e997696e82e0fd0765cbc8cdb0a38fe2730b4efb763
+PKG_HASH:=889928e682755e31cd2078f485bb4b88bc27d822d4c529f0f001592678baf5db
 PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 
 # Generado con deploy/pack-frontend.sh y publicado como asset de la release.
@@ -33,7 +33,7 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 # momento, nunca el de una compilación posterior.
 FRONTEND_TARBALL:=netgrip-frontend-$(PKG_VERSION).tar.gz
 FRONTEND_URL:=https://github.com/gnacho/netgrip/releases/download/v$(PKG_VERSION)/
-FRONTEND_HASH:=d88548eb1385d409e72964f2bfb3b32c1942931cff040aecc00ea27a52f7b11e
+FRONTEND_HASH:=d4cc65ddcdb4646a8cbef2c1748836a8c59d60d402c528ac3b63169e262be76e
 
 PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
