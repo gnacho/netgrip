@@ -21,6 +21,7 @@ type healStubs struct {
 	arch       string
 	registered bool
 	opkg       bool
+	verifyFail bool // netgrip verify-release rejects the download
 }
 
 type healCase struct {
@@ -32,6 +33,8 @@ type healCase struct {
 	wantLog     string
 	wantExit    int
 	wantNoFetch bool
+	wantNoAdd   bool
+	noSidecars  bool // the release publishes no .sha256/.sha256.sig
 }
 
 func healReleaseJSON(assets []string) string {
@@ -90,11 +93,28 @@ func healSandbox(t *testing.T, c healCase) (script, logPath string, env []string
 		}
 	}
 
+	noSidecars := ""
+	if c.noSidecars {
+		noSidecars = "1"
+	}
+
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(bin, 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeExecutable(t, filepath.Join(dir, "netgrip"), "#!/bin/sh\necho "+c.stubs.version+"\n")
+	verifyExit := "0"
+	if c.stubs.verifyFail {
+		verifyExit = "1"
+	}
+	writeExecutable(t, filepath.Join(dir, "netgrip"), `#!/bin/sh
+if [ "$1" = verify-release ]; then
+	printf 'VERIFY %s\n' "$2" >> "$STUB_LOG"
+	[ -f "$2.sha256" ] && [ -f "$2.sha256.sig" ] || exit 1
+	[ `+verifyExit+` = 0 ] || { echo "release signature verification failed"; exit 1; }
+	exit 0
+fi
+echo `+c.stubs.version+`
+`)
 	writeExecutable(t, filepath.Join(bin, "logger"), "#!/bin/sh\nprintf 'LOG %s\\n' \"$*\" >> \"$STUB_LOG\"\n")
 	writeExecutable(t, filepath.Join(bin, "wget"), `#!/bin/sh
 out=
@@ -114,6 +134,9 @@ if [ "$out" = "-" ]; then
 	cat "$STUB_JSON"
 	exit $?
 fi
+case "$url" in
+	*.sha256|*.sha256.sig) [ -z "$STUB_NO_SIDECARS" ] || exit 1 ;;
+esac
 printf 'GET %s\n' "$url" >> "$STUB_LOG"
 printf 'package' > "$out"
 `)
@@ -144,6 +167,7 @@ exit 0
 			"HOME=" + dir,
 			"STUB_LOG=" + logPath,
 			"STUB_JSON=" + jsonPath,
+			"STUB_NO_SIDECARS=" + noSidecars,
 		}
 		return scriptPath, logPath, env
 	}
@@ -175,6 +199,7 @@ exit 0
 		"HOME=" + dir,
 		"STUB_LOG=" + logPath,
 		"STUB_JSON=" + jsonPath,
+		"STUB_NO_SIDECARS=" + noSidecars,
 	}
 	return scriptPath, logPath, env
 }
@@ -244,6 +269,33 @@ func TestHealRegisterSelectsReleaseAsset(t *testing.T) {
 			wantNoFetch: true,
 		},
 		{
+			name:      "a download that fails the signature check is not installed",
+			archFile:  "aarch64_cortex-a53",
+			stubs:     healStubs{version: "v0.78.0", verifyFail: true},
+			assets:    releaseAssets,
+			wantLog:   "signature check failed, not installing",
+			wantExit:  1,
+			wantNoAdd: true,
+		},
+		{
+			name:       "a release without a signed digest is not installed",
+			archFile:   "aarch64_cortex-a53",
+			stubs:      healStubs{version: "v0.78.0"},
+			assets:     releaseAssets,
+			noSidecars: true,
+			wantLog:    "no signed digest",
+			wantExit:   1,
+			wantNoAdd:  true,
+		},
+		{
+			name:      "opkg package failing the signature check is not installed",
+			stubs:     healStubs{version: "v0.78.0", arch: "aarch64_cortex-a53", opkg: true, verifyFail: true},
+			assets:    releaseAssets,
+			wantLog:   "signature check failed",
+			wantExit:  1,
+			wantNoAdd: true,
+		},
+		{
 			name:    "opkg on OpenWrt 24",
 			stubs:   healStubs{version: "v0.78.0", arch: "aarch64_cortex-a53", opkg: true},
 			assets:  releaseAssets,
@@ -275,9 +327,22 @@ func TestHealRegisterSelectsReleaseAsset(t *testing.T) {
 				if !strings.Contains(logs, "GET https://github.com/gnacho/netgrip/releases/download/v0.78.0/"+c.wantURL) {
 					t.Fatalf("did not fetch %s, log:\n%s", c.wantURL, logs)
 				}
+				for _, side := range []string{".sha256", ".sha256.sig"} {
+					if !strings.Contains(logs, "GET https://github.com/gnacho/netgrip/releases/download/v0.78.0/"+c.wantURL+side) {
+						t.Fatalf("did not fetch the %s sidecar, log:\n%s", side, logs)
+					}
+				}
+				verify := strings.Index(logs, "VERIFY ")
+				add := strings.Index(logs, "ADD ")
+				if verify < 0 || add < 0 || verify > add {
+					t.Fatalf("the package must be verified before it is installed, log:\n%s", logs)
+				}
 				if !strings.Contains(logs, "restored from") {
 					t.Fatalf("install step did not report success, log:\n%s", logs)
 				}
+			}
+			if c.wantNoAdd && strings.Contains(logs, "ADD ") {
+				t.Fatalf("installed a package that did not verify, log:\n%s", logs)
 			}
 			if c.wantNoFetch && strings.Contains(logs, "GET ") {
 				t.Fatalf("unexpected download, log:\n%s", logs)
