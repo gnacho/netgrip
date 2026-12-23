@@ -59,7 +59,7 @@ export function Modal({ open, onClose, title, children, footer, wide = false, xl
         ref={ref}
         className={`relative w-full ${
           xlarge
-            ? "md:w-[800px] md:max-w-[calc(100vw-2rem)] md:h-[600px] md:max-h-[calc(100vh-2rem)] md:flex md:flex-col md:overflow-hidden"
+            ? "md:w-[800px] md:max-w-[calc(100vw-2rem)] md:max-h-[calc(100vh-2rem)] md:flex md:flex-col md:overflow-hidden"
             : wide ? "md:max-w-2xl" : "md:max-w-[480px]"
         } max-h-[92vh] overflow-y-auto rounded-t-lg md:rounded-lg bg-surface border border-border shadow-elevated
           p-4 md:p-5 animate-fade-up`}
@@ -78,7 +78,7 @@ export function Modal({ open, onClose, title, children, footer, wide = false, xl
             </button>
           </div>
         )}
-        <div className={xlarge ? "md:flex-1 md:min-h-0 md:overflow-y-auto" : undefined}>{children}</div>
+        <div className={xlarge ? "md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto" : undefined}>{children}</div>
         {footer && <div className="mt-4 flex justify-end gap-2">{footer}</div>}
       </div>
     </div>,

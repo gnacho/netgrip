@@ -111,7 +111,7 @@ export function SelfUpdateDialog({ open, onClose, initialCheck }: {
 
   return (
     <Modal open={open} onClose={() => { if (!active) onClose(); }} xlarge>
-      <div className="flex flex-col gap-4 md:h-full">
+      <div className="flex flex-col gap-4 md:flex-1 md:min-h-0">
         <div className="flex items-center gap-2">
           <DownloadCloud size={22} className="text-accent" />
           <h2 className="text-h2 flex-1">{t("selfupdate.dialogTitle")}</h2>
