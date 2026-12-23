@@ -272,6 +272,9 @@ func SetSTPPort(e STPPortEdit) error {
 	if e.Name == "" {
 		return fmt.Errorf("port name is required")
 	}
+	if !validNetdevName(e.Name) {
+		return fmt.Errorf("invalid port name %q", e.Name)
+	}
 	if err := validateSTPPort(e); err != nil {
 		return err
 	}

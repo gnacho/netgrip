@@ -516,6 +516,12 @@ func SetStorageService(name string, action string) error {
 	if action != "enable" && action != "disable" {
 		return nil
 	}
+	// Only the services this page manages (#1484). The name used to go
+	// straight into /etc/init.d/<name>: "disable" on firewall or network
+	// stopped them, and a "../" path ran another binary.
+	if _, ok := storageServicePackages[name]; !ok {
+		return fmt.Errorf("unknown storage service %q", name)
+	}
 
 	initPath := "/etc/init.d/" + name
 	if _, err := os.Stat(initPath); err != nil {

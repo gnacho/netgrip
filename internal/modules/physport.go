@@ -431,6 +431,9 @@ func SetPhysPort(e PhysPortEdit) error {
 	if e.Name == "" {
 		return fmt.Errorf("port name is required")
 	}
+	if !validNetdevName(e.Name) {
+		return fmt.Errorf("invalid port name %q", e.Name)
+	}
 	if _, err := os.Stat("/sys/class/net/" + e.Name); err != nil {
 		return fmt.Errorf("port %s not found", e.Name)
 	}
