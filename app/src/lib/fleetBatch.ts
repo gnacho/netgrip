@@ -42,7 +42,11 @@ export interface FleetBatchTiming {
  *  medio minuto en un AP normal. Cinco minutos cubren un enlace lento. */
 export const DEFAULT_TIMING: FleetBatchTiming = { intervalMs: 8_000, timeoutMs: 300_000 };
 
-const bare = (v: string | undefined) => (v ?? "").trim().replace(/^v/i, "");
+/** Versión sin la "v" del tag. Los nodos la dan sin ella y la comprobación de
+ *  actualizaciones del propio router con ella: pintar "v" + latest daba
+ *  "vv0.92.3" en el aviso del gateway. */
+export const bareVersion = (v: string | undefined) => (v ?? "").trim().replace(/^v/i, "");
+const bare = bareVersion;
 
 /** Nodos que el lote actualizaría, en el orden de la lista. Uno sin respuesta
  *  no entra: no se puede saber qué versión tiene ni comprobar que vuelve. */
