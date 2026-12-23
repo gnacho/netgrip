@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Cable, ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, Layers, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -99,6 +99,22 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "fleet-batch-update",
+    version: "0.92.4",
+    icon: Layers,
+    title: "Updating fleet nodes works, and several at once",
+    body: "Updating a node from Fleet never went through: the node wanted an explicit confirmation the fleet did not send, and the page marked it updated anyway. Now a node only counts as updated once it answers on the new version. With two or more behind, Update all does them one at a time and stops at the first that does not come back. This router is never in the batch: it is offered last, on its own updates page.",
+    pr: 1480,
+  },
+  {
+    id: "heal-verify",
+    version: "0.92.4",
+    icon: BadgeCheck,
+    title: "The post-upgrade repair checks the signature first",
+    body: "When a firmware upgrade drops NetGrip, the router reinstalls it on the next boot. That step installed the downloaded package without checking it. It now verifies the package against the release's signed checksum, with the same key the self-updater uses, and installs nothing if the check fails.",
+    pr: 1479,
+  },
   {
     id: "mesh-wireless-clients",
     version: "0.92.3",
