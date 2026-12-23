@@ -44,9 +44,73 @@ func UsteerNetwork() ([]UsteerAP, error) {
 	}
 	remoteOut, _ := deadlineOutput("ubus", "call", "usteer", "remote_info")
 	clientsOut, _ := deadlineOutput("ubus", "call", "usteer", "connected_clients")
+	allClientsOut, _ := deadlineOutput("ubus", "call", "usteer", "get_clients")
+	return parseUsteerNetwork(localOut, remoteOut, clientsOut, allClientsOut), nil
+}
 
+// parseUsteerNetwork builds the mesh view from the four usteer calls.
+//
+// connected_clients only has keys for this router's own hostapd interfaces,
+// so it can never attach a station to a remote AP (#1466). get_clients is the
+// call that knows those: it is keyed by MAC, and lists every AP that has
+// seen the station, remote ones as "<ap-ip>#hostapd.<iface>". Many of those
+// entries are sightings from probe requests, not associations, so only
+// "connected": true counts. Measured on the house gateway (56 stations): 33
+// associated to a remote AP and invisible before this, 20 local, 22 sightings
+// with connected=false, one station listed under six APs.
+//
+// Even "connected" is not unique: the same station showed connected on two
+// remote APs and a local one at once, which is state usteer keeps for a while
+// after a roam. A station is associated to one AP, so it is attached to one:
+// a local interface wins, because connected_clients is this router watching
+// it live; otherwise the remote AP with the strongest signal.
+//
+// Local interfaces keep coming from connected_clients, which is the richer
+// and authoritative answer for them.
+func parseUsteerNetwork(localOut, remoteOut, clientsOut, allClientsOut []byte) []UsteerAP {
 	clientsByIface := map[string]map[string]usteerClientRaw{}
 	_ = json.Unmarshal(clientsOut, &clientsByIface)
+
+	// Snapshot before the loop below adds remote interfaces to the same map.
+	localIfaces := map[string]bool{}
+	localMACs := map[string]bool{}
+	for iface, macs := range clientsByIface {
+		localIfaces[iface] = true
+		for mac := range macs {
+			localMACs[strings.ToLower(mac)] = true
+		}
+	}
+
+	var byMAC map[string]map[string]usteerSightingRaw
+	if err := json.Unmarshal(allClientsOut, &byMAC); err == nil {
+		for mac, seen := range byMAC {
+			if localMACs[strings.ToLower(mac)] {
+				continue
+			}
+			bestIface, best := "", usteerSightingRaw{}
+			for iface, s := range seen {
+				if !s.Connected || s.Signal >= 0 {
+					continue
+				}
+				if localIfaces[iface] {
+					continue
+				}
+				// Ties broken by name so the answer does not depend on map
+				// order between two polls.
+				if bestIface == "" || s.Signal > best.Signal ||
+					(s.Signal == best.Signal && iface < bestIface) {
+					bestIface, best = iface, s
+				}
+			}
+			if bestIface == "" {
+				continue
+			}
+			if clientsByIface[bestIface] == nil {
+				clientsByIface[bestIface] = map[string]usteerClientRaw{}
+			}
+			clientsByIface[bestIface][mac] = usteerClientRaw{Signal: best.Signal}
+		}
+	}
 
 	var aps []UsteerAP
 	parse := func(local bool, key string, raw usteerAPRaw) {
@@ -96,13 +160,19 @@ func UsteerNetwork() ([]UsteerAP, error) {
 		}
 	}
 	if aps == nil {
-		return []UsteerAP{}, nil
+		return []UsteerAP{}
 	}
-	return aps, nil
+	return aps
 }
 
 type usteerClientRaw struct {
 	Signal int `json:"signal"`
+}
+
+// usteerSightingRaw is one AP's entry for a station in get_clients.
+type usteerSightingRaw struct {
+	Connected bool `json:"connected"`
+	Signal    int  `json:"signal"`
 }
 
 // channelFromFreq returns the IEEE 802.11 channel number for common
