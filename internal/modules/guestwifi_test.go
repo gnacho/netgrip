@@ -62,6 +62,22 @@ func TestGuestCreateInfraUsesBridgeAndZoneLabel(t *testing.T) {
 	}
 }
 
+// TestGuestReconfOpsUsesReconf pins #1461: guest wireless changes run one
+// global wifi reconf instead of reloading the network per radio, which
+// disconnected clients on the main WiFi.
+func TestGuestReconfOpsUsesReconf(t *testing.T) {
+	ops := guestReconfOps([]string{"radio0", "radio1", ""})
+	if len(ops) != 1 {
+		t.Fatalf("len(ops) = %d, want 1: %+v", len(ops), ops)
+	}
+	if ops[0].Kind != "wifi_reconf" || len(ops[0].Args) != 0 {
+		t.Fatalf("op[0] = %+v, want wifi_reconf with no args", ops[0])
+	}
+	if got := guestReconfOps(nil); got != nil {
+		t.Fatalf("guestReconfOps(nil) = %+v, want nil", got)
+	}
+}
+
 // TestGuestRepairLegacyInfra covers the migration of installs created by
 // older releases and the no-op path on healthy or custom configurations.
 func TestGuestRepairLegacyInfra(t *testing.T) {
