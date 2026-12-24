@@ -1288,6 +1288,25 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, address }),
     }),
+  /** Toma un miembro con su contraseña root o token owner (#1494). */
+  authorizeFleetNode: (id: string, address: string, password: string) =>
+    request<{ status: string }>("/api/fleet/address", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, address, password }),
+    }),
+  fleetTakeover: (code: string, confirm: string) =>
+    request<import("./types").FleetTakeoverResult>("/api/fleet/takeover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, confirm }),
+    }),
+  fleetLeave: () =>
+    request<{ status: "member" | "detached"; managed_by?: string }>("/api/fleet/leave", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }),
   checkFleetNode: (id: string) =>
     request<import("./types").FleetNodeStatus>("/api/fleet/check", {
       method: "POST",

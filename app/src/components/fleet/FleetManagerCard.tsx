@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Crown, KeyRound, Lock } from "lucide-react";
+import { Crown, KeyRound, Lock, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
 import type { FleetClaim, FleetManagerRef, FleetNodeStatus } from "../../types";
 import { AdvancedDisclosure, Button, Card, ConfirmDialog, Field, Modal, Select, useToast } from "../ui";
@@ -14,13 +14,19 @@ function errText(e: unknown): string {
  * Gestor de la flota (#1494): quién gestiona, hacerse gestor desde otro nodo
  * y ceder la gestión desde el gestor. El traspaso pide confirmación en los
  * dos equipos: el nuevo genera un código y el actual lo introduce.
+ *
+ * Si el gestor no responde, la toma forzada pide el nombre del gestor
+ * tecleado; cada miembro se toma después con su propia contraseña. Un gestor
+ * que vuelve y ve su flota en otras manos queda en solo lectura hasta que su
+ * owner lo pasa a miembro: nunca se degrada solo.
  */
-export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, onChanged }: {
+export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, supersededBy, onChanged }: {
   index?: number;
   manager?: FleetManagerRef | null;
   self?: FleetManagerRef;
   canManage: boolean;
   nodes: FleetNodeStatus[];
+  supersededBy?: FleetManagerRef;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -34,9 +40,20 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, o
   const [code, setCode] = useState("");
   const [selfPassword, setSelfPassword] = useState("");
   const [askHandover, setAskHandover] = useState(false);
+  const [askTakeover, setAskTakeover] = useState(false);
+  const [takeoverClaim, setTakeoverClaim] = useState<FleetClaim>();
+  const [typed, setTyped] = useState("");
+  const [askLeave, setAskLeave] = useState(false);
 
   const selfName = self?.name || t("fleet.manager.thisNode");
   const target = nodes.find((n) => n.id === targetId);
+  const isMember = !canManage && !supersededBy && !!manager && manager.id !== self?.id;
+  // El sondeo del servidor manda; esto solo decide si se ofrece el botón.
+  const managerNode = manager ? nodes.find((n) => n.id === manager.id) : undefined;
+  const managerDown = isMember && !!managerNode && !managerNode.reachable;
+  const managerName = manager?.name || manager?.id || "";
+  const typedOk = !!manager && !!typed.trim() && [manager.id, manager.name]
+    .some((v) => v && v.trim().toLowerCase() === typed.trim().toLowerCase());
   const targetName = target?.name || address.trim();
 
   const doClaim = async () => {
@@ -61,6 +78,49 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, o
       onChanged();
     } catch (e) {
       push({ tone: "danger", text: t("fleet.manager.claimError"), detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startTakeover = async () => {
+    setAskTakeover(false);
+    setBusy(true);
+    try {
+      setTakeoverClaim(await api.fleetClaim(manager?.address ?? ""));
+    } catch (e) {
+      push({ tone: "danger", text: t("fleet.manager.takeoverError"), detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const closeTakeover = () => { setTakeoverClaim(undefined); setTyped(""); };
+
+  const doTakeover = async () => {
+    if (!takeoverClaim) return;
+    setBusy(true);
+    try {
+      await api.fleetTakeover(takeoverClaim.code, typed.trim());
+      closeTakeover();
+      push({ tone: "ok", text: t("fleet.manager.takeoverOk") });
+      onChanged();
+    } catch (e) {
+      push({ tone: "danger", text: t("fleet.manager.takeoverError"), detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doLeave = async () => {
+    setAskLeave(false);
+    setBusy(true);
+    try {
+      const res = await api.fleetLeave();
+      push({ tone: "ok", text: t(res.status === "member" ? "fleet.manager.leftMember" : "fleet.manager.leftDetached") });
+      onChanged();
+    } catch (e) {
+      push({ tone: "danger", text: t("fleet.manager.leaveError"), detail: errText(e) });
     } finally {
       setBusy(false);
     }
@@ -91,7 +151,9 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, o
     }
   };
 
-  const status = canManage
+  const status = supersededBy
+    ? t("fleet.manager.superseded", { name: supersededBy.name || supersededBy.id })
+    : canManage
     ? t("fleet.manager.isSelf")
     : manager
       ? t("fleet.manager.isOther", { name: manager.name, address: manager.address })
@@ -103,7 +165,11 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, o
       icon={Crown}
       iconTone="accent"
       title={t("fleet.manager.title")}
-      action={canManage ? (
+      action={supersededBy ? (
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => setAskLeave(true)}>
+          {t("fleet.manager.leaveSuperseded")}
+        </Button>
+      ) : canManage ? (
         <Button size="sm" variant="secondary" loading={busy} onClick={() => setHandoverOpen(true)}>
           {t("fleet.manager.handover")}
         </Button>
@@ -113,7 +179,85 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, o
         </Button>
       )}
     >
-      <p className="text-small text-muted">{status}</p>
+      {supersededBy ? (
+        <p className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-small text-warn">
+          <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{status}</span>
+        </p>
+      ) : (
+        <p className="text-small text-muted">{status}</p>
+      )}
+
+      {managerDown && (
+        <div className="mt-3 rounded-md bg-danger-soft px-3 py-2">
+          <p className="text-caption text-danger">{t("fleet.manager.unreachable", { name: managerName })}</p>
+          <Button size="sm" variant="danger" className="mt-2" loading={busy} onClick={() => setAskTakeover(true)}>
+            {t("fleet.manager.takeover")}
+          </Button>
+        </div>
+      )}
+
+      {isMember && (
+        <div className="mt-3 flex justify-end">
+          <Button size="sm" variant="ghost" loading={busy} onClick={() => setAskLeave(true)}>
+            {t("fleet.manager.leave")}
+          </Button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={askTakeover}
+        onClose={() => setAskTakeover(false)}
+        onConfirm={startTakeover}
+        title={t("fleet.manager.takeoverAskTitle", { from: managerName })}
+        consequence={t("fleet.manager.takeoverAskConsequence", { from: managerName, to: selfName })}
+        confirmLabel={t("fleet.manager.takeoverAskConfirm")}
+        busy={busy}
+      />
+
+      <Modal
+        open={!!takeoverClaim}
+        onClose={closeTakeover}
+        title={t("fleet.manager.takeoverTitle")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeTakeover}>{t("common.cancel")}</Button>
+            <Button variant="danger" loading={busy} disabled={!typedOk} onClick={doTakeover}>
+              {t("fleet.manager.takeoverConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-small text-muted">
+            {t("fleet.manager.takeoverAskConsequence", { from: managerName, to: selfName })}
+          </p>
+          <Field
+            label={t("fleet.manager.takeoverTypeLabel", { name: managerName })}
+            hint={t("fleet.manager.takeoverTypeHint")}
+            inputProps={{
+              value: typed,
+              onChange: (e) => setTyped(e.target.value),
+              autoComplete: "off",
+              spellCheck: false,
+            }}
+          />
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={askLeave}
+        onClose={() => setAskLeave(false)}
+        onConfirm={doLeave}
+        title={supersededBy
+          ? t("fleet.manager.leaveSupersededTitle", { name: selfName })
+          : t("fleet.manager.leaveTitle", { name: selfName })}
+        consequence={supersededBy
+          ? t("fleet.manager.leaveSupersededConsequence", { name: selfName, manager: supersededBy.name || supersededBy.id })
+          : t("fleet.manager.leaveConsequence", { name: selfName })}
+        confirmLabel={supersededBy ? t("fleet.manager.leaveSuperseded") : t("fleet.manager.leaveConfirm")}
+        busy={busy}
+      />
 
       <ConfirmDialog
         open={askClaim}

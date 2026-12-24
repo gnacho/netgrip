@@ -93,6 +93,9 @@ func TestViewerTokenStaysReadOnlyOnEveryOtherFleetWrite(t *testing.T) {
 		{http.MethodPost, "/api/fleet/claim", `{}`},
 		{http.MethodPost, "/api/fleet/claim/confirm", `{"code":"x"}`},
 		{http.MethodPost, "/api/fleet/handover", `{"to_address":"x","code":"y"}`},
+		{http.MethodPost, "/api/fleet/takeover", `{"code":"x","confirm":"y"}`},
+		{http.MethodPost, "/api/fleet/leave", `{}`},
+		{http.MethodPost, "/api/fleet/address", `{"id":"ap1","address":"x","password":"pw"}`},
 		{http.MethodPost, "/api/fleet/roster", `{"managed_by":"x","nodes":[]}`},
 		{http.MethodPost, "/api/pair", `{"name":"other","role":"viewer"}`},
 	} {
@@ -204,5 +207,124 @@ func TestHandoverNeedsTheManagerAndTheOwner(t *testing.T) {
 	}
 	if rec := doAs(t, s, http.MethodPost, "/api/fleet/handover", `{"code":"y"}`, ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("handover without a target = %d, want 400", rec.Code)
+	}
+}
+
+// memberOfDeadGateway is a node whose manager (gw) no longer answers.
+func memberOfDeadGateway(t *testing.T, answers *bool) *Server {
+	t.Helper()
+	s := newTokenServer(t)
+	t.Cleanup(modules.SetFleetConfigPathForTest(filepath.Join(t.TempDir(), "fleet.json")))
+	modules.SetFleetGatewayForTest(t, func() bool { return false })
+	modules.SetFleetClaimClockForTest(t, time.Now)
+	modules.SetFleetManagerProbeForTest(t, func(string) bool { return *answers })
+	if err := modules.SaveFleetConfig(modules.FleetConfig{ManagedBy: "gw", Nodes: []modules.FleetNode{
+		{ID: "gw", Name: "Gateway", Address: "192.0.2.1:8090", FleetToken: "ngt_gw"},
+		{ID: "ap2", Name: "AP 2", Address: "192.0.2.12:8090", FleetToken: "ngt_ap2"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func claimCode(t *testing.T, s *Server) string {
+	t.Helper()
+	rec := doAs(t, s, http.MethodPost, "/api/fleet/claim", `{}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("claim = %d: %s", rec.Code, rec.Body.String())
+	}
+	var claim modules.FleetClaim
+	_ = json.Unmarshal(rec.Body.Bytes(), &claim)
+	return claim.Code
+}
+
+func TestTakeoverOverHTTP(t *testing.T) {
+	answers := true
+	s := memberOfDeadGateway(t, &answers)
+	viewer := pairViewer(t, s)
+	code := claimCode(t, s)
+
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/takeover", `{"code":"`+code+`","confirm":"Gateway"}`, viewer); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer takeover = %d, want 403", rec.Code)
+	}
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/takeover", `{"code":"`+code+`","confirm":"Gateway"}`, ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "hand the fleet over") {
+		t.Fatalf("takeover with the manager up = %d %s, want 409 use handover", rec.Code, rec.Body.String())
+	}
+	answers = false
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/takeover", `{"code":"`+code+`","confirm":"AP 2"}`, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("takeover with the wrong name = %d, want 400", rec.Code)
+	}
+	rec := doAs(t, s, http.MethodPost, "/api/fleet/takeover", `{"code":"`+code+`","confirm":"gateway"}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("takeover = %d: %s", rec.Code, rec.Body.String())
+	}
+	var res modules.FleetTakeoverResult
+	_ = json.Unmarshal(rec.Body.Bytes(), &res)
+	if res.Status != "manager" || res.Previous.ID != "gw" || res.NeedsPassword != 2 {
+		t.Fatalf("takeover result = %+v", res)
+	}
+	got := getFleet(t, s)
+	if !got.CanManage {
+		t.Fatalf("after takeover: %+v", got)
+	}
+	for _, n := range got.Nodes {
+		if !n.NeedsPassword {
+			t.Fatalf("%s should need its password", n.ID)
+		}
+	}
+	// Taking a member over checks its password before storing it.
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/address", `{"id":"nope","address":"x","password":"pw"}`, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("authorize unknown node = %d, want 404", rec.Code)
+	}
+}
+
+func TestRosterFromAnotherManagerAnswersWhoManages(t *testing.T) {
+	answers := false
+	s := memberOfDeadGateway(t, &answers)
+	rec := doAs(t, s, http.MethodPost, "/api/fleet/roster",
+		`{"managed_by":"old","nodes":[{"id":"old","address":"192.0.2.99:8090","gateway":true}]}`, "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("stale roster = %d, want 403", rec.Code)
+	}
+	var body struct {
+		Error       string `json:"error"`
+		ManagedBy   string `json:"managed_by"`
+		ManagerName string `json:"manager_name"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if body.ManagedBy != "gw" || body.ManagerName != "Gateway" || body.Error != "managed by Gateway" {
+		t.Fatalf("refusal = %+v", body)
+	}
+	// With takeover, the owner session is the consent.
+	rec = doAs(t, s, http.MethodPost, "/api/fleet/roster",
+		`{"managed_by":"new","takeover":true,"nodes":[{"id":"new","address":"192.0.2.5:8090","gateway":true}]}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("takeover roster = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := getFleet(t, s); got.ManagedBy != "new" {
+		t.Fatalf("managed_by = %q", got.ManagedBy)
+	}
+}
+
+func TestLeaveOverHTTP(t *testing.T) {
+	answers := false
+	s := memberOfDeadGateway(t, &answers)
+	viewer := pairViewer(t, s)
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/leave", `{}`, viewer); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer leave = %d, want 403", rec.Code)
+	}
+	rec := doAs(t, s, http.MethodPost, "/api/fleet/leave", `{}`, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"detached"`) {
+		t.Fatalf("leave = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := getFleet(t, s); got.Manager != nil || len(got.Nodes) != 0 {
+		t.Fatalf("after leave: %+v", got)
+	}
+	if err := modules.SaveFleetConfig(modules.FleetConfig{Manager: true, Nodes: []modules.FleetNode{{ID: "a", Address: "b", Password: "pw"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doAs(t, s, http.MethodPost, "/api/fleet/leave", `{}`, ""); rec.Code != http.StatusConflict {
+		t.Fatalf("leave on an active manager = %d, want 409", rec.Code)
 	}
 }

@@ -471,6 +471,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/claim/confirm", s.requireOwner(s.handleFleetClaimConfirm))
 	s.mux.HandleFunc("POST /api/fleet/claim/complete", s.handleFleetClaimComplete)
 	s.mux.HandleFunc("POST /api/fleet/handover", s.requireFleetGateway(s.handleFleetHandover))
+	s.mux.HandleFunc("POST /api/fleet/takeover", s.requireOwner(s.handleFleetTakeover))
+	s.mux.HandleFunc("POST /api/fleet/leave", s.requireOwner(s.handleFleetLeave))
 	s.mux.HandleFunc("POST /api/fleet", s.requireFleetGateway(s.handleFleetAdd))
 	s.mux.HandleFunc("DELETE /api/fleet", s.requireFleetGateway(s.handleFleetDelete))
 	s.mux.HandleFunc("POST /api/fleet/address", s.requireFleetGateway(s.handleFleetAddressSet))
@@ -5003,9 +5005,26 @@ func (s *Server) handleFleetRosterSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if err := modules.ApplyFleetRoster(roster); err != nil {
+	applied, err := modules.ApplyFleetRoster(roster)
+	if err != nil {
+		var other *modules.FleetManagedByError
+		if errors.As(err, &other) {
+			// The pusher learns who manages now (#1494) and stops.
+			s.auditWrite(r, "fleet-roster refused, managed by "+other.ID, http.StatusForbidden)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": err.Error(), "managed_by": other.ID, "manager_name": other.Name,
+			})
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if applied.TookOver {
+		// The owner credentials of this node are its consent: say so.
+		s.auditWrite(r, fmt.Sprintf("fleet-takeover by %s (was %s)", roster.ManagedBy, applied.PreviousManager), http.StatusOK)
+		log.Printf("fleet: now managed by %s (was %q), owner-authenticated takeover", roster.ManagedBy, applied.PreviousManager)
 	}
 	writeJSON(w, map[string]any{"status": "synced"})
 }
@@ -5081,11 +5100,16 @@ func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID      string `json:"id"`
-		Address string `json:"address"`
+		ID       string `json:"id"`
+		Address  string `json:"address"`
+		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Password != "" {
+		s.handleFleetAuthorize(w, r, req.ID, req.Address, req.Password)
 		return
 	}
 	if req.ID == "" || req.Address == "" {

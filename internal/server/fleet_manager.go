@@ -34,8 +34,13 @@ func writeFleetClaimError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, modules.ErrFleetAlreadyManager),
 		errors.Is(err, modules.ErrFleetClaimNeedsHandover),
-		errors.Is(err, modules.ErrFleetHandoverBusy):
+		errors.Is(err, modules.ErrFleetHandoverBusy),
+		errors.Is(err, modules.ErrFleetManagerReachable),
+		errors.Is(err, modules.ErrFleetNoManager),
+		errors.Is(err, modules.ErrFleetIsManager):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, modules.ErrFleetTakeoverConfirm):
+		writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())
 	}
@@ -188,4 +193,75 @@ func (s *Server) handleFleetHandover(w http.ResponseWriter, r *http.Request) {
 		"manager":  result.Manager,
 		"imported": result.Imported,
 	})
+}
+
+// handleFleetTakeover makes this node the manager while the current one does
+// not answer (#1494). Owner only, after a claim, with the current manager's
+// name typed as confirmation. Each member still has to be taken over with its
+// own owner credentials (POST /api/fleet/address with password).
+func (s *Server) handleFleetTakeover(w http.ResponseWriter, r *http.Request) {
+	addr := clientAddr(r)
+	if s.fleetClaimThrottled(w, addr) {
+		return
+	}
+	var req struct {
+		Code    string `json:"code"`
+		Confirm string `json:"confirm"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Code == "" || req.Confirm == "" {
+		writeError(w, http.StatusBadRequest, "code and confirm required")
+		return
+	}
+	result, err := modules.TakeoverFleet(req.Code, req.Confirm)
+	if err != nil {
+		if errors.Is(err, modules.ErrFleetClaimInvalid) {
+			s.fleetClaims.failed(addr)
+		}
+		writeFleetClaimError(w, err)
+		return
+	}
+	s.fleetClaims.succeeded(addr)
+	s.auditWrite(r, "fleet-takeover from "+result.Previous.ID, http.StatusOK)
+	log.Printf("fleet: took the fleet over from %s (it did not answer); %d members need their password", result.Previous.ID, result.NeedsPassword)
+	writeJSON(w, result)
+}
+
+// handleFleetLeave is an owner action on any node: a superseded manager
+// becomes a member of the manager its fleet follows now; a member detaches.
+func (s *Server) handleFleetLeave(w http.ResponseWriter, r *http.Request) {
+	result, err := modules.LeaveFleet()
+	if err != nil {
+		writeFleetClaimError(w, err)
+		return
+	}
+	s.auditWrite(r, "fleet-leave "+result.Status, http.StatusOK)
+	log.Printf("fleet: left the fleet (%s)", result.Status)
+	writeJSON(w, result)
+}
+
+// handleFleetAuthorize stores a member's owner credentials on the manager and
+// takes the member over: its consent is the owner authentication (#1494).
+func (s *Server) handleFleetAuthorize(w http.ResponseWriter, r *http.Request, id, address, password string) {
+	err := modules.AuthorizeFleetNode(id, address, password)
+	if err == nil {
+		s.auditWrite(r, "fleet-take-member "+id, http.StatusOK)
+		syncFleetRosterAsync()
+		writeJSON(w, map[string]string{"status": "taken_over"})
+		return
+	}
+	status := http.StatusBadGateway
+	problem := modules.FleetErrorProblem(err)
+	switch {
+	case errors.Is(err, modules.ErrFleetNodeNotFound):
+		status = http.StatusNotFound
+	case problem == "wrong_password":
+		status = http.StatusBadRequest
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "problem": problem})
 }

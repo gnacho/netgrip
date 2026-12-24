@@ -1925,6 +1925,17 @@ export const demoApi: typeof api = {
     if (n) n.address = address;
     return { status: "ok" };
   },
+  authorizeFleetNode: async () => { await wait(500, 900); return { status: "taken_over" }; },
+  fleetTakeover: async () => {
+    await wait(500, 900);
+    return {
+      status: "manager",
+      manager: { id: "demo", name: "NetGrip Demo", address: "192.168.1.1:8090" },
+      previous: { id: "old", name: "Old Gateway", address: "192.168.1.254:8090" },
+      needs_password: state.fleet.length,
+    };
+  },
+  fleetLeave: async () => { await wait(300, 600); return { status: "detached" }; },
   checkFleetNode: async (id) => {
     await wait(400, 900);
     const n = state.fleet.find((x) => x.id === id);

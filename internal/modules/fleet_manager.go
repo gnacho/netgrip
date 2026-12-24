@@ -77,6 +77,9 @@ type FleetOverview struct {
 	Manager *FleetManagerRef `json:"manager"`
 	// Self is how this node names itself to the fleet.
 	Self FleetManagerRef `json:"self"`
+	// SupersededBy is set on a manager whose members follow another manager
+	// now: it is read only until its owner makes it a member.
+	SupersededBy *FleetManagerRef `json:"superseded_by,omitempty"`
 }
 
 // FleetClaim is the answer to POST /api/fleet/claim. The code is shown once.
@@ -257,7 +260,19 @@ func GetFleetOverview() (FleetOverview, error) {
 		ManagedBy: cfg.ManagedBy,
 		Self:      fleetSelfRef(),
 	}
-	if out.CanManage {
+	if cfg.SupersededBy != "" {
+		ref := FleetManagerRef{ID: cfg.SupersededBy, Name: cfg.SupersededName}
+		for _, n := range cfg.Nodes {
+			if n.ID == ref.ID {
+				ref.Name, ref.Address = n.Name, n.Address
+			}
+		}
+		if ref.Name == "" {
+			ref.Name = ref.ID
+		}
+		out.SupersededBy = &ref
+	}
+	if out.CanManage || cfg.Manager {
 		self := out.Self
 		out.Manager = &self
 		passwords := make(map[string]bool, len(cfg.Nodes))
@@ -289,6 +304,10 @@ func CreateFleetClaim(fromAddress string) (FleetClaim, error) {
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return FleetClaim{}, err
+	}
+	if cfg.Manager || cfg.SupersededBy != "" {
+		// A superseded manager first becomes a member (POST /api/fleet/leave).
+		return FleetClaim{}, ErrFleetAlreadyManager
 	}
 	from := strings.TrimSpace(fromAddress)
 	if from == "" {
@@ -439,6 +458,9 @@ func importFleetHandover(p fleetHandoverPayload) (FleetHandoverResult, error) {
 		if strings.TrimSpace(n.Name) == "" {
 			n.Name = n.Address
 		}
+		// The members still follow the old manager: the credentials it
+		// handed over are their owners' consent to follow this one.
+		n.TakeOver = strings.TrimSpace(n.Password) != ""
 		seen[n.ID] = true
 		merged = append(merged, n)
 	}

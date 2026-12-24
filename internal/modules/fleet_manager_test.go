@@ -155,7 +155,7 @@ func TestApplyFleetRosterRefusedOnAnExplicitManager(t *testing.T) {
 	if err := SaveFleetConfig(FleetConfig{Manager: true, Nodes: []FleetNode{{ID: "ap1", Address: "a", Password: "pw"}}}); err != nil {
 		t.Fatal(err)
 	}
-	err := ApplyFleetRoster(FleetRoster{ManagedBy: "stale", Nodes: []FleetRosterNode{{ID: "x", Address: "y"}}})
+	_, err := ApplyFleetRoster(FleetRoster{ManagedBy: "stale", Nodes: []FleetRosterNode{{ID: "x", Address: "y"}}})
 	if !errors.Is(err, ErrFleetIsManager) {
 		t.Fatalf("roster on a manager: %v", err)
 	}

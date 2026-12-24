@@ -156,6 +156,8 @@ func main() {
 	addr := fmt.Sprintf("%s:%d", *listen, *port)
 	modules.StartHistoryCollector()
 	modules.StartMonitor()
+	// A manager that was away learns at once if its fleet moved on (#1494).
+	modules.StartFleetRosterBootSync(45 * time.Second)
 	// Also an ex-init(): see ApplyQuotaAtBoot above.
 	modules.StartNetifydClientIfRunning()
 	modules.StartNetPulseAgent(version)

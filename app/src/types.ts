@@ -1522,6 +1522,17 @@ export interface FleetOverview {
   /** null cuando nadie gestiona la flota de este equipo. */
   manager?: FleetManagerRef | null;
   self?: FleetManagerRef;
+  /** Gestor al que la flota sigue ahora: este equipo queda en solo lectura
+   *  hasta que su owner lo pase a miembro (POST /api/fleet/leave). */
+  superseded_by?: FleetManagerRef;
+}
+
+/** POST /api/fleet/takeover */
+export interface FleetTakeoverResult {
+  status: "manager";
+  manager: FleetManagerRef;
+  previous: FleetManagerRef;
+  needs_password: number;
 }
 
 /** POST /api/fleet/claim: el código se muestra una sola vez. */
