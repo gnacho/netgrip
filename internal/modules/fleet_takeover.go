@@ -89,9 +89,9 @@ type FleetTakeoverResult struct {
 	Status   string          `json:"status"`
 	Manager  FleetManagerRef `json:"manager"`
 	Previous FleetManagerRef `json:"previous"`
-	// NeedsPassword is every member: none follows this node until its
+	// PendingMembers is every member: none follows this node until its
 	// password or owner token is entered here.
-	NeedsPassword int `json:"needs_password"`
+	PendingMembers int `json:"needs_password"`
 }
 
 // fleetConfirmMatches compares the typed confirmation with the manager's id
@@ -156,10 +156,10 @@ func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
 	fleetClaimCur = nil
 	resetUsteerPreflightCache()
 	return FleetTakeoverResult{
-		Status:        "manager",
-		Manager:       fleetSelfRef(),
-		Previous:      prev,
-		NeedsPassword: len(nodes),
+		Status:         "manager",
+		Manager:        fleetSelfRef(),
+		Previous:       prev,
+		PendingMembers: len(nodes),
 	}, nil
 }
 

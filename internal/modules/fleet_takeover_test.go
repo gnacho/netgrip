@@ -278,7 +278,7 @@ func TestTakeoverNeedsTheManagersNameTyped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("takeover: %v", err)
 	}
-	if res.Previous.ID != "old" || res.Manager.ID != "new" || res.NeedsPassword != 3 {
+	if res.Previous.ID != "old" || res.Manager.ID != "new" || res.PendingMembers != 3 {
 		t.Fatalf("result = %+v", res)
 	}
 	cfg, _ := LoadFleetConfig()

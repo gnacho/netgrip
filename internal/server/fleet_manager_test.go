@@ -261,7 +261,7 @@ func TestTakeoverOverHTTP(t *testing.T) {
 	}
 	var res modules.FleetTakeoverResult
 	_ = json.Unmarshal(rec.Body.Bytes(), &res)
-	if res.Status != "manager" || res.Previous.ID != "gw" || res.NeedsPassword != 2 {
+	if res.Status != "manager" || res.Previous.ID != "gw" || res.PendingMembers != 2 {
 		t.Fatalf("takeover result = %+v", res)
 	}
 	got := getFleet(t, s)

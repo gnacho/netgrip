@@ -226,7 +226,7 @@ func (s *Server) handleFleetTakeover(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fleetClaims.succeeded(addr)
 	s.auditWrite(r, "fleet-takeover from "+result.Previous.ID, http.StatusOK)
-	log.Printf("fleet: took the fleet over from %s (it did not answer); %d members need their password", result.Previous.ID, result.NeedsPassword)
+	log.Printf("fleet: took the fleet over from %s (it did not answer); %d members still to take over", result.Previous.ID, result.PendingMembers)
 	writeJSON(w, result)
 }
 
