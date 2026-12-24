@@ -105,6 +105,13 @@ const realApi = {
   announcement: () =>
     request<{ active: boolean; announcement?: import("./types").Announcement }>("/api/announcement"),
   board: () => request<import("./types").Board>("/api/board"),
+  // Vacío vuelve al hostname (#1496).
+  setDisplayName: (displayName: string) =>
+    request<import("./types").DisplayNameState>("/api/system/display-name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_name: displayName }),
+    }),
   system: () => request<import("./types").SystemInfo>("/api/system"),
   wan: () => request<import("./types").WanStatus>("/api/wan"),
   wanConfig: () => request<WANConfig>("/api/wan/config"),

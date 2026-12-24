@@ -103,6 +103,7 @@ func CheckFleetReachability() FleetMonitorState {
 			suggested = detectMovedFleetAddress(fleetHost(node.Address), node.Password, 2*time.Second)
 		}
 		previous, known := fleetMonitorNodes[node.ID]
+		node.Name = fleetNodeLabel(node)
 		if !known || previous.Online != online {
 			if known {
 				if online {

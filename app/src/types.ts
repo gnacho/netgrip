@@ -10,6 +10,7 @@ import type { BanipFeed, DNSResult, PingResult, TCPResult, TopologyNode, Tracero
 
 /** Generado desde los structs Go: ver types.generated.ts (npm run schema:generate). */
 export type {
+  DisplayNameState,
   LANRiskReport,
   ModeRiskReport,
   WifiImpactReport,
@@ -104,7 +105,9 @@ export type {
   WirelessClient,
 } from "./types.generated";
 
-export interface Board {
+// display_name y display_name_custom los añade el panel a la salida de ubus
+// (#1496): la etiqueta libre del router o, sin ella, el hostname.
+export interface Board extends Partial<import("./types.generated").DisplayNameState> {
   model: string;
   hostname: string;
   kernel: string;

@@ -1887,6 +1887,17 @@ export default {
     targetIpv4: "Will update IPv4: {{ip}}",
     targetIpv6: "Will update IPv6: {{ip}}",
   },
+  deviceName: {
+    title: "Device name",
+    help: "A free-text name to recognise this router in the panel, the mobile apps and the fleet. The system hostname does not change.",
+    label: "Device name",
+    hint: "Empty uses the hostname ({{hostname}}). Model: {{model}}.",
+    tooLong: "{{max}} characters at most.",
+    save: "Save name",
+    reset: "Reset to hostname",
+    saved: "Name saved",
+    resetDone: "Name reset to the hostname",
+  },
   mdns: {
     title: "Local name",
     on: "On",

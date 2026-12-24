@@ -149,6 +149,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/board", s.requireAuth(s.handleBoard))
 	s.mux.HandleFunc("GET /api/system", s.requireAuth(s.handleSystem))
+	s.mux.HandleFunc("POST /api/system/display-name", s.requireAuth(s.handleDisplayNameSet))
 	s.mux.HandleFunc("GET /api/version", s.requireAuth(s.handleVersion))
 	s.mux.HandleFunc("GET /api/wan", s.requireAuth(s.handleWan))
 	s.mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.handleWanConfigGet))
@@ -1064,7 +1065,60 @@ func (s *Server) handleBoard(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(raw)
+	w.Write(withDisplayName(raw))
+}
+
+// withDisplayName adds the router's display name (#1496) to the board as
+// ubus returned it. A board that is not a JSON object passes through
+// untouched: the label is an addition, never a reason to fail the read.
+func withDisplayName(raw json.RawMessage) json.RawMessage {
+	var board map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &board); err != nil || board == nil {
+		return raw
+	}
+	var hostname string
+	_ = json.Unmarshal(board["hostname"], &hostname)
+	name, custom := modules.EffectiveDisplayName(hostname)
+	board["display_name"], _ = json.Marshal(name)
+	board["display_name_custom"], _ = json.Marshal(custom)
+	out, err := json.Marshal(board)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+type displayNameRequest struct {
+	DisplayName string `json:"display_name"`
+}
+
+// handleDisplayNameSet stores the router's display name, or resets it to the
+// hostname when empty. Viewer tokens never get here: requireAuth refuses
+// their writes, and audits this one like every other.
+func (s *Server) handleDisplayNameSet(w http.ResponseWriter, r *http.Request) {
+	var req displayNameRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.SetDisplayName(req.DisplayName); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, modules.ErrDisplayNameTooLong) || errors.Is(err, modules.ErrDisplayNameInvalid) {
+			status = http.StatusBadRequest
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	var hostname string
+	if raw, err := ubus.DefaultBackend.SystemBoard(); err == nil {
+		var board struct {
+			Hostname string `json:"hostname"`
+		}
+		_ = json.Unmarshal(raw, &board)
+		hostname = board.Hostname
+	}
+	name, custom := modules.EffectiveDisplayName(hostname)
+	writeJSON(w, modules.DisplayNameState{DisplayName: name, Custom: custom})
 }
 
 // handleVersion answers the version of the process serving the request. An
