@@ -1501,6 +1501,34 @@ export interface FleetNodeStatus {
   error?: string;
   problem?: string;
   suggested_address?: string;
+  /** El nodo que gestiona la flota (#1494). */
+  manager?: boolean;
+  /** Solo en el gestor: miembro sin contraseña root guardada. */
+  needs_password?: boolean;
+}
+
+/** Quién gestiona una flota (#1494). */
+export interface FleetManagerRef {
+  id: string;
+  name: string;
+  address: string;
+}
+
+/** GET /api/fleet */
+export interface FleetOverview {
+  nodes: FleetNodeStatus[];
+  can_manage?: boolean;
+  managed_by?: string;
+  /** null cuando nadie gestiona la flota de este equipo. */
+  manager?: FleetManagerRef | null;
+  self?: FleetManagerRef;
+}
+
+/** POST /api/fleet/claim: el código se muestra una sola vez. */
+export interface FleetClaim {
+  code: string;
+  expires_in: number;
+  from_address: string;
 }
 
 export interface DiscoveredFleetPeer {

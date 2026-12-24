@@ -75,6 +75,11 @@ type FleetConfig struct {
 	// ManagedBy is the gateway ID that pushed this roster. Empty means this
 	// node owns its fleet (it is the gateway).
 	ManagedBy string `json:"managed_by,omitempty"`
+	// Manager marks this node as the explicit fleet manager (#1494). It
+	// wins over the legacy "role router" rule, so a fleet behind a gateway
+	// that does not run NetGrip can still be managed. Never set together
+	// with ManagedBy.
+	Manager bool `json:"manager,omitempty"`
 	// SelfToken is the gateway's own fleet-read token, shared in the roster
 	// so members can read the gateway.
 	SelfToken string `json:"self_token,omitempty"`
@@ -91,6 +96,11 @@ type FleetNodeStatus struct {
 	Error            string `json:"error,omitempty"`
 	Problem          string `json:"problem,omitempty"`
 	SuggestedAddress string `json:"suggested_address,omitempty"`
+	// Manager is set on the node that manages the fleet (#1494).
+	Manager bool `json:"manager,omitempty"`
+	// NeedsPassword is set, on the manager only, for a member it holds no
+	// root password for: reads work, management actions do not.
+	NeedsPassword bool `json:"needs_password,omitempty"`
 }
 
 type FleetStatus struct {

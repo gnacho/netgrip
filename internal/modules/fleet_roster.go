@@ -79,11 +79,18 @@ func SetFleetRosterSeamsForTest(t testT, identity func() (string, string), addre
 }
 
 // FleetWritesAllowed reports whether this node may change fleet membership
-// and act on peers: only the gateway (role router) that owns the roster.
+// and act on peers. The explicit manager flag wins (#1494); a node that
+// received a roster is a member; otherwise the gateway (role router) manages,
+// which is how every fleet worked before the flag existed.
 func FleetWritesAllowed() bool {
 	cfg, err := LoadFleetConfig()
-	if err == nil && cfg.ManagedBy != "" {
-		return false
+	if err == nil {
+		if cfg.Manager {
+			return true
+		}
+		if cfg.ManagedBy != "" {
+			return false
+		}
 	}
 	return fleetGatewayFn()
 }
@@ -185,6 +192,11 @@ func ApplyFleetRoster(r FleetRoster) error {
 	if managedBy == "" {
 		return fmt.Errorf("managed_by is required")
 	}
+	// An explicit manager only becomes a member through a handover: a stale
+	// manager pushing its roster must not take the fleet back silently.
+	if cur, err := LoadFleetConfig(); err == nil && cur.Manager && !fleetHandoverInFlight() {
+		return ErrFleetIsManager
+	}
 	nodes := make([]FleetNode, 0, len(r.Nodes))
 	for _, n := range r.Nodes {
 		id := strings.TrimSpace(n.ID)
@@ -225,14 +237,15 @@ func SyncFleetRoster() error {
 	}
 	ownID, ownName := fleetOwnIDFn()
 	ownAddr := fleetOwnAddrFn()
+	changed := false
 	if !fleetSelfTokenValid(cfg.SelfToken) {
 		tok, err := MintFleetReadToken()
 		if err != nil {
 			return fmt.Errorf("gateway fleet-read token: %w", err)
 		}
 		cfg.SelfToken = tok
+		changed = true
 	}
-	changed := false
 	roster := []FleetRosterNode{{
 		ID: ownID, Name: ownName, Address: ownAddr, FleetToken: cfg.SelfToken, Gateway: true,
 	}}

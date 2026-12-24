@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { CloudOff, Download, ExternalLink, Lock, Network, Plus, RefreshCw, Router, Server, Trash2, Wifi } from "lucide-react";
 import { api } from "../api";
-import type { FleetNodeStatus, DiscoveredFleetPeer } from "../types";
+import type { FleetNodeStatus, DiscoveredFleetPeer, FleetManagerRef } from "../types";
 import {
   AdvancedDisclosure, Button, Card, ConfirmDialog, EmptyState, Field,
   IconTile, Modal, Pill, Skeleton, Toggle, useToast,
@@ -14,6 +14,7 @@ import { bareVersion, pendingUpdates, runFleetUpdateBatch, type FleetBatchRow, t
 import { FleetActions } from "../components/fleet/FleetActions";
 import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
 import { FleetDriftCard } from "../components/fleet/FleetDriftCard";
+import { FleetManagerCard } from "../components/fleet/FleetManagerCard";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -38,6 +39,15 @@ function panelUrl(address: string): string {
   return /^https?:\/\//i.test(address) ? address : `http://${address}`;
 }
 
+/** Una comprobación no trae los datos de gestión (#1494): se conservan. */
+function keepFlags(status: FleetNodeStatus, prev?: FleetNodeStatus): FleetNodeStatus {
+  return prev ? { ...status, manager: prev.manager, needs_password: prev.needs_password } : status;
+}
+
+function mergeChecked(list: FleetNodeStatus[], prev?: FleetNodeStatus[]): FleetNodeStatus[] {
+  return list.map((s) => keepFlags(s, prev?.find((n) => n.id === s.id)));
+}
+
 /** ID interno por defecto a partir del nombre (slug sin espacios). */
 function slugify(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -49,6 +59,8 @@ export function FleetPage() {
   const [nodes, setNodes] = useState<FleetNodeStatus[]>();
   const [canManage, setCanManage] = useState(true);
   const [managedBy, setManagedBy] = useState("");
+  const [manager, setManager] = useState<FleetManagerRef | null>();
+  const [self, setSelf] = useState<FleetManagerRef>();
   const [discovered, setDiscovered] = useState<DiscoveredFleetPeer[]>();
   const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(true);
   const [nodesError, setNodesError] = useState(false);
@@ -75,6 +87,8 @@ export function FleetPage() {
       setNodes(data.nodes ?? []);
       setCanManage(data.can_manage !== false);
       setManagedBy(data.managed_by ?? "");
+      setManager(data.manager);
+      setSelf(data.self);
       return data.nodes ?? [];
     } catch {
       setNodesError(true);
@@ -114,7 +128,7 @@ export function FleetPage() {
       setCheckingAll(true);
       try {
         const data = await api.checkAllFleet();
-        setNodes(data.nodes ?? []);
+        setNodes((prev) => mergeChecked(data.nodes ?? [], prev));
       } catch {
         /* se queda el estado vacío y el botón permite reintentar */
       } finally {
@@ -129,7 +143,7 @@ export function FleetPage() {
     setCheckingAll(true);
     try {
       const data = await api.checkAllFleet();
-      setNodes(data.nodes ?? []);
+      setNodes((prev) => mergeChecked(data.nodes ?? [], prev));
     } catch {
       // el próximo "Comprobar todos" lo reintenta
     } finally {
@@ -138,7 +152,7 @@ export function FleetPage() {
   };
 
   const checkedOne = (status: FleetNodeStatus) => {
-    setNodes((prev) => prev?.map((n) => (n.id === status.id ? status : n)));
+    setNodes((prev) => prev?.map((n) => (n.id === status.id ? keepFlags(status, n) : n)));
   };
 
   const doRemove = async () => {
@@ -258,7 +272,9 @@ export function FleetPage() {
       >
         {!canManage && (
           <p className="mb-3 rounded-md border border-border bg-surface-2 px-3 py-2 text-caption text-muted">
-            {t("fleet.readOnlyNote", { gateway: managedBy })}
+            {manager
+              ? t("fleet.readOnlyNote", { gateway: manager.name || managedBy })
+              : t("fleet.noManagerNote")}
           </p>
         )}
 
@@ -302,6 +318,16 @@ export function FleetPage() {
           </ul>
         )}
       </Card>
+
+      {!loadingNodes && !nodesError && (
+        <FleetManagerCard
+          manager={manager}
+          self={self}
+          canManage={canManage}
+          nodes={nodes ?? []}
+          onChanged={() => { void loadNodes(); }}
+        />
+      )}
 
       <FleetActions canManage={canManage} />
 
@@ -570,6 +596,12 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
           )}
           {node.update_available && !pulsing && (
             <Pill tone="warn">{t("fleet.updatePill", { version: `v${node.latest_version}` })}</Pill>
+          )}
+          {node.manager && <Pill tone="muted">{t("fleet.manager.pill")}</Pill>}
+          {node.needs_password && (
+            <span title={t("fleet.manager.needsPasswordHint")}>
+              <Pill tone="warn">{t("fleet.manager.needsPassword")}</Pill>
+            </span>
           )}
         </div>
         <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted">

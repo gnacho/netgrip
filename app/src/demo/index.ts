@@ -1776,7 +1776,23 @@ export const demoApi: typeof api = {
   },
 
   // flota
-  fleet: () => get({ nodes: state.fleet }),
+  fleet: () => get({
+    nodes: state.fleet,
+    can_manage: true,
+    managed_by: "",
+    manager: { id: "netgrip-demo", name: "NetGrip demo", address: "192.168.1.1:8090" },
+    self: { id: "netgrip-demo", name: "NetGrip demo", address: "192.168.1.1:8090" },
+  }),
+  fleetClaim: async (fromAddress) => {
+    await wait(300, 600);
+    return { code: "DEMO-CODE-ABCD-EFGH-IJKL-MNOP-QRST-UVWX", expires_in: 600, from_address: fromAddress };
+  },
+  fleetClaimConfirm: async () => { await wait(300, 600); return { status: "manager" }; },
+  fleetHandover: async (req) => {
+    await wait(800, 1400);
+    const target = state.fleet.find((n) => n.id === req.to_id);
+    return { status: "handed_over", manager: { id: req.to_id || "new", name: target?.name || req.to_address, address: req.to_address }, imported: state.fleet.length };
+  },
   fleetReboot: async (ids, all) => {
     await wait(600, 1200);
     const targets = all ? state.fleet : state.fleet.filter((n) => ids.includes(n.id));
