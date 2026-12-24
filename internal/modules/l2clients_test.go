@@ -1,22 +1,63 @@
 package modules
 
 import (
+	"net"
 	"testing"
 
+	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 )
 
-func TestAssembleL2ClientsExcludesSelf(t *testing.T) {
+func TestAssembleL2ClientsExcludesPortFilterAddresses(t *testing.T) {
 	entries := []l2Neigh{
 		{mac: "aa:bb:cc:00:00:01", port: "lan1", vlan: 1},
-		{mac: "02:00:00:00:00:22", port: "lan1", vlan: 1, flags: unix.NTF_SELF},
+		{mac: "02:00:00:00:00:22", port: "lan1", vlan: 1, flags: unix.NTF_SELF, state: unix.NUD_PERMANENT},
 	}
 	clients := assembleL2Clients(entries)
-	if len(clients) != 1 {
-		t.Fatalf("clients = %v, want only the non-self entry", clients)
+	if len(clients) != 1 || clients[0].MAC != "aa:bb:cc:00:00:01" {
+		t.Fatalf("clients = %+v, want only aa:bb:cc:00:00:01", clients)
 	}
-	if clients[0].MAC != "aa:bb:cc:00:00:01" {
-		t.Fatalf("kept client = %+v, want the non-self MAC", clients[0])
+}
+
+// A device whose traffic the switch chip forwards on its own never reaches
+// the bridge's table: its only entry is the driver's.
+func TestAssembleL2ClientsKeepsChipLearned(t *testing.T) {
+	clients := assembleL2Clients([]l2Neigh{
+		{mac: "aa:bb:cc:00:00:01", port: "lan6", vlan: 1, flags: unix.NTF_SELF, state: unix.NUD_REACHABLE},
+	})
+	if len(clients) != 1 || clients[0].Port != "lan6" || clients[0].Static {
+		t.Fatalf("clients = %+v, want one learned client on lan6", clients)
+	}
+}
+
+// Present in both tables, in either order: one row, with the bridge's age.
+func TestAssembleL2ClientsMergesChipAndBridge(t *testing.T) {
+	chip := l2Neigh{mac: "aa:bb:cc:00:00:01", port: "lan6", vlan: 1, flags: unix.NTF_SELF, state: unix.NUD_REACHABLE}
+	bridge := l2Neigh{mac: "aa:bb:cc:00:00:01", port: "lan6", vlan: 1, state: unix.NUD_REACHABLE, updated: 4200}
+	for _, entries := range [][]l2Neigh{{chip, bridge}, {bridge, chip}} {
+		clients := assembleL2Clients(entries)
+		if len(clients) != 1 || clients[0].Age != 42 || len(clients[0].Vlans) != 1 {
+			t.Fatalf("clients = %+v, want one row aged 42 on one VLAN", clients)
+		}
+	}
+}
+
+func TestL2NeighsOnPorts(t *testing.T) {
+	mac := func(s string) net.HardwareAddr {
+		hw, err := net.ParseMAC(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hw
+	}
+	got := l2NeighsOnPorts([]netlink.Neigh{
+		{LinkIndex: 3, HardwareAddr: mac("aa:bb:cc:00:00:01"), Vlan: 1},
+		{LinkIndex: 3, HardwareAddr: mac("02:00:00:00:00:03")}, // the port itself
+		{LinkIndex: 9, HardwareAddr: mac("aa:bb:cc:00:00:09")}, // not a port of this bridge
+		{LinkIndex: 4}, // no address
+	}, map[int]string{3: "lan1", 4: "lan2"}, map[string]string{"lan1": "02:00:00:00:00:03"})
+	if len(got) != 1 || got[0].mac != "aa:bb:cc:00:00:01" || got[0].port != "lan1" || got[0].vlan != 1 {
+		t.Fatalf("entries = %+v, want only aa:bb:cc:00:00:01 on lan1", got)
 	}
 }
 

@@ -1,8 +1,10 @@
 package modules
 
 import (
+	"errors"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/vishvananda/netlink"
@@ -37,8 +39,7 @@ type L2Probe struct {
 
 // l2Neigh is a bridge FDB entry already parsed from netlink, decoupled from
 // the netlink types so the assembly logic is unit-testable. Port is the
-// bridge port the entry belongs to: the dump is issued per port, so the port
-// is known by construction instead of resolved from an interface index.
+// bridge port the entry belongs to.
 type l2Neigh struct {
 	mac     string
 	port    string
@@ -61,14 +62,11 @@ func ProbeL2Clients() *L2Probe {
 
 // probeL2ClientsImpl reads the bridge FDB over netlink AF_BRIDGE.
 //
-// The dump is issued PER PORT, not against the bridge: a dump filtered by
-// the bridge's own index returns only the bridge's local entries (the
-// multicast addresses of the device itself) and zero learned ones, so a view
-// built that way is permanently empty. Field-verified on a live router (rt3,
-// 4 ethernet ports and 2 radios configured): filter by bridge -> 8 entries,
-// 0 learned; per port -> 60 learned entries spread over its ports. Asking
-// per port has a second advantage: the port of every entry is known by
-// construction, with no index-to-name resolution in the loop.
+// It is ONE dump for every port. The kernel ignores the interface index in
+// this request and always walks the whole table, so asking per port repeats
+// the same work: on a 52-port RTL9311 switch a dump takes 1.25 s with or
+// without an index, which made a per-port read last about a minute. The port
+// of each entry comes from its own interface index instead.
 func probeL2ClientsImpl() *L2Probe {
 	bridge := LANBridge()
 	notApplicable := &L2Probe{Applicable: false, Bridge: bridge, Ports: []string{}, Clients: []L2Client{}}
@@ -85,41 +83,64 @@ func probeL2ClientsImpl() *L2Probe {
 		return notApplicable
 	}
 
-	var entries []l2Neigh
-	readable := 0
+	portByIndex := make(map[int]string, len(ports))
+	ownMAC := make(map[string]string, len(ports))
 	for _, name := range ports {
-		link, err := netlink.LinkByName(name)
-		if err != nil {
-			continue
-		}
-		neighs, err := netlink.NeighList(link.Attrs().Index, unix.AF_BRIDGE)
-		if err != nil {
-			continue
-		}
-		readable++
-		own := portOwnMAC(name)
-		for _, n := range neighs {
-			mac := strings.ToLower(n.HardwareAddr.String())
-			// A port also publishes its own address in the FDB (hostapd adds
-			// the BSSID MAC as a static entry, the WAN port does the same):
-			// that is the device talking about itself, never a client.
-			if mac == "" || mac == own {
-				continue
-			}
-			entries = append(entries, l2Neigh{
-				mac:     mac,
-				port:    name,
-				vlan:    n.Vlan,
-				flags:   n.Flags,
-				state:   n.State,
-				updated: n.Updated,
-			})
+		if idx := portIfindex(name); idx > 0 {
+			portByIndex[idx] = name
+			ownMAC[name] = portOwnMAC(name)
 		}
 	}
-	if readable == 0 {
+	if len(portByIndex) == 0 {
 		return notApplicable
 	}
+	// An interrupted dump (the table changed while it was read) still returns
+	// what it got, and a list missing a row beats no list.
+	neighs, err := netlink.NeighList(0, unix.AF_BRIDGE)
+	if err != nil && !errors.Is(err, netlink.ErrDumpInterrupted) {
+		return notApplicable
+	}
+	entries := l2NeighsOnPorts(neighs, portByIndex, ownMAC)
 	return &L2Probe{Applicable: true, Bridge: bridge, Ports: ports, Clients: assembleL2Clients(entries)}
+}
+
+// l2NeighsOnPorts keeps the dump's entries that belong to the given bridge
+// ports, leaving out each port's own address.
+func l2NeighsOnPorts(neighs []netlink.Neigh, portByIndex map[int]string, ownMAC map[string]string) []l2Neigh {
+	var entries []l2Neigh
+	for _, n := range neighs {
+		port, ok := portByIndex[n.LinkIndex]
+		if !ok {
+			continue
+		}
+		mac := strings.ToLower(n.HardwareAddr.String())
+		// A port also publishes its own address in the FDB (hostapd adds
+		// the BSSID MAC as a static entry, the WAN port does the same):
+		// that is the device talking about itself, never a client.
+		if mac == "" || mac == ownMAC[port] {
+			continue
+		}
+		entries = append(entries, l2Neigh{
+			mac:     mac,
+			port:    port,
+			vlan:    n.Vlan,
+			flags:   n.Flags,
+			state:   n.State,
+			updated: n.Updated,
+		})
+	}
+	return entries
+}
+
+// portIfindex is the interface index of a bridge port, or 0 when it cannot be
+// read (the port is going away).
+func portIfindex(name string) int {
+	data, err := os.ReadFile("/sys/class/net/" + name + "/ifindex")
+	if err != nil {
+		return 0
+	}
+	idx, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+	return idx
 }
 
 // portOwnMAC is the hardware address of a bridge port, lowercased, or "" when
@@ -148,8 +169,11 @@ func assembleL2Clients(entries []l2Neigh) []L2Client {
 	groups := map[string]*acc{}
 	var order []string
 	for _, e := range entries {
-		// The bridge's own local entries (NTF_SELF) are not clients.
-		if e.flags&unix.NTF_SELF != 0 {
+		// NTF_SELF means "from the port's driver", not "local". On a DSA
+		// switch those are the addresses the chip learned by itself, and a
+		// device whose traffic never reaches the CPU exists only there. The
+		// driver's permanent ones are the port's own filter addresses.
+		if e.flags&unix.NTF_SELF != 0 && e.state&unix.NUD_PERMANENT != 0 {
 			continue
 		}
 		port := e.port
@@ -170,6 +194,9 @@ func assembleL2Clients(entries []l2Neigh) []L2Client {
 			}
 			groups[key] = g
 			order = append(order, key)
+		} else if g.client.Age == 0 {
+			// The chip's entry has no age, the bridge's one does.
+			g.client.Age = ageOf(e.state, e.updated)
 		}
 		if !g.seen[e.vlan] {
 			g.seen[e.vlan] = true
