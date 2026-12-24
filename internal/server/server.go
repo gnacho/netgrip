@@ -3435,8 +3435,13 @@ func (s *Server) handleClients(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, payload)
 }
 
+// l2ClientsCacheTTL is longer than probeCacheTTL because the page polls every
+// 5 s and on a switch each read walks the chip's address table: 1.25 s of
+// kernel time on a 52-port RTL9311.
+const l2ClientsCacheTTL = 15 * time.Second
+
 func (s *Server) handleL2Clients(w http.ResponseWriter, _ *http.Request) {
-	probe, _ := modules.CachedRead("l2clients", probeCacheTTL, func() (*modules.L2Probe, error) {
+	probe, _ := modules.CachedRead("l2clients", l2ClientsCacheTTL, func() (*modules.L2Probe, error) {
 		return modules.ProbeL2Clients(), nil
 	})
 	writeJSON(w, probe)
