@@ -116,6 +116,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     pr: 1479,
   },
   {
+    id: "l2-switch-chip",
+    version: "0.92.4",
+    icon: Network,
+    title: "L2 clients include devices the switch chip learned",
+    body: "On switches with a hardware switch chip, devices whose traffic never reaches the router's CPU were missing from the L2 client list: the entries the chip learns by itself were discarded as local. They are listed now, on their ports. The table is also read once instead of once per port, which on a 52-port switch took about a minute.",
+    pr: 1488,
+  },
+  {
     id: "mesh-wireless-clients",
     version: "0.92.3",
     icon: Wifi,
