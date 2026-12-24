@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -494,6 +495,9 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 	if toAddress == "" || normalizeFleetCode(code) == "" {
 		return FleetHandoverResult{}, fmt.Errorf("to_address and code required")
 	}
+	if _, ok := fleetTargetHost(toAddress); !ok {
+		return FleetHandoverResult{}, fmt.Errorf("to_address must be host or host:port")
+	}
 	if !fleetHandoverMu.TryLock() {
 		return FleetHandoverResult{}, ErrFleetHandoverBusy
 	}
@@ -562,13 +566,27 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 	return result, nil
 }
 
+// fleetTargetHost accepts only host or host:port (a scheme is stripped): no
+// user info, path, query or fragment can ride along into the handover URL.
+func fleetTargetHost(address string) (string, bool) {
+	host := fleetHost(address)
+	if host == "" || strings.ContainsAny(host, "/@?#\\ \t") {
+		return "", false
+	}
+	u, err := url.Parse("http://" + host)
+	if err != nil || u.Host != host || u.Hostname() == "" {
+		return "", false
+	}
+	return u.Host, true
+}
+
 // postFleetHandover sends the sealed fleet with the same transport policy as
 // every other fleet call: HTTPS first (self-signed by design), then HTTP. The
 // body is sealed, so neither carries the code or a credential in clear.
 func postFleetHandover(address string, body FleetSealed, timeout time.Duration) (FleetSealed, error) {
-	host := fleetHost(address)
-	if host == "" {
-		return FleetSealed{}, &FleetHandoverError{Problem: FleetHandoverUnreachable, Msg: "empty address"}
+	host, ok := fleetTargetHost(address)
+	if !ok {
+		return FleetSealed{}, &FleetHandoverError{Problem: FleetHandoverUnreachable, Msg: "invalid address"}
 	}
 	insecureTLS, plain, err := newFleetClients(timeout)
 	if err != nil {

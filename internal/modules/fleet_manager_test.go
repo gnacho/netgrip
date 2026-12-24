@@ -550,3 +550,23 @@ func TestHandoverCarriesTheOldManagersPasswordWhenGiven(t *testing.T) {
 		t.Fatal("the old manager stored its own password")
 	}
 }
+
+func TestHandoverTargetMustBeHostPort(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"192.168.1.13":             true,
+		"192.168.1.13:8090":        true,
+		"http://ap.lan:8090/":      true,
+		"[fd00::13]:8090":          true,
+		"":                         false,
+		"evil@192.168.1.13":        false,
+		"192.168.1.13/api/reboot":  false,
+		"192.168.1.13:8090?x=1":    false,
+		"192.168.1.13#frag":        false,
+		"192.168.1.13 :8090":       false,
+		"192.168.1.13:8090\\other": false,
+	} {
+		if _, ok := fleetTargetHost(addr); ok != want {
+			t.Errorf("fleetTargetHost(%q) ok = %v, want %v", addr, ok, want)
+		}
+	}
+}
