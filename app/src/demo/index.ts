@@ -42,6 +42,7 @@ const state = {
   mdns: { ...D.demoMdns },
   sqm: { ...D.demoSqm },
   ovpn: structuredClone(D.demoOvpn),
+  board: { ...D.demoBoard },
   ipv6: { ...D.demoIpv6 },
   guest: { ...D.demoGuest },
   captive: { ...D.demoCaptivePortal },
@@ -255,7 +256,14 @@ export const demoApi: typeof api = {
   setSnmp: async () => { await wait(400, 800); return { status: "applied", rolled_back: false, state: { installed: true, running: true, enabled: true, managed: true, location: "Rack 1", contact: "admin@example.com", listen: "UDP:161", community_ro: "monitors" } }; },
 
   // núcleo
-  board: () => get(D.demoBoard),
+  board: () => get(state.board),
+  setDisplayName: async (displayName: string) => {
+    await wait(400, 800);
+    const name = displayName.trim();
+    state.board.display_name = name || state.board.hostname;
+    state.board.display_name_custom = name !== "";
+    return { display_name: state.board.display_name, display_name_custom: state.board.display_name_custom };
+  },
   system: () => get(D.demoSystem),
   wan: () => get(D.demoWan),
   wanConfig: async () => ({ iface: "wan", proto: "dhcp", device: "wan", mtu: "1500" }),

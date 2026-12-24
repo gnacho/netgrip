@@ -209,9 +209,11 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
 
   // Título de la pestaña (#159): "nombre del router | NetGrip"; antes del
   // primer dato de board se queda en "NetGrip" (igual que en el login).
+  // Con nombre visible (#1496) manda él; sin él, el hostname.
+  const routerName = board?.display_name || board?.hostname;
   useEffect(() => {
-    document.title = board?.hostname ? `${board.hostname} | NetGrip` : "NetGrip";
-  }, [board?.hostname]);
+    document.title = routerName ? `${routerName} | NetGrip` : "NetGrip";
+  }, [routerName]);
 
   // Error de red §11: reintento automático con backoff (5s, 10s, 30s).
   useEffect(() => {
@@ -576,7 +578,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <div className="md:hidden flex items-center gap-2">
           <span className="text-accent"><Logo size={22} /></span>
           <span className="text-body font-semibold truncate">
-            NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{board?.hostname ?? "…"}</span></span>
+            NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{routerName ?? "…"}</span></span>
           </span>
         </div>
         <div className="hidden md:block">
@@ -689,7 +691,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
         <StoragePage />
       )}
       {activePage === "system" && (
-        <System board={board} update={update} onUpdateChange={setUpdate} onLogout={onLogout} />
+        <System board={board} onBoardChange={setBoard} update={update} onUpdateChange={setUpdate} onLogout={onLogout} />
       )}
       </Suspense>
       <SelfUpdateDialog
@@ -715,7 +717,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           <div className="flex items-center gap-2 px-1.5 py-2 mb-2">
             <span className="text-accent shrink-0"><Logo size={26} /></span>
             <p className="hidden lg:block text-body font-semibold truncate">
-              NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{board?.hostname ?? "…"}</span></span>
+              NetGrip <span className="text-muted font-normal font-mono text-small">· <span className="pii">{routerName ?? "…"}</span></span>
             </p>
           </div>
           {/* Badge de rol (#487): debajo del nombre, solo cuando el rol es

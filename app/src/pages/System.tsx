@@ -17,6 +17,7 @@ import { AppsPage } from "./Apps";
 import { StartupPage } from "./Startup";
 import { CronCard } from "../components/system/CronCard";
 import { IdentityCard } from "../components/system/IdentityCard";
+import { DeviceNameCard } from "../components/system/DeviceNameCard";
 import { IntegrationsCard } from "../components/system/IntegrationsCard";
 import { NetPulseCard } from "../components/system/NetPulseCard";
 import { ConfigBackupCard } from "../components/ConfigBackupCard";
@@ -56,8 +57,9 @@ function tabFromHash(): SystemTab {
   return SYSTEM_TABS.some((tab) => tab.id === raw) ? (raw as SystemTab) : "access";
 }
 
-export function System({ board, update, onUpdateChange, onLogout }: {
+export function System({ board, onBoardChange, update, onUpdateChange, onLogout }: {
   board: Board | undefined;
+  onBoardChange?: (b: Board) => void;
   update: UpdateCheck | undefined;
   onUpdateChange: (u: UpdateCheck) => void;
   onLogout: () => void;
@@ -125,6 +127,7 @@ export function System({ board, update, onUpdateChange, onLogout }: {
         {show("device") && (
         <section className={sectionClass("device")}>
             <NetPulseStandaloneBanner />
+            <DeviceNameCard index={0} board={board} onBoardChange={onBoardChange} />
             {canSwitchMode && <ModeCard index={0} />}
             <NetPulseCard index={1} />
             <IntegrationsCard index={2} />

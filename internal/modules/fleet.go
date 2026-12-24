@@ -224,10 +224,10 @@ func ListFleet() ([]FleetNodeStatus, error) {
 		if !ok {
 			status = FleetNodeStatus{
 				ID:      n.ID,
-				Name:    n.Name,
 				Address: n.Address,
 			}
 		}
+		status.Name = fleetNodeLabel(n)
 		nodes = append(nodes, status)
 	}
 	fleetMu.RUnlock()
@@ -616,6 +616,10 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 	status.CurrentVersion = update.Current
 	status.LatestVersion = update.Latest
 	status.UpdateAvailable = update.Available
+	if name, ok := fetchPeerDisplayName(client, base); ok {
+		rememberFleetDisplayName(node.ID, name)
+	}
+	status.Name = fleetNodeLabel(node)
 
 	return status
 }

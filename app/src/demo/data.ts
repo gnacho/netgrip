@@ -12,6 +12,8 @@ const now = () => Math.floor(Date.now() / 1000);
 export const demoBoard: T.Board = {
   model: "Redmi AX6 (IPQ807x)",
   hostname: "casa",
+  display_name: "Casa",
+  display_name_custom: true,
   kernel: "6.6.89",
   release: { distribution: "OpenWrt", version: "25.12.5", revision: "r28417" },
 };

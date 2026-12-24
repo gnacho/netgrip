@@ -15,6 +15,7 @@
 //   BanipProbe               GET /api/banip
 //   BanipStatus              GET /api/banip/status
 //   WANConfig                GET /api/wan/config
+//   DisplayNameState         GET /api/board (added fields), POST /api/system/display-name
 //   WANPlan                  POST /api/wan/config/plan
 //   PublicIP                 GET /api/wan/public-ip
 //   WanStatus                WAN status (ubus)
@@ -394,6 +395,12 @@ export interface DeviceLED {
   delay_off?: number;
   brightness: number;
   on?: boolean;
+}
+
+/** GET /api/board (added fields), POST /api/system/display-name */
+export interface DisplayNameState {
+  display_name: string;
+  display_name_custom: boolean;
 }
 
 export interface DohProvider {
