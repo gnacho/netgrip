@@ -8,5 +8,9 @@ func SetL2ClientsSeamsForTest(t testT, fn func() *L2Probe) {
 	t.Helper()
 	old := probeL2ClientsFn
 	probeL2ClientsFn = fn
-	t.Cleanup(func() { probeL2ClientsFn = old })
+	resetBridgeFdbCache()
+	t.Cleanup(func() {
+		probeL2ClientsFn = old
+		resetBridgeFdbCache()
+	})
 }

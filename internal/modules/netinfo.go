@@ -384,26 +384,10 @@ func ubusLeases() ([]ubus.Lease, error) {
 	return ubus.ReadLeases("/tmp/dhcp.leases")
 }
 
-// bridgeFdb returns the learned MACs grouped by port name, via
-// `brctl showmacs` against the configured LAN bridge, falling back to the
-// conventional names (br-lan, then br0 as used by GLuON) when the config
-// resolves to something that isn't up. The port numbers in showmacs are
-// the low byte of the kernel
-// port_id, resolved via /sys/class/net/<bridge>/brif/<dev>/port_id
-// (verified on an ipq807x DSA switch: brctl show order is NOT the port
-// order).
-func bridgeFdb() map[string][]string {
-	for _, bridge := range []string{LANBridge(), "br-lan", "br0"} {
-		if bridge == "" {
-			continue
-		}
-		if fdb := fdbFromBrctl(bridge); fdb != nil {
-			return fdb
-		}
-	}
-	return map[string][]string{}
-}
-
+// fdbFromBrctl reads `brctl showmacs`. The port numbers there are the low
+// byte of the kernel port_id, resolved via
+// /sys/class/net/<bridge>/brif/<dev>/port_id (verified on an ipq807x DSA
+// switch: brctl show order is NOT the port order).
 func fdbFromBrctl(bridge string) map[string][]string {
 	// port number (low byte of port_id) -> interface name
 	brifDir := "/sys/class/net/" + bridge + "/brif"
