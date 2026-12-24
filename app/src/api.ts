@@ -1251,7 +1251,25 @@ const realApi = {
       body: JSON.stringify({ nodes, settings }),
     }),
   fleet: () =>
-    request<{ nodes: import("./types").FleetNodeStatus[]; can_manage?: boolean; managed_by?: string }>("/api/fleet"),
+    request<import("./types").FleetOverview>("/api/fleet"),
+  fleetClaim: (fromAddress: string) =>
+    request<import("./types").FleetClaim>("/api/fleet/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from_address: fromAddress }),
+    }),
+  fleetClaimConfirm: (code: string) =>
+    request<{ status: string }>("/api/fleet/claim/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    }),
+  fleetHandover: (req: { to_address: string; to_id?: string; code: string; self_password?: string }) =>
+    request<{ status: string; manager: import("./types").FleetManagerRef; imported: number }>("/api/fleet/handover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
   addFleetNode: (node: { id: string; name: string; address: string; password: string }) =>
     request<{ status: string }>("/api/fleet", {
       method: "POST",
@@ -1269,6 +1287,25 @@ const realApi = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, address }),
+    }),
+  /** Toma un miembro con su contraseña root o token owner (#1494). */
+  authorizeFleetNode: (id: string, address: string, password: string) =>
+    request<{ status: string }>("/api/fleet/address", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, address, password }),
+    }),
+  fleetTakeover: (code: string, confirm: string) =>
+    request<import("./types").FleetTakeoverResult>("/api/fleet/takeover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, confirm }),
+    }),
+  fleetLeave: () =>
+    request<{ status: "member" | "detached"; managed_by?: string }>("/api/fleet/leave", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
     }),
   checkFleetNode: (id: string) =>
     request<import("./types").FleetNodeStatus>("/api/fleet/check", {

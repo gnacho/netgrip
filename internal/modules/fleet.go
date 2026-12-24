@@ -38,6 +38,16 @@ type fleetLoginError struct {
 
 func (e *fleetLoginError) Error() string { return e.msg }
 
+// FleetErrorProblem is the stable problem code of a fleet login error
+// (wrong_password, unreachable...), or "" for any other error.
+func FleetErrorProblem(err error) string {
+	var le *fleetLoginError
+	if errors.As(err, &le) {
+		return le.problem
+	}
+	return ""
+}
+
 func fleetErrorDetails(err error) (problem, suggested string) {
 	var fle *fleetLoginError
 	if errors.As(err, &fle) {
@@ -68,6 +78,11 @@ type FleetNode struct {
 	// (#1303). The gateway stores it; non-gateway nodes receive it inside the
 	// roster pushed by the gateway and never hold a root password.
 	FleetToken string `json:"fleet_token,omitempty"`
+	// TakeOver is set on the manager when the operator gave this node's own
+	// root password or owner token (#1494): the next roster push asks the
+	// member to follow this manager even if it followed another. Cleared
+	// once the member accepted.
+	TakeOver bool `json:"take_over,omitempty"`
 }
 
 type FleetConfig struct {
@@ -75,9 +90,19 @@ type FleetConfig struct {
 	// ManagedBy is the gateway ID that pushed this roster. Empty means this
 	// node owns its fleet (it is the gateway).
 	ManagedBy string `json:"managed_by,omitempty"`
+	// Manager marks this node as the explicit fleet manager (#1494). It
+	// wins over the legacy "role router" rule, so a fleet behind a gateway
+	// that does not run NetGrip can still be managed. Never set together
+	// with ManagedBy.
+	Manager bool `json:"manager,omitempty"`
 	// SelfToken is the gateway's own fleet-read token, shared in the roster
 	// so members can read the gateway.
 	SelfToken string `json:"self_token,omitempty"`
+	// SupersededBy is set on a manager whose members answered that another
+	// manager runs the fleet now (#1494). It stops managing until its owner
+	// makes it a member (POST /api/fleet/leave).
+	SupersededBy   string `json:"superseded_by,omitempty"`
+	SupersededName string `json:"superseded_name,omitempty"`
 }
 
 type FleetNodeStatus struct {
@@ -91,6 +116,11 @@ type FleetNodeStatus struct {
 	Error            string `json:"error,omitempty"`
 	Problem          string `json:"problem,omitempty"`
 	SuggestedAddress string `json:"suggested_address,omitempty"`
+	// Manager is set on the node that manages the fleet (#1494).
+	Manager bool `json:"manager,omitempty"`
+	// NeedsPassword is set, on the manager only, for a member it holds no
+	// root password for: reads work, management actions do not.
+	NeedsPassword bool `json:"needs_password,omitempty"`
 }
 
 type FleetStatus struct {
@@ -159,6 +189,9 @@ func AddFleetNode(node FleetNode) error {
 			return fmt.Errorf("node already exists")
 		}
 	}
+	// Adding a node with its own credentials is its owner's consent to
+	// follow this manager, even if it followed another (#1494).
+	node.TakeOver = strings.TrimSpace(node.Password) != ""
 	cfg.Nodes = append(cfg.Nodes, node)
 	return SaveFleetConfig(cfg)
 }
@@ -414,6 +447,11 @@ func detectMovedFleetAddress(host, password string, timeout time.Duration) strin
 // fuera correcta (#636). Se prueba HTTPS primero porque muchos equipos solo
 // sirven ahí y el certificado es autofirmado por diseño; si no hay TLS, HTTP.
 func fleetLogin(address, password string, timeout time.Duration) (*http.Client, string, error) {
+	// An owner token works wherever a root password does (#1494): the peer
+	// decides what the token may do.
+	if tok := strings.TrimSpace(password); strings.HasPrefix(tok, "ngt_") {
+		return fleetTokenLogin(address, tok, timeout)
+	}
 	host := fleetHost(address)
 	if host == "" {
 		return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "empty address"}

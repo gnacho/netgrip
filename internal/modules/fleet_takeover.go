@@ -1,0 +1,285 @@
+package modules
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Forced takeover (#1494): the manager is gone (replaced, broken, moved) and
+// cannot hand the fleet over. The double confirmation still holds, split:
+//
+//  1. On the new node its owner makes a claim and confirms the takeover by
+//     typing the current manager's name. It only works while that manager
+//     does not answer; if it does, the handover is the way.
+//  2. Each member confirms on its own: the new manager takes a member over
+//     only with that member's root password or owner token, which the
+//     operator enters on the new manager. The roster push that follows
+//     carries Takeover, and the member accepts it because the request is
+//     authenticated as its owner. Members nobody re-authenticates keep
+//     following the old manager, read only for the new one.
+//
+// When the old manager comes back it still believes it manages. Its next
+// sync hits members that follow the new manager: they answer 403 "managed by
+// X" and it records the conflict and stops managing (read only). It becomes
+// a member only by an owner action on it (POST /api/fleet/leave), never on
+// its own: a member answering for another manager is evidence, not consent,
+// and a node that could step down by itself could be talked out of managing
+// by anyone holding one member's password. No side pushes again on its own,
+// so there is no ping-pong.
+
+var (
+	ErrFleetManagerReachable = errors.New("the fleet manager answers: hand the fleet over from it instead")
+	ErrFleetNoManager        = errors.New("nobody manages this fleet: confirm the claim instead")
+	ErrFleetTakeoverConfirm  = errors.New("type the current manager's name to confirm the takeover")
+	ErrFleetNodeNotFound     = errors.New("fleet node not found")
+)
+
+const fleetManagerProbeTimeout = 3 * time.Second
+
+// fleetManagerAnswersFn reports whether anything answers HTTP at the
+// manager's address. Tests swap it.
+var fleetManagerAnswersFn = fleetManagerAnswersProd
+
+// SetFleetManagerProbeForTest swaps the manager liveness probe.
+func SetFleetManagerProbeForTest(t testT, fn func(address string) bool) {
+	t.Helper()
+	old := fleetManagerAnswersFn
+	fleetManagerAnswersFn = fn
+	t.Cleanup(func() { fleetManagerAnswersFn = old })
+}
+
+// fleetManagerAnswersProd: any HTTP answer, whatever the status, means the
+// panel is up. Same transport order as every fleet call.
+func fleetManagerAnswersProd(address string) bool {
+	host, ok := fleetTargetHost(address)
+	if !ok {
+		return false
+	}
+	insecureTLS, plain, err := newFleetClients(fleetManagerProbeTimeout)
+	if err != nil {
+		return false
+	}
+	for _, a := range []struct {
+		base   string
+		client *http.Client
+	}{
+		{"https://" + host, insecureTLS},
+		{"http://" + host, plain},
+	} {
+		resp, err := a.client.Get(a.base + "/api/me")
+		if err != nil {
+			continue
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+		resp.Body.Close()
+		return true
+	}
+	return false
+}
+
+// FleetTakeoverResult is the answer to POST /api/fleet/takeover.
+type FleetTakeoverResult struct {
+	Status   string          `json:"status"`
+	Manager  FleetManagerRef `json:"manager"`
+	Previous FleetManagerRef `json:"previous"`
+	// PendingMembers is every member: none follows this node until its
+	// password or owner token is entered here.
+	PendingMembers int `json:"needs_password"`
+}
+
+// fleetConfirmMatches compares the typed confirmation with the manager's id
+// and name, ignoring case and surrounding spaces.
+func fleetConfirmMatches(typed string, m FleetManagerRef) bool {
+	typed = strings.TrimSpace(typed)
+	if typed == "" {
+		return false
+	}
+	return strings.EqualFold(typed, m.ID) || strings.EqualFold(typed, strings.TrimSpace(m.Name))
+}
+
+// TakeoverFleet makes this node the manager of the fleet its roster knows,
+// after a claim, while the current manager does not answer. Every member
+// stays as it was and shows needs_password until its owner credentials are
+// entered here (AuthorizeFleetNode).
+func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
+	fleetClaimMu.Lock()
+	defer fleetClaimMu.Unlock()
+	c := liveFleetClaim()
+	if c == nil || c.result != nil {
+		return FleetTakeoverResult{}, ErrFleetClaimInvalid
+	}
+	sum := sha256.Sum256([]byte(normalizeFleetCode(code)))
+	if subtle.ConstantTimeCompare(sum[:], c.hash[:]) != 1 {
+		failFleetClaim(c)
+		return FleetTakeoverResult{}, ErrFleetClaimInvalid
+	}
+	if c.fromAddress == "" {
+		return FleetTakeoverResult{}, ErrFleetNoManager
+	}
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return FleetTakeoverResult{}, err
+	}
+	if cfg.Manager || cfg.SupersededBy != "" || FleetWritesAllowed() {
+		fleetClaimCur = nil
+		return FleetTakeoverResult{}, ErrFleetAlreadyManager
+	}
+	prev := FleetManagerRef{ID: cfg.ManagedBy, Name: c.fromAddress, Address: c.fromAddress}
+	if m := fleetManagerOf(cfg); m != nil {
+		prev = *m
+		if prev.Address == "" {
+			prev.Address = c.fromAddress
+		}
+	}
+	if !fleetConfirmMatches(confirm, prev) {
+		return FleetTakeoverResult{}, ErrFleetTakeoverConfirm
+	}
+	if fleetManagerAnswersFn(c.fromAddress) {
+		return FleetTakeoverResult{}, ErrFleetManagerReachable
+	}
+	nodes := make([]FleetNode, 0, len(cfg.Nodes))
+	for _, n := range cfg.Nodes {
+		n.Password, n.TakeOver = "", false
+		nodes = append(nodes, n)
+	}
+	next := FleetConfig{Nodes: nodes, Manager: true, SelfToken: cfg.SelfToken}
+	if err := SaveFleetConfig(next); err != nil {
+		return FleetTakeoverResult{}, err
+	}
+	fleetClaimCur = nil
+	resetUsteerPreflightCache()
+	return FleetTakeoverResult{
+		Status:         "manager",
+		Manager:        fleetSelfRef(),
+		Previous:       prev,
+		PendingMembers: len(nodes),
+	}, nil
+}
+
+// AuthorizeFleetNode stores a member's root password or owner token on the
+// manager and takes the member over: the roster push carries Takeover and
+// the member accepts it because it is authenticated as its owner. The
+// credential is checked before it is stored. Returns the member's answer.
+func AuthorizeFleetNode(id, address, password string) error {
+	id, address, password = strings.TrimSpace(id), strings.TrimSpace(address), strings.TrimSpace(password)
+	if id == "" || password == "" {
+		return fmt.Errorf("id and password required")
+	}
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return err
+	}
+	idx := -1
+	for i := range cfg.Nodes {
+		if cfg.Nodes[i].ID == id {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return ErrFleetNodeNotFound
+	}
+	if address == "" {
+		address = cfg.Nodes[idx].Address
+	}
+	if _, _, err := fleetLogin(address, password, 8*time.Second); err != nil {
+		return err
+	}
+	prev := cfg.Nodes[idx]
+	cfg.Nodes[idx].Address = address
+	cfg.Nodes[idx].Password = password
+	cfg.Nodes[idx].TakeOver = true
+	if err := SaveFleetConfig(cfg); err != nil {
+		return err
+	}
+	results, err := syncFleetRoster()
+	pushErr, pushed := results[id]
+	switch {
+	case err != nil:
+	case !pushed:
+		err = fmt.Errorf("this node does not manage the fleet")
+	default:
+		err = pushErr
+	}
+	if err != nil {
+		// A credential the member did not accept as its owner's (a viewer
+		// token, for one) must not make it look managed: put the old back.
+		restoreFleetNodeCredentials(prev)
+	}
+	return err
+}
+
+func restoreFleetNodeCredentials(prev FleetNode) {
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return
+	}
+	for i := range cfg.Nodes {
+		if cfg.Nodes[i].ID == prev.ID {
+			cfg.Nodes[i].Address, cfg.Nodes[i].Password, cfg.Nodes[i].TakeOver = prev.Address, prev.Password, prev.TakeOver
+		}
+	}
+	if err := SaveFleetConfig(cfg); err != nil {
+		log.Printf("fleet: restore %s credentials: %v", prev.ID, err)
+	}
+}
+
+// FleetLeaveResult is the answer to POST /api/fleet/leave.
+type FleetLeaveResult struct {
+	Status    string `json:"status"` // "member" or "detached"
+	ManagedBy string `json:"managed_by,omitempty"`
+}
+
+// LeaveFleet is an owner action on this node. A superseded manager becomes a
+// member of the manager its fleet follows now, keeping no password. Any
+// other member detaches: its roster is cleared. An active manager with
+// members refuses: it would orphan them, the handover is the way.
+func LeaveFleet() (FleetLeaveResult, error) {
+	fleetHandoverMu.Lock()
+	defer fleetHandoverMu.Unlock()
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return FleetLeaveResult{}, err
+	}
+	if cfg.SupersededBy != "" {
+		nodes := make([]FleetNode, 0, len(cfg.Nodes))
+		for _, n := range cfg.Nodes {
+			n.Password, n.TakeOver = "", false
+			nodes = append(nodes, n)
+		}
+		next := FleetConfig{Nodes: nodes, ManagedBy: cfg.SupersededBy, SelfToken: cfg.SelfToken}
+		if err := SaveFleetConfig(next); err != nil {
+			return FleetLeaveResult{}, err
+		}
+		resetUsteerPreflightCache()
+		return FleetLeaveResult{Status: "member", ManagedBy: next.ManagedBy}, nil
+	}
+	if (cfg.Manager || (cfg.ManagedBy == "" && FleetWritesAllowed())) && len(cfg.Nodes) > 0 {
+		return FleetLeaveResult{}, ErrFleetIsManager
+	}
+	if err := SaveFleetConfig(FleetConfig{SelfToken: cfg.SelfToken}); err != nil {
+		return FleetLeaveResult{}, err
+	}
+	resetUsteerPreflightCache()
+	return FleetLeaveResult{Status: "detached"}, nil
+}
+
+// StartFleetRosterBootSync syncs the roster once after boot on a manager, so
+// a manager that was away learns at once whether its fleet moved on.
+func StartFleetRosterBootSync(delay time.Duration) {
+	go func() {
+		time.Sleep(delay)
+		if !FleetWritesAllowed() {
+			return
+		}
+		if err := SyncFleetRoster(); err != nil {
+			log.Printf("fleet roster boot sync: %v", err)
+		}
+	}()
+}

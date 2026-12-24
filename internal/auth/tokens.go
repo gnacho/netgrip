@@ -25,7 +25,8 @@ import (
 // Roles:
 //
 //	owner  everything the panel allows.
-//	viewer read only: every non-GET request is refused in the middleware.
+//	viewer read only: every non-GET request is refused in the middleware,
+//	       except POST /api/fleet/pair for viewer tokens on peers (#1494).
 type Role string
 
 const (

@@ -23,7 +23,7 @@ func tempFleetConfig(t *testing.T) string {
 
 func TestApplyFleetRosterStoresReadOnlyMembers(t *testing.T) {
 	path := tempFleetConfig(t)
-	err := ApplyFleetRoster(FleetRoster{
+	_, err := ApplyFleetRoster(FleetRoster{
 		ManagedBy: "gw",
 		Nodes: []FleetRosterNode{
 			{ID: "gw", Name: "Gateway", Address: "192.168.1.1:443", FleetToken: "ngt_gw", Gateway: true},
@@ -56,7 +56,7 @@ func TestApplyFleetRosterStoresReadOnlyMembers(t *testing.T) {
 	if strings.Contains(string(raw), `"password"`) {
 		t.Fatalf("roster file has a password field:\n%s", raw)
 	}
-	if err := ApplyFleetRoster(FleetRoster{Nodes: []FleetRosterNode{{ID: "a", Address: "b"}}}); err == nil {
+	if _, err := ApplyFleetRoster(FleetRoster{Nodes: []FleetRosterNode{{ID: "a", Address: "b"}}}); err == nil {
 		t.Fatal("a roster without managed_by must be refused")
 	}
 }

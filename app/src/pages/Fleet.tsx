@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { CloudOff, Download, ExternalLink, Lock, Network, Plus, RefreshCw, Router, Server, Trash2, Wifi } from "lucide-react";
+import { CloudOff, Download, ExternalLink, KeyRound, Lock, Network, Plus, RefreshCw, Router, Server, Trash2, Wifi } from "lucide-react";
 import { api } from "../api";
-import type { FleetNodeStatus, DiscoveredFleetPeer } from "../types";
+import type { FleetNodeStatus, DiscoveredFleetPeer, FleetManagerRef } from "../types";
 import {
   AdvancedDisclosure, Button, Card, ConfirmDialog, EmptyState, Field,
   IconTile, Modal, Pill, Skeleton, Toggle, useToast,
@@ -14,6 +14,7 @@ import { bareVersion, pendingUpdates, runFleetUpdateBatch, type FleetBatchRow, t
 import { FleetActions } from "../components/fleet/FleetActions";
 import { FleetWifiCard } from "../components/fleet/FleetWifiCard";
 import { FleetDriftCard } from "../components/fleet/FleetDriftCard";
+import { FleetManagerCard } from "../components/fleet/FleetManagerCard";
 
 /** Enlace sutil a NetPulse (fleet.md §5). Repo de la app hermana. */
 const NETPULSE_URL = "https://github.com/gnacho/netpulse";
@@ -38,6 +39,15 @@ function panelUrl(address: string): string {
   return /^https?:\/\//i.test(address) ? address : `http://${address}`;
 }
 
+/** Una comprobación no trae los datos de gestión (#1494): se conservan. */
+function keepFlags(status: FleetNodeStatus, prev?: FleetNodeStatus): FleetNodeStatus {
+  return prev ? { ...status, manager: prev.manager, needs_password: prev.needs_password } : status;
+}
+
+function mergeChecked(list: FleetNodeStatus[], prev?: FleetNodeStatus[]): FleetNodeStatus[] {
+  return list.map((s) => keepFlags(s, prev?.find((n) => n.id === s.id)));
+}
+
 /** ID interno por defecto a partir del nombre (slug sin espacios). */
 function slugify(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -49,6 +59,9 @@ export function FleetPage() {
   const [nodes, setNodes] = useState<FleetNodeStatus[]>();
   const [canManage, setCanManage] = useState(true);
   const [managedBy, setManagedBy] = useState("");
+  const [manager, setManager] = useState<FleetManagerRef | null>();
+  const [self, setSelf] = useState<FleetManagerRef>();
+  const [supersededBy, setSupersededBy] = useState<FleetManagerRef>();
   const [discovered, setDiscovered] = useState<DiscoveredFleetPeer[]>();
   const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(true);
   const [nodesError, setNodesError] = useState(false);
@@ -75,6 +88,9 @@ export function FleetPage() {
       setNodes(data.nodes ?? []);
       setCanManage(data.can_manage !== false);
       setManagedBy(data.managed_by ?? "");
+      setManager(data.manager);
+      setSelf(data.self);
+      setSupersededBy(data.superseded_by);
       return data.nodes ?? [];
     } catch {
       setNodesError(true);
@@ -114,7 +130,7 @@ export function FleetPage() {
       setCheckingAll(true);
       try {
         const data = await api.checkAllFleet();
-        setNodes(data.nodes ?? []);
+        setNodes((prev) => mergeChecked(data.nodes ?? [], prev));
       } catch {
         /* se queda el estado vacío y el botón permite reintentar */
       } finally {
@@ -129,7 +145,7 @@ export function FleetPage() {
     setCheckingAll(true);
     try {
       const data = await api.checkAllFleet();
-      setNodes(data.nodes ?? []);
+      setNodes((prev) => mergeChecked(data.nodes ?? [], prev));
     } catch {
       // el próximo "Comprobar todos" lo reintenta
     } finally {
@@ -138,7 +154,7 @@ export function FleetPage() {
   };
 
   const checkedOne = (status: FleetNodeStatus) => {
-    setNodes((prev) => prev?.map((n) => (n.id === status.id ? status : n)));
+    setNodes((prev) => prev?.map((n) => (n.id === status.id ? keepFlags(status, n) : n)));
   };
 
   const doRemove = async () => {
@@ -258,7 +274,11 @@ export function FleetPage() {
       >
         {!canManage && (
           <p className="mb-3 rounded-md border border-border bg-surface-2 px-3 py-2 text-caption text-muted">
-            {t("fleet.readOnlyNote", { gateway: managedBy })}
+            {supersededBy
+              ? t("fleet.readOnlyNote", { gateway: supersededBy.name || supersededBy.id })
+              : manager
+              ? t("fleet.readOnlyNote", { gateway: manager.name || managedBy })
+              : t("fleet.noManagerNote")}
           </p>
         )}
 
@@ -296,12 +316,24 @@ export function FleetPage() {
                 onChecked={checkedOne}
                 onAskUpdate={() => setToUpdate(node)}
                 onAskRemove={() => setToRemove(node)}
+                onTaken={() => { void loadNodes(); }}
                 canManage={canManage}
               />
             ))}
           </ul>
         )}
       </Card>
+
+      {!loadingNodes && !nodesError && (
+        <FleetManagerCard
+          manager={manager}
+          self={self}
+          canManage={canManage}
+          nodes={nodes ?? []}
+          supersededBy={supersededBy}
+          onChanged={() => { void loadNodes(); }}
+        />
+      )}
 
       <FleetActions canManage={canManage} />
 
@@ -480,19 +512,45 @@ function FleetBatchModal({ rows, running, gatewayLatest, onClose }: {
 
 /* ══════════════ Fila de equipo (#1427) ══════════════ */
 
-function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove, canManage }: {
+function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove, onTaken, canManage }: {
   node: FleetNodeStatus;
   index: number;
   checkingAll: boolean;
   onChecked: (n: FleetNodeStatus) => void;
   onAskUpdate: () => void;
   onAskRemove: () => void;
+  onTaken: () => void;
   canManage: boolean;
 }) {
   const { t } = useTranslation();
   const { push } = useToast();
   const [checking, setChecking] = useState(false);
   const [updatingAddress, setUpdatingAddress] = useState(false);
+  const [takeOpen, setTakeOpen] = useState(false);
+  const [takePassword, setTakePassword] = useState("");
+  const [taking, setTaking] = useState(false);
+
+  const closeTake = () => { setTakeOpen(false); setTakePassword(""); };
+
+  // La contraseña del propio miembro es su consentimiento para seguir a este
+  // gestor (#1494): se comprueba en el miembro antes de guardarla.
+  const take = async () => {
+    setTaking(true);
+    try {
+      await api.authorizeFleetNode(node.id, node.address, takePassword);
+      closeTake();
+      push({ tone: "ok", text: t("fleet.manager.takeMemberOk", { name: node.name }) });
+      onTaken();
+    } catch (e) {
+      push({
+        tone: "danger",
+        text: t("fleet.manager.takeMemberError", { name: node.name }),
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setTaking(false);
+    }
+  };
 
   const pulsing = checking || checkingAll;
   const open = () => window.open(panelUrl(node.address), "_blank", "noopener,noreferrer");
@@ -571,6 +629,12 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
           {node.update_available && !pulsing && (
             <Pill tone="warn">{t("fleet.updatePill", { version: `v${node.latest_version}` })}</Pill>
           )}
+          {node.manager && <Pill tone="muted">{t("fleet.manager.pill")}</Pill>}
+          {node.needs_password && (
+            <span title={t("fleet.manager.needsPasswordHint")}>
+              <Pill tone="warn">{t("fleet.manager.needsPassword")}</Pill>
+            </span>
+          )}
         </div>
         <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted">
           <span>{t(`fleet.${roleKey(node.name)}`)}</span>
@@ -606,6 +670,12 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
             <span className="sr-only">{forNode(t("fleet.update"))}</span>
           </Button>
         )}
+        {canManage && node.needs_password && (
+          <Button variant="ghost" size="sm" icon={KeyRound} onClick={() => setTakeOpen(true)}
+            title={t("fleet.manager.takeMember")} className="max-sm:h-11">
+            <span className="sr-only">{forNode(t("fleet.manager.takeMember"))}</span>
+          </Button>
+        )}
         {canManage && (
           <Button variant="ghost" size="sm" icon={Trash2} onClick={onAskRemove}
             title={t("fleet.remove")} className="max-sm:h-11">
@@ -636,6 +706,34 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
           )}
         </div>
       )}
+
+      <Modal
+        open={takeOpen}
+        onClose={closeTake}
+        title={t("fleet.manager.takeMemberTitle", { name: node.name })}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeTake}>{t("common.cancel")}</Button>
+            <Button loading={taking} disabled={!takePassword.trim()} onClick={() => void take()}>
+              {t("fleet.manager.takeMemberConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-small text-muted">{t("fleet.manager.takeMemberIntro", { name: node.name })}</p>
+          <Field
+            label={t("fleet.manager.takeMemberLabel")}
+            icon={Lock}
+            inputProps={{
+              type: "password",
+              value: takePassword,
+              onChange: (e) => setTakePassword(e.target.value),
+              autoComplete: "off",
+            }}
+          />
+        </div>
+      </Modal>
 
       {node.error && !pulsing && (
         <AdvancedDisclosure label={t("fleet.technicalDetail")} className="basis-full">

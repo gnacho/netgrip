@@ -101,6 +101,9 @@ type Server struct {
 	// logins slows password guessing. The panel's login takes the
 	// router's root password and had no rate limit at all.
 	logins *loginThrottle
+	// fleetClaims slows guessing of fleet claim codes (#1494), apart from
+	// logins so a mistyped code does not delay the owner's next login.
+	fleetClaims *loginThrottle
 	// confirmMu guards confirm, the single pending apply-rollback window
 	// (connectivity-risky changes with a revert timer). See confirm.go.
 	confirmMu sync.Mutex
@@ -119,6 +122,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 		version:     version,
 		servingCert: servingCert,
 		logins:      newLoginThrottle(),
+		fleetClaims: newLoginThrottle(),
 		secure:      secure,
 		listenPort:  listenPort,
 		mux:         http.NewServeMux(),
@@ -462,7 +466,13 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ntfy", s.requireAuth(s.handleNtfySet))
 	s.mux.HandleFunc("POST /api/ntfy/test", s.requireAuth(s.handleNtfyTest))
 	s.mux.HandleFunc("GET /api/fleet", s.requireAuth(s.handleFleetGet))
-	s.mux.HandleFunc("POST /api/fleet/pair", s.requireFleetGateway(s.handleFleetPair))
+	s.mux.HandleFunc("POST /api/fleet/pair", s.requireFleetPair(s.handleFleetPair))
+	s.mux.HandleFunc("POST /api/fleet/claim", s.requireOwner(s.handleFleetClaim))
+	s.mux.HandleFunc("POST /api/fleet/claim/confirm", s.requireOwner(s.handleFleetClaimConfirm))
+	s.mux.HandleFunc("POST /api/fleet/claim/complete", s.handleFleetClaimComplete)
+	s.mux.HandleFunc("POST /api/fleet/handover", s.requireFleetGateway(s.handleFleetHandover))
+	s.mux.HandleFunc("POST /api/fleet/takeover", s.requireOwner(s.handleFleetTakeover))
+	s.mux.HandleFunc("POST /api/fleet/leave", s.requireOwner(s.handleFleetLeave))
 	s.mux.HandleFunc("POST /api/fleet", s.requireFleetGateway(s.handleFleetAdd))
 	s.mux.HandleFunc("DELETE /api/fleet", s.requireFleetGateway(s.handleFleetDelete))
 	s.mux.HandleFunc("POST /api/fleet/address", s.requireFleetGateway(s.handleFleetAddressSet))
@@ -859,6 +869,13 @@ func (s *Server) authenticate(r *http.Request) (role auth.Role, subject, reissue
 }
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.authGuard(next, false)
+}
+
+// authGuard is requireAuth. viewerMayWrite lets a viewer token past the
+// read-only rule; only requireFleetPair sets it, and its handler then limits
+// the viewer to what it may do there.
+func (s *Server) authGuard(next http.HandlerFunc, viewerMayWrite bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w}
 		// Before authenticating: a cross-site write must not even learn
@@ -889,7 +906,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		// A viewer token is read only for every route, present and future:
 		// the check lives here, not in each handler, so a new POST cannot
 		// forget it.
-		if role == auth.RoleViewer && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if role == auth.RoleViewer && !viewerMayWrite && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			writeError(rec, http.StatusForbidden, "viewer token: read only")
 			s.auditWrite(r, subject, rec.status)
 			return
@@ -4904,11 +4921,24 @@ func (s *Server) handleNetifydSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) requireFleetGateway(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		if !modules.FleetWritesAllowed() {
-			writeError(w, http.StatusForbidden, "fleet changes are managed by the gateway")
+			writeError(w, http.StatusForbidden, "fleet changes are managed by the fleet manager")
 			return
 		}
 		next(w, r)
 	})
+}
+
+// requireFleetPair is requireFleetGateway for POST /api/fleet/pair, the only
+// route where a viewer token gets past the read-only rule. handleFleetPair
+// refuses any role but viewer for it.
+func (s *Server) requireFleetPair(next http.HandlerFunc) http.HandlerFunc {
+	return s.authGuard(func(w http.ResponseWriter, r *http.Request) {
+		if !modules.FleetWritesAllowed() {
+			writeError(w, http.StatusForbidden, "fleet changes are managed by the fleet manager")
+			return
+		}
+		next(w, r)
+	}, true)
 }
 
 // syncFleetRosterAsync pushes the membership to every member after a change.
@@ -4922,17 +4952,12 @@ func syncFleetRosterAsync() {
 }
 
 func (s *Server) handleFleetGet(w http.ResponseWriter, _ *http.Request) {
-	nodes, err := modules.ListFleet()
+	overview, err := modules.GetFleetOverview()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	cfg, _ := modules.LoadFleetConfig()
-	writeJSON(w, map[string]any{
-		"nodes":      nodes,
-		"can_manage": modules.FleetWritesAllowed(),
-		"managed_by": cfg.ManagedBy,
-	})
+	writeJSON(w, overview)
 }
 
 // handleFleetReadToken mints a fresh fleet-read viewer token on this node.
@@ -4980,17 +5005,38 @@ func (s *Server) handleFleetRosterSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if err := modules.ApplyFleetRoster(roster); err != nil {
+	applied, err := modules.ApplyFleetRoster(roster)
+	if err != nil {
+		var other *modules.FleetManagedByError
+		if errors.As(err, &other) {
+			// The pusher learns who manages now (#1494) and stops.
+			s.auditWrite(r, "fleet-roster refused, managed by "+other.ID, http.StatusForbidden)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": err.Error(), "managed_by": other.ID, "manager_name": other.Name,
+			})
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if applied.TookOver {
+		// The owner credentials of this node are its consent: say so.
+		s.auditWrite(r, fmt.Sprintf("fleet-takeover by %s (was %s)", roster.ManagedBy, applied.PreviousManager), http.StatusOK)
+		log.Printf("fleet: now managed by %s (was %q), owner-authenticated takeover", roster.ManagedBy, applied.PreviousManager)
 	}
 	writeJSON(w, map[string]any{"status": "synced"})
 }
 
 // handleFleetPair mints one device token per fleet node, using the fleet
-// password the gateway already stores for each peer. The phone calls this
+// password the manager already stores for each peer. The phone calls this
 // after importing the fleet so every router works without a password.
-// Only an owner can reach it: the viewer guard in requireAuth refuses POST.
+//
+// The one write a viewer token may make (#1494): a phone that reads with a
+// viewer token picks up new fleet members without unlocking its owner token.
+// A viewer gets viewer tokens and nothing else; an empty role means viewer
+// for it, owner for the owner as before.
 func (s *Server) handleFleetPair(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDs  []string `json:"ids"`
@@ -5000,6 +5046,15 @@ func (s *Server) handleFleetPair(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
+	}
+	if requestRole(r) != auth.RoleOwner {
+		switch strings.TrimSpace(req.Role) {
+		case "", string(auth.RoleViewer):
+			req.Role = string(auth.RoleViewer)
+		default:
+			writeError(w, http.StatusForbidden, "viewer token: may only pair viewer tokens")
+			return
+		}
 	}
 	results, err := modules.PairFleetNodes(req.IDs, req.Name, req.Role)
 	if err != nil {
@@ -5045,11 +5100,16 @@ func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID      string `json:"id"`
-		Address string `json:"address"`
+		ID       string `json:"id"`
+		Address  string `json:"address"`
+		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if req.Password != "" {
+		s.handleFleetAuthorize(w, r, req.ID, req.Address, req.Password)
 		return
 	}
 	if req.ID == "" || req.Address == "" {

@@ -3,6 +3,7 @@ package modules
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -37,6 +38,40 @@ type FleetRosterNode struct {
 type FleetRoster struct {
 	ManagedBy string            `json:"managed_by"`
 	Nodes     []FleetRosterNode `json:"nodes"`
+	// Takeover marks a push that follows an operator action with this
+	// member's own root password or owner token on the manager (#1494): the
+	// owner authentication is the member's consent to change manager. A
+	// routine sync never sets it, so a manager the fleet moved away from
+	// cannot take a member back by syncing.
+	Takeover bool `json:"takeover,omitempty"`
+}
+
+// FleetManagedByError is a member refusing a roster from a manager it no
+// longer follows. Self is set when the refusing node manages a fleet itself.
+type FleetManagedByError struct {
+	ID   string `json:"managed_by"`
+	Name string `json:"manager_name"`
+	Self bool   `json:"-"`
+}
+
+func (e *FleetManagedByError) Error() string {
+	name := e.Name
+	if name == "" {
+		name = e.ID
+	}
+	if e.Self {
+		return "managed by " + name + " (it manages its own fleet)"
+	}
+	return "managed by " + name
+}
+
+// Is keeps errors.Is(err, ErrFleetIsManager) working for a manager's refusal.
+func (e *FleetManagedByError) Is(target error) bool { return e.Self && target == ErrFleetIsManager }
+
+// FleetRosterApplied tells the caller whether a push changed the manager.
+type FleetRosterApplied struct {
+	PreviousManager string
+	TookOver        bool
 }
 
 // Fleet gateway seams: tests swap them for deterministic answers.
@@ -79,11 +114,23 @@ func SetFleetRosterSeamsForTest(t testT, identity func() (string, string), addre
 }
 
 // FleetWritesAllowed reports whether this node may change fleet membership
-// and act on peers: only the gateway (role router) that owns the roster.
+// and act on peers. The explicit manager flag wins (#1494); a node that
+// received a roster is a member; otherwise the gateway (role router) manages,
+// which is how every fleet worked before the flag existed.
 func FleetWritesAllowed() bool {
 	cfg, err := LoadFleetConfig()
-	if err == nil && cfg.ManagedBy != "" {
-		return false
+	if err == nil {
+		// A manager the fleet moved away from stays read only until its
+		// owner leaves (#1494): no fighting over the members.
+		if cfg.SupersededBy != "" {
+			return false
+		}
+		if cfg.Manager {
+			return true
+		}
+		if cfg.ManagedBy != "" {
+			return false
+		}
 	}
 	return fleetGatewayFn()
 }
@@ -171,26 +218,63 @@ func pushFleetRoster(node FleetNode, roster FleetRoster) error {
 		return err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode == http.StatusForbidden {
+		var other FleetManagedByError
+		if json.Unmarshal(data, &other) == nil && other.ID != "" {
+			return &other
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("roster HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
 	return nil
 }
 
-// ApplyFleetRoster stores the gateway-pushed membership on a member. Root
+// ApplyFleetRoster stores the manager-pushed membership on a member. Root
 // passwords are never part of a roster; only viewer tokens are kept.
-func ApplyFleetRoster(r FleetRoster) error {
+//
+// The route needs an owner session on this node. A push from another manager
+// than the one this node follows is accepted only as a takeover (the
+// operator gave the new manager this node's owner credentials) or when it
+// comes from the same host (the manager was renamed). Anything else is a
+// stale manager syncing: refused with FleetManagedByError, so it learns who
+// manages now and never takes the member back silently.
+func ApplyFleetRoster(r FleetRoster) (FleetRosterApplied, error) {
 	managedBy := strings.TrimSpace(r.ManagedBy)
 	if managedBy == "" {
-		return fmt.Errorf("managed_by is required")
+		return FleetRosterApplied{}, fmt.Errorf("managed_by is required")
+	}
+	cur, err := LoadFleetConfig()
+	if err != nil {
+		return FleetRosterApplied{}, err
+	}
+	applied := FleetRosterApplied{PreviousManager: cur.ManagedBy}
+	// A legacy gateway with members manages as much as an explicit manager.
+	managing := cur.Manager || (cur.ManagedBy == "" && len(cur.Nodes) > 0 && fleetGatewayFn())
+	switch {
+	case managing && fleetHandoverInFlight():
+	case managing && r.Takeover:
+		applied.TookOver = true
+	case managing:
+		id, name := fleetOwnIDFn()
+		return FleetRosterApplied{}, &FleetManagedByError{ID: id, Name: name, Self: true}
+	case cur.ManagedBy != "" && cur.ManagedBy != managedBy:
+		if !r.Takeover && !fleetSameManagerHost(cur, r) {
+			m := fleetManagerOf(cur)
+			return FleetRosterApplied{}, &FleetManagedByError{ID: m.ID, Name: m.Name}
+		}
+		applied.TookOver = r.Takeover
+	}
+	if managing {
+		applied.PreviousManager, _ = fleetOwnIDFn()
 	}
 	nodes := make([]FleetNode, 0, len(r.Nodes))
 	for _, n := range r.Nodes {
 		id := strings.TrimSpace(n.ID)
 		address := strings.TrimSpace(n.Address)
 		if id == "" || address == "" {
-			return fmt.Errorf("roster node needs id and address")
+			return FleetRosterApplied{}, fmt.Errorf("roster node needs id and address")
 		}
 		name := strings.TrimSpace(n.Name)
 		if name == "" {
@@ -205,34 +289,67 @@ func ApplyFleetRoster(r FleetRoster) error {
 	}
 	cfg := FleetConfig{Nodes: nodes, ManagedBy: managedBy}
 	if err := SaveFleetConfig(cfg); err != nil {
-		return err
+		return FleetRosterApplied{}, err
 	}
 	resetUsteerPreflightCache()
-	return nil
+	return applied, nil
+}
+
+// fleetSameManagerHost reports whether a push under a new manager id comes
+// from the host and port this member already follows: a renamed manager,
+// not another.
+func fleetSameManagerHost(cur FleetConfig, r FleetRoster) bool {
+	hostPort := func(a string) string { return strings.ToLower(fleetHost(a)) }
+	var known string
+	for _, n := range cur.Nodes {
+		if n.ID == cur.ManagedBy {
+			known = hostPort(n.Address)
+		}
+	}
+	if known == "" {
+		return false
+	}
+	for _, n := range r.Nodes {
+		if n.Gateway && hostPort(n.Address) == known {
+			return true
+		}
+	}
+	return false
 }
 
 // SyncFleetRoster makes every member aware of the whole membership. Only the
-// gateway calls it (after adding, removing or moving a node): it ensures each
+// manager calls it (after adding, removing or moving a node): it ensures each
 // member has a reader token, then pushes the roster (every other member plus
-// the gateway itself) to each of them.
+// the manager itself) to each of them.
 func SyncFleetRoster() error {
+	_, err := syncFleetRoster()
+	return err
+}
+
+// syncFleetRoster returns the push result per member id. A member that
+// answers "managed by X" means the fleet moved to X while this node was
+// away: it is recorded and this node stops managing (FleetWritesAllowed)
+// until its owner leaves. It never pushes again on its own, so a returning
+// manager and the new one cannot ping-pong the members.
+func syncFleetRoster() (map[string]error, error) {
 	cfg, err := LoadFleetConfig()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if cfg.ManagedBy != "" || len(cfg.Nodes) == 0 {
-		return nil
+	if cfg.ManagedBy != "" || cfg.SupersededBy != "" || len(cfg.Nodes) == 0 {
+		return nil, nil
 	}
 	ownID, ownName := fleetOwnIDFn()
 	ownAddr := fleetOwnAddrFn()
+	changed := false
 	if !fleetSelfTokenValid(cfg.SelfToken) {
 		tok, err := MintFleetReadToken()
 		if err != nil {
-			return fmt.Errorf("gateway fleet-read token: %w", err)
+			return nil, fmt.Errorf("gateway fleet-read token: %w", err)
 		}
 		cfg.SelfToken = tok
+		changed = true
 	}
-	changed := false
 	roster := []FleetRosterNode{{
 		ID: ownID, Name: ownName, Address: ownAddr, FleetToken: cfg.SelfToken, Gateway: true,
 	}}
@@ -261,6 +378,8 @@ func SyncFleetRoster() error {
 			log.Printf("fleet roster: save gateway config: %v", err)
 		}
 	}
+	results := make(map[string]error, len(targets))
+	var superseded *FleetManagedByError
 	for _, n := range targets {
 		subset := make([]FleetRosterNode, 0, len(roster)-1)
 		for _, r := range roster {
@@ -268,9 +387,42 @@ func SyncFleetRoster() error {
 				subset = append(subset, r)
 			}
 		}
-		if err := pushFleetRoster(n, FleetRoster{ManagedBy: ownID, Nodes: subset}); err != nil {
+		err := pushFleetRoster(n, FleetRoster{ManagedBy: ownID, Nodes: subset, Takeover: n.TakeOver})
+		results[n.ID] = err
+		var other *FleetManagedByError
+		switch {
+		case err == nil:
+		case errors.As(err, &other):
+			log.Printf("fleet roster: %s is managed by %s now", n.Name, other.Error())
+			if superseded == nil {
+				superseded = other
+			}
+		default:
 			log.Printf("fleet roster: push to %s: %v", n.Name, err)
 		}
 	}
-	return nil
+	after, err := LoadFleetConfig()
+	if err != nil {
+		return results, nil
+	}
+	dirty := false
+	for i := range after.Nodes {
+		if after.Nodes[i].TakeOver && results[after.Nodes[i].ID] == nil {
+			if _, pushed := results[after.Nodes[i].ID]; pushed {
+				after.Nodes[i].TakeOver = false
+				dirty = true
+			}
+		}
+	}
+	if superseded != nil && after.SupersededBy == "" {
+		after.SupersededBy, after.SupersededName = superseded.ID, superseded.Name
+		dirty = true
+		log.Printf("fleet roster: the fleet is now managed by %s; this node stops managing until its owner makes it a member (POST /api/fleet/leave)", superseded.Error())
+	}
+	if dirty {
+		if err := SaveFleetConfig(after); err != nil {
+			log.Printf("fleet roster: save after sync: %v", err)
+		}
+	}
+	return results, nil
 }
