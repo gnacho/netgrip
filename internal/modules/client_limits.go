@@ -24,9 +24,10 @@ import (
 //   - tc must exist. On OpenWrt 25.12 ip-tiny ships ip but not tc, and the
 //     qdiscs are kernel modules. ShapingPackages below is the smallest set
 //     that makes it work; the UI offers to install it.
-//   - with flow offload on, the fast path forwards before the tc hooks, so a
-//     limit can be bypassed. The probe says so where both are configured
-//     (#1047); it does not pretend the limit holds.
+//   - hardware flow offload bypasses the limit: its flowtable holds the ports
+//     instead of the bridge, so the traffic never reaches the bridge qdiscs.
+//     Software offload does not: its flowtable holds the bridge, and the
+//     limit was measured to hold (#1047). The probe only warns for the first.
 //
 // Persistence: /etc/netgrip/client-limits.json, re-applied by the same boot
 // hook that restores the per-port limits (netgrip-restore-rules).
@@ -66,7 +67,7 @@ type ClientLimitsProbe struct {
 	Applicable bool `json:"applicable"`
 	// TcInstalled: false means nothing can be shaped until ip-full is in.
 	TcInstalled bool `json:"tc_installed"`
-	// OffloadBypasses: flow offload is on, so limits may not hold. The UI
+	// OffloadBypasses: hardware flow offload is on, so limits do not hold. The UI
 	// must show it next to the controls instead of letting the operator
 	// believe the cap is enforced.
 	OffloadBypasses bool          `json:"offload_bypasses"`
@@ -137,7 +138,7 @@ func ProbeClientLimits() ClientLimitsProbe {
 		Bridge:      LANBridge(),
 		Limits:      []ClientLimit{},
 	}
-	p.OffloadBypasses = flowOffloadOn()
+	p.OffloadBypasses = hardwareOffloadOn()
 	for _, l := range loadClientLimits() {
 		p.Limits = append(p.Limits, ClientLimit{
 			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: p.TcInstalled,
@@ -146,14 +147,10 @@ func ProbeClientLimits() ClientLimitsProbe {
 	return p
 }
 
-// flowOffloadOn reports whether any flow offloading is enabled in the firewall
-// config, which is what can bypass the tc hooks.
-func flowOffloadOn() bool {
-	out, err := deadlineOutput("uci", "get", "firewall.@defaults[0].flow_offloading")
-	if err != nil {
-		return false
-	}
-	return strings.TrimSpace(string(out)) == "1"
+// hardwareOffloadOn reports whether the firewall was asked for hardware flow
+// offloading, which only counts with the software one on.
+func hardwareOffloadOn() bool {
+	return defaultBool("firewall.@defaults[0].flow_offloading") && defaultBool("firewall.@defaults[0].flow_offloading_hw")
 }
 
 // clientLimitOps builds the tc commands for the whole set. Pure, so the
@@ -199,7 +196,7 @@ func clientLimitOps(bridge string, limits []clientLimit) []string {
 			rate := strconv.Itoa(l.Up) + "mbit"
 			ops = append(ops,
 				"filter add dev "+bridge+" parent ffff: protocol ip prio "+strconv.Itoa(prio)+
-					" u32 match ip src "+l.IP+"/32 police rate "+rate+" burst 32k drop",
+					" u32 match ip src "+l.IP+"/32 police rate "+rate+" burst "+policeBurst(l.Up*1000)+" drop",
 			)
 			prio++
 		}
