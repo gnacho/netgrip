@@ -229,3 +229,25 @@ func TestPairFleetNodesNeverReplacesTheFleetReadToken(t *testing.T) {
 		t.Fatalf("tokens=%v deleted=%v: fleet-read must survive", tokens, *deleted)
 	}
 }
+
+func TestPairFleetNodesOnlyPairsTheRequestedIDs(t *testing.T) {
+	first, firstTokens, _ := tokenPeer(t, "secreta", nil)
+	middle, middleTokens, _ := tokenPeer(t, "secreta", nil)
+	last, lastTokens, _ := tokenPeer(t, "secreta", nil)
+	addr := func(s *httptest.Server) string { return strings.TrimPrefix(s.URL, "http://") }
+	seedFleet(t, []FleetNode{
+		{ID: "rt1", Name: "rt1", Address: addr(first), Password: "secreta"},
+		{ID: "rt2", Name: "rt2", Address: addr(middle), Password: "secreta"},
+		{ID: "rt3", Name: "rt3", Address: addr(last), Password: "secreta"},
+	})
+	results, err := PairFleetNodes([]string{"rt2"}, "netgrip-mobile", "viewer", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].ID != "rt2" {
+		t.Fatalf("results = %+v, want only rt2", results)
+	}
+	if len(firstTokens) != 0 || len(lastTokens) != 0 || len(middleTokens) != 1 {
+		t.Fatalf("tokens rt1=%v rt2=%v rt3=%v: only rt2 may get one", firstTokens, middleTokens, lastTokens)
+	}
+}

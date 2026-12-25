@@ -55,8 +55,9 @@ func PairFleetNodes(ids []string, tokenName, role string, replace bool) ([]Fleet
 		wanted[id] = true
 	}
 	results := make([]FleetPairResult, 0, len(cfg.Nodes))
+	filtered := len(wanted) > 0
 	for _, node := range cfg.Nodes {
-		if len(wanted) > 0 && !wanted[node.ID] {
+		if filtered && !wanted[node.ID] {
 			continue
 		}
 		delete(wanted, node.ID)
