@@ -863,7 +863,7 @@ export default {
     },
     snmp: {
       title: "VLANs over SNMP",
-      body: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, and never creates or removes VLANs over SNMP.",
+      body: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, keeps the port the router is connected to, and never creates or removes VLANs over SNMP.",
     },
     wwan: {
       title: "WAN over USB",
@@ -2469,6 +2469,7 @@ export default {
       preview: "Show changes",
       previewHint: "These are the exact SETs that would be sent; nothing has been written.",
       noChanges: "There is nothing to change.",
+      before: "before {{value}}",
     },
     tabsAria: "Ports and VLANs sections",
     vlanMode: {
