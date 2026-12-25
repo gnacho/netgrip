@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Usb } from "lucide-react";
 import { api } from "../api";
+import { usePolling } from "../hooks/usePolling";
 import type { WwanProbe } from "../types";
 import { Banner, Button, Card, EmptyState, Field, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
 
@@ -24,9 +25,10 @@ export function WwanPage() {
   const [serialPin, setSerialPin] = useState("");
 
   const load = useCallback(() => {
-    api.wwan().then(setProbe).catch(() => setProbe(undefined));
+    return api.wwan().then(setProbe).catch(() => undefined);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  // Plugging or unplugging has to show without reloading the page.
+  usePolling(load, 5000);
 
   const saveModem = async (iface: string) => {
     setBusy(`modem-${iface}`);
@@ -50,7 +52,7 @@ export function WwanPage() {
         setRoaming(false);
       }
       if (res.state) setProbe(res.state);
-      else load();
+      else void load();
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -70,7 +72,7 @@ export function WwanPage() {
         setSerialPin("");
       }
       if (res.state) setProbe(res.state);
-      else load();
+      else void load();
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -84,7 +86,7 @@ export function WwanPage() {
       const res = await fn();
       if (res.error) push({ tone: "danger", text: res.error });
       if (res.state) setProbe(res.state);
-      else load();
+      else void load();
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -111,7 +113,7 @@ export function WwanPage() {
               <li key={i.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-small">
                 <span className="font-mono font-medium">{i.name}</span>
                 {i.driver && <span className="text-muted">{i.driver}</span>}
-                <Pill tone={i.up ? "ok" : "muted"}>{i.up ? t("wwan.up") : t("wwan.down")}</Pill>
+                <Pill tone={i.up ? "ok" : "muted"}>{i.missing ? t("wwan.unplugged") : i.up ? t("wwan.up") : t("wwan.down")}</Pill>
                 {i.section && <Pill tone="accent">{t("wwan.usedAs", { section: i.section })}</Pill>}
                 {i.modem && <Pill tone="warn">{t("wwan.modem", { proto: i.proto })}</Pill>}
                 <span className="ml-auto flex items-center gap-2">

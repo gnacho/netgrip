@@ -595,7 +595,7 @@ func vpnOutCommitOps() []executor.Op {
 // while stopping and reads the old settings to do it.
 func vpnOutReloadOps() []executor.Op {
 	network := "reload"
-	if !vpnOutProtoReady() {
+	if !protoRegistered("wireguard") {
 		// netifd only learns a protocol installed after it started this way.
 		network = "restart"
 	}
@@ -604,11 +604,6 @@ func vpnOutReloadOps() []executor.Op {
 		{Kind: "initd", Args: []string{"network", network}},
 		{Kind: "initd", Args: []string{"dnsmasq", "start"}},
 	}
-}
-
-func vpnOutProtoReady() bool {
-	raw, err := ubus.Call("network", "get_proto_handlers")
-	return err != nil || strings.Contains(string(raw), `"wireguard"`)
 }
 
 // flushConnections forgets the open connections. One that started before the

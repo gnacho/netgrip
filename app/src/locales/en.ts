@@ -334,6 +334,7 @@ export default {
     hint: "Connect the phone by USB with tethering on, or plug in a USB Ethernet adapter: the interface shows up here.",
     up: "link",
     down: "no link",
+    unplugged: "unplugged",
     usedAs: "in {{section}}",
     use: "Use as WAN",
     remove: "Remove",

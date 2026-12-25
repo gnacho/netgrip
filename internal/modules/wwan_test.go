@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
 
 // fakeSysNet builds a /sys/class/net tree with one USB interface and one PCI
@@ -99,7 +101,7 @@ func TestWwanInterfacesModemIsReportedNotOffered(t *testing.T) {
 }
 
 func TestWwanCreateOps(t *testing.T) {
-	ops := wwanCreateOps("usb0", "wan")
+	ops := wwanCreateOps("usb0", "wanusb", 20, "wan")
 	sets := map[string]string{}
 	for _, op := range ops {
 		if op.Kind == "uci_set" && len(op.Args) == 2 {
@@ -423,5 +425,90 @@ func TestInvalidateNetworkCache(t *testing.T) {
 	probe := ProbeWwan()
 	if probe.SerialInterface == nil || probe.SerialInterface.Section != "wwan3g" {
 		t.Fatalf("after invalidation the new section must appear: %+v", probe.SerialInterface)
+	}
+}
+
+// The hotplug script only reloads the firewall for networks fw4 already had,
+// so without this the clients had no NAT until something else reloaded it.
+func TestWwanOpsReloadTheFirewallLast(t *testing.T) {
+	for name, ops := range map[string][]executor.Op{
+		"create": wwanCreateOps("usb0", "wanusb", 20, "wan"),
+		"delete": wwanDeleteOps("wanusb", "wan"),
+		"modem":  modemCreateOps(ModemRequest{APN: "internet"}, "qmi", qmiSection, "/dev/cdc-wdm0", "wan"),
+	} {
+		last := ops[len(ops)-1]
+		if last.Kind != "initd" || strings.Join(last.Args, " ") != "firewall reload" {
+			t.Errorf("%s: last op = %+v, want firewall reload", name, last)
+		}
+	}
+}
+
+func TestWanZonePrefersTheOneCalledWan(t *testing.T) {
+	const zones = "firewall.a=zone\nfirewall.a.name='vpn'\nfirewall.a.masq='1'\n" +
+		"firewall.b=zone\nfirewall.b.name='wan'\nfirewall.b.masq='1'\n"
+	for i := 0; i < 50; i++ {
+		if got := wanZoneFrom(parseUCIShow(zones, "firewall")); got != "b" {
+			t.Fatalf("zone = %q, want b", got)
+		}
+	}
+	noWan := strings.ReplaceAll(zones, "'wan'", "'guest'")
+	for i := 0; i < 50; i++ {
+		if got := wanZoneFrom(parseUCIShow(noWan, "firewall")); got != "a" {
+			t.Fatalf("zone = %q, want a", got)
+		}
+	}
+}
+
+func TestUnpluggedAdapterIsStillListed(t *testing.T) {
+	root := fakeSysNet(t, "cdc_ether", true)
+	var got *WwanInterface
+	ifaces := wwanInterfaces(root, "network.wanusb=interface\nnetwork.wanusb.proto='dhcp'\nnetwork.wanusb.device='usb7'\n")
+	for i := range ifaces {
+		if ifaces[i].Name == "usb7" {
+			got = &ifaces[i]
+		}
+	}
+	if got == nil || !got.Missing || !got.Managed || got.Section != "wanusb" {
+		t.Fatalf("unplugged adapter = %+v", got)
+	}
+}
+
+func TestSecondAdapterGetsItsOwnSection(t *testing.T) {
+	section, metric := wwanFreeSection([]WwanInterface{{Name: "usb0", Section: "wanusb"}, {Name: "usb1"}})
+	if section != "wanusb2" || metric != 21 {
+		t.Fatalf("section = %q metric = %d", section, metric)
+	}
+	section, metric = wwanFreeSection([]WwanInterface{{Name: "usb0", Section: "wanusb", Missing: true}})
+	if section != "wanusb" || metric != 20 {
+		t.Fatalf("section of an unplugged adapter = %q metric = %d", section, metric)
+	}
+}
+
+func TestUsbLinkUpWithUnknownOperstate(t *testing.T) {
+	root := fakeSysNet(t, "cdc_ether", false)
+	write := func(file, v string) {
+		if err := os.WriteFile(filepath.Join(root, "usb0", file), []byte(v+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("operstate", "unknown")
+	if usbLinkUp(root, "usb0") {
+		t.Fatal("unknown without carrier must not be up")
+	}
+	write("carrier", "1")
+	if !usbLinkUp(root, "usb0") {
+		t.Fatal("unknown with carrier must be up")
+	}
+}
+
+func TestModemRestartsTheNetworkOnlyForANewProtocol(t *testing.T) {
+	previous := protoRegistered
+	t.Cleanup(func() { protoRegistered = previous })
+	for _, registered := range []bool{true, false} {
+		protoRegistered = func(string) bool { return registered }
+		ops := modemCreateOps(ModemRequest{APN: "internet", Serial: "/dev/ttyUSB0"}, "3g", pppSection, "/dev/ttyUSB0", "wan")
+		if hasOpArg(ops, "initd", "network") == registered || hasOpArg(ops, "ifup", pppSection) != registered {
+			t.Errorf("registered=%v: %+v", registered, ops)
+		}
 	}
 }
