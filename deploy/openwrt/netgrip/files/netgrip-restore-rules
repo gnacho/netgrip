@@ -191,8 +191,11 @@ if [ -f "$RATE_CONF" ]; then
       rate_kbps=$((kbps * ing / 100))
       tc qdisc add dev "$port" clsact 2>/dev/null
       tc filter del dev "$port" ingress prio 20 2>/dev/null
+      # Same burst as policeBurst in the binary: 300 ms of the limit.
+      burst=$((rate_kbps * 75 / 2))
+      [ "$burst" -lt 131072 ] && burst=131072
       tc filter add dev "$port" ingress protocol all prio 20 \
-        matchall action police rate "${rate_kbps}kbit" burst 32k drop 2>/dev/null
+        matchall action police rate "${rate_kbps}kbit" burst "$burst" drop 2>/dev/null
     fi
 
     if [ "$eg" -gt 0 ] 2>/dev/null; then

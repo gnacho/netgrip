@@ -855,7 +855,6 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
             {client.ip_source === "arp" && (
               <p className="text-caption text-muted">{t("clients.limitArpHint")}</p>
             )}
-            <p className="text-caption text-muted">{t("clients.limitOffloadingHint")}</p>
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-32">
                 <Field label={t("clients.limitDownload")}>

@@ -40,17 +40,11 @@ type RateProbe struct {
 	TcInstalled      bool       `json:"tc_installed"`
 	IngressSupported bool       `json:"ingress_supported"`
 	EgressSupported  bool       `json:"egress_supported"`
-	// OffloadActive is software or hardware flow offloading being on. The fast
-	// path can forward before the tc hooks a limit relies on, so a per-port
-	// limit may not hold; the card says so instead of implying it always does
-	// (#1047). OffloadHW is the NSS case: its forwarding does not go through
-	// the port qdisc, which is why it is the one that needs a kernel patch to
-	// honour a limit (OddBlueDog e3ae024f). What is stated in the UI is this
-	// mechanism, not a throughput measurement on this exact box; the throughput
-	// check (a wired client on a LAN port, three offload states) is still open
-	// in #1047.
-	OffloadActive bool `json:"offload_active"`
-	OffloadHW     bool `json:"offload_hw"`
+	// OffloadHW is hardware flow offloading being on. A chip that forwards by
+	// itself does not go through the port qdisc, so the limit may not apply.
+	// Software offloading is not reported: the limit was measured to hold with
+	// it (#1047).
+	OffloadHW bool `json:"offload_hw"`
 }
 
 type RateSetRequest struct {
@@ -115,7 +109,7 @@ func probeRateSupport() (ingress, egress bool) {
 			}
 		}
 	}
-	_, ingress = policeFilterAdd(src, "ingress", 99, "1mbit")
+	_, ingress = policeFilterAdd(src, "ingress", 99, 1000)
 	tcDelPrio(src, "ingress", 99)
 	if !hadClsact && !portTcInUse(src) {
 		_, _ = tcRun("qdisc", "del", "dev", src, "clsact")
@@ -136,20 +130,28 @@ func probeRateSupport() (ingress, egress bool) {
 	return ingress, egress
 }
 
+// policeBurst is how much traffic the policer lets through before it starts
+// dropping: 300 ms of the limit, never under 128 KiB. A policer drops instead
+// of queueing, and with the 32 KB it had, a 64 KB aggregated packet never
+// fitted: an upload capped at 50 or 100 Mbit/s stayed at 3 to 5 (#1047).
+func policeBurst(kbps int) string {
+	return strconv.Itoa(max(kbps*75/2, 128*1024))
+}
+
 // policeFilterArgs construye los argumentos del filtro matchall + police
 // (funcion pura, testeable). Con matchall la accion lleva la palabra clave
 // "action" (verificado en el LGS352C: sin ella tc responde
 // 'What is "police"?'); el estilo "police ..." a pelo solo vale tras un
 // selector como "basic match".
-func policeFilterArgs(port, direction string, prio int, rate string) []string {
+func policeFilterArgs(port, direction string, prio, kbps int) []string {
 	return []string{"filter", "add", "dev", port, direction,
 		"protocol", "all", "prio", strconv.Itoa(prio), "matchall",
-		"action", "police", "rate", rate, "burst", "32k", "drop"}
+		"action", "police", "rate", fmt.Sprintf("%dkbit", kbps), "burst", policeBurst(kbps), "drop"}
 }
 
 // policeFilterAdd crea el filtro; devuelve la salida y el exito.
-func policeFilterAdd(port, direction string, prio int, rate string) (string, bool) {
-	out, err := tcRun(policeFilterArgs(port, direction, prio, rate)...)
+func policeFilterAdd(port, direction string, prio, kbps int) (string, bool) {
+	out, err := tcRun(policeFilterArgs(port, direction, prio, kbps)...)
 	return string(out), err == nil
 }
 
@@ -182,8 +184,7 @@ func ProbeRateLimit() RateProbe {
 		TcInstalled:      tcInstalled(),
 		IngressSupported: ingressOK,
 		EgressSupported:  egressOK,
-		OffloadActive:    off != nil && (off.Software || off.Hardware),
-		OffloadHW:        off != nil && off.Hardware,
+		OffloadHW:        off != nil && off.Software && off.Hardware,
 	}
 }
 
@@ -266,7 +267,7 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 		}
 		tcDelPrio(port, "ingress", prioRateIngress)
 		rate := ratePercentToKbps(linkSpeedMbps(port), ingressPct)
-		if out, ok := policeFilterAdd(port, "ingress", prioRateIngress, fmt.Sprintf("%dkbit", rate)); !ok {
+		if out, ok := policeFilterAdd(port, "ingress", prioRateIngress, rate); !ok {
 			return fmt.Errorf("add ingress rate limit on %s: %s", port, strings.TrimSpace(out))
 		}
 	}

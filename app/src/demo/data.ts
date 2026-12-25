@@ -892,7 +892,6 @@ export const demoRate: T.RateProbe = {
   egress_supported: true,
   // Demo del aviso de #1047: con el offload de hardware activo, el límite por
   // boca puede no aplicarse en la bajada, y la tarjeta lo dice.
-  offload_active: true,
   offload_hw: true,
   ports: [
     { port: "lan1", link_speed_mbps: 1000, ingress_percent: 0, egress_percent: 0, active: false },

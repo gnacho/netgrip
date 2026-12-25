@@ -53,8 +53,8 @@ func TestClientLimitOps(t *testing.T) {
 		"class add dev br-lan parent 1: classid 1:11 htb rate 5mbit ceil 5mbit",
 		"u32 match ip dst 192.168.1.20/32 flowid 1:11",
 		"qdisc add dev br-lan handle ffff: ingress",
-		"u32 match ip src 192.168.1.50/32 police rate 2mbit burst 32k drop",
-		"u32 match ip src 192.168.1.20/32 police rate 1mbit burst 32k drop",
+		"u32 match ip src 192.168.1.50/32 police rate 2mbit burst 131072 drop",
+		"u32 match ip src 192.168.1.20/32 police rate 1mbit burst 131072 drop",
 	}
 	for _, w := range want {
 		if !strings.Contains(joined, w) {
