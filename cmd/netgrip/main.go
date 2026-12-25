@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
-	"github.com/gnacho/netgrip/internal/logx"
 	"github.com/gnacho/netgrip/internal/executor"
+	"github.com/gnacho/netgrip/internal/logx"
 	"github.com/gnacho/netgrip/internal/modules"
 	"github.com/gnacho/netgrip/internal/server"
 )
