@@ -234,9 +234,11 @@ var poeSettleTimeout = 8 * time.Second
 // all end up here.
 func SetPoEPort(port string, on bool) error {
 	probe := ProbePoE()
-	if _, ok := probe.port(port); !ok {
+	known, ok := probe.port(port)
+	if !ok {
 		return fmt.Errorf("%q is not a PoE port", port)
 	}
+	port = known.Name // from the probe, not from the request
 	action := "disable"
 	if on {
 		action = "enable"
