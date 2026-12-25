@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, GitCompareArrows, Globe, HardDrive, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -122,6 +122,22 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: "Extend Wi-Fi connects, and says why when it does not",
     body: "The page saved the network and said Connected, but the router never joined it. It joins now, and shows the real state: connecting, no Internet, waiting for a login, or switched off after failed attempts. Networks saved before this version have to be added again.",
     pr: 1509,
+  },
+  {
+    id: "upload-limits",
+    version: "0.92.4",
+    icon: Gauge,
+    title: "Upload limits give the speed they say",
+    body: "An upload limit of 50 or 100 Mbit/s left the device at 3 to 5. Limits now hold in both directions. Only hardware acceleration skips the limit of a device, and the card warns when it is on.",
+    pr: 1546,
+  },
+  {
+    id: "usb-wan-lan",
+    version: "0.92.4",
+    icon: Usb,
+    title: "Internet over USB reaches your devices",
+    body: "With a USB adapter or a modem as the uplink, the router had Internet and the devices behind it did not. It works now, and unplugging and plugging back needs no restart.",
+    pr: 1543,
   },
   {
     id: "first-problem",
