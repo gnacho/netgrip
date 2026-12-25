@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
+	"github.com/gnacho/netgrip/internal/executor"
 	"github.com/gnacho/netgrip/internal/logx"
 	"github.com/gnacho/netgrip/internal/modules"
 	"github.com/gnacho/netgrip/internal/server"
@@ -93,6 +94,12 @@ func main() {
 		modules.ApplyClientLimitsAtBoot()
 		log.Printf("netgrip: restore-client-limits: per-client limits applied")
 		return
+	}
+
+	// Before anything here can commit: a change that was cut halfway must not
+	// ride along with the next one.
+	if dropped := executor.DropInterrupted(); len(dropped) > 0 {
+		log.Printf("discarded an unfinished change left in: %s", strings.Join(dropped, ", "))
 	}
 
 	// Converge the init script on every start, not only on self-update:

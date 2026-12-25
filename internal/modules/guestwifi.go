@@ -461,6 +461,7 @@ func normalizeCIDR(cidr string) string {
 // subnetCIDR converts an ipaddr + netmask pair into a canonical CIDR string,
 // or "" when the pair is empty or invalid.
 func subnetCIDR(ipaddr, netmask string) string {
+	ipaddr, netmask = addrAndMask(ipaddr, netmask)
 	ip := net.ParseIP(ipaddr).To4()
 	mask := net.IPMask(net.ParseIP(netmask).To4())
 	if ip == nil || len(mask) != 4 {
@@ -471,6 +472,19 @@ func subnetCIDR(ipaddr, netmask string) string {
 		return ""
 	}
 	return fmt.Sprintf("%s/%d", ip.Mask(mask).String(), ones)
+}
+
+// addrAndMask splits an address written as "192.168.1.1/24", the form OpenWrt
+// 25.12 uses by default, into address and netmask. Of a list it takes the
+// first one, which is the main address.
+func addrAndMask(ipaddr, netmask string) (string, string) {
+	if f := strings.Fields(ipaddr); len(f) > 0 {
+		ipaddr = f[0]
+	}
+	if ip, n, err := net.ParseCIDR(ipaddr); err == nil && ip.To4() != nil {
+		return ip.String(), net.IP(n.Mask).String()
+	}
+	return ipaddr, netmask
 }
 
 // existingGuestSubnets returns the CIDR strings of the subnets the guest

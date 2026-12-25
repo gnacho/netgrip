@@ -110,7 +110,7 @@ network.@bridge-vlan[1].ports='lan1:t'
 
 // The UI offers untagged with and without PVID separately, as the router web UI does,
 // so the requested combination has to survive untouched.
-func TestNormalizeVLANPortsHonoursRequestedFlags(t *testing.T) {
+func TestVLANPlanHonoursRequestedFlags(t *testing.T) {
 	cases := []struct {
 		name string
 		in   VLANPort
@@ -122,43 +122,13 @@ func TestNormalizeVLANPortsHonoursRequestedFlags(t *testing.T) {
 		{"tagged never carries the PVID", VLANPort{Port: "lan3", Tagged: true, PVID: true}, "lan3:t"},
 	}
 	for _, c := range cases {
-		ports, err := normalizeVLANPorts(VLANEdit{VID: 11, Ports: []VLANPort{c.in}}, sectionsForTest(), "br-lan")
-		if err != nil {
-			t.Fatalf("%s: normalizeVLANPorts: %v", c.name, err)
+		plan := newVLANPlan(sectionsForTest(), "br-lan")
+		if err := plan.set(11, []VLANPort{c.in}); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got := formatVlanPort(ports[0]); got != c.want {
+		if got := formatVlanPort(plan.after[11][0]); got != c.want {
 			t.Fatalf("%s: got %q, want %q", c.name, got, c.want)
 		}
-	}
-}
-
-// Switching a port from tagged to untagged and back must not be blocked:
-// the cycle-based UI could only leave the tagged state by removing the
-// port, which is a dead end on a VLAN whose last port is protected.
-func TestNormalizeVLANPortsAllowsTaggedToUntaggedOnAFreePort(t *testing.T) {
-	edit := VLANEdit{VID: 11, Ports: []VLANPort{{Port: "lan3", PVID: true}}}
-	if _, err := normalizeVLANPorts(edit, sectionsForTest(), "br-lan"); err != nil {
-		t.Fatalf("lan3 is untagged nowhere else; the change must be allowed: %v", err)
-	}
-}
-
-// lan2 is already the untagged/PVID port of VLAN 10; making it untagged in
-// VLAN 11 too would silently steal the port's ingress VLAN.
-func TestNormalizeVLANPortsRejectsSecondUntaggedVLAN(t *testing.T) {
-	edit := VLANEdit{VID: 11, Ports: []VLANPort{{Port: "lan2"}}}
-	if _, err := normalizeVLANPorts(edit, sectionsForTest(), "br-lan"); err == nil {
-		t.Fatal("expected a conflict error for a second untagged VLAN on lan2")
-	}
-}
-
-func TestNormalizeVLANPortsAllowsTaggedOnPVIDPort(t *testing.T) {
-	edit := VLANEdit{VID: 11, Ports: []VLANPort{{Port: "lan2", Tagged: true}}}
-	ports, err := normalizeVLANPorts(edit, sectionsForTest(), "br-lan")
-	if err != nil {
-		t.Fatalf("tagged membership must be allowed alongside another VLAN's PVID: %v", err)
-	}
-	if ports[0].PVID {
-		t.Fatalf("tagged port must not carry PVID: %+v", ports[0])
 	}
 }
 

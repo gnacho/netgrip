@@ -181,70 +181,16 @@ type VLANEdit struct {
 	Ports []VLANPort `json:"ports"`
 }
 
-func SetVLAN(edit VLANEdit) (*VLANProbe, bool, error) {
-	if edit.VID < 1 || edit.VID > 4094 {
-		return nil, false, fmt.Errorf("VLAN ID must be 1-4094")
-	}
-	bridge := LANBridge()
-	show, err := uciShowNetwork()
-	if err != nil {
-		return nil, false, fmt.Errorf("read network config: %w", err)
-	}
-	sections := parseUCIShow(show, "network")
-	if protectedVIDs(sections, bridge)[edit.VID] {
-		return nil, false, fmt.Errorf("VLAN %d carries this router's own LAN and cannot be edited here", edit.VID)
-	}
-	ports, err := normalizeVLANPorts(edit, sections, bridge)
+func SetVLAN(edit VLANEdit, from string) (*VLANProbe, bool, error) {
+	plan, err := currentVLANPlan(from)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := checkNotStranding(edit.VID, ports, sections, bridge); err != nil {
+	if err := plan.set(edit.VID, edit.Ports); err != nil {
 		return nil, false, err
 	}
-
-	snap, err := executor.Snapshot("network")
-	if err != nil {
-		return nil, false, fmt.Errorf("snapshot network: %w", err)
-	}
-
-	section := findVLANSection(sections, bridge, edit.VID)
-	if section == "" {
-		return createVLAN(bridge, edit.VID, ports, snap)
-	}
-	return updateVLAN(section, ports, len(sections[section].Options["ports"]) > 0, snap)
-}
-
-// normalizeVLANPorts validates a requested membership. The caller's
-// untagged/tagged/PVID choice is honoured as sent - the UI offers all of
-// them, like the router web UI does - but a port may be egress-untagged in only one VLAN:
-// two untagged VLANs on one port emit indistinguishable frames, and the
-// second one silently takes over the port the first was serving.
-func normalizeVLANPorts(edit VLANEdit, sections map[string]uciSection, bridge string) ([]VLANPort, error) {
-	untaggedOwner := map[string]int{}
-	for _, v := range vlanSections(sections, bridge) {
-		if v.VID == edit.VID {
-			continue
-		}
-		for _, p := range v.Ports {
-			if !p.Tagged {
-				untaggedOwner[p.Port] = v.VID
-			}
-		}
-	}
-	out := make([]VLANPort, 0, len(edit.Ports))
-	for _, p := range edit.Ports {
-		if p.Tagged {
-			// A tagged member never carries the PVID.
-			p.PVID = false
-			out = append(out, p)
-			continue
-		}
-		if owner, taken := untaggedOwner[p.Port]; taken {
-			return nil, fmt.Errorf("port %s is already untagged in VLAN %d; a port can be untagged in only one VLAN", p.Port, owner)
-		}
-		out = append(out, p)
-	}
-	return out, nil
+	rolledBack, err := plan.commit([]string{"network"}, nil, nil)
+	return ProbeVLANs(), rolledBack, err
 }
 
 // checkNotStranding refuses to remove the last port of a VLAN that still
@@ -264,16 +210,6 @@ func checkNotStranding(vid int, ports []VLANPort, sections map[string]uciSection
 	return nil
 }
 
-// findVLANSectionByVID resolves a VLAN's UCI section from the live config,
-// for callers that don't already hold a parsed one.
-func findVLANSectionByVID(vid int) string {
-	show, err := uciShowNetwork()
-	if err != nil {
-		return ""
-	}
-	return findVLANSection(parseUCIShow(show, "network"), LANBridge(), vid)
-}
-
 func findVLANSection(sections map[string]uciSection, bridge string, vid int) string {
 	names := make([]string, 0)
 	for name, v := range vlanSections(sections, bridge) {
@@ -288,32 +224,6 @@ func findVLANSection(sections map[string]uciSection, bridge string, vid int) str
 	return ""
 }
 
-func createVLAN(bridge string, vid int, ports []VLANPort, snap string) (*VLANProbe, bool, error) {
-	out, err := deadlineStdout(deadlineAction, "uci", "add", "network", "bridge-vlan")
-	if err != nil {
-		return ProbeVLANs(), false, fmt.Errorf("uci add bridge-vlan: %w", err)
-	}
-	section := strings.TrimSpace(string(out))
-
-	ops := []executor.Op{
-		{Kind: "uci_set", Args: []string{"network." + section + ".device", bridge}},
-		{Kind: "uci_set", Args: []string{"network." + section + ".vlan", strconv.Itoa(vid)}},
-	}
-	for _, p := range ports {
-		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + section + ".ports", formatVlanPort(p)}})
-	}
-	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
-
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snap)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return ProbeVLANs(), true, err
-	}
-
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-	return ProbeVLANs(), false, nil
-}
-
 // vlanPortOps builds the ops that replace a VLAN's port list. The clear is
 // emitted only when there is a list to clear: `uci delete` fails outright
 // when the option isn't there, and a VLAN created without ports has none -
@@ -326,51 +236,17 @@ func vlanPortOps(section string, ports []VLANPort, hasPorts bool) []executor.Op 
 	for _, p := range ports {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + section + ".ports", formatVlanPort(p)}})
 	}
-	return append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
-}
-
-func updateVLAN(section string, ports []VLANPort, hasPorts bool, snap string) (*VLANProbe, bool, error) {
-	ops := vlanPortOps(section, ports, hasPorts)
-
-	// One batch: a failure half way through must not leave the ports list
-	// cleared, which is what the old clear-then-refill pair could do.
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snap)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return ProbeVLANs(), true, err
-	}
-
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-	return ProbeVLANs(), false, nil
+	return ops
 }
 
 func DeleteVLAN(vid int) (*VLANProbe, bool, error) {
-	bridge := LANBridge()
-	show, err := uciShowNetwork()
+	plan, err := currentVLANPlan("")
 	if err != nil {
-		return nil, false, fmt.Errorf("read network config: %w", err)
+		return nil, false, err
 	}
-	sections := parseUCIShow(show, "network")
-	if protectedVIDs(sections, bridge)[vid] {
-		return nil, false, fmt.Errorf("VLAN %d carries this router's own LAN and cannot be deleted", vid)
+	if err := plan.remove(vid); err != nil {
+		return nil, false, err
 	}
-	section := findVLANSection(sections, bridge, vid)
-	if section == "" {
-		return nil, false, fmt.Errorf("VLAN %d not found", vid)
-	}
-	snap, err := executor.Snapshot("network")
-	if err != nil {
-		return nil, false, fmt.Errorf("snapshot network: %w", err)
-	}
-	ops := []executor.Op{
-		{Kind: "uci_delete", Args: []string{"network." + section}},
-		{Kind: "uci_commit", Args: []string{"network"}},
-	}
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snap)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return ProbeVLANs(), true, err
-	}
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-	return ProbeVLANs(), false, nil
+	rolledBack, err := plan.commit([]string{"network"}, nil, nil)
+	return ProbeVLANs(), rolledBack, err
 }

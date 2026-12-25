@@ -135,7 +135,7 @@ type PortTemplateApply struct {
 	Ports    []string `json:"ports"`
 }
 
-func ApplyPortTemplate(req PortTemplateApply) error {
+func ApplyPortTemplate(req PortTemplateApply, from string) error {
 	templates := ListPortTemplates()
 	var tpl *PortTemplate
 	for _, t := range templates {
@@ -148,46 +148,31 @@ func ApplyPortTemplate(req PortTemplateApply) error {
 		return fmt.Errorf("template not found: %s", req.Template)
 	}
 
-	snapNetwork, err := executor.Snapshot("network")
+	plan, err := currentVLANPlan(from)
 	if err != nil {
+		return err
+	}
+	for _, port := range req.Ports {
+		if len(tpl.VLANs) > 0 {
+			plan.leave(port)
+		}
+		for _, vlan := range tpl.VLANs {
+			if err := plan.join(vlan.VID, VLANPort{Port: port, Tagged: vlan.Tagged, PVID: !vlan.Tagged}); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := plan.commit([]string{"network"}, nil, nil); err != nil {
 		return err
 	}
 
 	for _, port := range req.Ports {
-		for _, vlan := range tpl.VLANs {
-			vidStr := fmt.Sprintf("%d", vlan.VID)
-			portVal := formatVlanPort(VLANPort{Port: port, Tagged: vlan.Tagged, PVID: !vlan.Tagged})
-			// Find the bridge-vlan section for this VID
-			section := findVLANSectionByVID(vlan.VID)
-			if section != "" {
-				executor.Run(executor.Op{Kind: "uci_add_list", Args: []string{"network." + section + ".ports", portVal}})
-			} else {
-				// Create new bridge-vlan section
-				out, err := deadlineStdout(deadlineAction, "uci", "add", "network", "bridge-vlan")
-				if err == nil {
-					newSec := strings.TrimSpace(string(out))
-					executor.Apply([]executor.Op{
-						{Kind: "uci_set", Args: []string{"network." + newSec + ".device", LANBridge()}},
-						{Kind: "uci_set", Args: []string{"network." + newSec + ".vlan", vidStr}},
-						{Kind: "uci_add_list", Args: []string{"network." + newSec + ".ports", portVal}},
-					}, nil)
-				}
-			}
-		}
-
 		if tpl.SpeedMbps > 0 {
 			SetSwitchPort(SwitchPortEdit{Name: port, SpeedMbps: &tpl.SpeedMbps})
 		}
 		if tpl.AdminUp {
 			executor.Run(executor.Op{Kind: "ip_link", Args: []string{port, "up"}})
 		}
-	}
-
-	executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"network"}})
-	if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}}); err != nil {
-		_ = executor.Restore("network", snapNetwork)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return err
 	}
 	return nil
 }
