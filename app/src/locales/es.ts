@@ -334,6 +334,7 @@ export default {
     hint: "Conecta el móvil por USB con el uso compartido de datos activado, o enchufa un adaptador USB Ethernet: la interfaz aparece aquí.",
     up: "enlace",
     down: "sin enlace",
+    unplugged: "desenchufado",
     usedAs: "en {{section}}",
     use: "Usar como WAN",
     remove: "Quitar",

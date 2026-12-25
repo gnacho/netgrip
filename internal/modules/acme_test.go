@@ -2,6 +2,7 @@ package modules
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -84,7 +85,7 @@ func TestValidateAcmeDomain(t *testing.T) {
 }
 
 func TestAcmeIssueOps(t *testing.T) {
-	ops := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org", Staging: true})
+	ops := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org", Staging: true}, "")
 	want := map[string]string{
 		"acme.global.account_email":      "ops@example.org",
 		"acme.netgrip.validation_method": "webroot",
@@ -196,7 +197,7 @@ func TestAcmeIssueOpsDNS(t *testing.T) {
 		Method:      "dns",
 		DNSProvider: "dns_cloudflare",
 		Credentials: []string{`CF_Token="abc"`},
-	})
+	}, "")
 	values := map[string]string{}
 	lists := map[string][]string{}
 	for _, op := range ops {
@@ -213,14 +214,14 @@ func TestAcmeIssueOpsDNS(t *testing.T) {
 	if values["acme.netgrip.validation_method"] != "dns" || values["acme.netgrip.dns"] != "dns_cloudflare" {
 		t.Fatalf("values = %+v", values)
 	}
-	if len(lists["acme.netgrip.credentials"]) != 1 || lists["acme.netgrip.credentials"][0] != `CF_Token="abc"` {
+	if len(lists["acme.netgrip.credentials"]) != 1 || lists["acme.netgrip.credentials"][0] != `CF_Token='abc'` {
 		t.Fatalf("credentials = %+v", lists["acme.netgrip.credentials"])
 	}
 	if !hasOpArg(ops, "uci_delete", "acme.netgrip.webroot") {
 		t.Fatalf("a stale webroot is left behind: %+v", ops)
 	}
 	// And the webroot path clears any stale DNS credentials.
-	web := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org"})
+	web := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "ops@example.org"}, "")
 	if !hasOpArg(web, "uci_delete", "acme.netgrip.credentials") || !hasOpArg(web, "uci_delete", "acme.netgrip.dns") {
 		t.Fatalf("webroot leaves stale dns config: %+v", web)
 	}
@@ -268,5 +269,46 @@ func TestProbeCarriesTheLog(t *testing.T) {
 	probe := ProbeACME()
 	if !probe.Installed || len(probe.Log) != 1 {
 		t.Fatalf("probe = %+v", probe)
+	}
+}
+
+// The package only reads the first acme section, and the stock config has one
+// with an example address. The email goes there or it is never used.
+func TestAcmeEmailGoesToTheSectionThePackageReads(t *testing.T) {
+	ops := acmeIssueOps(AcmeRequest{Domain: "panel.example.org", Email: "me@home.net"}, acmeAccount)
+	if !hasOpArg(ops, "uci_set", "acme.@acme[0].account_email") || hasOpArg(ops, "uci_set", "acme.global") {
+		t.Fatalf("ops = %+v", ops)
+	}
+	if got := acmeEmail("email@example.org"); got != "" {
+		t.Errorf("stock address taken for the user's: %q", got)
+	}
+	if got := acmeEmail("me@home.net"); got != "me@home.net" {
+		t.Errorf("email = %q", got)
+	}
+}
+
+// Taken from a real failed issuance: the line with the reason has no "acme".
+func TestAcmeLogKeepsTheReason(t *testing.T) {
+	lines := acmeLogLines("daemon.err hook[4172]: router.home.net: Invalid status. Verification error details: Get\n" +
+		"daemon.info dnsmasq[1]: started\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "Invalid status") {
+		t.Fatalf("lines = %#v", lines)
+	}
+}
+
+// The package evals each line: the value has to come out as it was typed.
+func TestAcmeCredentialSurvivesTheEval(t *testing.T) {
+	for in, want := range map[string]string{
+		`T=plain`:      `plain`,
+		`T="quoted"`:   `quoted`,
+		`T='quoted'`:   `quoted`,
+		`T=a$HOME&b c`: `a$HOME&b c`,
+		`T=it's`:       `it's`,
+		`T=$(id)`:      `$(id)`,
+	} {
+		out, err := exec.Command("sh", "-c", `eval printf %s "$1"`, "sh", acmeCredential(in)).Output()
+		if err != nil || string(out) != "T="+want {
+			t.Errorf("%s came out as %q (%v)", in, out, err)
+		}
 	}
 }

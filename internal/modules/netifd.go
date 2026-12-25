@@ -77,6 +77,14 @@ func staleProtoHandlers(protos []configuredProto, handlers map[string]bool, stat
 	return stale
 }
 
+// protoRegistered says whether netifd can run the protocol now. It only learns
+// one installed after it started with a network restart. When it cannot be
+// asked the answer is yes, so nobody restarts the network for nothing.
+var protoRegistered = func(proto string) bool {
+	raw, err := ubus.Call("network", "get_proto_handlers")
+	return err != nil || strings.Contains(string(raw), `"`+proto+`"`)
+}
+
 // restartNetworkIfProtoStale runs after an install batch. netifd only scans
 // /lib/netifd/proto at startup, so a handler installed since then stays
 // invisible until the daemon restarts (verified on 25.12.5 and 25.12.6:
