@@ -291,6 +291,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/mode/apply", s.requireAuth(s.handleModeApplyGet))
 	s.mux.HandleFunc("GET /api/access", s.requireAuth(s.handleAccessGet))
 	s.mux.HandleFunc("POST /api/access", s.requireAuth(s.oneApplyAtATime(s.handleAccessSet)))
+	s.mux.HandleFunc("GET /api/remote-tunnel", s.requireAuth(s.handleRemoteTunnelGet))
+	s.mux.HandleFunc("POST /api/remote-tunnel", s.requireAuth(s.handleRemoteTunnelSet))
+	s.mux.HandleFunc("DELETE /api/remote-tunnel", s.requireAuth(s.handleRemoteTunnelDelete))
+	s.mux.HandleFunc("POST /api/remote-tunnel/install", s.requireOwner(s.handleRemoteTunnelInstall))
 	s.mux.HandleFunc("GET /api/remoteaccess", s.requireAuth(s.handleRemoteGet))
 	s.mux.HandleFunc("POST /api/remoteaccess", s.requireAuth(s.oneApplyAtATime(s.handleRemoteSet)))
 	s.mux.HandleFunc("GET /api/offload", s.requireAuth(s.handleOffloadGet))
@@ -941,6 +945,11 @@ func (s *Server) requireOwner(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		if requestRole(r) != auth.RoleOwner {
 			writeError(w, http.StatusForbidden, "owner only")
+			return
+		}
+		// What gives out credentials does so at home only.
+		if isRemote(r) {
+			writeError(w, http.StatusForbidden, "not available from outside: connect at home to do this")
 			return
 		}
 		next(w, r)

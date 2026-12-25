@@ -470,6 +470,15 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(opts),
     }),
+  remoteTunnel: () => request<import("./types").RemoteTunnelProbe>("/api/remote-tunnel"),
+  setRemoteTunnel: (cfg: { enabled: boolean; server: string; port: number; token: string; url: string }) =>
+    request<import("./types").RemoteTunnelProbe>("/api/remote-tunnel", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cfg),
+    }),
+  deleteRemoteTunnel: () =>
+    request<import("./types").RemoteTunnelProbe>("/api/remote-tunnel", { method: "DELETE" }),
+  remoteTunnelInstall: () =>
+    request<{ job: InstallJob }>("/api/remote-tunnel/install", { method: "POST" }),
   processes: (signal?: AbortSignal) =>
     request<import("./types").ProcessesProbe>("/api/processes", { signal }),
   startup: (signal?: AbortSignal) =>

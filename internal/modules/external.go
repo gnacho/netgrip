@@ -11,7 +11,7 @@ import (
 type ExternalCandidate struct {
 	Host   string `json:"host"`
 	URL    string `json:"url"`
-	Source string `json:"source"` // "wireguard" or "ddns"
+	Source string `json:"source"` // "tunnel", "wireguard" or "ddns"
 }
 
 // ExternalAccess is the address a phone should use when it is not on the LAN.
@@ -91,6 +91,13 @@ func ProbeExternalAccess(port int, https bool) *ExternalAccess {
 		Candidates: []ExternalCandidate{},
 	}
 	seen := map[string]bool{}
+	// The reverse proxy is the one address that works with nothing else set
+	// up on the phone, and it has its own port.
+	if t := loadRemoteTunnel(); t.Enabled {
+		out.URL, out.Host, out.Source = t.URL, externalHost(t.URL), "tunnel"
+		seen[out.Host] = true
+		out.Candidates = append(out.Candidates, ExternalCandidate{Host: out.Host, URL: out.URL, Source: "tunnel"})
+	}
 	add := func(candidateHost, candidateSource string) {
 		candidateHost = externalHost(candidateHost)
 		if candidateHost == "" || seen[candidateHost] {
