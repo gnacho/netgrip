@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -304,5 +305,23 @@ func TestVPNOutOpenRulesExpire(t *testing.T) {
 		if strings.HasSuffix(line, " accept") && !strings.Contains(line, `oifname "wan"`) {
 			t.Errorf("accepts more than the uplink: %s", line)
 		}
+	}
+}
+
+// Without the rule, what a published server answers goes into the tunnel and
+// the port forward stops working. Seen in a VM before it was added.
+func TestVPNOutInboundRule(t *testing.T) {
+	if !strings.Contains(vpnOutInboundRules, "ct status dnat meta mark set meta mark or "+vpnOutInboundMark) {
+		t.Errorf("rules without the mark:\n%s", vpnOutInboundRules)
+	}
+	want := map[string]string{"mark": vpnOutInboundMark + "/" + vpnOutInboundMark, "lookup": "main", "priority": vpnOutPrioInbound}
+	got := map[string]string{}
+	for _, op := range vpnOutOnOps(vpnOutState{}) {
+		if key, ok := strings.CutPrefix(op.Args[0], "network."+vpnOutIface+"_inbound."); ok {
+			got[key] = op.Args[1]
+		}
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("rule = %v, want %v", got, want)
 	}
 }

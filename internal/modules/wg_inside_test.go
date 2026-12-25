@@ -20,7 +20,7 @@ func TestSyncWGInside(t *testing.T) {
 	step := func(name, want string, check func() error, wantErr bool, wantReloads int, wantFile string) {
 		t.Helper()
 		reloads = 0
-		if err := syncWGInside(want, check, reload); (err != nil) != wantErr {
+		if err := syncNftFile(wgInsideFile, want, check, reload); (err != nil) != wantErr {
 			t.Fatalf("%s: err = %v", name, err)
 		}
 		if reloads != wantReloads {

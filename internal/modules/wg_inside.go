@@ -59,13 +59,15 @@ func SyncWGInside() {
 	if !executor.ServiceEnabled("firewall") {
 		return
 	}
-	if err := syncWGInside(wgInsideWanted(), wgInsideCheck, wgInsideReload); err != nil {
+	if err := syncNftFile(wgInsideFile, wgInsideWanted(), nftFileCheck, nftFileReload); err != nil {
 		log.Printf("wireguard: access from inside: %v", err)
 	}
 }
 
-func syncWGInside(want string, check, reload func() error) error {
-	have, err := os.ReadFile(wgInsideFile)
+// syncNftFile leaves the file with the content want, or without the file when
+// it is empty, and calls reload only if something changed.
+func syncNftFile(path, want string, check, reload func() error) error {
+	have, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -73,18 +75,18 @@ func syncWGInside(want string, check, reload func() error) error {
 		return nil
 	}
 	if want == "" {
-		if err := os.Remove(wgInsideFile); err != nil {
+		if err := os.Remove(path); err != nil {
 			return err
 		}
 		return reload()
 	}
-	if err := writeFileAtomic(wgInsideFile, []byte(want)); err != nil {
+	if err := writeFileAtomic(path, []byte(want)); err != nil {
 		return err
 	}
 	// A file fw4 cannot load would leave the router without a firewall on the
 	// next reload.
 	if err := check(); err != nil {
-		if rerr := os.Remove(wgInsideFile); rerr != nil {
+		if rerr := os.Remove(path); rerr != nil {
 			return fmt.Errorf("%w (and the file could not be removed: %v)", err, rerr)
 		}
 		return err
@@ -92,13 +94,13 @@ func syncWGInside(want string, check, reload func() error) error {
 	return reload()
 }
 
-func wgInsideCheck() error {
+func nftFileCheck() error {
 	if out, err := deadlineCombined(deadlineAction, "fw4", "check"); err != nil {
 		return fmt.Errorf("fw4 check: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-func wgInsideReload() error {
+func nftFileReload() error {
 	return executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 }

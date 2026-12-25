@@ -42,6 +42,10 @@ const (
 	vpnOutPrioOut   = "1051"
 	// What goes out directly for a login page carries this mark.
 	vpnOutOpenMark = "0x4000000"
+	// What answers a connection that came in through a port forward carries
+	// this one and goes back the way it came.
+	vpnOutInboundMark = "0x8000000"
+	vpnOutPrioInbound = "1045"
 
 	// vpnOutMark is written on what the VPN switched off in the firewall, so
 	// switching the VPN off gives back that and nothing else.
@@ -402,6 +406,20 @@ func vpnOutRule(kind, network string) string {
 	return vpnOutIface + "_" + kind + "_" + strings.ReplaceAll(network, "-", "_")
 }
 
+// vpnOutInboundFile is read by fw4 every time it builds the firewall.
+var vpnOutInboundFile = "/etc/nftables.d/91-netgrip-vpnout-inbound.nft"
+
+// vpnOutInboundRules marks the connections of the port forwards. Both
+// directions, because the flow offload looks up the way back with the mark of
+// the packet that came in. A device cannot use it to go out: what it starts is
+// only redirected by rules that are off while the VPN is on.
+const vpnOutInboundRules = `# Written by NetGrip: port forwards while the outgoing VPN is on.
+chain netgrip_vpnout_inbound {
+	type filter hook prerouting priority mangle; policy accept;
+	ct status dnat meta mark set meta mark or ` + vpnOutInboundMark + `
+}
+`
+
 // vpnOutOnOps sends the local networks into the tunnel and closes the rest.
 // Running it again takes in what appeared since the last time.
 func vpnOutOnOps(s vpnOutState) []executor.Op {
@@ -415,6 +433,11 @@ func vpnOutOnOps(s vpnOutState) []executor.Op {
 	zones, networks := s.routed()
 
 	set("network."+vpnOutIface+".disabled", "0")
+	inbound := "network." + vpnOutIface + "_inbound"
+	set(inbound, "rule")
+	set(inbound+".mark", vpnOutInboundMark+"/"+vpnOutInboundMark)
+	set(inbound+".lookup", "main")
+	set(inbound+".priority", vpnOutPrioInbound)
 	families := []string{"rule"}
 	if s.ipv6() {
 		families = append(families, "rule6")
@@ -680,6 +703,9 @@ func SetVPNOutEnabled(enable bool) (*VPNOutProbe, bool, error) {
 	if !enable {
 		closeVPNOut(false)
 		rolledBack, err := applyVPNOut(vpnOutOffOps(s), nil)
+		if !rolledBack {
+			err = errors.Join(err, syncNftFile(vpnOutInboundFile, "", nftFileCheck, nftFileReload))
+		}
 		return ProbeVPNOut(), rolledBack, err
 	}
 	if !s.configured() {
@@ -693,11 +719,19 @@ func SetVPNOutEnabled(enable bool) (*VPNOutProbe, bool, error) {
 			return ProbeVPNOut(), false, fmt.Errorf("install the WireGuard packages: %w", err)
 		}
 	}
+	// Before the rest, which reloads the firewall. On its own it does nothing.
+	loaded := func() error { return nil }
+	if err := syncNftFile(vpnOutInboundFile, vpnOutInboundRules, nftFileCheck, loaded); err != nil {
+		return ProbeVPNOut(), false, err
+	}
 	check := waitVPNOut
 	if s.enabled() {
 		check = nil // closing a gap, the tunnel may be down right now
 	}
 	rolledBack, err := applyVPNOut(vpnOutOnOps(s), check)
+	if rolledBack && !s.enabled() {
+		err = errors.Join(err, syncNftFile(vpnOutInboundFile, "", nftFileCheck, nftFileReload))
+	}
 	return ProbeVPNOut(), rolledBack, err
 }
 
