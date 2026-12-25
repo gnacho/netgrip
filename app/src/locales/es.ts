@@ -3259,6 +3259,7 @@ export default {
     failed: "No se pudo aplicar la actualización.",
     auto: "Actualización automática",
     autoHint: "Comprueba versiones nuevas y se actualiza solo, de madrugada.",
+    packaged: "Instalado desde el repositorio de OpenWrt: se actualiza con el resto de tus paquetes.",
     interval: "Cada",
     daily: "diaria",
     weekly: "semanal",

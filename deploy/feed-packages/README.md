@@ -98,6 +98,15 @@ byte, because the same name in two trees is how two different services end up
 shipping. Both live in `deploy/openwrt/feed_package_test.go`, so `go test
 ./deploy/...` covers them.
 
+Two differences are on purpose, because a package from the official feed belongs
+to the package manager:
+
+- The Makefile sets `modules.packager=openwrt`. With it the panel does not check
+  GitHub for updates, does not replace its own binary and does not rewrite the
+  scripts installed next to it.
+- `netgrip-heal-register` is not shipped. It reinstalls our own `.apk` after an
+  attended sysupgrade, which keeps official packages by itself.
+
 ## Things that bit, so they do not bite again
 
 - **`@GITHUB` does not resolve in a plain SDK.** Without a mirror entry the

@@ -25,12 +25,8 @@ PKG_SOURCE_URL:=https://codeload.github.com/gnacho/netgrip/tar.gz/v$(PKG_VERSION
 PKG_HASH:=889928e682755e31cd2078f485bb4b88bc27d822d4c529f0f001592678baf5db
 PKG_BUILD_DIR:=$(BUILD_DIR)/netgrip-$(PKG_VERSION)
 
-# Generado con deploy/pack-frontend.sh y publicado como asset de la release.
-# El hash es el del asset publicado, no el de un build local: el packer es
-# determinista (dos ejecuciones dan bytes idénticos, verificado) pero el
-# contenido depende del dist/ que se empaquete, que no va versionado. Regla:
-# subir el asset y copiar aquí el hash que imprime el packer en ese mismo
-# momento, nunca el de una compilación posterior.
+# Built by deploy/pack-frontend.sh in the upstream repo and published as a
+# release asset. This is the hash of the published asset.
 FRONTEND_TARBALL:=netgrip-frontend-$(PKG_VERSION).tar.gz
 FRONTEND_URL:=https://github.com/gnacho/netgrip/releases/download/v$(PKG_VERSION)/
 FRONTEND_HASH:=d4cc65ddcdb4646a8cbef2c1748836a8c59d60d402c528ac3b63169e262be76e
@@ -46,10 +42,11 @@ PKG_BUILD_FLAGS:=no-mips16
 GO_PKG:=github.com/gnacho/netgrip
 GO_PKG_BUILD_PKG:=github.com/gnacho/netgrip/cmd/netgrip
 GO_PKG_INSTALL_BIN_PATH:=/usr/sbin
-# Recursivo (=) a propósito: GO_ARCH y GO_ARM los define golang-package.mk,
-# que se incluye más abajo. Sin esto, en las variantes arm el binario se
-# identificaría como "arm" y no como armv5/armv6/armv7.
-GO_PKG_LDFLAGS_X=main.version=$(PKG_VERSION) github.com/gnacho/netgrip/internal/modules.releaseArch=$(if $(filter arm,$(GO_ARCH)),armv$(GO_ARM),$(GO_ARCH))
+# Recursive (=) on purpose: GO_ARCH and GO_ARM come from golang-package.mk,
+# included below. packager turns the panel's own updater off.
+GO_PKG_LDFLAGS_X=main.version=$(PKG_VERSION) \
+	github.com/gnacho/netgrip/internal/modules.releaseArch=$(if $(filter arm,$(GO_ARCH)),armv$(GO_ARM),$(GO_ARCH)) \
+	github.com/gnacho/netgrip/internal/modules.packager=openwrt
 
 include $(INCLUDE_DIR)/package.mk
 # In openwrt/packages this file lives at net/netgrip/Makefile, so
@@ -96,7 +93,6 @@ define Package/netgrip/install
 
 	$(INSTALL_DIR) $(1)/usr/libexec
 	$(INSTALL_BIN) ./files/netgrip-restore-rules $(1)/usr/libexec/netgrip-restore-rules
-	$(INSTALL_BIN) ./files/netgrip-heal-register $(1)/usr/libexec/netgrip-heal-register
 
 	# The panel does not only serve pages: it starts services the router
 	# would not have otherwise, and the code takes these two files for

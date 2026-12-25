@@ -191,7 +191,7 @@ func scheduledSelfUpdateTick(version string) {
 			log.Printf("netgrip: scheduled self-update recovered: %v", r)
 		}
 	}()
-	if version == "" || version == "dev" {
+	if version == "" || version == "dev" || packager != "" {
 		return
 	}
 	cfg := ReadSelfUpdateConfig()

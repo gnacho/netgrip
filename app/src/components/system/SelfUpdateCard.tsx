@@ -68,7 +68,7 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
 
   return (
     <Card index={index} title={t("selfupdate.title")} icon={Sparkles}
-      action={check && (check.check_error
+      action={check && !check.packager && (check.check_error
         ? <Pill tone="danger">{t("selfupdate.checkFailed")}</Pill>
         : pending
           ? <Pill tone="warn">{t("selfupdate.available")}</Pill>
@@ -93,9 +93,9 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
             {pending && (
               <Button size="sm" onClick={() => setDialogOpen(true)}>{t("selfupdate.update")}</Button>
             )}
-            <Button size="sm" variant="secondary" loading={checking} onClick={recheck}>
+            {!check.packager && <Button size="sm" variant="secondary" loading={checking} onClick={recheck}>
               {t("selfupdate.checkNow")}
-            </Button>
+            </Button>}
             {checkedAt > 0 && !checking && (
               <span className="text-small text-muted" aria-live="polite">
                 {t("selfupdate.checkedAt", { time: new Date(checkedAt).toLocaleTimeString() })}
@@ -103,12 +103,16 @@ export function SelfUpdateCard({ index = 2 }: { index?: number }) {
             )}
           </span>
 
+          {check.packager && (
+            <span className="text-small text-muted">{t("selfupdate.packaged")}</span>
+          )}
+
           {check.check_error && (
             <span className="text-small text-danger">{t("selfupdate.checkFailedHint")}</span>
           )}
 
           {/* Actualización automática, en la misma línea (#639) */}
-          {cfg && (
+          {cfg && !check.packager && (
             <span className="ml-auto inline-flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="inline-flex items-center gap-1.5">
                 <span className="text-small">{t("selfupdate.auto")}</span>

@@ -65,6 +65,9 @@ func isPackagedLegacyHelper(name string, content []byte) bool {
 // start, so a device that only ever receives manually copied binaries or
 // self-updates its binary still runs the current scripts.
 func SyncHelperScriptsAtBoot(currentVersion string) {
+	if packager != "" {
+		return
+	}
 	if _, err := os.Stat(openwrtReleasePath); err != nil {
 		return
 	}

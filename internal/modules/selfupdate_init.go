@@ -56,6 +56,9 @@ func canonicalInitScript() ([]byte, error) {
 // and its UCI https toggle would stay a no-op (#544). Same safety rules as
 // the self-update path: customized scripts are never touched.
 func SyncInitScriptAtBoot(currentVersion string) {
+	if packager != "" {
+		return
+	}
 	if _, err := os.Stat(openwrtReleasePath); err != nil {
 		return
 	}

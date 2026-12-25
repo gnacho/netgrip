@@ -4,6 +4,16 @@ Everything is prepared here; the push has to come from the maintainer's own
 account, because the feed closes PRs opened by agents and asks for LLM usage to
 be disclosed.
 
+## Before sending
+
+- Wait for the first release after 0.92.3. That version takes the LAN down when
+  the first VLAN is created (#1539), and it does not know `modules.packager`,
+  so it would still update itself from GitHub.
+- Point the Makefile at it and run `check-hashes.sh`.
+- Build it, install it in a 25.12 VM or router and use it. Their AI policy wants
+  to know where and how it was tested, and only real tests count.
+- Read the Makefile and the scripts until you can explain every line in review.
+
 ## Steps
 
 1. Fork `openwrt/packages` and clone the fork.
@@ -14,7 +24,7 @@ be disclosed.
    ```
 
    Only the `netgrip/` directory travels, and it has to travel whole: the
-   `Makefile` **and** `files/` (procd init, restore-rules, heal-register).
+   `Makefile` **and** `files/` (init scripts, restore-rules, default config).
    `README.md` and `check-hashes.sh` are ours and stay here.
 
 3. Check syntax and dependencies the feed way:
@@ -44,12 +54,16 @@ be disclosed.
    package sits at `net/netgrip/`. Our copy uses the absolute feed path, which
    works in both layouts.
 
-4. Branch and commit, one commit, no attribution trailers:
+   In the copy, change the golang include to
+   `include ../../lang/golang/golang-package.mk`, the form the feed uses.
+
+4. Branch and commit, one commit. `-s` adds your `Signed-off-by`, which is
+   required, with your real name. No trailer may name a tool:
 
    ```sh
    git checkout -b netgrip
    git add net/netgrip
-   git commit -m "netgrip: add package"
+   git commit -s -m "netgrip: add package"
    ```
 
 5. Open the PR against `openwrt/packages` master and fill their template. State
@@ -59,15 +73,17 @@ be disclosed.
 
 ## Disclosure
 
-Their contributing guide asks for LLM usage to be declared. The honest
-disclosure here, since it will be asked:
+Their AI policy asks for LLM usage to be declared: tick the box in the template
+and say in the description what it was used for. Review comments have to be
+written by you, not by an assistant. The honest disclosure here:
 
 - The package Makefile, the frontend packer and the hash checker were written
   with an AI assistant, reviewed line by line against adguardhome's Makefile,
   and verified by a real build in the official 25.12.7 SDK for
   qualcommax/ipq807x (`make package/netgrip/compile`, rc=0, binary run under
   qemu-aarch64).
-- The Go code being packaged is the maintainer's own project.
+- The packaged program is the maintainer's own project, and it is also developed
+  with AI assistance. Say so: their policy forbids understating it.
 
 ## What the reviewer will look at
 
