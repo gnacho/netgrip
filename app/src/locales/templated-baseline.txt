@@ -102,7 +102,7 @@ diagnostics.ntp
 diagnostics.wan
 diagnostics.wifi_country
 
-# diagnostics.reason.${}  (18)
+# diagnostics.reason.${}  (19)
 diagnostics.reason.country_blocked
 diagnostics.reason.country_missing
 diagnostics.reason.country_set
@@ -116,6 +116,7 @@ diagnostics.reason.gateway_replies
 diagnostics.reason.gateway_silent
 diagnostics.reason.internet_fail
 diagnostics.reason.internet_ok
+diagnostics.reason.internet_portal
 diagnostics.reason.ntp_fail
 diagnostics.reason.ntp_ok
 diagnostics.reason.wan_down

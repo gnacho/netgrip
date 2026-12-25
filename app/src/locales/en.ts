@@ -3082,6 +3082,7 @@ export default {
     selfTestTitle: "Self-test",
     reason: {
       internet_ok: "{{addr}} answers in {{ms}} ms.",
+      internet_portal: "This network asks for a login first. Open any web page to see it.",
       internet_fail: "No public server answers.",
       gateway_none: "There is no gateway.",
       gateway_replies: "{{addr}} replies. The fault is further away.",

@@ -3,8 +3,10 @@ package modules
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"net"
+	"net/http"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -642,7 +644,79 @@ func targetAnswers(addr string) bool {
 	return true
 }
 
-func internetCheckFor(addr string, took time.Duration, ok bool) SelfTestCheck {
+// portalProbes are plain HTTP addresses with a known answer. A login page (a
+// hotel, an airport) accepts connections to any address, so opening one proves
+// nothing there: only the content does.
+var portalProbes = []portalProbe{
+	{"http://cp.cloudflare.com/generate_204", http.StatusNoContent, ""},
+	{"http://detectportal.firefox.com/success.txt", http.StatusOK, "success"},
+}
+
+type portalProbe struct {
+	url    string
+	status int
+	body   string
+}
+
+type portalAnswer int
+
+const (
+	portalUnknown  portalAnswer = iota // no answer: it proves nothing
+	portalExpected                     // the real server answered
+	portalOther                        // somebody else answered in its place
+)
+
+// portalClient does not follow redirects, since the redirect is the evidence,
+// and ignores any proxy in the environment.
+var portalClient = &http.Client{
+	Timeout:       5 * time.Second,
+	Transport:     &http.Transport{DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func askPortalProbe(p portalProbe) portalAnswer {
+	resp, err := portalClient.Get(p.url)
+	if err != nil {
+		return portalUnknown
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if err != nil {
+		return portalUnknown
+	}
+	if resp.StatusCode == p.status && strings.TrimSpace(string(body)) == p.body {
+		return portalExpected
+	}
+	// A fault of the server itself is not a login page.
+	if resp.StatusCode >= 500 && resp.StatusCode != http.StatusNetworkAuthenticationRequired {
+		return portalUnknown
+	}
+	return portalOther
+}
+
+// behindPortal is true when somebody else answers for the known servers. One
+// right answer rules it out: a DNS filter may block one of the names.
+func behindPortal(probes []portalProbe, ask func(portalProbe) portalAnswer) bool {
+	answers := make(chan portalAnswer, len(probes))
+	for _, p := range probes {
+		go func() { answers <- ask(p) }()
+	}
+	other := false
+	for range probes {
+		switch <-answers {
+		case portalExpected:
+			return false
+		case portalOther:
+			other = true
+		}
+	}
+	return other
+}
+
+func internetCheckFor(addr string, took time.Duration, ok, portal bool) SelfTestCheck {
+	if portal {
+		return SelfTestCheck{Key: "internet", Reason: "internet_portal", Detail: "this network asks for a login first"}
+	}
 	if !ok {
 		return SelfTestCheck{Key: "internet", Reason: "internet_fail", Detail: "no public server answers"}
 	}
@@ -714,7 +788,10 @@ func RunSelfTest() *SelfTestResult {
 		ntpDetail, ntpReason = "no time daemon is running", "ntp_fail"
 	}
 
-	internet := internetCheckFor(probeInternet(internetTargets, targetAnswers))
+	portal := make(chan bool, 1)
+	go func() { portal <- behindPortal(portalProbes, askPortalProbe) }()
+	addr, took, reached := probeInternet(internetTargets, targetAnswers)
+	internet := internetCheckFor(addr, took, reached, <-portal)
 	res.Checks = []SelfTestCheck{internet}
 	if gateway, ok := gatewayCheckFor(gwAddr, res.Gateway, internet.OK); ok {
 		res.Checks = append(res.Checks, gateway)

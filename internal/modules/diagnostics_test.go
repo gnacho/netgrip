@@ -1,9 +1,13 @@
 package modules
 
 import (
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const busyboxPing = `PING 8.8.8.8 (8.8.8.8): 56 data bytes
@@ -270,11 +274,53 @@ func TestGatewayCheckFor(t *testing.T) {
 func TestProbeInternet(t *testing.T) {
 	targets := []string{"a", "b", "c"}
 	addr, took, ok := probeInternet(targets, func(s string) bool { return s == "b" })
-	if c := internetCheckFor(addr, took, ok); !c.OK || c.Params["addr"] != "b" || c.Params["ms"] == "0" {
+	if c := internetCheckFor(addr, took, ok, false); !c.OK || c.Params["addr"] != "b" || c.Params["ms"] == "0" {
 		t.Errorf("one answer is enough: %+v", c)
 	}
 	addr, took, ok = probeInternet(targets, func(string) bool { return false })
-	if c := internetCheckFor(addr, took, ok); c.OK || c.Info || c.Reason != "internet_fail" {
+	if c := internetCheckFor(addr, took, ok, false); c.OK || c.Info || c.Reason != "internet_fail" {
 		t.Errorf("no answer is a fault: %+v", c)
+	}
+}
+
+// A login page answers every connection, so the content decides.
+func TestBehindPortal(t *testing.T) {
+	reply := func(status int, body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if status == http.StatusFound {
+				w.Header().Set("Location", "http://login.example/")
+			}
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	gone := reply(http.StatusOK, "")
+	gone.Close()
+	good, redirect := reply(http.StatusOK, "success\n"), reply(http.StatusFound, "")
+	page, broken := reply(http.StatusOK, "<html>Welcome"), reply(http.StatusBadGateway, "")
+	for _, tc := range []struct {
+		name    string
+		servers []*httptest.Server
+		want    bool
+	}{
+		{"both right", []*httptest.Server{good, good}, false},
+		{"redirect", []*httptest.Server{redirect, redirect}, true},
+		{"page with 200", []*httptest.Server{page, gone}, true},
+		{"one name filtered", []*httptest.Server{page, good}, false},
+		{"server fault", []*httptest.Server{broken, gone}, false},
+		{"no answer", []*httptest.Server{gone, gone}, false},
+	} {
+		probes := []portalProbe{}
+		for _, srv := range tc.servers {
+			probes = append(probes, portalProbe{srv.URL, http.StatusOK, "success"})
+		}
+		if got := behindPortal(probes, askPortalProbe); got != tc.want {
+			t.Errorf("%s: portal = %v", tc.name, got)
+		}
+	}
+	if c := internetCheckFor("a", time.Millisecond, true, true); c.OK || c.Info || c.Reason != "internet_portal" {
+		t.Errorf("an open connection hid the login page: %+v", c)
 	}
 }

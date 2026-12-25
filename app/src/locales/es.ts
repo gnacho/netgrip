@@ -3080,6 +3080,7 @@ export default {
     selfTestTitle: "Autodiagnóstico",
     reason: {
       internet_ok: "{{addr}} responde en {{ms}} ms.",
+      internet_portal: "Esta red pide iniciar sesión antes. Abre cualquier página web para verlo.",
       internet_fail: "No responde ningún servidor público.",
       gateway_none: "No hay puerta de enlace.",
       gateway_replies: "{{addr}} responde. El fallo está más allá.",
