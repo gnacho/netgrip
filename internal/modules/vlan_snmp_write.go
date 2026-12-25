@@ -2,7 +2,10 @@ package modules
 
 import (
 	"fmt"
+	"net"
+	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,8 +17,9 @@ import (
 //
 // What is written, and nothing else:
 //
-//   - dot1qVlanStaticEgressPorts and dot1qVlanStaticUntaggedPorts of one
-//     existing VLAN (membership), and
+//   - dot1qVlanStaticEgressPorts and dot1qVlanStaticUntaggedPorts of existing
+//     VLANs (membership): the edited one, and the one a port moves from or to,
+//     because a port is untagged in one VLAN only, and
 //   - dot1qPvid per port, because an untagged port has to land somewhere.
 //
 // What is NOT written: creating or destroying a VLAN (dot1qVlanStaticRowStatus).
@@ -28,7 +32,7 @@ import (
 
 var (
 	snmpSet = func(args ...string) (string, error) {
-		out, err := deadlineOutput("snmpset", args...)
+		out, err := deadlineOutput("snmpset", append([]string{"-m", ""}, args...)...)
 		if err != nil {
 			return "", err
 		}
@@ -85,10 +89,19 @@ func snmpBase(cfg SNMPSwitchConfig) []string {
 	return []string{"-v2c", "-c", cfg.Community, "-t", "3", "-r", "1", cfg.Host}
 }
 
-// setValue runs one SET and wraps the error with the object it touched.
-func setValue(cfg SNMPSwitchConfig, oid, kind, value string) error {
-	if _, err := snmpSet(append(snmpBase(cfg), oid, kind, value)...); err != nil {
-		return fmt.Errorf("set %s: %w", oid, err)
+// setValues sends the values in one request, which the switch applies whole or
+// not at all.
+func setValues(cfg SNMPSwitchConfig, ops []snmpSetOp, prev bool) error {
+	args := snmpBase(cfg)
+	for _, op := range ops {
+		value := op.Value
+		if prev {
+			value = op.Prev
+		}
+		args = append(args, op.OID, op.Kind, value)
+	}
+	if _, err := snmpSet(args...); err != nil {
+		return fmt.Errorf("set %s: %w", ops[0].OID, err)
 	}
 	return nil
 }
@@ -103,7 +116,7 @@ func ConfirmSNMPWrites() (SNMPVLANProbe, error) {
 		return ProbeSNMPVLANs(), fmt.Errorf("no managed switch configured")
 	}
 	if !snmpSetAvailable() {
-		return ProbeSNMPVLANs(), fmt.Errorf("snmpset is not installed (net-snmp-utils)")
+		return ProbeSNMPVLANs(), fmt.Errorf("snmpset is not installed (snmp-utils)")
 	}
 	snap, reason := snmpReadSwitch(cfg)
 	if reason != "" {
@@ -113,17 +126,17 @@ func ConfirmSNMPWrites() (SNMPVLANProbe, error) {
 		return ProbeSNMPVLANs(), fmt.Errorf("the switch reports no VLANs to test against")
 	}
 	vlan := snap.VLANs[0]
-	current := hexPortList(vlanPortBits(vlan, snap.IfToBridge), snap.Octets)
-	oid := "1.3.6.1.2.1.17.7.1.4.3.1.2." + strconv.Itoa(vlan.VID)
-	if err := setValue(cfg, oid, "x", current); err != nil {
+	oid := oidVLANEgress + "." + strconv.Itoa(vlan.VID)
+	current := snap.Values[oid]
+	if err := setValues(cfg, []snmpSetOp{{OID: oid, Kind: "x", Value: current}}, false); err != nil {
 		return ProbeSNMPVLANs(), fmt.Errorf("the switch refuses writes: %w", err)
 	}
 	// Read it back: some agents accept the SET and ignore it.
-	after, err := snmpWalk(append(snmpBase(cfg), oid)...)
+	after, err := snmpWalk(append(append([]string{"-Ox"}, snmpBase(cfg)...), oid)...)
 	if err != nil {
 		return ProbeSNMPVLANs(), fmt.Errorf("the switch accepted the write but did not answer the read back")
 	}
-	if got := firstHexValue(after); got != "" && normHex(got) != normHex(current) {
+	if got := firstHexValue(joinSNMPLines(after)); got != "" && normHex(got) != normHex(current) {
 		return ProbeSNMPVLANs(), fmt.Errorf("the switch accepted the write but kept another value: writes are not honoured")
 	}
 	snmpMarkConfirmed(cfg.Host)
@@ -217,7 +230,10 @@ func PlanSNMPMembership(vid int, untagged, tagged []string) ([]SNMPSetPlan, erro
 	if cur == nil {
 		return nil, fmt.Errorf("VLAN %d does not exist on the switch (the panel does not create VLANs over SNMP)", vid)
 	}
-	ops, err := planSNMPMembership(*cur, untagged, tagged, snap.vlan(1), snap)
+	ops, err := planSNMPMembership(*cur, untagged, tagged, snap)
+	if err == nil {
+		err = guardRouterPort(cfg, snap, ops)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -228,13 +244,15 @@ func PlanSNMPMembership(vid int, untagged, tagged []string) ([]SNMPSetPlan, erro
 	return out, nil
 }
 
-// snmpSetOp is one SET with the value that was there before, for rollback.
+// snmpSetOp is one value with the one that was there before, for rollback.
 type snmpSetOp struct {
-	OID     string
-	Kind    string
-	Value   string
-	Prev    string
-	HasPrev bool
+	OID   string
+	Kind  string
+	Value string
+	Prev  string
+	// VID is the VLAN of a port list, 0 for a PVID. The two lists of a VLAN go
+	// in the same request: apart, a switch can refuse the state in between.
+	VID int
 }
 
 // planSNMPMembership builds the SETs for a target membership. Pure, so the
@@ -242,137 +260,188 @@ type snmpSetOp struct {
 //
 // Rules:
 //   - the target untagged and tagged sets must be disjoint and use known ports;
-//   - a port that becomes untagged gets PVID = vid;
-//   - a port that stops being untagged is sent back to the default VLAN (PVID
-//     1) and put back into VLAN 1 as untagged, because leaving a port with a
-//     PVID that has no egress on it is how a port ends up dropping frames;
+//   - a port that becomes untagged gets PVID = vid and leaves the VLAN it was
+//     untagged in: staying in both, it would keep receiving the old network's
+//     broadcasts;
+//   - a port that stops being untagged goes back to the default VLAN, untagged
+//     and with PVID 1, because a port with no untagged VLAN drops frames;
 //   - VLAN 1 itself cannot lose untagged ports this way: the default has to
 //     keep them.
-func planSNMPMembership(cur SNMPVLAN, wantUntagged, wantTagged []string, vlan1 *SNMPVLAN, snap snmpSnapshot) ([]snmpSetOp, error) {
-	known := func(name string) bool { _, ok := snap.IfToBridge[name]; return ok }
+func planSNMPMembership(cur SNMPVLAN, wantUntagged, wantTagged []string, snap snmpSnapshot) ([]snmpSetOp, error) {
 	for _, name := range append(append([]string{}, wantUntagged...), wantTagged...) {
-		if !known(name) {
+		if _, ok := snap.IfToBridge[name]; !ok {
 			return nil, fmt.Errorf("port %q does not exist on the switch", name)
 		}
 	}
-	untagged := map[string]bool{}
+	untagged, tagged, before := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, name := range wantUntagged {
 		if untagged[name] {
 			return nil, fmt.Errorf("port %q is listed twice as untagged", name)
 		}
 		untagged[name] = true
 	}
-	tagged := map[string]bool{}
 	for _, name := range wantTagged {
 		if untagged[name] {
 			return nil, fmt.Errorf("port %q cannot be tagged and untagged in the same VLAN", name)
 		}
 		tagged[name] = true
 	}
-
-	bitUntagged := func() map[int]bool {
-		bits := map[int]bool{}
-		for name := range untagged {
-			bits[snap.IfToBridge[name]] = true
+	var added, removed []string
+	for _, name := range cur.Untagged {
+		before[name] = true
+		if !untagged[name] {
+			removed = append(removed, name)
 		}
-		return bits
 	}
-	bitsAll := map[int]bool{}
 	for name := range untagged {
-		bitsAll[snap.IfToBridge[name]] = true
-	}
-	for name := range tagged {
-		bitsAll[snap.IfToBridge[name]] = true
-	}
-
-	oldEgress := hexPortList(vlanPortBits(cur, snap.IfToBridge), snap.Octets)
-	oldUntagged := hexPortList(untaggedBits(cur, snap.IfToBridge), snap.Octets)
-	newEgress := hexPortList(bitsAll, snap.Octets)
-	newUntagged := hexPortList(bitUntagged(), snap.Octets)
-
-	ops := []snmpSetOp{}
-	if newEgress != oldEgress {
-		ops = append(ops, snmpSetOp{
-			OID:  "1.3.6.1.2.1.17.7.1.4.3.1.2." + strconv.Itoa(cur.VID),
-			Kind: "x", Value: newEgress, Prev: oldEgress, HasPrev: true,
-		})
-	}
-	if newUntagged != oldUntagged {
-		ops = append(ops, snmpSetOp{
-			OID:  "1.3.6.1.2.1.17.7.1.4.3.1.4." + strconv.Itoa(cur.VID),
-			Kind: "x", Value: newUntagged, Prev: oldUntagged, HasPrev: true,
-		})
-	}
-
-	// PVID for ports that become untagged here.
-	added := []string{}
-	for name := range untagged {
-		wasUntagged := false
-		for _, old := range cur.Untagged {
-			if old == name {
-				wasUntagged = true
-				break
-			}
-		}
-		if !wasUntagged {
+		if !before[name] {
 			added = append(added, name)
 		}
 	}
 	sort.Strings(added)
-	for _, name := range added {
-		bp := snap.IfToBridge[name]
-		prev, knownPVID := snap.PVIDs[name]
-		op := snmpSetOp{
-			OID:  "1.3.6.1.2.1.17.7.1.4.5.1.1." + strconv.Itoa(bp),
-			Kind: "i", Value: strconv.Itoa(cur.VID),
+	sort.Strings(removed)
+
+	// lists is the change of one VLAN's two port lists, if there is any.
+	lists := func(v SNMPVLAN, untagged, tagged []string) []snmpSetOp {
+		target := SNMPVLAN{VID: v.VID, Untagged: untagged, Tagged: tagged}
+		var ops []snmpSetOp
+		for _, l := range []struct {
+			base string
+			bits map[int]bool
+		}{
+			{oidVLANEgress, vlanPortBits(target, snap.IfToBridge)},
+			{oidVLANUntagged, untaggedBits(target, snap.IfToBridge)},
+		} {
+			oid := l.base + "." + strconv.Itoa(v.VID)
+			prev, value := snap.Values[oid], hexPortList(l.bits, snap.Octets)
+			if normHex(prev) != normHex(value) {
+				ops = append(ops, snmpSetOp{OID: oid, Kind: "x", Value: value, Prev: prev, VID: v.VID})
+			}
 		}
-		if knownPVID {
-			op.Prev, op.HasPrev = strconv.Itoa(prev), true
+		return ops
+	}
+	pvid := func(names []string, vid int) (ops []snmpSetOp) {
+		for _, name := range names {
+			oid := oidPortPVID + "." + strconv.Itoa(snap.IfToBridge[name])
+			if prev := snap.Values[oid]; prev != strconv.Itoa(vid) {
+				// The PVID is an Unsigned32: some switches refuse an INTEGER.
+				ops = append(ops, snmpSetOp{OID: oid, Kind: "u", Value: strconv.Itoa(vid), Prev: prev})
+			}
 		}
-		ops = append(ops, op)
+		return ops
+	}
+	without := func(list []string, drop []string) []string {
+		return slices.DeleteFunc(slices.Clone(list), func(n string) bool { return slices.Contains(drop, n) })
 	}
 
-	// Ports that stop being untagged go back to the default VLAN.
-	removed := []string{}
-	for _, name := range cur.Untagged {
-		if !untagged[name] && !tagged[name] {
-			removed = append(removed, name)
-		}
-	}
-	sort.Strings(removed)
+	// A port is never left out of both VLANs: it joins one before it leaves the
+	// other.
+	ops := []snmpSetOp{}
 	if len(removed) > 0 {
 		if cur.VID == 1 {
 			return nil, fmt.Errorf("the default VLAN cannot lose its untagged ports from here: move them to another VLAN first")
 		}
+		vlan1 := snap.vlan(1)
 		if vlan1 == nil {
 			return nil, fmt.Errorf("VLAN 1 is not present, so there is nowhere safe to send %s", strings.Join(removed, ", "))
 		}
-		v1Egress := vlanPortBits(*vlan1, snap.IfToBridge)
-		v1Untagged := untaggedBits(*vlan1, snap.IfToBridge)
-		for _, name := range removed {
-			bp := snap.IfToBridge[name]
-			if !v1Egress[bp] || !v1Untagged[bp] {
-				return nil, fmt.Errorf("port %s is not untagged in VLAN 1; add it there before taking it out of VLAN %d", name, cur.VID)
-			}
-		}
-		for _, name := range removed {
-			bp := snap.IfToBridge[name]
-			prev, knownPVID := snap.PVIDs[name]
-			op := snmpSetOp{
-				OID:  "1.3.6.1.2.1.17.7.1.4.5.1.1." + strconv.Itoa(bp),
-				Kind: "i", Value: "1",
-			}
-			if knownPVID {
-				op.Prev, op.HasPrev = strconv.Itoa(prev), true
-			}
-			ops = append(ops, op)
-		}
+		back := append(without(vlan1.Untagged, removed), removed...)
+		ops = append(ops, lists(*vlan1, back, without(vlan1.Tagged, removed))...)
 	}
-
+	ops = append(ops, lists(cur, wantUntagged, wantTagged)...)
+	ops = append(ops, pvid(added, cur.VID)...)
+	ops = append(ops, pvid(removed, 1)...)
+	for _, v := range snap.VLANs {
+		if v.VID == cur.VID || !slices.ContainsFunc(v.Untagged, func(n string) bool { return slices.Contains(added, n) }) {
+			continue
+		}
+		moved := lists(v, without(v.Untagged, added), v.Tagged)
+		// Joining VLAN 1 for one port and leaving it for another is one change
+		// of the same lists.
+		if v.VID == 1 && len(removed) > 0 {
+			back := append(without(v.Untagged, append(slices.Clone(added), removed...)), removed...)
+			moved = lists(v, back, without(v.Tagged, removed))
+			for i := range moved {
+				if k := slices.IndexFunc(ops, func(op snmpSetOp) bool { return op.OID == moved[i].OID }); k >= 0 {
+					moved[i].Prev = ops[k].Value
+				}
+			}
+		}
+		ops = append(ops, moved...)
+	}
 	if len(ops) == 0 {
 		return nil, fmt.Errorf("nothing to change")
 	}
 	return ops, nil
+}
+
+// snmpRouterMAC is the address this router talks to the switch with,
+// replaceable in tests.
+var snmpRouterMAC = func(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	out, err := deadlineOutput("ip", "route", "get", host)
+	if err != nil {
+		return ""
+	}
+	fields := strings.Fields(string(out))
+	i := slices.Index(fields, "dev")
+	if i < 0 || i+1 >= len(fields) {
+		return ""
+	}
+	mac, _ := os.ReadFile("/sys/class/net/" + fields[i+1] + "/address")
+	return strings.TrimSpace(string(mac))
+}
+
+// snmpRouterPort is the switch port this router is behind, from the switch's
+// own address table. Empty when it does not say.
+func snmpRouterPort(cfg SNMPSwitchConfig, snap snmpSnapshot) string {
+	hw, err := net.ParseMAC(snmpRouterMAC(cfg.Host))
+	if err != nil {
+		return ""
+	}
+	index := ""
+	for _, b := range hw {
+		index += "." + strconv.Itoa(int(b))
+	}
+	// dot1dTpFdbPort, and dot1qTpFdbPort for the switches that only fill the
+	// table split by VLAN.
+	oids := []string{"1.3.6.1.2.1.17.4.3.1.2" + index}
+	for _, v := range snap.VLANs[:min(len(snap.VLANs), 16)] {
+		oids = append(oids, "1.3.6.1.2.1.17.7.1.2.2.1.2."+strconv.Itoa(v.VID)+index)
+	}
+	for _, oid := range oids {
+		out, err := snmpWalk(append(snmpBase(cfg), oid)...)
+		if err != nil {
+			continue
+		}
+		if bp, err := strconv.Atoi(firstHexValue(out)); err == nil && snap.BridgeToIf[bp] != "" {
+			return snap.BridgeToIf[bp]
+		}
+	}
+	return ""
+}
+
+// guardRouterPort refuses a plan that changes the port this router is behind.
+// The switch would stop answering, and the rollback goes over the same port.
+func guardRouterPort(cfg SNMPSwitchConfig, snap snmpSnapshot, ops []snmpSetOp) error {
+	port := snmpRouterPort(cfg, snap)
+	if port == "" {
+		return nil
+	}
+	bp := snap.IfToBridge[port]
+	has := func(list string) bool { return slices.Contains(portList(list, snap.BridgeToIf), port) }
+	for _, op := range ops {
+		cut := op.OID == oidPortPVID+"."+strconv.Itoa(bp)
+		if strings.HasPrefix(op.OID, oidVLANUntagged+".") {
+			cut = has(op.Prev) && !has(op.Value)
+		}
+		if cut {
+			return fmt.Errorf("%s is the port this router reaches the switch through: changing it would cut the connection, and the change could not be undone from here", port)
+		}
+	}
+	return nil
 }
 
 // SetSNMPVLANMembership applies a membership change to one existing VLAN,
@@ -386,7 +455,7 @@ func SetSNMPVLANMembership(vid int, untagged, tagged []string) (SNMPVLANProbe, e
 		return ProbeSNMPVLANs(), fmt.Errorf("writes are not confirmed for this switch yet")
 	}
 	if !snmpSetAvailable() {
-		return ProbeSNMPVLANs(), fmt.Errorf("snmpset is not installed (net-snmp-utils)")
+		return ProbeSNMPVLANs(), fmt.Errorf("snmpset is not installed (snmp-utils)")
 	}
 	snap, reason := snmpReadSwitch(cfg)
 	if reason != "" {
@@ -396,53 +465,58 @@ func SetSNMPVLANMembership(vid int, untagged, tagged []string) (SNMPVLANProbe, e
 	if cur == nil {
 		return ProbeSNMPVLANs(), fmt.Errorf("VLAN %d does not exist on the switch (the panel does not create VLANs over SNMP)", vid)
 	}
-	ops, err := planSNMPMembership(*cur, untagged, tagged, snap.vlan(1), snap)
+	ops, err := planSNMPMembership(*cur, untagged, tagged, snap)
+	if err == nil {
+		err = guardRouterPort(cfg, snap, ops)
+	}
 	if err != nil {
 		return ProbeSNMPVLANs(), err
 	}
 
-	applied := []snmpSetOp{}
-	rollback := func() {
+	applied := [][]snmpSetOp{}
+	// undo puts the previous values back, last change first, and says how it
+	// went.
+	undo := func() string {
+		failed := false
 		for i := len(applied) - 1; i >= 0; i-- {
-			op := applied[i]
-			if !op.HasPrev {
-				continue
-			}
-			_ = setValue(cfg, op.OID, op.Kind, op.Prev)
+			failed = setValues(cfg, applied[i], true) != nil || failed
 		}
+		if failed {
+			return "and it did not take the previous values back: check it by hand"
+		}
+		return "previous values restored"
 	}
-	for _, op := range ops {
-		if err := setValue(cfg, op.OID, op.Kind, op.Value); err != nil {
-			rollback()
-			return ProbeSNMPVLANs(), err
+	// undone reads the switch after the undo, not before it.
+	undone := func(err error) (SNMPVLANProbe, error) { return ProbeSNMPVLANs(), err }
+	for len(ops) > 0 {
+		n := 1
+		for n < len(ops) && ops[n].VID != 0 && ops[n].VID == ops[0].VID {
+			n++
 		}
-		applied = append(applied, op)
+		if err := setValues(cfg, ops[:n], false); err != nil {
+			return undone(fmt.Errorf("the switch refused the change, %s: %w", undo(), err))
+		}
+		applied = append(applied, ops[:n])
+		ops = ops[n:]
 	}
 
-	// Read back: same membership and same PVIDs, or put it all back.
+	// Read back: every value is there, or put it all back.
 	verify, reason := snmpReadSwitch(cfg)
 	if reason != "" {
-		rollback()
-		return ProbeSNMPVLANs(), fmt.Errorf("the switch did not answer the verification read; previous values restored")
+		return undone(fmt.Errorf("the switch did not answer the verification read, %s", undo()))
 	}
-	after := verify.vlan(vid)
-	if after == nil || !sameNames(after.Untagged, untagged) || !sameNames(after.Tagged, tagged) {
-		rollback()
-		return ProbeSNMPVLANs(), fmt.Errorf("the switch did not keep the change; previous values restored")
+	want := map[string]string{}
+	for _, group := range applied {
+		for _, op := range group {
+			want[op.OID] = op.Value
+		}
 	}
-	probe := ProbeSNMPVLANs()
-	return probe, nil
-}
-
-// taggedOnly is the VLAN's tagged ports. parseSNMPVLANs already computes the
-// set as egress minus untagged, so this is a copy, sorted for comparison.
-func taggedOnly(v *SNMPVLAN) []string {
-	if v == nil {
-		return nil
+	for oid, value := range want {
+		if normHex(verify.Values[oid]) != normHex(value) {
+			return undone(fmt.Errorf("the switch did not keep the change, %s", undo()))
+		}
 	}
-	out := append([]string{}, v.Tagged...)
-	sort.Strings(out)
-	return out
+	return ProbeSNMPVLANs(), nil
 }
 
 func sameNames(got, want []string) bool {

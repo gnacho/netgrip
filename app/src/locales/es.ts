@@ -2466,6 +2466,7 @@ export default {
       preview: "Ver cambios",
       previewHint: "Estos son los SET exactos que se enviarian; no se ha escrito nada.",
       noChanges: "No hay nada que cambiar.",
+      before: "antes {{value}}",
     },
     tabsAria: "Secciones de Puertos y VLANs",
     vlanMode: {

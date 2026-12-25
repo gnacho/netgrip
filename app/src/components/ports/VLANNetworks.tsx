@@ -633,7 +633,7 @@ function SNMPSwitchCard() {
                             {plan.map((op) => (
                               <li key={op.oid} className="break-all">
                                 {op.oid} = {op.value}
-                                {op.prev ? ` (antes ${op.prev})` : ""}
+                                {op.prev ? ` (${t("ports.snmp.before", { value: op.prev })})` : ""}
                               </li>
                             ))}
                           </ul>
