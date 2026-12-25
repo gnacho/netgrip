@@ -24,26 +24,44 @@ func (s *Server) fleetClaimThrottled(w http.ResponseWriter, addr string) bool {
 	}
 	seconds := int(wait.Seconds()) + 1
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	writeError(w, http.StatusTooManyRequests, fmt.Sprintf("too many attempts, try again in %d seconds", seconds))
+	writeProblem(w, http.StatusTooManyRequests,
+		fmt.Sprintf("too many attempts, try again in %d seconds", seconds), modules.FleetHandoverThrottled)
 	return true
 }
 
+// fleetClaimProblems gives each refusal its status and its stable code, so a
+// client never has to match on the text (#1498). The first match wins:
+// ErrFleetSuperseded is also an ErrFleetAlreadyManager.
+var fleetClaimProblems = []struct {
+	err     error
+	status  int
+	problem string
+}{
+	{modules.ErrFleetClaimInvalid, http.StatusForbidden, modules.FleetHandoverCodeRejected},
+	{modules.ErrFleetSuperseded, http.StatusConflict, "superseded"},
+	{modules.ErrFleetAlreadyManager, http.StatusConflict, "already_manager"},
+	{modules.ErrFleetClaimNeedsHandover, http.StatusConflict, "needs_handover"},
+	{modules.ErrFleetHandoverBusy, http.StatusConflict, "handover_busy"},
+	{modules.ErrFleetManagerReachable, http.StatusConflict, "manager_reachable"},
+	{modules.ErrFleetNoManager, http.StatusConflict, "no_manager"},
+	{modules.ErrFleetIsManager, http.StatusConflict, "active_manager"},
+	{modules.ErrFleetTakeoverConfirm, http.StatusBadRequest, "confirm_mismatch"},
+}
+
 func writeFleetClaimError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, modules.ErrFleetClaimInvalid):
-		writeError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, modules.ErrFleetAlreadyManager),
-		errors.Is(err, modules.ErrFleetClaimNeedsHandover),
-		errors.Is(err, modules.ErrFleetHandoverBusy),
-		errors.Is(err, modules.ErrFleetManagerReachable),
-		errors.Is(err, modules.ErrFleetNoManager),
-		errors.Is(err, modules.ErrFleetIsManager):
-		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, modules.ErrFleetTakeoverConfirm):
-		writeError(w, http.StatusBadRequest, err.Error())
-	default:
-		writeError(w, http.StatusInternalServerError, err.Error())
+	for _, p := range fleetClaimProblems {
+		if errors.Is(err, p.err) {
+			writeProblem(w, p.status, err.Error(), p.problem)
+			return
+		}
 	}
+	writeError(w, http.StatusInternalServerError, err.Error())
+}
+
+func writeProblem(w http.ResponseWriter, status int, msg, problem string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "problem": problem})
 }
 
 // handleFleetClaim starts a claim on the node that wants to manage the fleet.
@@ -181,7 +199,7 @@ func (s *Server) handleFleetHandover(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, modules.ErrFleetHandoverBusy) {
-			writeError(w, http.StatusConflict, err.Error())
+			writeFleetClaimError(w, err)
 			return
 		}
 		writeError(w, http.StatusBadRequest, err.Error())

@@ -127,7 +127,11 @@ func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
 	if err != nil {
 		return FleetTakeoverResult{}, err
 	}
-	if cfg.Manager || cfg.SupersededBy != "" || FleetWritesAllowed() {
+	if cfg.SupersededBy != "" {
+		fleetClaimCur = nil
+		return FleetTakeoverResult{}, ErrFleetSuperseded
+	}
+	if cfg.Manager || FleetWritesAllowed() {
 		fleetClaimCur = nil
 		return FleetTakeoverResult{}, ErrFleetAlreadyManager
 	}

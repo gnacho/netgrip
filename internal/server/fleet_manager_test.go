@@ -328,3 +328,40 @@ func TestLeaveOverHTTP(t *testing.T) {
 		t.Fatalf("leave on an active manager = %d, want 409", rec.Code)
 	}
 }
+
+// Clients act on the problem code, the text stays for people (#1498).
+func TestFleetRefusalsCarryAProblemCode(t *testing.T) {
+	refused := func(s *Server, path, body string, status int, problem string) {
+		t.Helper()
+		rec := doAs(t, s, http.MethodPost, "/api/fleet/"+path, body, "")
+		var got struct{ Error, Problem string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != status || got.Problem != problem || got.Error == "" {
+			t.Errorf("%s = %d %s, want %d %s", path, rec.Code, rec.Body.String(), status, problem)
+		}
+	}
+	save := func(cfg modules.FleetConfig) {
+		t.Helper()
+		if err := modules.SaveFleetConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answers := true
+	s := memberOfDeadGateway(t, &answers)
+	code := claimCode(t, s)
+	refused(s, "takeover", `{"code":"WRONG","confirm":"Gateway"}`, http.StatusForbidden, "code_rejected")
+	refused(s, "takeover", `{"code":"`+code+`","confirm":"AP 2"}`, http.StatusBadRequest, "confirm_mismatch")
+	refused(s, "takeover", `{"code":"`+code+`","confirm":"Gateway"}`, http.StatusConflict, "manager_reachable")
+	refused(s, "claim/confirm", `{"code":"`+code+`"}`, http.StatusConflict, "needs_handover")
+
+	save(modules.FleetConfig{})
+	refused(s, "takeover", `{"code":"`+claimCode(t, s)+`","confirm":"Gateway"}`, http.StatusConflict, "no_manager")
+
+	nodes := []modules.FleetNode{{ID: "a", Address: "b", Password: "pw"}}
+	save(modules.FleetConfig{Manager: true, Nodes: nodes})
+	refused(s, "claim", `{}`, http.StatusConflict, "already_manager")
+	refused(s, "leave", `{}`, http.StatusConflict, "active_manager")
+
+	save(modules.FleetConfig{SupersededBy: "a", Nodes: nodes})
+	refused(s, "claim", `{}`, http.StatusConflict, "superseded")
+}
