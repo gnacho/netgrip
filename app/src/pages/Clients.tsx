@@ -13,6 +13,7 @@ import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 import { reservationChanged } from "../lib/clientEdit";
+import type { TFunction } from "i18next";
 
 /** Quick filters above the list. Counts are totals, so the numbers do not
  *  move while the search box narrows the table. */
@@ -65,7 +66,7 @@ function fmtDurationShort(mins: number): string {
 }
 
 /** Texto + tooltip de la celda Lease (#196): tiempo restante y caducidad completa. */
-function leaseCell(c: Client, t: (k: string, o?: Record<string, string>) => string): { text: string; title?: string } {
+function leaseCell(c: Client, t: TFunction): { text: string; title?: string } {
   if (!c.lease_expiry) return { text: "—", title: t("clients.noLease") };
   const title = t("clients.leaseExpiry") + ": " + fmtDateTime(c.lease_expiry) +
     (c.lease_source ? " · " + t(`clients.leaseSource_${c.lease_source}`) : "");

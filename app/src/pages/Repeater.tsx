@@ -6,6 +6,7 @@ import { usePolling } from "../hooks/usePolling";
 import type { RepeaterProbe, RepeaterScan, RepeaterUplink } from "../types";
 import { Button, Card, Input, Pill, Select, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
+import type { TFunction } from "i18next";
 
 /**
  * Extend Wi-Fi (#1101): connect this router to a Wi-Fi network it can already
@@ -321,7 +322,7 @@ const STATE_TONES: Record<string, "ok" | "warn" | "danger" | "muted"> = {
   connected: "ok", login: "warn", no_internet: "warn", connecting: "muted", waiting: "muted", error: "danger",
 };
 
-function StatePill({ state, t }: { state?: string; t: (k: string) => string }) {
+function StatePill({ state, t }: { state?: string; t: TFunction }) {
   if (!state || !STATE_TONES[state]) return null;
   return <Pill tone={STATE_TONES[state]} live={state === "connecting"}>{t(`repeater.state.${state}`)}</Pill>;
 }
@@ -338,7 +339,7 @@ function ConnectForm({ ssid, secured, optionalKey, keyValue, setKey, randomMac, 
   randomMac: boolean;
   setRandomMac: (v: boolean) => void;
   busy: boolean;
-  t: (k: string, o?: Record<string, unknown>) => string;
+  t: TFunction;
   onConnect: () => void;
   onCancel: () => void;
 }) {

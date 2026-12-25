@@ -259,7 +259,11 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
             <Modal open={reasonsOpen} onClose={() => setReasonsOpen(false)} title={t("health.reasonsTitle")}>
               <ul className="flex flex-col divide-y divide-border/60">
                 {visibleReasons.map((r) => {
-                  const label = t(`health.reasons.${r.key}`, r.params);
+                  // `?? {}` y no `r.params` a secas: HealthReason.params es
+                  // opcional, y ninguna sobrecarga de TFunction acepta
+                  // `undefined` explicito como segundo argumento. Para i18next
+                  // un objeto vacio y no pasar opciones son lo mismo.
+                  const label = t(`health.reasons.${r.key}`, r.params ?? {});
                   return (
                     <li key={r.key} className="flex items-start gap-1 py-2 first:pt-0 last:pb-0">
                       <button

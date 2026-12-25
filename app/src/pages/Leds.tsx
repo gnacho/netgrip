@@ -4,6 +4,7 @@ import { Lightbulb, Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { api } from "../api";
 import type { DeviceLED, LEDEditProbe } from "../types";
 import { Banner, Button, Card, EmptyState, Input, Pill, SkeletonRows, Toggle, useToast } from "../components/ui";
+import type { TFunction } from "i18next";
 
 /** Friendly names for the triggers; anything else (phy0rx, phy3tpt...) is
  *  shown as the kernel calls it, which is what the operator sees in LuCI. */
@@ -171,7 +172,7 @@ function LedCard({ led, probe, busy, onSave, onDelete, t }: {
   busy: boolean;
   onSave: (patches: Array<Record<string, unknown>>) => Promise<void>;
   onDelete: (section: string) => Promise<void>;
-  t: (k: string, o?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const triggers = probe.triggers[led.sysfs] ?? ["none", "default-on", "netdev", "timer", "heartbeat"];
   const [name, setName] = useState(led.name || "");
@@ -278,7 +279,7 @@ function AddLedCard({ sysfsNames, busy, onAdd, onCancel, t }: {
   busy: boolean;
   onAdd: (name: string, sysfs: string, trigger: string) => Promise<void>;
   onCancel: () => void;
-  t: (k: string, o?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const [name, setName] = useState("");
   const [sysfs, setSysfs] = useState("");
