@@ -488,6 +488,15 @@ parental.day.4
 parental.day.5
 parental.day.6
 
+# poe.status.${}  (7)
+poe.status.delivering
+poe.status.disabled
+poe.status.fault
+poe.status.requesting
+poe.status.searching
+poe.status.test
+poe.status.unknown
+
 # ports.vlanMode.preset.${}  (4)
 ports.vlanMode.preset.guest
 ports.vlanMode.preset.iot

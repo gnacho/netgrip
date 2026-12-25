@@ -3600,6 +3600,15 @@ export default {
   poe: {
     schedule: "Schedule",
     scheduleSaved: "PoE schedule saved",
+    status: {
+      disabled: "Off",
+      searching: "On, nothing to power",
+      delivering: "Delivering power",
+      requesting: "Requesting power",
+      fault: "Fault",
+      test: "Testing",
+      unknown: "Unknown state",
+    },
     powerTitle: "Power over the cable (PoE)",
     budgetPill: "{{used}} W of {{total}} W",
     consumption: "{{w}} W · class {{cls}}",

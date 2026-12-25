@@ -31,11 +31,12 @@ func ProbeSwitchPorts() *SwitchProbe {
 		return &SwitchProbe{Applicable: false}
 	}
 
+	poe := ProbePoE()
 	var result []SwitchPort
 	for _, name := range ports {
 		p := SwitchPort{
 			Name:        name,
-			Description: uciGet("netgrip.ports." + sanitizeUCIKey(name) + ".description"),
+			Description: uciGet(portNoteKey(name) + ".description"),
 		}
 
 		if data, err := os.ReadFile("/sys/class/net/" + name + "/operstate"); err == nil {
@@ -60,18 +61,18 @@ func ProbeSwitchPorts() *SwitchProbe {
 			p.Duplex = strings.TrimSpace(string(data))
 		}
 
-		poePath := "/sys/class/net/" + name + "/device/of_node/poe"
-		if _, err := os.Stat(poePath); err == nil {
-			p.PoeSupported = true
-			if data, err := os.ReadFile(poePath + "/status"); err == nil {
-				p.PoeEnabled = strings.TrimSpace(string(data)) != "disabled"
-			}
+		if pp, ok := poe.port(name); ok {
+			p.PoeSupported, p.PoeEnabled = true, pp.Enabled
 		}
 
 		result = append(result, p)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return &SwitchProbe{Applicable: true, Ports: result}
+}
+
+func portNoteKey(port string) string {
+	return "netgrip.port_" + sanitizeUCIKey(port)
 }
 
 func sanitizeUCIKey(s string) string {
@@ -97,6 +98,13 @@ func SetSwitchPort(edit SwitchPortEdit) (*SwitchProbe, bool, error) {
 	if edit.Name == "" {
 		return nil, false, nil
 	}
+	// Before the bridge check: a PoE port can be outside the LAN bridge.
+	if edit.PoeEnabled != nil {
+		if err := SetPoEPort(edit.Name, *edit.PoeEnabled); err != nil {
+			return ProbeSwitchPorts(), false, err
+		}
+	}
+
 	ports := bridgePortList()
 	found := false
 	for _, p := range ports {
@@ -125,26 +133,19 @@ func SetSwitchPort(edit SwitchPortEdit) (*SwitchProbe, bool, error) {
 		_, _ = deadlineCombined(deadlineAction, "ethtool", "-s", edit.Name, "speed", speed, "duplex", duplex, "autoneg", "off")
 	}
 
-	if edit.PoeEnabled != nil {
-		val := "disable"
-		if *edit.PoeEnabled {
-			val = "enable"
-		}
-		poePath := "/sys/class/net/" + edit.Name + "/device/of_node/poe/status"
-		os.WriteFile(poePath, []byte(val), 0644)
-	}
-
 	if edit.Description != nil {
-		key := "netgrip.ports." + sanitizeUCIKey(edit.Name) + ".description"
-		_ = EnsureNetgripSection("ports", "ports")
-		secName := sanitizeUCIKey(edit.Name)
-		if !uciSectionExists("netgrip.ports." + secName) {
-			_, _ = deadlineStdin(deadlineAction, "config port '"+secName+"'\n", "uci", "-m", "import", "netgrip")
+		// A netgrip.ports.<port> path is not valid in UCI, so notes were
+		// answered as applied and lost.
+		key := portNoteKey(edit.Name)
+		if err := EnsureNetgripSection(strings.TrimPrefix(key, "netgrip."), "port"); err != nil {
+			return ProbeSwitchPorts(), false, err
 		}
-		executor.Apply([]executor.Op{
-			{Kind: "uci_set", Args: []string{key, *edit.Description}},
+		if err := executor.Apply([]executor.Op{
+			{Kind: "uci_set", Args: []string{key + ".description", *edit.Description}},
 			{Kind: "uci_commit", Args: []string{"netgrip"}},
-		}, nil)
+		}, nil); err != nil {
+			return ProbeSwitchPorts(), false, err
+		}
 	}
 
 	return ProbeSwitchPorts(), false, nil
