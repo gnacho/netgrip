@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,6 +63,10 @@ type WwanInterface struct {
 	Section string `json:"section,omitempty"`
 	// Managed is true when that section is the one the panel created.
 	Managed bool `json:"managed"`
+	// Missing is true when the section is configured and the device is not
+	// plugged in: it connects by itself when it comes back, and it can still
+	// be removed.
+	Missing bool `json:"missing,omitempty"`
 }
 
 // WwanProbe is the whole view.
@@ -176,17 +181,44 @@ func wwanInterfaces(root string, networkShow string) []WwanInterface {
 			// the page says so by showing the driver.
 			iface.Proto = "dhcp"
 		}
-		if state, err := os.ReadFile(filepath.Join(root, name, "operstate")); err == nil {
-			iface.Up = strings.TrimSpace(string(state)) == "up"
-		}
+		iface.Up = usbLinkUp(root, name)
 		if s, ok := usedBy[name]; ok {
 			iface.Section = findSectionName(sections, s)
 			iface.Managed = wwanManaged(iface.Section)
 		}
 		out = append(out, iface)
 	}
+	for name, s := range sections {
+		dev := s.Option("device")
+		if s.Type != "interface" || !strings.HasPrefix(name, wwanSectionPrefix) || dev == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, dev)); err == nil {
+			continue
+		}
+		out = append(out, WwanInterface{Name: dev, Proto: s.Option("proto"), Section: name, Managed: true, Missing: true})
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// usbLinkUp reads the link state. cdc_ether and rndis_host report operstate
+// "unknown" while they work, so for those the carrier decides.
+func usbLinkUp(root, name string) bool {
+	read := func(file string) string {
+		data, err := os.ReadFile(filepath.Join(root, name, file))
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(data))
+	}
+	switch read("operstate") {
+	case "up":
+		return true
+	case "unknown":
+		return read("carrier") == "1"
+	}
+	return false
 }
 
 // findSectionName locates the key a parsed section came from.
@@ -337,35 +369,70 @@ func wanZoneSection() string {
 	if !ok {
 		return ""
 	}
-	for name, s := range parseUCIShow(out, "firewall") {
+	return wanZoneFrom(parseUCIShow(out, "firewall"))
+}
+
+// wanZoneFrom prefers the zone called wan. Any other zone that masquerades
+// (a VPN has one too) only counts when there is no wan, and always the same
+// one: the sections come from a map.
+func wanZoneFrom(sections map[string]uciSection) string {
+	fallback := ""
+	for name, s := range sections {
 		if s.Type != "zone" {
 			continue
 		}
-		if s.Option("name") == "wan" || s.Option("masq") == "1" {
+		if s.Option("name") == "wan" {
 			return name
 		}
+		if s.Option("masq") == "1" && (fallback == "" || name < fallback) {
+			fallback = name
+		}
 	}
-	return ""
+	return fallback
+}
+
+// firewallReloadOp has to follow any change to the networks of a zone. The
+// hotplug script only reloads for a network fw4 already knew about, and it
+// answers from the ruleset it loaded last, so a new interface would get no
+// NAT and no forwarding.
+var firewallReloadOp = executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}}
+
+// wwanFreeSection returns the first section not bound to a plugged adapter,
+// and the metric that goes with it.
+func wwanFreeSection(interfaces []WwanInterface) (string, int) {
+	taken := map[string]bool{}
+	for _, i := range interfaces {
+		if i.Section != "" && !i.Missing {
+			taken[i.Section] = true
+		}
+	}
+	section := wwanSectionPrefix
+	for n := 2; taken[section]; n++ {
+		section = wwanSectionPrefix + strconv.Itoa(n)
+	}
+	return section, 20 + len(taken)
 }
 
 // wwanCreateOps writes a DHCP interface for the device and puts it in the wan
 // zone. Metric 20 keeps a wired WAN ahead of the phone when both are up.
-func wwanCreateOps(ifname, zoneSection string) []executor.Op {
-	section := wwanSectionPrefix
+func wwanCreateOps(ifname, section string, metric int, zoneSection string) []executor.Op {
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{"network." + section, "interface"}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".proto", "dhcp"}},
 		{Kind: "uci_set", Args: []string{"network." + section + ".device", ifname}},
-		{Kind: "uci_set", Args: []string{"network." + section + ".metric", "20"}},
+		{Kind: "uci_set", Args: []string{"network." + section + ".metric", strconv.Itoa(metric)}},
 		{Kind: "uci_commit", Args: []string{"network"}},
 	}
 	if zoneSection != "" {
 		ops = append(ops,
+			// Out first: the section may be in the list from an adapter that
+			// is no longer plugged in.
+			executor.Op{Kind: "uci_del_list", Args: []string{"firewall." + zoneSection + ".network", section}},
 			executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zoneSection + ".network", section}},
 			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
 		)
 	}
-	ops = append(ops, executor.Op{Kind: "ifup", Args: []string{section}})
+	ops = append(ops, executor.Op{Kind: "ifup", Args: []string{section}}, firewallReloadOp)
 	return ops
 }
 
@@ -382,7 +449,7 @@ func CreateWwan(ifname string) (*WwanProbe, error) {
 			break
 		}
 	}
-	if target == nil {
+	if target == nil || target.Missing {
 		return &probe, fmt.Errorf("%s is not a USB network interface", ifname)
 	}
 	if target.Modem {
@@ -391,8 +458,9 @@ func CreateWwan(ifname string) (*WwanProbe, error) {
 	if target.Section != "" {
 		return &probe, fmt.Errorf("%s is already used by the %s interface", ifname, target.Section)
 	}
+	section, metric := wwanFreeSection(probe.Interfaces)
 	zone := wanZoneSection()
-	if err := executor.Apply(wwanCreateOps(ifname, zone), nil); err != nil {
+	if err := executor.Apply(wwanCreateOps(ifname, section, metric, zone), nil); err != nil {
 		return &probe, err
 	}
 	invalidateNetworkCache()
@@ -413,6 +481,7 @@ func wwanDeleteOps(section, zoneSection string) []executor.Op {
 		executor.Op{Kind: "ifdown", Args: []string{section}},
 		executor.Op{Kind: "uci_delete", Args: []string{"network." + section}},
 		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
+		firewallReloadOp,
 	)
 	return ops
 }
@@ -589,11 +658,18 @@ func modemCreateOps(req ModemRequest, proto, section, control, zone string) []ex
 	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"network"}})
 	if zone != "" {
 		ops = append(ops,
+			executor.Op{Kind: "uci_del_list", Args: []string{"firewall." + zone + ".network", section}},
 			executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + zone + ".network", section}},
 			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
 		)
 	}
-	ops = append(ops, executor.Op{Kind: "ifup", Args: []string{section}})
+	if !protoRegistered(proto) {
+		// The client was installed after boot, which is the usual case: ifup
+		// alone would leave the interface without a protocol for good.
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"network", "restart"}}, firewallReloadOp)
+		return ops
+	}
+	ops = append(ops, executor.Op{Kind: "ifup", Args: []string{section}}, firewallReloadOp)
 	return ops
 }
 

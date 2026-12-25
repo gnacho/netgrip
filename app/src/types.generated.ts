@@ -1103,6 +1103,7 @@ export interface WwanInterface {
   up: boolean;
   section?: string;
   managed: boolean;
+  missing?: boolean;
 }
 
 /** GET /api/wan/usb */
