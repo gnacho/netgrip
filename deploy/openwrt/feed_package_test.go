@@ -66,6 +66,11 @@ func TestBothPackagesInstallTheSameFiles(t *testing.T) {
 		t.Fatalf("nothing parsed: release=%d feed=%d", len(release), len(feed))
 	}
 	for path := range release {
+		// Reinstalls our own .apk when a sysupgrade drops it. A package from
+		// the official feed is kept by the upgrade itself.
+		if path == "/usr/libexec/netgrip-heal-register" {
+			continue
+		}
 		if !feed[path] {
 			t.Errorf("the release package installs %s and the feed package does not", path)
 		}
@@ -84,7 +89,6 @@ func TestTheSharedScriptsAreByteIdentical(t *testing.T) {
 	for feedFile, releaseFile := range map[string]string{
 		"netgrip.init":          "netgrip/files/netgrip.init",
 		"netgrip-restore-rules": "netgrip/files/netgrip-restore-rules",
-		"netgrip-heal-register": "netgrip/files/usr/libexec/netgrip-heal-register",
 		"webdav.init":           "netgrip/files/etc/init.d/webdav",
 		"netgrip-parental.init": "netgrip/files/etc/init.d/netgrip-parental",
 		"netgrip.config":        "netgrip/files/etc/config/netgrip",

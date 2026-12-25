@@ -1,9 +1,9 @@
 #!/bin/sh /etc/rc.common
-# NetGrip WebDAV (#826). Sirve las carpetas que el panel declara en
-# /etc/netgrip/webdav/lighttpd.conf con usuario y contraseña.
+# NetGrip WebDAV (#826). Serves the folders the panel declares in
+# /etc/netgrip/webdav/lighttpd.conf, with user and password.
 #
-# El switch de UCI es el que manda: una entrada de arranque habilitada con
-# enabled=0 deja el servicio "encendido y muerto" (#747).
+# The UCI switch decides: an enabled boot entry with enabled=0 would leave
+# the service "on and dead" (#747).
 
 START=95
 STOP=10
@@ -21,8 +21,8 @@ enabled_uci() {
 start_service() {
 	enabled_uci || return 0
 	[ -f "$CONF" ] || return 0
-	# Sin htpasswd no hay forma de entrar: mejor no arrancar que servir de
-	# forma anónima.
+	# No htpasswd means nobody can log in: better not to start than to
+	# serve the folders to anyone.
 	[ -s /etc/netgrip/webdav/htpasswd ] || return 0
 
 	mkdir -p /var/run /usr/share/lighttpd/dav-root

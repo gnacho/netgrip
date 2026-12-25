@@ -58,6 +58,12 @@ var prevBinaryPath = "/tmp/netgrip.prev"
 // It stays empty in local builds and tests, which use the runtime fallback.
 var releaseArch string
 
+// packager names who ships this build when it is not us, for example
+// "openwrt". It is injected by the feed Makefile. The files then belong to
+// the system's package manager, so the panel neither replaces its own binary
+// nor rewrites the scripts installed next to it.
+var packager string
+
 func defaultReleaseArch() string {
 	if runtime.GOARCH == "arm" {
 		return "armv7"
@@ -152,8 +158,10 @@ type SelfUpdateCheck struct {
 	Available  bool   `json:"available"`
 	Notes      string `json:"notes"`
 	CheckError string `json:"check_error,omitempty"`
-	AssetURL   string `json:"asset_url,omitempty"`
-	AssetSize  int64  `json:"asset_size,omitempty"`
+	// Packager is set when updates come from the system's package manager.
+	Packager  string `json:"packager,omitempty"`
+	AssetURL  string `json:"asset_url,omitempty"`
+	AssetSize int64  `json:"asset_size,omitempty"`
 	// DigestURL and SigURL point at the signed sha256 manifest of the
 	// binary and its ed25519 signature, both published beside the asset.
 	DigestURL string `json:"digest_url,omitempty"`
@@ -290,7 +298,10 @@ func fetchRelease(client *http.Client, url, currentVersion string) (*ghRelease, 
 }
 
 func CheckSelfUpdate(currentVersion string) *SelfUpdateCheck {
-	result := &SelfUpdateCheck{Current: currentVersion}
+	result := &SelfUpdateCheck{Current: currentVersion, Packager: packager}
+	if packager != "" {
+		return result
+	}
 	if currentVersion == "" || currentVersion == "dev" {
 		return result
 	}
@@ -348,6 +359,9 @@ func CheckSelfUpdate(currentVersion string) *SelfUpdateCheck {
 }
 
 func StartSelfUpdate(currentVersion string) error {
+	if packager != "" {
+		return fmt.Errorf("this build is packaged by %s: update it with the package manager", packager)
+	}
 	updateMu.Lock()
 	if updateStatus.Phase == "downloading" || updateStatus.Phase == "installing" {
 		updateMu.Unlock()
