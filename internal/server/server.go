@@ -5151,9 +5151,10 @@ func (s *Server) handleFleetRosterSet(w http.ResponseWriter, r *http.Request) {
 // for it, owner for the owner as before.
 func (s *Server) handleFleetPair(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		IDs  []string `json:"ids"`
-		Name string   `json:"name"`
-		Role string   `json:"role"`
+		IDs     []string `json:"ids"`
+		Name    string   `json:"name"`
+		Role    string   `json:"role"`
+		Replace bool     `json:"replace"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -5168,7 +5169,7 @@ func (s *Server) handleFleetPair(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	results, err := modules.PairFleetNodes(req.IDs, req.Name, req.Role)
+	results, err := modules.PairFleetNodes(req.IDs, req.Name, req.Role, req.Replace)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
