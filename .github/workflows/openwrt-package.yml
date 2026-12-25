@@ -32,7 +32,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve release tag
         id: tag
         run: |
@@ -56,8 +56,8 @@ jobs:
     needs: [create-release]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -65,7 +65,7 @@ jobs:
       - name: Build frontend once
         working-directory: app
         run: npm ci && npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: internal/server/dist/
@@ -102,12 +102,12 @@ jobs:
           - linux-mipsle
           - linux-mips
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: internal/server/dist
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true
@@ -148,7 +148,7 @@ jobs:
         env:
           NETGRIP_RELEASE_KEY: ${{ secrets.NETGRIP_RELEASE_KEY }}
         run: go run deploy/sign-release.go "dist/netgrip-${{ matrix.target }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: netgrip-binary-${{ matrix.target }}
           path: |
@@ -170,12 +170,12 @@ jobs:
     needs: [frontend, binaries]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: netgrip-binary-*
           path: binaries
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: frontend
@@ -321,12 +321,12 @@ jobs:
             pkgarch: arm_xscale
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: netgrip-binary-${{ matrix.binary }}
           path: /tmp/netgrip-binary
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true
@@ -336,7 +336,7 @@ jobs:
       # (#1109). Keyed by version and target, so bumping the SDK misses once
       # and then serves every leg again.
       - name: Cache the OpenWrt SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/openwrt-sdk
           key: openwrt-sdk-${{ matrix.sdk-version }}-${{ matrix.sdk-target }}
@@ -430,7 +430,7 @@ jobs:
         run: |
           apk add --no-cache git nodejs npm openssl curl github-cli jq zstd tar bash
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Resolve release tag
         id: tag
@@ -490,7 +490,7 @@ jobs:
           ./deploy/openwrt/sign-apk.sh feed ~/.abuild/netgrip-feed-key.pem deploy/openwrt/keys/netgrip-feed.pem
 
       - name: Upload feed artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: apk-feed
           path: feed/
@@ -503,7 +503,7 @@ jobs:
       pages: write
     steps:
       - name: Download feed artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: apk-feed
           path: feed/

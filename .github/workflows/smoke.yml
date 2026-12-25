@@ -42,19 +42,19 @@ jobs:
     # one, which also builds the package inside the SDK.
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # Both apt callers in this job - playwright install --with-deps and the
       # QEMU tools below - read the runner's source list, so this goes once at
       # the top rather than next to each of them (#1379).
       - uses: ./.github/actions/trim-apt-sources
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -68,7 +68,7 @@ jobs:
       # browser download is cached: it only changes when the pinned Playwright
       # version does.
       - name: Cache Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-1.65.2
@@ -89,15 +89,17 @@ jobs:
         run: |
           # The package mirrors hang some days; retries and a timeout turn a
           # stuck apt into a failed step instead of a dead job.
-          apt="apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
-          sudo $apt update
-          sudo DEBIAN_FRONTEND=noninteractive $apt install -y qemu-system-x86 e2fsprogs openssh-client
+          # An array rather than a string: the options have to reach apt-get as
+          # separate words, and quoting a string would make it one argument.
+          apt=(apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo "${apt[@]}" update
+          sudo DEBIAN_FRONTEND=noninteractive "${apt[@]}" install -y qemu-system-x86 e2fsprogs openssh-client
 
       # An env value is not a shell word: "~" in it is a literal directory
       # name, so package.sh used to write the tarball into ./~/.cache and this
       # step found nothing to save. The absolute path is explicit.
       - name: Cache the OpenWrt SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cache/openwrt-sdk
           key: openwrt-sdk-25.12.5-x86/64

@@ -35,7 +35,7 @@ jobs:
     name: Feed pins
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: The pinned hashes match what the URLs serve
         run: sh deploy/check-feed-pins.sh

@@ -21,9 +21,9 @@ jobs:
     name: Go formatting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -44,7 +44,7 @@ jobs:
             # shellcheck disable=SC2086
             gofmt -d $unformatted
             echo
-            echo "Fix with: gofmt -w $(echo $unformatted | tr '\n' ' ')"
+            echo "Fix with: gofmt -w $(echo "$unformatted" | tr '\n' ' ')"
             exit 1
           fi
           echo "gofmt clean"
@@ -53,9 +53,9 @@ jobs:
     name: Go vet
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
