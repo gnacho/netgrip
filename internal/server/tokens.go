@@ -99,6 +99,10 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	fingerprint := ""
 	if s.secure {
 		fingerprint = modules.CertFingerprint(s.servingCert)
+	} else if external.Source == "tunnel" {
+		// The tunnel has TLS even when the panel at home has not.
+		cert, _ := ResolveCertPaths("", "")
+		fingerprint = modules.CertFingerprint(cert)
 	}
 	writeJSON(w, map[string]any{
 		"name":         req.Name,

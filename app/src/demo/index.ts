@@ -259,6 +259,9 @@ function demoRepeater(): T.RepeaterProbe {
 }
 
 let demoVpnOut = { configured: true, enabled: true, openUntil: 0 };
+let remoteTunnel: T.RemoteTunnelProbe = {
+  installed: true, enabled: false, server: "", port: 7000, token_set: false, url: "", state: "off",
+};
 function demoVpnOutProbe(): T.VPNOutProbe {
   const { configured, enabled, openUntil } = demoVpnOut;
   const now = Math.floor(Date.now() / 1000);
@@ -1557,6 +1560,17 @@ export const demoApi: typeof api = {
     return { status: "applied", secure: false, restarting: false };
   },
   remoteAccess: () => get(state.remote),
+  remoteTunnel: () => get(remoteTunnel),
+  setRemoteTunnel: async (cfg: { enabled: boolean; server: string; port: number; token: string; url: string }) => {
+    const { token, enabled, ...rest } = cfg;
+    remoteTunnel = { ...remoteTunnel, ...rest, enabled, token_set: remoteTunnel.token_set || token !== "", state: enabled ? "connected" : "off" };
+    return get(remoteTunnel);
+  },
+  deleteRemoteTunnel: async () => {
+    remoteTunnel = { ...remoteTunnel, enabled: false, server: "", port: 7000, token_set: false, url: "", state: "off" };
+    return get(remoteTunnel);
+  },
+  remoteTunnelInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
   setRemoteAccess: async (opts) => { Object.assign(state.remote, opts); return write(state.remote); },
   httpsState: () => get({
     has_cert: state.hasCert, enabled: state.panelHttps, serving: state.panelHttps,

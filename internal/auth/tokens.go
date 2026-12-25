@@ -208,7 +208,7 @@ func PairLink(baseURL, token, name string) string {
 // address the phone should use when it is away from the LAN, and the SHA-256
 // of the certificate the panel serves. With it the phone can tell this router
 // from an impostor before it sends the token (#1491). The fingerprint is left
-// out of a plain HTTP link, where there is no certificate to compare.
+// out when both addresses are plain HTTP: there is no certificate to compare.
 func PairLinkWith(baseURL, externalURL, token, name, fingerprint string) string {
 	q := "u=" + url.QueryEscape(strings.TrimRight(baseURL, "/")) +
 		"&t=" + url.QueryEscape(token) +
@@ -216,7 +216,7 @@ func PairLinkWith(baseURL, externalURL, token, name, fingerprint string) string 
 	if external := strings.TrimRight(strings.TrimSpace(externalURL), "/"); external != "" {
 		q += "&e=" + url.QueryEscape(external)
 	}
-	if fingerprint != "" && strings.HasPrefix(strings.ToLower(baseURL), "https://") {
+	if fingerprint != "" && strings.Contains(strings.ToLower(baseURL+" "+externalURL), "https://") {
 		q += "&f=" + strings.ToLower(strings.ReplaceAll(fingerprint, ":", ""))
 	}
 	return "netgrip://pair?" + q
