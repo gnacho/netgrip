@@ -32,11 +32,11 @@ type DiagnosticsTools struct {
 // A red dot that does not say what was tried, or what came back, leaves the
 // reader no better off than before running the test.
 type SelfTestCheck struct {
-	Key string `json:"key"` // gateway | wan | dns | ntp | fleet_roaming
+	Key string `json:"key"` // internet | gateway | wan | dns | ntp | fleet_roaming | wifi_country
 	OK  bool   `json:"ok"`
 	// Info marks something that could not be proven but is not a fault.
-	// The clearest case is a provider that does not answer pings on the
-	// other end of the link: unreachable by ICMP, perfectly fine in use.
+	// The clearest case is a gateway that does not answer pings: it may be
+	// down, or its provider may just block them.
 	Info   bool   `json:"info,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	// Reason is the stable code behind Detail, and Params its data. The panel
@@ -606,31 +606,75 @@ func wifiCountryCheckFor(radios []wifiCountryRadio) (SelfTestCheck, bool) {
 		Reason: "country_set", Params: map[string]string{"radios": strings.Join(set, ", ")}}, true
 }
 
-// gatewayCheckFor explains the gateway ping. It is the one check that fails
-// on a healthy connection: plenty of providers drop ICMP aimed at their end
-// of the link, so a silent gateway means nothing on its own. If the link is up
-// and names resolve, traffic is demonstrably crossing it, and the check says
-// so instead of painting the whole test red.
-func gatewayCheckFor(addr string, replies, wanUp, dnsOK bool) SelfTestCheck {
-	c := SelfTestCheck{Key: "gateway", OK: replies}
-	if addr != "" {
-		c.Params = map[string]string{"addr": addr}
+// internetTargets are public servers reached by address, so a cached name
+// cannot pass for a working connection. One answer is enough: some networks
+// block one of them.
+var internetTargets = []string{"1.1.1.1", "9.9.9.9", "8.8.8.8", "2606:4700:4700::1111"}
+
+// probeInternet tries every target at once and returns the first that answers.
+func probeInternet(targets []string, answers func(string) bool) (string, time.Duration, bool) {
+	start := time.Now()
+	found := make(chan string, len(targets))
+	for _, target := range targets {
+		go func() {
+			if answers(target) {
+				found <- target
+			} else {
+				found <- ""
+			}
+		}()
 	}
-	switch {
-	case addr == "":
-		c.Info, c.Reason, c.Detail = true, "gateway_none", "no gateway to test"
-	case replies:
-		c.Reason, c.Detail = "gateway_replies", addr+" replies"
-	case wanUp && dnsOK:
-		c.Info, c.Reason = true, "gateway_silent"
-		c.Detail = addr + " does not answer pings, but the link is up and names resolve: many providers filter this"
-	default:
-		c.Reason, c.Detail = "gateway_unreachable", addr+" does not answer pings"
+	for range targets {
+		if addr := <-found; addr != "" {
+			return addr, time.Since(start), true
+		}
 	}
-	return c
+	return "", 0, false
 }
 
-// RunSelfTest reports gateway reachability, WAN up, DNS resolution and NTP in
+// targetAnswers opens a TCP connection, and pings if that fails.
+func targetAnswers(addr string) bool {
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(addr, "443"), 3*time.Second)
+	if err != nil {
+		return pingOnce(addr)
+	}
+	_ = conn.Close()
+	return true
+}
+
+func internetCheckFor(addr string, took time.Duration, ok bool) SelfTestCheck {
+	if !ok {
+		return SelfTestCheck{Key: "internet", Reason: "internet_fail", Detail: "no public server answers"}
+	}
+	ms := strconv.FormatInt(max(took.Milliseconds(), 1), 10)
+	return SelfTestCheck{Key: "internet", OK: true, Reason: "internet_ok",
+		Detail: addr + " answers in " + ms + " ms", Params: map[string]string{"addr": addr, "ms": ms}}
+}
+
+// gatewayCheckFor helps to locate an outage, so there is no row while the
+// Internet works: many providers drop pings aimed at their end of the link,
+// and a silent gateway on a working line says nothing. For the same reason
+// silence is never reported as a fault of its own.
+func gatewayCheckFor(addr string, replies, internet bool) (SelfTestCheck, bool) {
+	if internet {
+		return SelfTestCheck{}, false
+	}
+	c := SelfTestCheck{Key: "gateway", OK: replies, Info: !replies}
+	if addr == "" {
+		c.OK, c.Info = false, true
+		c.Reason, c.Detail = "gateway_none", "there is no gateway"
+		return c, true
+	}
+	c.Params = map[string]string{"addr": addr}
+	if replies {
+		c.Reason, c.Detail = "gateway_replies", addr+" replies: the fault is further away"
+	} else {
+		c.Reason, c.Detail = "gateway_silent", addr+" does not answer pings (some providers block them)"
+	}
+	return c, true
+}
+
+// RunSelfTest reports Internet access, WAN up, DNS resolution and NTP in
 // one green/red summary, plus tool availability. On AP mode the WAN/gateway
 // checks report their honest state (no WAN interface).
 func RunSelfTest() *SelfTestResult {
@@ -670,12 +714,16 @@ func RunSelfTest() *SelfTestResult {
 		ntpDetail, ntpReason = "no time daemon is running", "ntp_fail"
 	}
 
-	res.Checks = []SelfTestCheck{
-		gatewayCheckFor(gwAddr, res.Gateway, res.Wan, res.DNS),
+	internet := internetCheckFor(probeInternet(internetTargets, targetAnswers))
+	res.Checks = []SelfTestCheck{internet}
+	if gateway, ok := gatewayCheckFor(gwAddr, res.Gateway, internet.OK); ok {
+		res.Checks = append(res.Checks, gateway)
+	}
+	res.Checks = append(res.Checks, []SelfTestCheck{
 		{Key: "wan", OK: res.Wan, Detail: wanDetail, Reason: wanReason},
 		{Key: "dns", OK: res.DNS, Detail: dnsDetail, Reason: dnsReason},
 		{Key: "ntp", OK: res.NTP, Detail: ntpDetail, Reason: ntpReason},
-	}
+	}...)
 	if roaming, ok := fleetRoamingCheck(); ok {
 		res.Checks = append(res.Checks, roaming)
 	}

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, CheckCircle2, TriangleAlert, Wand2, X, XCircle } from "lucide-react";
 import { api } from "../api";
-import { checkReason, isAlert } from "../lib/selfTest";
+import { checkReason } from "../lib/selfTest";
 import { settingsFromProfile } from "../lib/usteerSettings";
 import type { SelfTestResult } from "../types";
 import { useToast } from "./ui";
 
 /**
  * Alertas de la barra superior. Una campana con el número de avisos de salud de
- * la red, sacados del autodiagnóstico que ya existe (wan, dns, ntp, gateway).
+ * la red, sacados del autodiagnóstico que ya existe (internet, wan, dns, ntp).
  *
  * Coste: el autodiagnóstico hace pings y una resolución, así que no se llama en
  * cada render. Se pide al montar y cada cinco minutos, que es un ritmo con el
@@ -17,8 +17,7 @@ import { useToast } from "./ui";
  * inventa un aviso: la campana se queda como estaba.
  *
  * "Con fallos" es un check que falla de verdad; "sin confirmar" es uno que no
- * se pudo probar, que se lista en ámbar. El proveedor que no responde a ping
- * con la línea funcionando no llega aquí: es normal (ver isAlert).
+ * se pudo probar, que se lista en ámbar.
  */
 type Alert = { key: string; detail: string; text: string; critical: boolean };
 
@@ -73,7 +72,7 @@ export function AlertBell() {
   }, [open]);
 
   const rawAlerts: Alert[] = (result?.checks ?? [])
-    .filter(isAlert)
+    .filter((c) => !c.ok)
     .map((c) => ({ key: c.key, detail: c.detail ?? "", text: checkReason(t, c), critical: !c.info }));
 
   // An alert is hidden only while its detail matches what was dismissed.

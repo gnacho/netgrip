@@ -1032,7 +1032,7 @@ export const demoSelfTest: T.SelfTestResult = {
   ntp: true,
   all_ok: true,
   checks: [
-    { key: "gateway" as const, ok: true, detail: "198.51.100.1 replies", reason: "gateway_replies", params: { addr: "198.51.100.1" } },
+    { key: "internet" as const, ok: true, detail: "1.1.1.1 answers in 9 ms", reason: "internet_ok", params: { addr: "1.1.1.1", ms: "9" } },
     { key: "wan" as const, ok: true, detail: "link up", reason: "wan_up" },
     { key: "dns" as const, ok: true, detail: "openwrt.org resolved", reason: "dns_ok" },
     { key: "ntp" as const, ok: true, detail: "a time daemon is running", reason: "ntp_ok" },

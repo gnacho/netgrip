@@ -92,12 +92,17 @@ device.noun.router
 device.noun.switch
 device.noun.unknown
 
-# diagnostics.${}  (3)
+# diagnostics.${}  (8)
 diagnostics.copyFailed
+diagnostics.dns
 diagnostics.fleet_roaming
+diagnostics.gateway
+diagnostics.internet
+diagnostics.ntp
+diagnostics.wan
 diagnostics.wifi_country
 
-# diagnostics.reason.${}  (17)
+# diagnostics.reason.${}  (18)
 diagnostics.reason.country_blocked
 diagnostics.reason.country_missing
 diagnostics.reason.country_set
@@ -109,7 +114,8 @@ diagnostics.reason.fleet_ok
 diagnostics.reason.gateway_none
 diagnostics.reason.gateway_replies
 diagnostics.reason.gateway_silent
-diagnostics.reason.gateway_unreachable
+diagnostics.reason.internet_fail
+diagnostics.reason.internet_ok
 diagnostics.reason.ntp_fail
 diagnostics.reason.ntp_ok
 diagnostics.reason.wan_down

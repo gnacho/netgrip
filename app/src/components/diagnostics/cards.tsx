@@ -98,8 +98,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {checks.map((c) => (
               <div key={c.key} className="flex items-start gap-2 min-w-0">
-                {/* Amber, not red, for something merely unproven: a provider
-                    that ignores pings is not a fault to chase. */}
+                {/* Amber, not red, for something merely unproven. */}
                 <StatusDot
                   tone={c.ok ? "ok" : c.info ? "warn" : "danger"}
                   label={c.ok ? t("diagnostics.ok") : c.info ? t("diagnostics.unknown") : t("diagnostics.fail")}
