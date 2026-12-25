@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -435,5 +436,44 @@ func TestOwnWifiSectionsLeavesTheRepeaterOut(t *testing.T) {
 	got := ownWifiSections(repeaterWirelessShow)
 	if len(got) != 1 || got[0] != "default_radio1" {
 		t.Fatalf("sections = %v", got)
+	}
+}
+
+// travelmate switches a network off after three failed attempts. The panel has
+// to tell that from the owner doing it (#1506).
+func TestRepeaterUplinkFailed(t *testing.T) {
+	show := func(extra string) string {
+		return "travelmate.ng_a=uplink\ntravelmate.ng_a.ssid='a'\ntravelmate.ng_a.device='radio0'\n" + extra
+	}
+	for extra, want := range map[string]bool{
+		"travelmate.ng_a.enabled='1'\n":                                  false,
+		"travelmate.ng_a.enabled='0'\n":                                  true,
+		"travelmate.ng_a.enabled='0'\ntravelmate.ng_a.netgrip_off='0'\n": true,
+		"travelmate.ng_a.enabled='0'\ntravelmate.ng_a.netgrip_off='1'\n": false,
+	} {
+		if got := repeaterUplinks(show(extra), "")[0].Failed; got != want {
+			t.Errorf("%q: failed = %v", extra, got)
+		}
+	}
+	if got := uciSets(repeaterUplinkEnabledOps(RepeaterUplink{Section: "ng_a"}, false)); got["travelmate.ng_a.netgrip_off"] != "1" {
+		t.Errorf("switching it off is not recorded: %v", got)
+	}
+}
+
+func TestRepeaterRandomMAC(t *testing.T) {
+	n := RepeaterNetwork{SSID: "a", Radio: "radio0", Encryption: "none", RandomMAC: true}
+	first := uciSets(repeaterUplinkOps(RepeaterProbe{}, n))["travelmate.ng_a.macaddr"]
+	hw, err := net.ParseMAC(first)
+	if err != nil || hw[0]&3 != 2 {
+		t.Fatalf("mac = %q, want a unicast local one", first)
+	}
+	// Saving again keeps it: a login page remembers who already passed.
+	saved := RepeaterProbe{Uplinks: []RepeaterUplink{{Section: "ng_a", SSID: "a", mac: first}}}
+	if got := uciSets(repeaterUplinkOps(saved, n))["travelmate.ng_a.macaddr"]; got != first {
+		t.Errorf("mac changed from %s to %s", first, got)
+	}
+	n.RandomMAC = false
+	if got, ok := uciSets(repeaterUplinkOps(saved, n))["travelmate.ng_a.macaddr"]; ok {
+		t.Errorf("mac still set: %s", got)
 	}
 }

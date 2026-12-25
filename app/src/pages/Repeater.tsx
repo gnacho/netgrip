@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Radio, RefreshCw, Wifi } from "lucide-react";
 import { api } from "../api";
 import { usePolling } from "../hooks/usePolling";
-import type { RepeaterProbe, RepeaterScan } from "../types";
+import type { RepeaterProbe, RepeaterScan, RepeaterUplink } from "../types";
 import { Button, Card, Input, Pill, Select, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
 
@@ -30,6 +30,7 @@ export function RepeaterPage() {
   const [picked, setPicked] = useState<{ ssid: string; secured: boolean; radio?: string; encryption?: string }>();
   const [key, setKey] = useState("");
   const [radio, setRadio] = useState("");
+  const [randomMac, setRandomMac] = useState(false);
   const [manual, setManual] = useState(false);
   const [manualSsid, setManualSsid] = useState("");
   const [installError, setInstallError] = useState<string>();
@@ -89,7 +90,7 @@ export function RepeaterPage() {
     try {
       const res = await api.setRepeaterUplink({
         ssid: name, key: picked.secured ? key : "", radio: picked.radio ?? radio,
-        encryption: picked.encryption ?? "", enabled: true,
+        encryption: picked.encryption ?? "", enabled: true, random_mac: randomMac,
       });
       if (res.state) setProbe(res.state);
       push({ tone: "ok", text: t("repeater.connected", { name }) });
@@ -119,6 +120,23 @@ export function RepeaterPage() {
     } catch (e) {
       push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally { setBusy(false); }
+  };
+
+  // An open network named like a saved one with a password is not that one.
+  const imitation = (row: RepeaterScan) =>
+    !row.encrypted && !row.hidden && Boolean(probe?.uplinks.some((u) => u.has_key && u.ssid === row.ssid));
+
+  // Why a saved network is not connected, as far as it is known. Range and
+  // signal come from the last search.
+  const uplinkNote = (u: RepeaterUplink) => {
+    if (!u.linked) return t("repeater.unlinked");
+    if (u.failed) return t("repeater.failed");
+    if (scan && u.enabled && probe?.active !== u.section) {
+      const best = Math.max(-1, ...scan.filter((r) => r.ssid === u.ssid && r.radio === u.radio).map((r) => r.quality));
+      if (best < 0) return t("repeater.outOfRange");
+      if (best < MIN_QUALITY) return t("repeater.weak", { q: best });
+    }
+    return `${u.radio}${u.has_key ? "" : ` · ${t("repeater.open")}`}`;
   };
 
   if (!probe) return <Card title={t("repeater.title")} icon={Radio}><SkeletonRows rows={3} /></Card>;
@@ -180,7 +198,7 @@ export function RepeaterPage() {
               <Input value={manualSsid} onChange={(e) => setManualSsid(e.target.value)} placeholder={t("repeater.networkName")} />
               {picked ? (
                 <ConnectForm ssid={picked.ssid} secured={picked.secured} keyValue={key} setKey={setKey}
-                  busy={busy} t={t} optionalKey
+                  randomMac={randomMac} setRandomMac={setRandomMac} busy={busy} t={t} optionalKey
                   onCancel={() => setPicked(undefined)} onConnect={() => void connect()} />
               ) : (
                 <>
@@ -200,7 +218,7 @@ export function RepeaterPage() {
             </div>
           ) : picked ? (
             <ConnectForm ssid={picked.ssid} secured={picked.secured} keyValue={key} setKey={setKey}
-              busy={busy} t={t}
+              randomMac={randomMac} setRandomMac={setRandomMac} busy={busy} t={t}
               onCancel={() => setPicked(undefined)} onConnect={() => void connect()} />
           ) : (
             <div className="flex flex-col gap-1">
@@ -232,6 +250,7 @@ export function RepeaterPage() {
                       {t("repeater.scanQuality", { q: row.quality })}{row.channel ? ` · ch${row.channel}` : ""}{row.radio ? ` · ${row.radio}` : ""}
                     </span>
                   </span>
+                  {imitation(row) && <Pill tone="danger">{t("repeater.imitation")}</Pill>}
                   <Pill tone={row.encrypted ? "muted" : "warn"}>
                     {row.encryption === "wpa-eap" ? t("repeater.unsupported") : row.encrypted ? t("repeater.encrypted") : t("repeater.open")}
                   </Pill>
@@ -259,16 +278,17 @@ export function RepeaterPage() {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted" aria-hidden="true">
                   <Wifi size={14} />
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1 basis-40">
                   <span className="block truncate font-medium">{u.ssid}</span>
                   <span className="block text-caption text-muted">
-                    {u.linked ? `${u.radio}${u.has_key ? "" : ` · ${t("repeater.open")}`}` : t("repeater.unlinked")}
+                    {uplinkNote(u)}
                   </span>
                 </span>
                 <span className="ml-auto flex items-center gap-3">
                   {probe.active === u.section && <StatePill state={probe.state} t={t} />}
                   <Toggle checked={u.enabled && u.linked} busy={busy} disabled={!u.linked} label={t("repeater.enableUplink")}
-                    onChange={(v) => void api.setRepeaterUplinkEnabled(u.section, v).then((r) => r.state && setProbe(r.state)).catch(() => undefined)} />
+                    onChange={(v) => void api.setRepeaterUplinkEnabled(u.section, v).then((r) => r.state && setProbe(r.state))
+                      .catch((e) => push({ tone: "danger", text: e instanceof Error ? e.message : String(e) }))} />
                   {u.section.startsWith("ng_") && (
                     <button type="button" disabled={busy} onClick={() => void removeUplink(u.section)}
                       className="text-caption text-muted hover:text-danger ring-focus rounded-sm">{t("repeater.removeUplink")}</button>
@@ -294,6 +314,9 @@ export function RepeaterPage() {
   );
 }
 
+/** Below this travelmate does not try to connect (its default trm_minquality). */
+const MIN_QUALITY = 35;
+
 const STATE_TONES: Record<string, "ok" | "warn" | "danger" | "muted"> = {
   connected: "ok", login: "warn", no_internet: "warn", connecting: "muted", waiting: "muted", error: "danger",
 };
@@ -306,12 +329,14 @@ function StatePill({ state, t }: { state?: string; t: (k: string) => string }) {
 /** The key step, shared by a scanned network and a manual one. Open networks
  *  skip the key field. A name typed by hand may be either, so there the key
  *  can stay empty. */
-function ConnectForm({ ssid, secured, optionalKey, keyValue, setKey, busy, t, onConnect, onCancel }: {
+function ConnectForm({ ssid, secured, optionalKey, keyValue, setKey, randomMac, setRandomMac, busy, t, onConnect, onCancel }: {
   ssid: string;
   secured: boolean;
   optionalKey?: boolean;
   keyValue: string;
   setKey: (v: string) => void;
+  randomMac: boolean;
+  setRandomMac: (v: boolean) => void;
   busy: boolean;
   t: (k: string, o?: Record<string, unknown>) => string;
   onConnect: () => void;
@@ -326,6 +351,13 @@ function ConnectForm({ ssid, secured, optionalKey, keyValue, setKey, busy, t, on
       {secured && (
         <Input type="password" value={keyValue} onChange={(e) => setKey(e.target.value)} placeholder={t(optionalKey ? "repeater.keyOptional" : "repeater.keyPlaceholder")} />
       )}
+      <div className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block text-small">{t("repeater.randomMac")}</span>
+          <span className="block text-caption text-muted">{t("repeater.randomMacHint")}</span>
+        </span>
+        <Toggle checked={randomMac} busy={busy} label={t("repeater.randomMac")} onChange={setRandomMac} />
+      </div>
       <p className="text-caption text-muted">{t("repeater.blinkHint")}</p>
       <div className="flex items-center gap-2">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button>
