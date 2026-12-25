@@ -283,7 +283,7 @@ cat netgrip-linux-arm64 | ssh root@<router-ip> "cat > /usr/sbin/netgrip && chmod
 /usr/sbin/netgrip -listen 0.0.0.0 -port 8090
 ```
 
-Building from source requires Go 1.26+ and Node 24+:
+Building from source requires Go 1.27+ and Node 24+:
 
 ```sh
 git clone https://github.com/gnacho/netgrip.git
