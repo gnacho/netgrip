@@ -1032,10 +1032,10 @@ export const demoSelfTest: T.SelfTestResult = {
   ntp: true,
   all_ok: true,
   checks: [
-    { key: "gateway" as const, ok: true, detail: "198.51.100.1 replies" },
-    { key: "wan" as const, ok: true, detail: "link up" },
-    { key: "dns" as const, ok: true, detail: "openwrt.org resolved" },
-    { key: "ntp" as const, ok: true, detail: "a time daemon is running" },
+    { key: "gateway" as const, ok: true, detail: "198.51.100.1 replies", reason: "gateway_replies", params: { addr: "198.51.100.1" } },
+    { key: "wan" as const, ok: true, detail: "link up", reason: "wan_up" },
+    { key: "dns" as const, ok: true, detail: "openwrt.org resolved", reason: "dns_ok" },
+    { key: "ntp" as const, ok: true, detail: "a time daemon is running", reason: "ntp_ok" },
   ],
   tools: { ping: true, traceroute: true, nslookup: true, dig: false },
 };

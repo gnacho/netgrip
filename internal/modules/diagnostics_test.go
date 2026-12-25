@@ -219,6 +219,9 @@ func TestSelfTestChecksCarryTheirReason(t *testing.T) {
 		if c.Detail == "" {
 			t.Errorf("%s has no reason attached", c.Key)
 		}
+		if c.Reason == "" {
+			t.Errorf("%s has no reason code", c.Key)
+		}
 		seen[c.Key] = c
 	}
 	for _, k := range []string{"gateway", "wan", "dns", "ntp"} {
@@ -239,5 +242,29 @@ func TestSelfTestChecksCarryTheirReason(t *testing.T) {
 	// The legacy booleans still mirror the checks, for anything reading them.
 	if seen["dns"].OK != res.DNS || seen["wan"].OK != res.Wan {
 		t.Errorf("the flat fields drifted from the checks: %+v", res)
+	}
+}
+
+// The panel keeps gateway_silent out of the bell, so that code must never
+// cover a line that is really down.
+func TestGatewayCheckFor(t *testing.T) {
+	const addr = "198.51.100.1"
+	for _, tc := range []struct {
+		name                  string
+		addr                  string
+		replies, wanUp, dnsOK bool
+		reason                string
+		info                  bool
+	}{
+		{"replies", addr, true, true, true, "gateway_replies", false},
+		{"silent on a working line", addr, false, true, true, "gateway_silent", true},
+		{"silent and no names", addr, false, true, false, "gateway_unreachable", false},
+		{"silent and link down", addr, false, false, true, "gateway_unreachable", false},
+		{"no gateway", "", false, false, true, "gateway_none", true},
+	} {
+		c := gatewayCheckFor(tc.addr, tc.replies, tc.wanUp, tc.dnsOK)
+		if c.Reason != tc.reason || c.Info != tc.info || c.OK != tc.replies || c.Detail == "" || c.Params["addr"] != tc.addr {
+			t.Errorf("%s: %+v", tc.name, c)
+		}
 	}
 }

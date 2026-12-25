@@ -97,6 +97,25 @@ diagnostics.copyFailed
 diagnostics.fleet_roaming
 diagnostics.wifi_country
 
+# diagnostics.reason.${}  (17)
+diagnostics.reason.country_blocked
+diagnostics.reason.country_missing
+diagnostics.reason.country_set
+diagnostics.reason.dns_fail
+diagnostics.reason.dns_ok
+diagnostics.reason.fleet_drift
+diagnostics.reason.fleet_error
+diagnostics.reason.fleet_ok
+diagnostics.reason.gateway_none
+diagnostics.reason.gateway_replies
+diagnostics.reason.gateway_silent
+diagnostics.reason.gateway_unreachable
+diagnostics.reason.ntp_fail
+diagnostics.reason.ntp_ok
+diagnostics.reason.wan_down
+diagnostics.reason.wan_none
+diagnostics.reason.wan_up
+
 # dpi.${}  (7)
 dpi.appsIntro
 dpi.colApp

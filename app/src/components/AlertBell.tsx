@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, CheckCircle2, TriangleAlert, Wand2, X, XCircle } from "lucide-react";
 import { api } from "../api";
+import { checkReason, isAlert } from "../lib/selfTest";
 import { settingsFromProfile } from "../lib/usteerSettings";
 import type { SelfTestResult } from "../types";
 import { useToast } from "./ui";
@@ -16,10 +17,10 @@ import { useToast } from "./ui";
  * inventa un aviso: la campana se queda como estaba.
  *
  * "Con fallos" es un check que falla de verdad; "sin confirmar" es uno que no
- * se pudo probar (un proveedor que no responde a ping, por ejemplo), que se
- * lista en gris porque no es un problema a perseguir.
+ * se pudo probar, que se lista en ámbar. El proveedor que no responde a ping
+ * con la línea funcionando no llega aquí: es normal (ver isAlert).
  */
-type Alert = { key: string; detail: string; critical: boolean };
+type Alert = { key: string; detail: string; text: string; critical: boolean };
 
 // A dismissed alert is remembered by key+detail: the same problem stays hidden
 // so it can be cleared, but if the detail changes (a different gateway, a new
@@ -72,8 +73,8 @@ export function AlertBell() {
   }, [open]);
 
   const rawAlerts: Alert[] = (result?.checks ?? [])
-    .filter((c) => !c.ok)
-    .map((c) => ({ key: c.key, detail: c.detail ?? "", critical: !c.info }));
+    .filter(isAlert)
+    .map((c) => ({ key: c.key, detail: c.detail ?? "", text: checkReason(t, c), critical: !c.info }));
 
   // An alert is hidden only while its detail matches what was dismissed.
   const visible = rawAlerts.filter((a) => dismissed[alertId(a)] !== a.detail);
@@ -177,7 +178,7 @@ export function AlertBell() {
                       : <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />}
                     <div className="min-w-0 flex-1">
                       <p className="text-small font-medium">{t(`diagnostics.${a.key}`)}</p>
-                      {a.detail && <p className="truncate text-caption text-muted" title={a.detail}>{a.detail}</p>}
+                      {a.text && <p className="break-words text-caption text-muted">{a.text}</p>}
                       {(link || canMatchAll) && (
                         <div className="mt-1 flex flex-wrap items-center gap-2.5">
                           {link && (

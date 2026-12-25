@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Activity, Globe, Plug, Route, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../../api";
+import { checkReason } from "../../lib/selfTest";
 import type { DNSResult, PingResult, SelfTestResult, TCPResult, TracerouteResult } from "../../types";
 import { Banner, Button, Card, Input, Pill, StatusDot } from "../ui";
 import { IconTile, type Tone } from "../ui/IconTile";
@@ -107,7 +108,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
                   <span className="text-small">{t(`diagnostics.${c.key}`)}</span>
                   {/* The reason, always: a dot on its own says nothing. */}
                   {c.detail && (
-                    <div className="text-caption text-muted truncate" title={c.detail}>{c.detail}</div>
+                    <div className="break-words text-caption text-muted">{checkReason(t, c)}</div>
                   )}
                   {c.key === "ntp" && <div className="text-caption text-faint">{t("diagnostics.ntpApprox")}</div>}
                 </div>
