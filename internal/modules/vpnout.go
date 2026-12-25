@@ -822,9 +822,10 @@ func vpnOutOpenRules(uplink, dns string, local []string, d time.Duration) string
 	rules := []string{
 		"add set inet fw4 ng_open { type ifname; flags timeout; }",
 		"flush set inet fw4 ng_open",
-		"add element inet fw4 ng_open { " + q(append([]string{uplink}, local...), timeout) + " }",
-		"insert rule inet fw4 forward iifname { " + q(local, "") + " } oifname @ng_open accept",
-		"insert rule inet fw4 forward iifname { " + q(local, "") + " } oifname " + strconv.Quote(uplink) + " oifname != @ng_open reject",
+		"add element inet fw4 ng_open { " + q(local, timeout) + " }",
+		// Only towards the uplink: a guest network must not reach the others.
+		"insert rule inet fw4 forward iifname @ng_open oifname " + strconv.Quote(uplink) + " accept",
+		"insert rule inet fw4 forward iifname { " + q(local, "") + " } iifname != @ng_open oifname " + strconv.Quote(uplink) + " reject",
 		"insert rule inet fw4 mangle_prerouting iifname @ng_open meta mark set meta mark or " + vpnOutOpenMark,
 		"insert rule inet fw4 dstnat iifname @ng_open meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to " + dns,
 	}

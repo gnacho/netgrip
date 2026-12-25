@@ -296,7 +296,13 @@ func TestParseVPNOutDump(t *testing.T) {
 
 func TestVPNOutOpenRulesExpire(t *testing.T) {
 	rules := vpnOutOpenRules("wan", "10.0.0.1", []string{"br-lan", "br-guest"}, 5*time.Minute)
-	if strings.Count(rules, "timeout 300s") != 3 {
-		t.Fatalf("every device has to expire:\n%s", rules)
+	if strings.Count(rules, "timeout 300s") != 2 {
+		t.Errorf("every network has to expire:\n%s", rules)
+	}
+	// Opening the way out must not join the guests to the main network.
+	for _, line := range strings.Split(rules, "\n") {
+		if strings.HasSuffix(line, " accept") && !strings.Contains(line, `oifname "wan"`) {
+			t.Errorf("accepts more than the uplink: %s", line)
+		}
 	}
 }
