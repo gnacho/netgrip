@@ -11,7 +11,6 @@
   <a href="https://github.com/gnacho/netgrip/releases"><img alt="Release" src="https://img.shields.io/github/v/release/gnacho/netgrip"></a>
   <a href="https://github.com/gnacho/netgrip/releases"><img alt="Descargas" src="https://img.shields.io/github/downloads/gnacho/netgrip/total"></a>
   <a href="LICENSE"><img alt="Licencia" src="https://img.shields.io/github/license/gnacho/netgrip"></a>
-  <a href="https://codecov.io/gh/gnacho/netgrip"><img alt="Cobertura" src="https://codecov.io/gh/gnacho/netgrip/branch/main/graph/badge.svg"></a>
 </p>
 
 <p align="center">
