@@ -63,7 +63,15 @@ func main() {
 	useTLS := flag.Bool("https", false, "serve the panel over HTTPS on the listen port")
 	tlsCert := flag.String("https-cert", "", "certificate to serve with -https (default: the panel's own, else uhttpd's)")
 	tlsKey := flag.String("https-key", "", "private key to serve with -https (default: the panel's own, else uhttpd's)")
+	flag.Usage = func() {
+		usage(flag.CommandLine.Output())
+		fmt.Fprint(flag.CommandLine.Output(), "\nflags:\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() > 0 {
+		os.Exit(unknownArgument(flag.Arg(0)))
+	}
 	if *showVersion {
 		fmt.Println(version)
 		return

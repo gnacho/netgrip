@@ -126,3 +126,15 @@ func TestSubcommandVerifyReleaseFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+// A word that is not a command must never reach the server (#1521).
+func TestSubcommandRefusesUnknownWords(t *testing.T) {
+	for word, want := range map[string]int{"help": 0, "foo": 2, "fleet": 2, "": 2} {
+		var code int
+		var handled bool
+		captureBoth(t, func() { code, handled = subcommand([]string{word}) })
+		if !handled || code != want {
+			t.Errorf("subcommand(%q) = %d, %v, want %d and handled", word, code, handled, want)
+		}
+	}
+}
