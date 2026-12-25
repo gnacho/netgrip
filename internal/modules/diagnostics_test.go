@@ -1,9 +1,13 @@
 package modules
 
 import (
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const busyboxPing = `PING 8.8.8.8 (8.8.8.8): 56 data bytes
@@ -211,17 +215,17 @@ func TestRunDiagnosticsInvalidHost(t *testing.T) {
 func TestSelfTestChecksCarryTheirReason(t *testing.T) {
 	keepUsteerFleetCacheQuiet(t)
 	res := RunSelfTest()
-	if len(res.Checks) != 4 {
-		t.Fatalf("expected one entry per check: %+v", res.Checks)
-	}
 	seen := map[string]SelfTestCheck{}
 	for _, c := range res.Checks {
 		if c.Detail == "" {
 			t.Errorf("%s has no reason attached", c.Key)
 		}
+		if c.Reason == "" {
+			t.Errorf("%s has no reason code", c.Key)
+		}
 		seen[c.Key] = c
 	}
-	for _, k := range []string{"gateway", "wan", "dns", "ntp"} {
+	for _, k := range []string{"internet", "wan", "dns", "ntp"} {
 		if _, ok := seen[k]; !ok {
 			t.Errorf("missing check %q", k)
 		}
@@ -236,8 +240,87 @@ func TestSelfTestChecksCarryTheirReason(t *testing.T) {
 	if res.AllOk != want {
 		t.Errorf("all_ok=%v, want %v for %+v", res.AllOk, want, res.Checks)
 	}
+	// The gateway row depends on the Internet one.
+	if _, ok := seen["gateway"]; ok == seen["internet"].OK {
+		t.Errorf("gateway row does not follow the internet check: %+v", res.Checks)
+	}
 	// The legacy booleans still mirror the checks, for anything reading them.
 	if seen["dns"].OK != res.DNS || seen["wan"].OK != res.Wan {
 		t.Errorf("the flat fields drifted from the checks: %+v", res)
+	}
+}
+
+// The gateway only shows when the Internet fails, and its silence is never a
+// fault by itself: the Internet check is the one that raises the alert.
+func TestGatewayCheckFor(t *testing.T) {
+	const addr = "198.51.100.1"
+	for _, replies := range []bool{true, false} {
+		if c, ok := gatewayCheckFor(addr, replies, true); ok {
+			t.Errorf("row on a working line: %+v", c)
+		}
+	}
+	for _, tc := range []struct {
+		addr    string
+		replies bool
+		reason  string
+	}{{addr, true, "gateway_replies"}, {addr, false, "gateway_silent"}, {"", false, "gateway_none"}} {
+		c, ok := gatewayCheckFor(tc.addr, tc.replies, false)
+		if !ok || c.Reason != tc.reason || c.OK != tc.replies || c.Info == tc.replies || c.Params["addr"] != tc.addr {
+			t.Errorf("%s: %+v", tc.reason, c)
+		}
+	}
+}
+
+func TestProbeInternet(t *testing.T) {
+	targets := []string{"a", "b", "c"}
+	addr, took, ok := probeInternet(targets, func(s string) bool { return s == "b" })
+	if c := internetCheckFor(addr, took, ok, false); !c.OK || c.Params["addr"] != "b" || c.Params["ms"] == "0" {
+		t.Errorf("one answer is enough: %+v", c)
+	}
+	addr, took, ok = probeInternet(targets, func(string) bool { return false })
+	if c := internetCheckFor(addr, took, ok, false); c.OK || c.Info || c.Reason != "internet_fail" {
+		t.Errorf("no answer is a fault: %+v", c)
+	}
+}
+
+// A login page answers every connection, so the content decides.
+func TestBehindPortal(t *testing.T) {
+	reply := func(status int, body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if status == http.StatusFound {
+				w.Header().Set("Location", "http://login.example/")
+			}
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	gone := reply(http.StatusOK, "")
+	gone.Close()
+	good, redirect := reply(http.StatusOK, "success\n"), reply(http.StatusFound, "")
+	page, broken := reply(http.StatusOK, "<html>Welcome"), reply(http.StatusBadGateway, "")
+	for _, tc := range []struct {
+		name    string
+		servers []*httptest.Server
+		want    bool
+	}{
+		{"both right", []*httptest.Server{good, good}, false},
+		{"redirect", []*httptest.Server{redirect, redirect}, true},
+		{"page with 200", []*httptest.Server{page, gone}, true},
+		{"one name filtered", []*httptest.Server{page, good}, false},
+		{"server fault", []*httptest.Server{broken, gone}, false},
+		{"no answer", []*httptest.Server{gone, gone}, false},
+	} {
+		probes := []portalProbe{}
+		for _, srv := range tc.servers {
+			probes = append(probes, portalProbe{srv.URL, http.StatusOK, "success"})
+		}
+		if got := behindPortal(probes, askPortalProbe); got != tc.want {
+			t.Errorf("%s: portal = %v", tc.name, got)
+		}
+	}
+	if c := internetCheckFor("a", time.Millisecond, true, true); c.OK || c.Info || c.Reason != "internet_portal" {
+		t.Errorf("an open connection hid the login page: %+v", c)
 	}
 }

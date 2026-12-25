@@ -1615,13 +1615,15 @@ export interface DiagnosticsTools {
 }
 
 /** One line of the self-test with the reason behind it. `info` marks
- *  something that could not be proven but is not a fault — a provider that
- *  does not answer pings is the usual case. */
+ *  something that could not be proven but is not a fault. */
 export interface SelfTestCheck {
-  key: "gateway" | "wan" | "dns" | "ntp" | "fleet_roaming";
+  key: "internet" | "gateway" | "wan" | "dns" | "ntp" | "fleet_roaming" | "wifi_country";
   ok: boolean;
   info?: boolean;
+  /** English text, for nodes that do not send a reason code. */
   detail?: string;
+  reason?: string;
+  params?: Record<string, string>;
 }
 
 export interface SelfTestResult {

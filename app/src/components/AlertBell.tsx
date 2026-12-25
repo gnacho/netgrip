@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, CheckCircle2, TriangleAlert, Wand2, X, XCircle } from "lucide-react";
 import { api } from "../api";
+import { checkReason } from "../lib/selfTest";
 import { settingsFromProfile } from "../lib/usteerSettings";
 import type { SelfTestResult } from "../types";
 import { useToast } from "./ui";
 
 /**
  * Alertas de la barra superior. Una campana con el número de avisos de salud de
- * la red, sacados del autodiagnóstico que ya existe (wan, dns, ntp, gateway).
+ * la red, sacados del autodiagnóstico que ya existe (internet, wan, dns, ntp).
  *
  * Coste: el autodiagnóstico hace pings y una resolución, así que no se llama en
  * cada render. Se pide al montar y cada cinco minutos, que es un ritmo con el
@@ -16,10 +17,9 @@ import { useToast } from "./ui";
  * inventa un aviso: la campana se queda como estaba.
  *
  * "Con fallos" es un check que falla de verdad; "sin confirmar" es uno que no
- * se pudo probar (un proveedor que no responde a ping, por ejemplo), que se
- * lista en gris porque no es un problema a perseguir.
+ * se pudo probar, que se lista en ámbar.
  */
-type Alert = { key: string; detail: string; critical: boolean };
+type Alert = { key: string; detail: string; text: string; critical: boolean };
 
 // A dismissed alert is remembered by key+detail: the same problem stays hidden
 // so it can be cleared, but if the detail changes (a different gateway, a new
@@ -73,7 +73,7 @@ export function AlertBell() {
 
   const rawAlerts: Alert[] = (result?.checks ?? [])
     .filter((c) => !c.ok)
-    .map((c) => ({ key: c.key, detail: c.detail ?? "", critical: !c.info }));
+    .map((c) => ({ key: c.key, detail: c.detail ?? "", text: checkReason(t, c), critical: !c.info }));
 
   // An alert is hidden only while its detail matches what was dismissed.
   const visible = rawAlerts.filter((a) => dismissed[alertId(a)] !== a.detail);
@@ -177,7 +177,7 @@ export function AlertBell() {
                       : <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />}
                     <div className="min-w-0 flex-1">
                       <p className="text-small font-medium">{t(`diagnostics.${a.key}`)}</p>
-                      {a.detail && <p className="truncate text-caption text-muted" title={a.detail}>{a.detail}</p>}
+                      {a.text && <p className="break-words text-caption text-muted">{a.text}</p>}
                       {(link || canMatchAll) && (
                         <div className="mt-1 flex flex-wrap items-center gap-2.5">
                           {link && (

@@ -3,8 +3,10 @@ package modules
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"net"
+	"net/http"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -32,13 +34,17 @@ type DiagnosticsTools struct {
 // A red dot that does not say what was tried, or what came back, leaves the
 // reader no better off than before running the test.
 type SelfTestCheck struct {
-	Key string `json:"key"` // gateway | wan | dns | ntp | fleet_roaming
+	Key string `json:"key"` // internet | gateway | wan | dns | ntp | fleet_roaming | wifi_country
 	OK  bool   `json:"ok"`
 	// Info marks something that could not be proven but is not a fault.
-	// The clearest case is a provider that does not answer pings on the
-	// other end of the link: unreachable by ICMP, perfectly fine in use.
+	// The clearest case is a gateway that does not answer pings: it may be
+	// down, or its provider may just block them.
 	Info   bool   `json:"info,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Reason is the stable code behind Detail, and Params its data. The panel
+	// translates them; Detail is the English text for the CLI and the logs.
+	Reason string            `json:"reason,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 type SelfTestResult struct {
@@ -474,16 +480,18 @@ func fleetRoamingCheck() (SelfTestCheck, bool) {
 	}
 	others := 0
 	drifts := []string{}
+	driftNodes := []string{}
 	for _, n := range report.Nodes {
 		if n.Local || isSwitchNode(n) {
 			continue
 		}
 		others++
+		name := n.Name
+		if name == "" {
+			name = n.Address
+		}
 		if len(n.Drift) > 0 {
-			name := n.Name
-			if name == "" {
-				name = n.Address
-			}
+			driftNodes = append(driftNodes, name)
 			labels := make([]string, 0, len(n.Drift))
 			for _, k := range n.Drift {
 				labels = append(labels, driftLabel(k))
@@ -503,11 +511,14 @@ func fleetRoamingCheck() (SelfTestCheck, bool) {
 	}
 	switch {
 	case len(problems) > 0:
-		return SelfTestCheck{Key: "fleet_roaming", OK: false, Detail: strings.Join(problems, "; ")}, true
+		detail := strings.Join(problems, "; ")
+		return SelfTestCheck{Key: "fleet_roaming", OK: false, Detail: detail,
+			Reason: "fleet_error", Params: map[string]string{"detail": detail}}, true
 	case len(drifts) > 0:
-		return SelfTestCheck{Key: "fleet_roaming", OK: false, Info: true, Detail: strings.Join(drifts, "; ")}, true
+		return SelfTestCheck{Key: "fleet_roaming", OK: false, Info: true, Detail: strings.Join(drifts, "; "),
+			Reason: "fleet_drift", Params: map[string]string{"nodes": strings.Join(driftNodes, ", ")}}, true
 	}
-	return SelfTestCheck{Key: "fleet_roaming", OK: true, Detail: "every node matches this router"}, true
+	return SelfTestCheck{Key: "fleet_roaming", OK: true, Detail: "every node matches this router", Reason: "fleet_ok"}, true
 }
 
 // wifiCountryRadio is the radio data the Wi-Fi country check needs.
@@ -572,11 +583,12 @@ func wifiCountryCheckFor(radios []wifiCountryRadio) (SelfTestCheck, bool) {
 	if len(radios) == 0 {
 		return SelfTestCheck{}, false
 	}
-	var critical, missing, set []string
+	var critical, blocked, missing, set []string
 	for _, r := range radios {
 		if r.Country == "" {
 			if ch, restricted := wifiCountryRestrictedChannel(r.Band, r.Channel); restricted {
 				critical = append(critical, fmt.Sprintf("%s uses 5 GHz channel %d with no country set: the radio cannot start", r.Radio, ch))
+				blocked = append(blocked, fmt.Sprintf("%s (%d)", r.Radio, ch))
 			} else {
 				missing = append(missing, r.Radio)
 			}
@@ -586,14 +598,157 @@ func wifiCountryCheckFor(radios []wifiCountryRadio) (SelfTestCheck, bool) {
 	}
 	switch {
 	case len(critical) > 0:
-		return SelfTestCheck{Key: "wifi_country", OK: false, Detail: strings.Join(critical, "; ")}, true
+		return SelfTestCheck{Key: "wifi_country", OK: false, Detail: strings.Join(critical, "; "),
+			Reason: "country_blocked", Params: map[string]string{"radios": strings.Join(blocked, ", ")}}, true
 	case len(missing) > 0:
-		return SelfTestCheck{Key: "wifi_country", OK: false, Info: true, Detail: "no Wi-Fi country set on " + strings.Join(missing, ", ") + ": 5 GHz channels above 48 will not start"}, true
+		return SelfTestCheck{Key: "wifi_country", OK: false, Info: true, Detail: "no Wi-Fi country set on " + strings.Join(missing, ", ") + ": 5 GHz channels above 48 will not start",
+			Reason: "country_missing", Params: map[string]string{"radios": strings.Join(missing, ", ")}}, true
 	}
-	return SelfTestCheck{Key: "wifi_country", OK: true, Detail: "country set: " + strings.Join(set, ", ")}, true
+	return SelfTestCheck{Key: "wifi_country", OK: true, Detail: "country set: " + strings.Join(set, ", "),
+		Reason: "country_set", Params: map[string]string{"radios": strings.Join(set, ", ")}}, true
 }
 
-// RunSelfTest reports gateway reachability, WAN up, DNS resolution and NTP in
+// internetTargets are public servers reached by address, so a cached name
+// cannot pass for a working connection. One answer is enough: some networks
+// block one of them.
+var internetTargets = []string{"1.1.1.1", "9.9.9.9", "8.8.8.8", "2606:4700:4700::1111"}
+
+// probeInternet tries every target at once and returns the first that answers.
+func probeInternet(targets []string, answers func(string) bool) (string, time.Duration, bool) {
+	start := time.Now()
+	found := make(chan string, len(targets))
+	for _, target := range targets {
+		go func() {
+			if answers(target) {
+				found <- target
+			} else {
+				found <- ""
+			}
+		}()
+	}
+	for range targets {
+		if addr := <-found; addr != "" {
+			return addr, time.Since(start), true
+		}
+	}
+	return "", 0, false
+}
+
+// targetAnswers opens a TCP connection, and pings if that fails.
+func targetAnswers(addr string) bool {
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(addr, "443"), 3*time.Second)
+	if err != nil {
+		return pingOnce(addr)
+	}
+	_ = conn.Close()
+	return true
+}
+
+// portalProbes are plain HTTP addresses with a known answer. A login page (a
+// hotel, an airport) accepts connections to any address, so opening one proves
+// nothing there: only the content does.
+var portalProbes = []portalProbe{
+	{"http://cp.cloudflare.com/generate_204", http.StatusNoContent, ""},
+	{"http://detectportal.firefox.com/success.txt", http.StatusOK, "success"},
+}
+
+type portalProbe struct {
+	url    string
+	status int
+	body   string
+}
+
+type portalAnswer int
+
+const (
+	portalUnknown  portalAnswer = iota // no answer: it proves nothing
+	portalExpected                     // the real server answered
+	portalOther                        // somebody else answered in its place
+)
+
+// portalClient does not follow redirects, since the redirect is the evidence,
+// and ignores any proxy in the environment.
+var portalClient = &http.Client{
+	Timeout:       5 * time.Second,
+	Transport:     &http.Transport{DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func askPortalProbe(p portalProbe) portalAnswer {
+	resp, err := portalClient.Get(p.url)
+	if err != nil {
+		return portalUnknown
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if err != nil {
+		return portalUnknown
+	}
+	if resp.StatusCode == p.status && strings.TrimSpace(string(body)) == p.body {
+		return portalExpected
+	}
+	// A fault of the server itself is not a login page.
+	if resp.StatusCode >= 500 && resp.StatusCode != http.StatusNetworkAuthenticationRequired {
+		return portalUnknown
+	}
+	return portalOther
+}
+
+// behindPortal is true when somebody else answers for the known servers. One
+// right answer rules it out: a DNS filter may block one of the names.
+func behindPortal(probes []portalProbe, ask func(portalProbe) portalAnswer) bool {
+	answers := make(chan portalAnswer, len(probes))
+	for _, p := range probes {
+		go func() { answers <- ask(p) }()
+	}
+	other := false
+	for range probes {
+		switch <-answers {
+		case portalExpected:
+			return false
+		case portalOther:
+			other = true
+		}
+	}
+	return other
+}
+
+func internetCheckFor(addr string, took time.Duration, ok, portal bool) SelfTestCheck {
+	if portal {
+		return SelfTestCheck{Key: "internet", Reason: "internet_portal", Detail: "this network asks for a login first"}
+	}
+	if !ok {
+		return SelfTestCheck{Key: "internet", Reason: "internet_fail", Detail: "no public server answers"}
+	}
+	ms := strconv.FormatInt(max(took.Milliseconds(), 1), 10)
+	return SelfTestCheck{Key: "internet", OK: true, Reason: "internet_ok",
+		Detail: addr + " answers in " + ms + " ms", Params: map[string]string{"addr": addr, "ms": ms}}
+}
+
+// gatewayCheckFor helps to locate an outage, so there is no row while the
+// Internet works: many providers drop pings aimed at their end of the link,
+// and a silent gateway on a working line says nothing. For the same reason
+// silence is never reported as a fault of its own.
+func gatewayCheckFor(addr string, replies, internet bool) (SelfTestCheck, bool) {
+	if internet {
+		return SelfTestCheck{}, false
+	}
+	c := SelfTestCheck{Key: "gateway", OK: replies, Info: !replies}
+	if addr == "" {
+		c.OK, c.Info = false, true
+		c.Reason, c.Detail = "gateway_none", "there is no gateway"
+		return c, true
+	}
+	c.Params = map[string]string{"addr": addr}
+	if replies {
+		c.Reason, c.Detail = "gateway_replies", addr+" replies: the fault is further away"
+	} else {
+		c.Reason, c.Detail = "gateway_silent", addr+" does not answer pings (some providers block them)"
+	}
+	return c, true
+}
+
+// RunSelfTest reports Internet access, WAN up, DNS resolution and NTP in
 // one green/red summary, plus tool availability. On AP mode the WAN/gateway
 // checks report their honest state (no WAN interface).
 func RunSelfTest() *SelfTestResult {
@@ -605,16 +760,16 @@ func RunSelfTest() *SelfTestResult {
 			Dig:        toolAvailable("dig"),
 		},
 	}
-	wanDetail, gwDetail, gwAddr := "no WAN interface", "", ""
+	wanDetail, wanReason, gwAddr := "no WAN interface", "wan_none", ""
 	if wan, err := ubus.GetWanStatus(); err == nil {
 		res.Wan = wan.Present && wan.Up
 		switch {
 		case !wan.Present:
 			wanDetail = "no WAN interface (access point mode)"
 		case wan.Up:
-			wanDetail = "link up"
+			wanDetail, wanReason = "link up", "wan_up"
 		default:
-			wanDetail = "link down"
+			wanDetail, wanReason = "link down", "wan_down"
 		}
 		gwAddr = wan.Gateway
 		if gwAddr != "" {
@@ -624,39 +779,28 @@ func RunSelfTest() *SelfTestResult {
 	res.DNS = dnsResolves("openwrt.org")
 	res.NTP = ntpRunning()
 
-	// The gateway is the one check that fails on a healthy connection.
-	// Plenty of providers drop ICMP aimed at their end of the link, so a
-	// silent gateway means nothing on its own: if the link is up and names
-	// resolve, traffic is demonstrably crossing it. Say so instead of
-	// painting the whole test red.
-	gwInfo := false
-	switch {
-	case gwAddr == "":
-		gwInfo, gwDetail = true, "no gateway to test"
-	case res.Gateway:
-		gwDetail = gwAddr + " replies"
-	case res.Wan && res.DNS:
-		gwInfo = true
-		gwDetail = gwAddr + " does not answer pings, but the link is up and names resolve — many providers filter this"
-	default:
-		gwDetail = gwAddr + " does not answer pings"
-	}
-
-	dnsDetail := "openwrt.org resolved"
+	dnsDetail, dnsReason := "openwrt.org resolved", "dns_ok"
 	if !res.DNS {
-		dnsDetail = "could not resolve openwrt.org"
+		dnsDetail, dnsReason = "could not resolve openwrt.org", "dns_fail"
 	}
-	ntpDetail := "a time daemon is running"
+	ntpDetail, ntpReason := "a time daemon is running", "ntp_ok"
 	if !res.NTP {
-		ntpDetail = "no time daemon is running"
+		ntpDetail, ntpReason = "no time daemon is running", "ntp_fail"
 	}
 
-	res.Checks = []SelfTestCheck{
-		{Key: "gateway", OK: res.Gateway, Info: gwInfo, Detail: gwDetail},
-		{Key: "wan", OK: res.Wan, Detail: wanDetail},
-		{Key: "dns", OK: res.DNS, Detail: dnsDetail},
-		{Key: "ntp", OK: res.NTP, Detail: ntpDetail},
+	portal := make(chan bool, 1)
+	go func() { portal <- behindPortal(portalProbes, askPortalProbe) }()
+	addr, took, reached := probeInternet(internetTargets, targetAnswers)
+	internet := internetCheckFor(addr, took, reached, <-portal)
+	res.Checks = []SelfTestCheck{internet}
+	if gateway, ok := gatewayCheckFor(gwAddr, res.Gateway, internet.OK); ok {
+		res.Checks = append(res.Checks, gateway)
 	}
+	res.Checks = append(res.Checks, []SelfTestCheck{
+		{Key: "wan", OK: res.Wan, Detail: wanDetail, Reason: wanReason},
+		{Key: "dns", OK: res.DNS, Detail: dnsDetail, Reason: dnsReason},
+		{Key: "ntp", OK: res.NTP, Detail: ntpDetail, Reason: ntpReason},
+	}...)
 	if roaming, ok := fleetRoamingCheck(); ok {
 		res.Checks = append(res.Checks, roaming)
 	}

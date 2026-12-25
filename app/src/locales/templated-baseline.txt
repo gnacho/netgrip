@@ -92,10 +92,36 @@ device.noun.router
 device.noun.switch
 device.noun.unknown
 
-# diagnostics.${}  (3)
+# diagnostics.${}  (8)
 diagnostics.copyFailed
+diagnostics.dns
 diagnostics.fleet_roaming
+diagnostics.gateway
+diagnostics.internet
+diagnostics.ntp
+diagnostics.wan
 diagnostics.wifi_country
+
+# diagnostics.reason.${}  (19)
+diagnostics.reason.country_blocked
+diagnostics.reason.country_missing
+diagnostics.reason.country_set
+diagnostics.reason.dns_fail
+diagnostics.reason.dns_ok
+diagnostics.reason.fleet_drift
+diagnostics.reason.fleet_error
+diagnostics.reason.fleet_ok
+diagnostics.reason.gateway_none
+diagnostics.reason.gateway_replies
+diagnostics.reason.gateway_silent
+diagnostics.reason.internet_fail
+diagnostics.reason.internet_ok
+diagnostics.reason.internet_portal
+diagnostics.reason.ntp_fail
+diagnostics.reason.ntp_ok
+diagnostics.reason.wan_down
+diagnostics.reason.wan_none
+diagnostics.reason.wan_up
 
 # dpi.${}  (7)
 dpi.appsIntro

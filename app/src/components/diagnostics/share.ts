@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { checkReason } from "../../lib/selfTest";
 import type { DNSResult, PingResult, SelfTestResult, TCPResult, TracerouteResult } from "../../types";
 
 export interface DiagnosticsResults {
@@ -25,10 +26,10 @@ export function buildShareText(r: DiagnosticsResults, t: TFunction): string {
 
   if (r.selftest) {
     out.push("", t("diagnostics.selfTestTitle"), SEP);
-    out.push(`${t("diagnostics.gateway")}: ${okText(t, r.selftest.gateway)}`);
-    out.push(`${t("diagnostics.wan")}: ${okText(t, r.selftest.wan)}`);
-    out.push(`${t("diagnostics.dns")}: ${okText(t, r.selftest.dns)}`);
-    out.push(`${t("diagnostics.ntp")}: ${okText(t, r.selftest.ntp)}`);
+    for (const c of r.selftest.checks) {
+      const state = c.info && !c.ok ? t("diagnostics.unknown") : okText(t, c.ok);
+      out.push(`${t(`diagnostics.${c.key}`)}: ${state} - ${checkReason(t, c)}`);
+    }
     out.push(`${t("diagnostics.summary")}: ${r.selftest.all_ok ? t("diagnostics.allGood") : t("diagnostics.someFail")}`);
   }
 
