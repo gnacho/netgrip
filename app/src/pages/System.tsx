@@ -8,6 +8,7 @@ import { AuditCard } from "../components/system/AuditEmailCards";
 import { ChangesCard } from "../components/system/ChangesCard";
 import { CapabilitiesCard } from "../components/system/CapabilitiesCard";
 import { RemoteAccessCard } from "../components/system/RemoteAccessCard";
+import { RemoteTunnelCard } from "../components/system/RemoteTunnelCard";
 import { AccessCard } from "../components/system/AccessCard";
 import { ModeCard } from "../components/system/ModeCard";
 import { LedsPage } from "./Leds";
@@ -116,6 +117,7 @@ export function System({ board, onBoardChange, update, onUpdateChange, onLogout 
             {isRouter && <RemoteAccessCard index={1} />}
             <SecurityCard index={2} onLogout={onLogout} />
             <PhonesCard index={3} />
+            <RemoteTunnelCard index={4} />
             <AuditCard index={5} />
             <CapabilitiesCard index={6} />
         </section>

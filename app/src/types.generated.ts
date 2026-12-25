@@ -25,6 +25,7 @@
 //   TopologyNode             GET /api/topology
 //   ReleaseSupportProbe      GET /api/release-support
 //   KernelCVEProbe           GET /api/kernel-cve
+//   RemoteTunnelProbe        GET /api/remote-tunnel
 //   ClientLimitsProbe        GET /api/client-limits
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
@@ -675,6 +676,18 @@ export interface ReleaseSupportProbe {
   state: string;
   reason?: string;
   checked?: string;
+}
+
+/** GET /api/remote-tunnel */
+export interface RemoteTunnelProbe {
+  installed: boolean;
+  enabled: boolean;
+  server: string;
+  port: number;
+  token_set: boolean;
+  url: string;
+  state: "off" | "connecting" | "connected" | "error";
+  error?: string;
 }
 
 /** GET /api/repeater */

@@ -257,6 +257,7 @@ func main() {
 	// and nobody need be watching. Re-armed if there is time left, reverted
 	// if the deadline passed while the panel was down (#1325).
 	panel.ResolvePendingApplyOnBoot()
+	panel.StartRemoteAccess(reloader)
 	scheme, srv := "http", &http.Server{Addr: addr, Handler: panel}
 	serve := srv.ListenAndServe
 	if reloader != nil {

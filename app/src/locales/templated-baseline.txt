@@ -196,7 +196,7 @@ health.title.ap
 health.title.router
 health.title.switch
 
-# help.${}  (139)
+# help.${}  (141)
 help.access.body
 help.access.title
 help.apkTrust.body
@@ -294,6 +294,8 @@ help.ratelimit.body
 help.ratelimit.title
 help.releaseSupport.body
 help.releaseSupport.title
+help.remoteTunnel.body
+help.remoteTunnel.title
 help.repeater.body
 help.repeater.title
 help.reservation.body
@@ -507,6 +509,18 @@ ports.vlanMode.preset.servers
 releaseSupport.state.eol
 releaseSupport.state.supported
 releaseSupport.state.unknown
+
+# remoteTunnel.${}  (4)
+remoteTunnel.port
+remoteTunnel.server
+remoteTunnel.token
+remoteTunnel.url
+
+# remoteTunnel.state.${}  (4)
+remoteTunnel.state.connected
+remoteTunnel.state.connecting
+remoteTunnel.state.error
+remoteTunnel.state.off
 
 # repeater.state.${}  (6)
 repeater.state.connected
