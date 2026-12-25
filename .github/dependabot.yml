@@ -34,6 +34,47 @@ updates:
         update-types:
           - minor
           - patch
+      # Majors match nothing above, so each one arrives as its own
+      # single-package pull request. #1533 was what that costs when the
+      # packages are pinned to each other: react-i18next@18 requires
+      # i18next >= 27.0.1, so #1530 and #1531 were each unmergeable alone,
+      # and the fix was 13 call sites across 9 files rather than a bump.
+      #
+      # Groups are evaluated in order and a dependency joins the first group it
+      # matches, so these sit after the catch-all deliberately: minor and patch
+      # still travel together in one pull request, only majors split by family.
+      react-major:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
+        update-types:
+          - major
+      i18n-major:
+        patterns:
+          - 'i18next'
+          - 'react-i18next'
+        update-types:
+          - major
+      # tailwindcss and @tailwindcss/vite ship from the same repository at the
+      # same version. A '*tailwind*' pattern would also catch tailwind-merge,
+      # which is a different author on a different release train - this repo
+      # does not depend on it, but the sibling repos do.
+      tailwind-major:
+        patterns:
+          - 'tailwindcss'
+          - '@tailwindcss/*'
+        update-types:
+          - major
+      eslint-major:
+        patterns:
+          - 'eslint'
+          - '@eslint/*'
+          - 'typescript-eslint'
+          - 'eslint-plugin-*'
+        update-types:
+          - major
 
   - package-ecosystem: npm
     directory: /ci/e2e
