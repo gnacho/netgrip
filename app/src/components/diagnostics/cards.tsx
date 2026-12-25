@@ -64,6 +64,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
 
   // The checks come from the server with the reason for each one.
   const checks = result?.checks ?? [];
+  const problem = checks.find((c) => c.key === result?.problem);
 
   // A missing binary only matters when nothing else does its job. nslookup
   // and dig are alternatives — the lookup tries nslookup and falls back to
@@ -94,6 +95,7 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
 
       {result && !error && (
         <div className="flex flex-col gap-2">
+          {problem && <p className="text-body font-medium">{checkReason(t, problem)}</p>}
           {/* #500: las comprobaciones en UNA fila bien organizada. */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {checks.map((c) => (
@@ -107,7 +109,9 @@ export function SelfTestCard({ onResult }: { onResult: (r: SelfTestResult) => vo
                   <span className="text-small">{t(`diagnostics.${c.key}`)}</span>
                   {/* The reason, always: a dot on its own says nothing. */}
                   {c.detail && (
-                    <div className="break-words text-caption text-muted">{checkReason(t, c)}</div>
+                    <div className="break-words text-caption text-muted">
+                      {c.because ? t("diagnostics.because", { cause: t(`diagnostics.${c.because}`) }) : checkReason(t, c)}
+                    </div>
                   )}
                   {c.key === "ntp" && <div className="text-caption text-faint">{t("diagnostics.ntpApprox")}</div>}
                 </div>

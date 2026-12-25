@@ -55,8 +55,8 @@ export function DiagnosticsPage({ ethports = [] }: { ethports?: EthPort[] }) {
   // que falla sin ser "info" (lo que no se pudo probar no es un fallo), y un
   // aviso es una comprobación "info" o un fallo de herramienta opcional.
   const checks = selftest?.checks ?? [];
-  const critical = checks.filter((c) => !c.ok && !c.info).length;
-  const warnings = checks.filter((c) => c.ok ? false : c.info).length;
+  const critical = checks.filter((c) => !c.ok && !c.info && !c.because).length;
+  const warnings = checks.filter((c) => !c.ok && c.info && !c.because).length;
 
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">

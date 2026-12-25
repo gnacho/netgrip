@@ -35,6 +35,7 @@ function alertId(a: Alert): string { return a.key; }
 // page. fleet_roaming's home is the roaming card, not the diagnostics tab.
 const ALERT_LINK: Partial<Record<string, string>> = {
   fleet_roaming: "#/mesh",
+  address_overlap: "#/lan",
 };
 
 export function AlertBell() {
@@ -72,7 +73,8 @@ export function AlertBell() {
   }, [open]);
 
   const rawAlerts: Alert[] = (result?.checks ?? [])
-    .filter((c) => !c.ok)
+    // What another fault explains is not a second alert.
+    .filter((c) => !c.ok && !c.because)
     .map((c) => ({ key: c.key, detail: c.detail ?? "", text: checkReason(t, c), critical: !c.info }));
 
   // An alert is hidden only while its detail matches what was dismissed.
@@ -145,7 +147,7 @@ export function AlertBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="absolute right-0 z-40 mt-1 w-80 overflow-hidden rounded-md border border-border bg-surface shadow-elevated">
+          <div className="absolute right-0 z-40 mt-1 w-80 max-sm:fixed max-sm:inset-x-3 max-sm:w-auto overflow-hidden rounded-md border border-border bg-surface shadow-elevated">
             <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
               <span className="text-small font-semibold">{t("alerts.title")}</span>
               {result && (

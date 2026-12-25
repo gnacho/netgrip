@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,7 +35,7 @@ type DiagnosticsTools struct {
 // A red dot that does not say what was tried, or what came back, leaves the
 // reader no better off than before running the test.
 type SelfTestCheck struct {
-	Key string `json:"key"` // internet | gateway | wan | dns | ntp | fleet_roaming | wifi_country
+	Key string `json:"key"` // wan | address_overlap | internet | gateway | dns | ntp | fleet_roaming | wifi_country
 	OK  bool   `json:"ok"`
 	// Info marks something that could not be proven but is not a fault.
 	// The clearest case is a gateway that does not answer pings: it may be
@@ -45,6 +46,9 @@ type SelfTestCheck struct {
 	// translates them; Detail is the English text for the CLI and the logs.
 	Reason string            `json:"reason,omitempty"`
 	Params map[string]string `json:"params,omitempty"`
+	// Because is the key of the check that explains this failure. With the
+	// link down nothing else can work, and that is one fault, not four.
+	Because string `json:"because,omitempty"`
 }
 
 type SelfTestResult struct {
@@ -53,7 +57,9 @@ type SelfTestResult struct {
 	DNS     bool `json:"dns"`
 	NTP     bool `json:"ntp"`
 	AllOk   bool `json:"all_ok"`
-	// Checks carries the same results with their reasons, in display order.
+	// Problem is the key of the check to look at first. Empty without faults.
+	Problem string `json:"problem,omitempty"`
+	// Checks carries the same results with their reasons, from cause to effect.
 	Checks []SelfTestCheck  `json:"checks"`
 	Tools  DiagnosticsTools `json:"tools"`
 }
@@ -760,16 +766,15 @@ func RunSelfTest() *SelfTestResult {
 			Dig:        toolAvailable("dig"),
 		},
 	}
-	wanDetail, wanReason, gwAddr := "no WAN interface", "wan_none", ""
+	wanDetail, wanReason, gwAddr := "no interface leads to the Internet", "wan_none", ""
 	if wan, err := ubus.GetWanStatus(); err == nil {
 		res.Wan = wan.Present && wan.Up
 		switch {
 		case !wan.Present:
-			wanDetail = "no WAN interface (access point mode)"
 		case wan.Up:
 			wanDetail, wanReason = "link up", "wan_up"
 		default:
-			wanDetail, wanReason = "link down", "wan_down"
+			wanDetail, wanReason = "the Internet link is down: check the cable and the box of the provider", "wan_down"
 		}
 		gwAddr = wan.Gateway
 		if gwAddr != "" {
@@ -792,12 +797,15 @@ func RunSelfTest() *SelfTestResult {
 	go func() { portal <- behindPortal(portalProbes, askPortalProbe) }()
 	addr, took, reached := probeInternet(internetTargets, targetAnswers)
 	internet := internetCheckFor(addr, took, reached, <-portal)
-	res.Checks = []SelfTestCheck{internet}
+	res.Checks = []SelfTestCheck{{Key: "wan", OK: res.Wan, Detail: wanDetail, Reason: wanReason}}
+	if network, addrs, found := ubus.UplinkOverlap(); found {
+		res.Checks = append(res.Checks, overlapCheckFor(network, addrs, internet.OK))
+	}
+	res.Checks = append(res.Checks, internet)
 	if gateway, ok := gatewayCheckFor(gwAddr, res.Gateway, internet.OK); ok {
 		res.Checks = append(res.Checks, gateway)
 	}
 	res.Checks = append(res.Checks, []SelfTestCheck{
-		{Key: "wan", OK: res.Wan, Detail: wanDetail, Reason: wanReason},
 		{Key: "dns", OK: res.DNS, Detail: dnsDetail, Reason: dnsReason},
 		{Key: "ntp", OK: res.NTP, Detail: ntpDetail, Reason: ntpReason},
 	}...)
@@ -807,13 +815,42 @@ func RunSelfTest() *SelfTestResult {
 	if country, ok := wifiCountryCheckFor(wifiCountryRadios()); ok {
 		res.Checks = append(res.Checks, country)
 	}
-	res.AllOk = true
-	for _, c := range res.Checks {
-		if !c.OK && !c.Info {
-			res.AllOk = false
-		}
-	}
+	res.Problem = nameProblem(res.Checks)
+	res.AllOk = res.Problem == ""
 	return res
+}
+
+// overlapCheckFor only exists when there is something to say. While the
+// Internet works it is a warning.
+func overlapCheckFor(network, addrs string, internet bool) SelfTestCheck {
+	return SelfTestCheck{Key: "address_overlap", Info: internet, Reason: "address_overlap",
+		Detail: "the Internet link and the " + network + " network use the same addresses (" + addrs + "): change those of " + network,
+		Params: map[string]string{"network": network, "range": addrs}}
+}
+
+// problemEffects lists, for each check that can explain others, the ones that
+// fail because of it.
+var problemEffects = map[string][]string{
+	"wan":             {"internet", "gateway", "dns"},
+	"address_overlap": {"internet", "gateway", "dns"},
+	"internet":        {"gateway", "dns"},
+}
+
+// nameProblem returns the first fault of a list that goes from cause to
+// effect, and marks the failures it explains.
+func nameProblem(checks []SelfTestCheck) string {
+	for _, cause := range checks {
+		if cause.OK || cause.Info {
+			continue
+		}
+		for i := range checks {
+			if !checks[i].OK && slices.Contains(problemEffects[cause.Key], checks[i].Key) {
+				checks[i].Because = cause.Key
+			}
+		}
+		return cause.Key
+	}
+	return ""
 }
 
 // ── Dispatch ───────────────────────────────────────────────────────────────

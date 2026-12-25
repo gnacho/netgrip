@@ -253,6 +253,12 @@ func printDoctor(info doctorInfo) {
 	}
 	fmt.Printf("netgrip  %s\n\n", orUnknown(info.Version))
 
+	for _, check := range info.SelfTest.Checks {
+		if check.Key == info.SelfTest.Problem {
+			fmt.Printf("problem  %s\n\n", check.Detail)
+		}
+	}
+
 	fmt.Println("checks")
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	for _, check := range info.SelfTest.Checks {
@@ -263,7 +269,11 @@ func printDoctor(info doctorInfo) {
 		case check.Info:
 			state = "unknown"
 		}
-		fmt.Fprintf(tw, "  %s\t%s\t%s\n", check.Key, state, check.Detail)
+		detail := check.Detail
+		if check.Because != "" {
+			detail += " (because of " + check.Because + ")"
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\n", check.Key, state, detail)
 	}
 	_ = tw.Flush()
 

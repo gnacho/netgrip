@@ -92,7 +92,8 @@ device.noun.router
 device.noun.switch
 device.noun.unknown
 
-# diagnostics.${}  (8)
+# diagnostics.${}  (9)
+diagnostics.address_overlap
 diagnostics.copyFailed
 diagnostics.dns
 diagnostics.fleet_roaming
@@ -102,7 +103,8 @@ diagnostics.ntp
 diagnostics.wan
 diagnostics.wifi_country
 
-# diagnostics.reason.${}  (19)
+# diagnostics.reason.${}  (20)
+diagnostics.reason.address_overlap
 diagnostics.reason.country_blocked
 diagnostics.reason.country_missing
 diagnostics.reason.country_set

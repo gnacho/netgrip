@@ -26,6 +26,8 @@ export function buildShareText(r: DiagnosticsResults, t: TFunction): string {
 
   if (r.selftest) {
     out.push("", t("diagnostics.selfTestTitle"), SEP);
+    const problem = r.selftest.checks.find((c) => c.key === r.selftest?.problem);
+    if (problem) out.push(checkReason(t, problem), "");
     for (const c of r.selftest.checks) {
       const state = c.info && !c.ok ? t("diagnostics.unknown") : okText(t, c.ok);
       out.push(`${t(`diagnostics.${c.key}`)}: ${state} - ${checkReason(t, c)}`);

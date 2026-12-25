@@ -478,3 +478,30 @@ func TestPickWanIPv6InterfacePrefersLowestDefaultRouteMetric(t *testing.T) {
 		t.Fatalf("got (%q, %q, %v), want (fiber_v6, 2001:db8:1111::10, true)", iface, ip, ok)
 	}
 }
+
+func TestUplinkOverlap(t *testing.T) {
+	dump := func(wan, others string) []byte {
+		return []byte(`{"interface":[{"interface":"wan","up":true,"l3_device":"eth0",` + wan +
+			`,"route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.168.1.254"}]},` + others + `]}`)
+	}
+	addr := func(ip, mask string) string { return `"ipv4-address":[{"address":"` + ip + `","mask":` + mask + `}]` }
+	lan := `{"interface":"lan","up":true,"l3_device":"br-lan",` + addr("192.168.1.1", "24") + `}`
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+		want string
+	}{
+		{"same range", dump(addr("192.168.1.50", "24"), lan), "lan 192.168.1.0/24"},
+		{"wider uplink", dump(addr("192.168.7.50", "16"), lan), "lan 192.168.0.0/16"},
+		{"different range", dump(addr("192.168.8.50", "24"), lan), ""},
+		{"pppoe", dump(addr("192.168.1.50", "32"), lan), ""},
+		{"alias on the uplink device", dump(addr("192.168.1.50", "24"), `{"interface":"modem","up":true,"l3_device":"eth0",`+addr("192.168.1.2", "24")+`}`), ""},
+		{"second uplink", dump(addr("192.168.1.50", "24"), `{"interface":"wanb","up":true,"l3_device":"eth1",`+addr("192.168.1.51", "24")+
+			`,"route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.168.1.254","metric":20}]}`), ""},
+	} {
+		network, addrs, found := uplinkOverlap(tc.raw, "")
+		if got := network + " " + addrs; found != (tc.want != "") || (found && got != tc.want) {
+			t.Errorf("%s: got %q %v, want %q", tc.name, got, found, tc.want)
+		}
+	}
+}
