@@ -28,6 +28,8 @@ func subcommand(args []string) (code int, handled bool) {
 		return pairCommand(args[1:]), true
 	case "doctor":
 		return doctorCommand(args[1:]), true
+	case "poe":
+		return poeCommand(args[1:]), true
 	case "verify-release":
 		return verifyReleaseCommand(args[1:]), true
 	case "version":
@@ -61,12 +63,27 @@ commands:
   doctor          check what this router supports and what is missing
   token           manage API tokens
   pair            show a pairing link for the mobile app
+  poe             turn the PoE power of a port on or off
   verify-release  check a downloaded release against its signature
   version         print the version
   help            print this text
 
 netgrip -h lists the flags.
 `)
+}
+
+// poeCommand switches one PoE port. The schedule runs it from cron, so it
+// works on every kind of PoE switch the panel knows.
+func poeCommand(args []string) int {
+	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+		fmt.Fprintln(os.Stderr, "usage: netgrip poe <port> on|off")
+		return 2
+	}
+	if err := modules.SetPoEPort(args[0], args[1] == "on"); err != nil {
+		fmt.Fprintf(os.Stderr, "netgrip poe: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // verifyReleaseCommand checks a release asset against its signed digest

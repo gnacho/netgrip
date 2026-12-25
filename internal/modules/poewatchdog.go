@@ -1,8 +1,11 @@
 package modules
 
 import (
+	"errors"
+	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +30,8 @@ type PoEWatchdogState struct {
 	LastCheck string            `json:"last_check,omitempty"`
 	LastCycle string            `json:"last_cycle,omitempty"`
 	Cooling   bool              `json:"cooling"`
+
+	powered bool
 }
 
 type poeWatchdogRuntime struct {
@@ -61,8 +66,10 @@ func poeWdRuntimeMap() map[string]*poeWatchdogRuntime {
 	return poeWdRunning
 }
 
-func poeWdUCIKey(port string) string {
-	return "netgrip.poe." + sanitizeUCIKey(port)
+// poeUCIKey names the section of one port. UCI has no nested sections, so the
+// former netgrip.poe.<port> could never be written.
+func poeUCIKey(port string) string {
+	return "netgrip.poe_" + sanitizeUCIKey(port)
 }
 
 // watchdogTick is the decision core, kept free of hardware so it can be unit
@@ -99,21 +106,6 @@ func poePing(target string) bool {
 	return err == nil
 }
 
-// poeSetPort enables or disables PoE on a port using the same backends as
-// the PoE schedule (sysfs first, poe-util as fallback). The port name is
-// validated by the caller; no shell metacharacters reach this string.
-func poeSetPort(port string, on bool) error {
-	action := "disable"
-	if on {
-		action = "enable"
-	}
-	out, err := deadlineCombined(deadlineAction, "sh", "-c", "echo "+action+" > /sys/class/net/"+port+"/device/of_node/poe/status 2>/dev/null || poe-util "+action+" "+port)
-	if err != nil {
-		return &poeCycleError{port: port, out: string(out), err: err}
-	}
-	return nil
-}
-
 type poeCycleError struct {
 	port string
 	out  string
@@ -125,11 +117,11 @@ func (e *poeCycleError) Error() string {
 }
 
 func poeCycle(port string) error {
-	if err := poeSetPort(port, false); err != nil {
-		return err
-	}
+	// Power comes back even when switching it off reported a failure: the
+	// port may be off all the same.
+	offErr := SetPoEPort(port, false)
 	time.Sleep(3 * time.Second)
-	return poeSetPort(port, true)
+	return errors.Join(offErr, SetPoEPort(port, true))
 }
 
 // ProbePoEWatchdogs returns the configured watchdogs with their live state.
@@ -139,7 +131,7 @@ func ProbePoEWatchdogs() []PoEWatchdogState {
 	probe := ProbePoE()
 	out := make([]PoEWatchdogState, 0)
 	for _, p := range probe.Ports {
-		key := poeWdUCIKey(p.Name)
+		key := poeUCIKey(p.Name)
 		if uciGet(key+".watchdog_enabled") != "1" {
 			continue
 		}
@@ -152,7 +144,7 @@ func ProbePoEWatchdogs() []PoEWatchdogState {
 			CooldownS: atoiDefault(uciGet(key+".watchdog_cooldown"), 120),
 		}
 		poeWdDefaults(&cfg)
-		st := PoEWatchdogState{Config: cfg}
+		st := PoEWatchdogState{Config: cfg, powered: p.Enabled}
 		if rt := poeWdRuntimeMap()[p.Name]; rt != nil {
 			st.Failures = rt.failures
 			st.LastCheck = tsOrEmpty(rt.lastCheck)
@@ -192,8 +184,10 @@ func SetPoEWatchdog(cfg PoEWatchdogConfig) ([]PoEWatchdogState, error) {
 	}
 	poeWdDefaults(&cfg)
 
-	ensurePoESection(cfg.Port)
-	key := poeWdUCIKey(cfg.Port)
+	if err := ensurePoESection(cfg.Port); err != nil {
+		return nil, err
+	}
+	key := poeUCIKey(cfg.Port)
 	val := "0"
 	if cfg.Enabled {
 		val = "1"
@@ -224,14 +218,9 @@ func SetPoEWatchdog(cfg PoEWatchdogConfig) ([]PoEWatchdogState, error) {
 	return ProbePoEWatchdogs(), nil
 }
 
-// ensurePoESection creates the netgrip.poe and per-port sections when they do
-// not exist yet (same approach as SetPoESchedule).
-func ensurePoESection(port string) {
-	_ = EnsureNetgripSection("poe", "poe")
-	secName := sanitizeUCIKey(port)
-	if !uciSectionExists("netgrip.poe." + secName) {
-		_, _ = deadlineStdin(deadlineAction, "config poeport '"+secName+"'\n", "uci", "-m", "import", "netgrip")
-	}
+// ensurePoESection creates the section of a port when it does not exist yet.
+func ensurePoESection(port string) error {
+	return EnsureNetgripSection(strings.TrimPrefix(poeUCIKey(port), "netgrip."), "poeport")
 }
 
 // StartPoEWatchdog launches the background watchdog loop. Per-port scheduling
@@ -247,7 +236,17 @@ func StartPoEWatchdog() {
 }
 
 func poeWatchdogSweep(now time.Time) {
+	// The probe runs external commands, too much for every 5 seconds on a
+	// router with no watchdog set.
+	if data, err := os.ReadFile("/etc/config/netgrip"); err != nil || !strings.Contains(string(data), "watchdog_enabled '1'") {
+		return
+	}
 	for _, st := range ProbePoEWatchdogs() {
+		// A port that is off, by hand or by its schedule, does not answer
+		// pings either. Cycling it would turn it back on.
+		if !st.powered {
+			continue
+		}
 		cfg := st.Config
 		poeWdMu.Lock()
 		rt := poeWatchdogRuntime{}

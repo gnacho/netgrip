@@ -101,8 +101,10 @@ export function PoECard({ index = 1 }: { index?: number }) {
         {(probe.ports ?? []).map((p) => {
           const label = descFor(p.name) || t("poe.portFallback", { name: p.name });
           const consumption = p.power_w > 0
-            ? t("poe.consumption", { w: p.power_w.toFixed(1), cls: p.class || "?" })
-            : (p.status || p.name);
+            ? (p.class
+              ? t("poe.consumption", { w: p.power_w.toFixed(1), cls: p.class })
+              : `${p.power_w.toFixed(1)} W`)
+            : (p.status ? t(`poe.status.${p.status}`, { defaultValue: p.status }) : p.name);
           return (
             <div key={p.name}>
               <SettingRow
