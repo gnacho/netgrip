@@ -179,7 +179,7 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | WiFi | SSID, WPA2/WPA3, canal y ancho, potencia, separar o unificar bandas, red oculta |
 | WiFi invitados e IoT | Subredes aisladas, un interruptor cada una |
 | Malla / roaming | Grafo radial, 802.11r/k/v vía usteer |
-| VPN | WireGuard (servidor + cliente, peers con QR) y OpenVPN (servidor + cliente, descarga .ovpn) |
+| VPN | VPN de salida para toda la casa, WireGuard (servidor + cliente, peers con QR) y OpenVPN (servidor + cliente, descarga .ovpn). La app fuera de casa por tu propio servidor FRP |
 | DNS | Protección contra rebinding |
 | QoS | SQM/cake con nota de bufferbloat |
 | DDNS | Actualización DNS dinámica |
@@ -294,7 +294,7 @@ cat netgrip-linux-arm64 | ssh root@<ip-del-router> "cat > /usr/sbin/netgrip && c
 /usr/sbin/netgrip -listen 0.0.0.0 -port 8090
 ```
 
-Compilar desde fuente requiere Go 1.26+ y Node 24+:
+Compilar desde fuente requiere Go 1.27+ y Node 24+:
 
 ```sh
 git clone https://github.com/gnacho/netgrip.git

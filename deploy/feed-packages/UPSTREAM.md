@@ -67,8 +67,8 @@ be disclosed.
    ```
 
 5. Open the PR against `openwrt/packages` master and fill their template. State
-   the Go requirement plainly: the package needs **Go 1.26** because
-   `golang.org/x/crypto` v0.57.0 and `netpulse/agent` require it, so it targets
+   the Go requirement plainly: the package needs **Go 1.27** because
+   `gonzalop/mq` requires it (`golang1.27/host`, in the feed since 25.12), so it targets
    25.12 and master, not 24.10.
 
 ## Disclosure

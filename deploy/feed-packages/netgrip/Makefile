@@ -35,7 +35,8 @@ PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=Nacho <netgrip@cloudless.club>
 
-PKG_BUILD_DEPENDS:=golang/host
+# go.mod asks for Go 1.27, and golang/host is still 1.26 on 25.12.
+PKG_BUILD_DEPENDS:=golang1.27/host
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
@@ -118,6 +119,16 @@ endef
 
 define Package/netgrip/conffiles
 /etc/config/netgrip
+endef
+
+# The default postinst only calls "start", which leaves the old binary running
+# after an upgrade.
+define Package/netgrip/postinst
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT}" ] && [ "$${PKG_UPGRADE}" = "1" ]; then
+	/etc/init.d/netgrip restart
+fi
+exit 0
 endef
 
 $(eval $(call BuildPackage,netgrip))

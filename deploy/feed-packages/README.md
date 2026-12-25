@@ -18,14 +18,14 @@ Two downloads, both pinned by hash:
 
 ## Go version: this is the real gate
 
-NetGrip needs **Go 1.26**. It is not a padded `go.mod` line: `golang.org/x/crypto`
-v0.57.0 and `netpulse/agent` both declare 1.26, and lowering the directive makes
+NetGrip needs **Go 1.27**. It is not a padded `go.mod` line: `gonzalop/mq`
+declares 1.27, and lowering the directive makes
 `go build` refuse with `updates to go.mod needed`.
 
 | OpenWrt | Go in the buildroot | Builds? |
 |---|---|---|
 | 24.10.5 | 1.23 | **no** |
-| 25.12.7 | 1.26 | **yes** |
+| 25.12.7 | 1.26, plus `golang1.27` | **yes**, with `golang1.27/host` |
 | master | 1.27 | yes |
 
 So the package targets **25.12 and master**, not 24.10. A PR against the 24.10
