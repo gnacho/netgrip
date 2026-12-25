@@ -35,6 +35,7 @@ const TerminalPage = lazy(() => import("../pages/Terminal").then(m => ({ default
 const CertificatePage = lazy(() => import("../pages/Certificate").then(m => ({ default: m.CertificatePage })));
 const ThermalPage = lazy(() => import("../pages/Thermal").then(m => ({ default: m.ThermalPage })));
 const RepeaterPage = lazy(() => import("../pages/Repeater").then(m => ({ default: m.RepeaterPage })));
+const VpnOutPage = lazy(() => import("../pages/VpnOut").then(m => ({ default: m.VpnOutPage })));
 const WwanPage = lazy(() => import("../pages/Wwan").then(m => ({ default: m.WwanPage })));
 const FleetPage = lazy(() => import("../pages/Fleet").then(m => ({ default: m.FleetPage })));
 const StoragePage = lazy(() => import("../pages/Storage").then(m => ({ default: m.StoragePage })));
@@ -85,6 +86,7 @@ const NAV_ICONS: Record<Page, LucideIcon> = {
   vpn: Lock,
   wg: Lock,
   ovpn: FileLock2,
+  vpnout: Globe,
   tailscale: Link2,
   parental: UserRound,
   traffic: Activity,
@@ -667,6 +669,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       {activePage === "wg" && <WireguardPage wg={wg} onWgChange={setWg} />}
       {activePage === "ovpn" && <OpenvpnPage ovpn={ovpn} onOvpnChange={setOvpn} />}
       {activePage === "tailscale" && <TailscalePage ts={ts} onTsChange={setTs} />}
+      {activePage === "vpnout" && <VpnOutPage />}
       {activePage === "parental" && <ParentalPage />}
       {activePage === "traffic" && <TrafficPage />}
       {activePage === "quality" && <QualityPage sqm={sqm} onSqmChange={setSqm} />}

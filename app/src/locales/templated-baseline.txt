@@ -372,7 +372,7 @@ mwan.hint.balance
 mwan.hint.failover
 mwan.hint.off
 
-# nav.${}  (37)
+# nav.${}  (38)
 nav.certificate
 nav.clients
 nav.coverage
@@ -407,11 +407,12 @@ nav.topology
 nav.trafficrules
 nav.upnp
 nav.vpn
+nav.vpnout
 nav.wanusb
 nav.wg
 nav.wifi
 
-# nav.desc.${}  (34)
+# nav.desc.${}  (35)
 nav.desc.certificate
 nav.desc.clients
 nav.desc.coverage
@@ -443,6 +444,7 @@ nav.desc.topology
 nav.desc.trafficrules
 nav.desc.upnp
 nav.desc.vpn
+nav.desc.vpnout
 nav.desc.wanusb
 nav.desc.wg
 nav.desc.wifi
@@ -560,6 +562,12 @@ vlan.empty
 vlan.pvid
 vlan.tagged
 vlan.untagged
+
+# vpnout.blocked.${}  (4)
+vpnout.blocked.dns
+vpnout.blocked.mwan3
+vpnout.blocked.no_way_out
+vpnout.blocked.pbr
 
 # wan.exposure.${}  (4)
 wan.exposure.cgnat

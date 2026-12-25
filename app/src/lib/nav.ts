@@ -46,6 +46,7 @@ export type Page =
   | "wg"
   | "ovpn"
   | "tailscale"
+  | "vpnout"
   | "parental"
   | "dmz"
   | "traffic"
@@ -66,7 +67,7 @@ export const HUBS: Hub[] = [
   { id: "wifi", labelKey: "nav.hub.wifi", tabs: ["wifi", "coverage", "mesh", "repeater"] },
   { id: "internet", labelKey: "nav.hub.internet", tabs: ["internet", "wanusb", "ddns"] },
   { id: "security", labelKey: "nav.hub.security", tabs: ["protection", "trafficrules", "parental", "dmz", "upnp", "lanservices"] },
-  { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale"] },
+  { id: "vpn", labelKey: "nav.hub.vpn", tabs: ["wg", "ovpn", "tailscale", "vpnout"] },
   { id: "services", labelKey: "nav.hub.services", tabs: ["traffic", "quality"] },
   { id: "maintenance", labelKey: "nav.hub.maintenance", tabs: ["processes", "startup", "terminal", "certificate"] },
 ];

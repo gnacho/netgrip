@@ -108,6 +108,7 @@ func main() {
 	// that path returns above, so the restore route is unchanged.
 	modules.ApplyClientLimitsAtBoot()
 	modules.ApplyQuotaAtBoot()
+	modules.CloseVPNOutAtBoot()
 
 	// Fan control (#1138): a saved mode is re-applied and the curve loop
 	// starts. Automatic mode touches nothing.

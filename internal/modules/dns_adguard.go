@@ -314,6 +314,9 @@ func AdGuardProtection(enable bool) (*DNSConfig, bool, error) {
 	if !pkgInstalled("adguardhome") {
 		return ProbeDNS(), false, fmt.Errorf("adguardhome is not installed")
 	}
+	if vpnOutEnabled() {
+		return ProbeDNS(), false, fmt.Errorf("the outgoing VPN resolves the names now. Switch it off to change this")
+	}
 	st := dnsmasqStateNow()
 	if enable {
 		return adGuardEnable(st)

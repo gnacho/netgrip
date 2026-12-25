@@ -1,0 +1,936 @@
+package modules
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gnacho/netgrip/internal/executor"
+	"github.com/gnacho/netgrip/internal/ubus"
+)
+
+// Outgoing VPN (#1512): the local networks reach the Internet through a
+// WireGuard tunnel, and only through it.
+//
+// The block is plain firewall configuration. Everything that lets a local
+// network out to the uplink is switched off, and one forwarding to the tunnel
+// is added. There is nothing to keep running: a router that boots, loses the
+// tunnel or loses this panel stays closed.
+//
+// The router itself keeps its own way out, because it needs it to reach the
+// VPN server, set the clock and find login pages. That is why the tunnel has
+// a routing table of its own, used only by what comes from the local networks.
+
+const (
+	vpnOutIface = ubus.VPNOutInterface
+	vpnOutPeer  = vpnOutIface + "_peer"
+	vpnOutTable = "1051"
+	// The local networks first, then the tunnel. Opening for a login page
+	// goes before both.
+	vpnOutPrioOpen  = "1040"
+	vpnOutPrioLocal = "1050"
+	vpnOutPrioOut   = "1051"
+	// What goes out directly for a login page carries this mark.
+	vpnOutOpenMark = "0x4000000"
+
+	// vpnOutMark is written on what the VPN switched off in the firewall, so
+	// switching the VPN off gives back that and nothing else.
+	vpnOutMark = "netgrip_vpnout"
+	// The previous DNS settings are kept next to the ones in use, so a
+	// restored config always carries both.
+	vpnOutSavedPrefix = "netgrip_vpnout_"
+
+	vpnOutDefaultDNS = "9.9.9.9"
+	vpnOutOpenFor    = 5 * time.Minute
+	// WireGuard renews the session every two minutes while there is traffic
+	// and the keepalive makes sure there is.
+	vpnOutAlive = 3 * time.Minute
+)
+
+// VPNOutProbe is the state the panel shows. No key ever leaves the router.
+type VPNOutProbe struct {
+	// Installed says the WireGuard packages are there.
+	Installed  bool   `json:"installed"`
+	Configured bool   `json:"configured"`
+	Enabled    bool   `json:"enabled"`
+	Connected  bool   `json:"connected"`
+	Endpoint   string `json:"endpoint,omitempty"`
+	Address    string `json:"address,omitempty"`
+	DNS        string `json:"dns,omitempty"`
+	IPv6       bool   `json:"ipv6"`
+	Handshake  int64  `json:"handshake,omitempty"`
+	RxBytes    int64  `json:"rx_bytes"`
+	TxBytes    int64  `json:"tx_bytes"`
+	// OpenUntil is when the direct way out for a login page closes.
+	OpenUntil int64 `json:"open_until,omitempty"`
+	// Networks are the ones that go out through the tunnel.
+	Networks []string `json:"networks"`
+	// Outside lists what still goes around the tunnel, because it changed
+	// after switching it on: a firewall zone, or "dns".
+	Outside []string `json:"outside"`
+	// FilterPaused says AdGuard Home handled the names before the VPN.
+	FilterPaused bool `json:"filter_paused"`
+	// Blocked is the code of what stops it from being switched on.
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// ── The .conf file ─────────────────────────────────────────────────────────
+
+// vpnOutConf is a WireGuard client file.
+type vpnOutConf struct {
+	PrivateKey, PublicKey, PresharedKey string
+	Addresses                           []string
+	DNS, MTU                            string
+	Host, Port                          string
+	Keepalive                           string
+}
+
+// parseVPNOutConf reads the file a provider or another WireGuard server
+// gives. Scripts (PostUp and the like) are ignored, never run.
+func parseVPNOutConf(text string) (vpnOutConf, error) {
+	c := vpnOutConf{Keepalive: "25"}
+	allowed := []string{}
+	section, peers := "", 0
+	sc := bufio.NewScanner(strings.NewReader(strings.TrimPrefix(text, "\ufeff")))
+	for sc.Scan() {
+		line, _, _ := strings.Cut(sc.Text(), "#")
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			if section = strings.ToLower(line); section == "[peer]" {
+				peers++
+			}
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key, val = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(val)
+		switch section + key {
+		case "[interface]privatekey":
+			c.PrivateKey = val
+		case "[interface]address":
+			for _, a := range splitGLList(val) {
+				addr, err := parseVPNOutAddress(a)
+				if err != nil {
+					return c, fmt.Errorf("invalid address in the file: %s", a)
+				}
+				c.Addresses = append(c.Addresses, addr)
+			}
+		case "[interface]dns":
+			// The list may also carry search domains.
+			for _, d := range splitGLList(val) {
+				if ip, err := netip.ParseAddr(d); err == nil && c.DNS == "" && ip.Is4() {
+					c.DNS = ip.String()
+				}
+			}
+		case "[interface]mtu":
+			if n, err := strconv.Atoi(val); err == nil && n >= 576 && n <= 9000 {
+				c.MTU = val
+			}
+		case "[peer]publickey":
+			c.PublicKey = val
+		case "[peer]presharedkey":
+			c.PresharedKey = val
+		case "[peer]allowedips":
+			allowed = append(allowed, splitGLList(val)...)
+		case "[peer]endpoint":
+			host, port, err := net.SplitHostPort(val)
+			n, perr := strconv.Atoi(port)
+			if err != nil || perr != nil || !validHost(host) || !validTCPPort(n) {
+				return c, fmt.Errorf("invalid server address in the file: %s", val)
+			}
+			c.Host, c.Port = host, port
+		case "[peer]persistentkeepalive":
+			if n, err := strconv.Atoi(val); err == nil && n > 0 && n <= 120 {
+				c.Keepalive = val
+			}
+		}
+	}
+	switch {
+	case !reWGPubkey.MatchString(c.PrivateKey):
+		return c, fmt.Errorf("the file has no valid private key")
+	case peers != 1:
+		return c, fmt.Errorf("the file must have exactly one server, and it has %d", peers)
+	case !reWGPubkey.MatchString(c.PublicKey):
+		return c, fmt.Errorf("the file has no valid public key of the server")
+	case c.PresharedKey != "" && !reWGPubkey.MatchString(c.PresharedKey):
+		return c, fmt.Errorf("the preshared key of the file is not valid")
+	case !slices.ContainsFunc(c.Addresses, func(a string) bool { return !strings.Contains(a, ":") }):
+		return c, fmt.Errorf("the file has no IPv4 address")
+	case c.Host == "":
+		return c, fmt.Errorf("the file has no server address")
+	case !slices.Contains(allowed, "0.0.0.0/0") && !(slices.Contains(allowed, "0.0.0.0/1") && slices.Contains(allowed, "128.0.0.0/1")):
+		return c, fmt.Errorf("this file only reaches some networks. The VPN needs one that carries all the traffic (AllowedIPs = 0.0.0.0/0)")
+	}
+	if c.DNS == "" {
+		c.DNS = vpnOutDefaultDNS
+	}
+	return c, nil
+}
+
+// parseVPNOutAddress accepts an address with or without its mask.
+func parseVPNOutAddress(s string) (string, error) {
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return p.String(), nil
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		return "", err
+	}
+	return netip.PrefixFrom(a, a.BitLen()).String(), nil
+}
+
+// vpnOutConfOps writes the tunnel, switched off.
+func vpnOutConfOps(c vpnOutConf, network map[string]uciSection) []executor.Op {
+	ops := vpnOutDeleteOps(network)
+	set := func(key, val string) {
+		if val != "" {
+			ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + key, val}})
+		}
+	}
+	add := func(key, val string) {
+		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + key, val}})
+	}
+	set(vpnOutIface, "interface")
+	set(vpnOutIface+".proto", "wireguard")
+	set(vpnOutIface+".disabled", "1")
+	set(vpnOutIface+".private_key", c.PrivateKey)
+	set(vpnOutIface+".mtu", c.MTU)
+	set(vpnOutIface+".ip4table", vpnOutTable)
+	set(vpnOutIface+".ip6table", vpnOutTable)
+	// Not the "dns" option: netifd would give it to the router itself.
+	set(vpnOutIface+".netgrip_dns", c.DNS)
+	set(vpnOutPeer, "wireguard_"+vpnOutIface)
+	set(vpnOutPeer+".public_key", c.PublicKey)
+	set(vpnOutPeer+".preshared_key", c.PresharedKey)
+	set(vpnOutPeer+".endpoint_host", c.Host)
+	set(vpnOutPeer+".endpoint_port", c.Port)
+	set(vpnOutPeer+".persistent_keepalive", c.Keepalive)
+	set(vpnOutPeer+".route_allowed_ips", "1")
+	add(vpnOutPeer+".allowed_ips", "0.0.0.0/0")
+	v6 := false
+	for _, a := range c.Addresses {
+		add(vpnOutIface+".addresses", a)
+		v6 = v6 || strings.Contains(a, ":")
+	}
+	// Without an address of its own IPv6 would vanish inside the tunnel.
+	// Refused at the firewall, devices fall back to IPv4 at once.
+	if v6 {
+		add(vpnOutPeer+".allowed_ips", "::/0")
+	}
+	return ops
+}
+
+// ── What the VPN changes ───────────────────────────────────────────────────
+
+// vpnOutState is the configuration the decisions are taken from.
+type vpnOutState struct {
+	network, firewall, dhcp map[string]uciSection
+	uplink                  string // network that is the way out now
+}
+
+func readVPNOutState() vpnOutState {
+	show := func(config string) map[string]uciSection {
+		out, _ := uciExec("show", config)
+		return parseUCIShow(string(out), config)
+	}
+	return vpnOutState{network: show("network"), firewall: show("firewall"), dhcp: show("dhcp"),
+		uplink: ubus.ActiveWANInterfaceName()}
+}
+
+func (s vpnOutState) enabled() bool {
+	_, ok := s.firewall[vpnOutIface]
+	return ok
+}
+
+func (s vpnOutState) configured() bool {
+	return s.network[vpnOutIface].Option("proto") == "wireguard"
+}
+
+// dnsmasq returns the section of the DNS server, which may have a name.
+func (s vpnOutState) dnsmasq() (key string, section uciSection) {
+	for _, name := range sortedKeys(s.dhcp) {
+		if s.dhcp[name].Type == "dnsmasq" {
+			return "dhcp." + name, s.dhcp[name]
+		}
+	}
+	return "", uciSection{}
+}
+
+func (s vpnOutState) dnsServer() string {
+	return s.network[vpnOutIface].Option("netgrip_dns") + "@" + vpnOutIface
+}
+
+// zones maps the name of each firewall zone to its networks.
+func (s vpnOutState) zones() map[string][]string {
+	out := map[string][]string{}
+	for _, z := range s.firewall {
+		if z.Type == "zone" {
+			out[z.Option("name")] = strings.Fields(strings.Join(z.Options["network"], " "))
+		}
+	}
+	return out
+}
+
+// waysOut returns the firewall sections that take a local network around the
+// tunnel, with the zone each one belongs to: what lets a zone out to the
+// uplink, and what hands the DNS queries of the devices to another resolver.
+// Sections the VPN already switched off are included when marked is set.
+func (s vpnOutState) waysOut(marked bool) map[string]string {
+	zones := s.zones()
+	isUplink := func(zone string) bool {
+		return zone == "wan" || slices.Contains(zones[zone], s.uplink)
+	}
+	out := map[string]string{}
+	for name, f := range s.firewall {
+		on := f.Option("enabled") != "0"
+		if !on && !(marked && f.Option(vpnOutMark) != "") {
+			continue
+		}
+		src, dest := f.Option("src"), f.Option("dest")
+		if src == "" || src == vpnOutIface || (src != "*" && isUplink(src)) {
+			continue
+		}
+		switch f.Type {
+		case "forwarding":
+			if dest == "*" || isUplink(dest) {
+				out[name] = src
+			}
+		case "rule":
+			if f.Option("target") == "ACCEPT" && (dest == "*" || isUplink(dest)) {
+				out[name] = src
+			}
+		case "redirect":
+			// One that brings the queries to this router is welcome.
+			port := f.Option("dest_port")
+			here := f.Option("dest_ip") == "" && (port == "" || port == "53")
+			if slices.Contains(strings.Fields(f.Option("src_dport")), "53") && !here {
+				out[name] = "dns"
+			}
+		}
+	}
+	return out
+}
+
+// routed returns the zones and networks that had a way out, which are the
+// ones that go through the tunnel.
+func (s vpnOutState) routed() (zones, networks []string) {
+	byZone := s.zones()
+	for name, zone := range s.waysOut(true) {
+		if s.firewall[name].Type != "forwarding" {
+			continue
+		}
+		for z := range byZone {
+			if (z == zone || zone == "*") && z != "wan" && z != vpnOutIface && !slices.Contains(byZone[z], s.uplink) {
+				zones = append(zones, z)
+				networks = append(networks, byZone[z]...)
+			}
+		}
+	}
+	sort.Strings(zones)
+	sort.Strings(networks)
+	return slices.Compact(zones), slices.Compact(networks)
+}
+
+// outside lists what goes around the tunnel while it is on.
+func (s vpnOutState) outside() []string {
+	out := []string{}
+	for _, zone := range s.waysOut(false) {
+		out = append(out, zone)
+	}
+	_, dns := s.dnsmasq()
+	if !slices.Contains(dns.Options["server"], s.dnsServer()) ||
+		slices.ContainsFunc(dns.Options["server"], s.foreignDNS) || dns.Option("noresolv") != "1" {
+		out = append(out, "dns")
+	}
+	// A new network of a known zone has no route into the tunnel. It is
+	// closed, not outside, but switching on again is what fixes it.
+	_, networks := s.routed()
+	for _, n := range networks {
+		if _, ok := s.network[vpnOutRule("out", n)]; !ok {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// foreignDNS says a dnsmasq server is neither the VPN nor one for a single
+// domain, which the owner set on purpose.
+func (s vpnOutState) foreignDNS(server string) bool {
+	return server != s.dnsServer() && !strings.HasPrefix(server, "/")
+}
+
+// blocked returns the code of what makes the VPN impossible here.
+func (s vpnOutState) blocked() string {
+	instances := 0
+	for _, d := range s.dhcp {
+		if d.Type == "dnsmasq" {
+			instances++
+		}
+	}
+	_, dns := s.dnsmasq()
+	port := dns.Option("port")
+	zones, _ := s.routed()
+	switch {
+	case len(zones) == 0:
+		return "no_way_out" // an access point: the main router decides
+	case instances != 1 || (port != "" && port != "53"):
+		return "dns" // the devices ask somebody else than this dnsmasq
+	case executor.ServiceRunning("mwan3") && s.network != nil && fileExists("/etc/config/mwan3"):
+		return "mwan3"
+	case fileExists("/etc/config/pbr") && uciGet("pbr.config.enabled") == "1":
+		return "pbr"
+	}
+	return ""
+}
+
+func vpnOutRule(kind, network string) string {
+	return vpnOutIface + "_" + kind + "_" + strings.ReplaceAll(network, "-", "_")
+}
+
+// vpnOutOnOps sends the local networks into the tunnel and closes the rest.
+// Running it again takes in what appeared since the last time.
+func vpnOutOnOps(s vpnOutState) []executor.Op {
+	ops := []executor.Op{}
+	set := func(key, val string) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{key, val}})
+	}
+	add := func(key, val string) {
+		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{key, val}})
+	}
+	zones, networks := s.routed()
+
+	set("network."+vpnOutIface+".disabled", "0")
+	families := []string{"rule"}
+	if s.ipv6() {
+		families = append(families, "rule6")
+	}
+	for _, n := range networks {
+		for _, family := range families {
+			suffix := strings.TrimPrefix(family, "rule")
+			local, out := "network."+vpnOutRule("local"+suffix, n), "network."+vpnOutRule("out"+suffix, n)
+			// The local networks still see each other: the main table without
+			// its default route.
+			set(local, family)
+			set(local+".in", n)
+			set(local+".lookup", "main")
+			set(local+".suppress_prefixlength", "0")
+			set(local+".priority", vpnOutPrioLocal)
+			set(out, family)
+			set(out+".in", n)
+			set(out+".lookup", vpnOutTable)
+			set(out+".priority", vpnOutPrioOut)
+		}
+	}
+
+	zone := "firewall." + vpnOutIface
+	set(zone, "zone")
+	for _, kv := range [][2]string{{"name", vpnOutIface}, {"network", vpnOutIface}, {"input", "REJECT"},
+		{"output", "ACCEPT"}, {"forward", "REJECT"}, {"masq", "1"}, {"masq6", "1"}, {"mtu_fix", "1"}} {
+		set(zone+"."+kv[0], kv[1])
+	}
+	for _, z := range zones {
+		fwd := "firewall." + vpnOutRule("from", z)
+		set(fwd, "forwarding")
+		set(fwd+".src", z)
+		set(fwd+".dest", vpnOutIface)
+	}
+	for _, name := range sortedKeys(s.waysOut(false)) {
+		// "1" was explicit, "default" was not written: it goes back the same.
+		set("firewall."+name+"."+vpnOutMark, cmpOr(s.firewall[name].Option("enabled"), "default"))
+		set("firewall."+name+".enabled", "0")
+	}
+
+	dnsmasq0, dns := s.dnsmasq()
+	servers := dns.Options["server"]
+	if !slices.Contains(servers, s.dnsServer()) || slices.ContainsFunc(servers, s.foreignDNS) {
+		for _, v := range servers {
+			if s.foreignDNS(v) {
+				// What was saved the first time stays.
+				if !slices.Contains(dns.Options[vpnOutSavedPrefix+"server"], v) {
+					add(dnsmasq0+"."+vpnOutSavedPrefix+"server", v)
+				}
+				ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{dnsmasq0 + ".server", v}})
+			}
+		}
+		if !slices.Contains(servers, s.dnsServer()) {
+			add(dnsmasq0+".server", s.dnsServer())
+		}
+	}
+	for opt, val := range map[string]string{"noresolv": "1", "localuse": "0"} {
+		if dns.Option(vpnOutSavedPrefix+opt) == "" {
+			set(dnsmasq0+"."+vpnOutSavedPrefix+opt, cmpOr(dns.Option(opt), "default"))
+		}
+		set(dnsmasq0+"."+opt, val)
+	}
+	return ops
+}
+
+// vpnOutOffOps gives back every way out as it was.
+func vpnOutOffOps(s vpnOutState) []executor.Op {
+	ops := []executor.Op{}
+	set := func(key, val string) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{key, val}})
+	}
+	del := func(key string) { ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{key}}) }
+	restore := func(key, saved string) {
+		if saved == "default" {
+			del(key)
+		} else {
+			set(key, saved)
+		}
+	}
+	if s.configured() {
+		set("network."+vpnOutIface+".disabled", "1")
+	}
+	for _, name := range sortedKeys(s.network) {
+		if t := s.network[name].Type; (t == "rule" || t == "rule6") && strings.HasPrefix(name, vpnOutIface+"_") {
+			del("network." + name)
+		}
+	}
+	for _, name := range sortedKeys(s.firewall) {
+		if name == vpnOutIface || strings.HasPrefix(name, vpnOutIface+"_from_") {
+			del("firewall." + name)
+		} else if was := s.firewall[name].Option(vpnOutMark); was != "" {
+			restore("firewall."+name+".enabled", was)
+			del("firewall." + name + "." + vpnOutMark)
+		}
+	}
+	dnsmasq0, dns := s.dnsmasq()
+	for _, v := range dns.Options["server"] {
+		if strings.HasSuffix(v, "@"+vpnOutIface) {
+			ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{dnsmasq0 + ".server", v}})
+		}
+	}
+	if saved := dns.Options[vpnOutSavedPrefix+"server"]; len(saved) > 0 {
+		for _, v := range saved {
+			if !slices.Contains(dns.Options["server"], v) {
+				ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{dnsmasq0 + ".server", v}})
+			}
+		}
+		del(dnsmasq0 + "." + vpnOutSavedPrefix + "server")
+	}
+	for _, opt := range []string{"noresolv", "localuse"} {
+		if saved := dns.Option(vpnOutSavedPrefix + opt); saved != "" {
+			restore(dnsmasq0+"."+opt, saved)
+			del(dnsmasq0 + "." + vpnOutSavedPrefix + opt)
+		}
+	}
+	return ops
+}
+
+// vpnOutDeleteOps removes the tunnel. The rest goes with switching it off.
+func vpnOutDeleteOps(network map[string]uciSection) []executor.Op {
+	ops := []executor.Op{}
+	for _, name := range sortedKeys(network) {
+		if name == vpnOutIface || network[name].Type == "wireguard_"+vpnOutIface {
+			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + name}})
+		}
+	}
+	return ops
+}
+
+func (s vpnOutState) ipv6() bool {
+	return slices.ContainsFunc(s.network[vpnOutIface].Options["addresses"], func(a string) bool { return strings.Contains(a, ":") })
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// ── Applying it ────────────────────────────────────────────────────────────
+
+var vpnOutConfigs = []string{"network", "firewall", "dhcp"}
+
+func vpnOutCommitOps() []executor.Op {
+	ops := []executor.Op{}
+	for _, c := range vpnOutConfigs {
+		ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{c}})
+	}
+	return ops
+}
+
+// vpnOutReloadOps puts the committed configuration to work. dnsmasq is
+// stopped before writing, because it points resolv.conf at the right place
+// while stopping and reads the old settings to do it.
+func vpnOutReloadOps() []executor.Op {
+	network := "reload"
+	if !vpnOutProtoReady() {
+		// netifd only learns a protocol installed after it started this way.
+		network = "restart"
+	}
+	return []executor.Op{
+		{Kind: "initd", Args: []string{"firewall", "reload"}},
+		{Kind: "initd", Args: []string{"network", network}},
+		{Kind: "initd", Args: []string{"dnsmasq", "start"}},
+	}
+}
+
+func vpnOutProtoReady() bool {
+	raw, err := ubus.Call("network", "get_proto_handlers")
+	return err != nil || strings.Contains(string(raw), `"wireguard"`)
+}
+
+// flushConnections forgets the open connections. One that started before the
+// change is already accepted and would go on around the tunnel.
+func flushConnections() {
+	if err := os.WriteFile("/proc/net/nf_conntrack", []byte("f\n"), 0); err != nil {
+		log.Printf("vpnout: could not drop the open connections: %v", err)
+	}
+}
+
+// vpnOutMu keeps two changes from interleaving.
+var vpnOutMu sync.Mutex
+
+// applyVPNOut writes and applies the change, and puts the three configs back
+// if it fails or check says it does not work.
+func applyVPNOut(ops []executor.Op, check func() error) (rolledBack bool, err error) {
+	saved := map[string]string{}
+	for _, c := range vpnOutConfigs {
+		snap, err := executor.Snapshot(c)
+		if err != nil {
+			return false, err
+		}
+		saved[c] = snap
+	}
+	defer func() {
+		for _, c := range vpnOutConfigs {
+			InvalidateKey("ucishow|" + c)
+		}
+	}()
+	stop := executor.Op{Kind: "initd", Args: []string{"dnsmasq", "stop"}}
+	all := append([]executor.Op{stop}, ops...)
+	err = executor.Apply(append(append(all, vpnOutCommitOps()...), vpnOutReloadOps()...), nil)
+	if err == nil {
+		flushConnections()
+		if check == nil {
+			return false, nil
+		}
+		if err = check(); err == nil {
+			return false, nil
+		}
+	}
+	err = errors.Join(err, executor.Run(stop))
+	for _, c := range vpnOutConfigs {
+		err = errors.Join(err, executor.Restore(c, saved[c]))
+	}
+	for _, op := range vpnOutReloadOps() {
+		err = errors.Join(err, executor.Run(op))
+	}
+	flushConnections()
+	return true, err
+}
+
+// ImportVPNOut saves a .conf. It changes nothing until it is switched on.
+func ImportVPNOut(text string) (*VPNOutProbe, error) {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	s := readVPNOutState()
+	if s.enabled() {
+		return ProbeVPNOut(), fmt.Errorf("switch the VPN off before changing its file")
+	}
+	conf, err := parseVPNOutConf(text)
+	if err != nil {
+		return ProbeVPNOut(), err
+	}
+	ops := append(vpnOutConfOps(conf, s.network), executor.Op{Kind: "uci_commit", Args: []string{"network"}})
+	err = executor.Apply(ops, []executor.Op{{Kind: "uci_revert", Args: []string{"network"}}})
+	InvalidateKey("ucishow|network")
+	return ProbeVPNOut(), err
+}
+
+// DeleteVPNOut forgets the file.
+func DeleteVPNOut() (*VPNOutProbe, error) {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	s := readVPNOutState()
+	if s.enabled() {
+		return ProbeVPNOut(), fmt.Errorf("switch the VPN off before deleting it")
+	}
+	ops := append(vpnOutDeleteOps(s.network), executor.Op{Kind: "uci_commit", Args: []string{"network"}})
+	err := executor.Apply(ops, nil)
+	InvalidateKey("ucishow|network")
+	return ProbeVPNOut(), err
+}
+
+// SetVPNOutEnabled switches the VPN. If the server does not answer when it is
+// switched on for the first time, everything goes back: a wrong file must not
+// leave the house without Internet.
+func SetVPNOutEnabled(enable bool) (*VPNOutProbe, bool, error) {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	s := readVPNOutState()
+	if !enable {
+		closeVPNOut(false)
+		rolledBack, err := applyVPNOut(vpnOutOffOps(s), nil)
+		return ProbeVPNOut(), rolledBack, err
+	}
+	if !s.configured() {
+		return ProbeVPNOut(), false, fmt.Errorf("there is no VPN file yet")
+	}
+	if why := s.blocked(); why != "" && !s.enabled() {
+		return ProbeVPNOut(), false, fmt.Errorf("the VPN cannot be switched on here: %s", vpnOutBlockedText[why])
+	}
+	if !toolAvailable("wg") {
+		if err := executor.Run(executor.Op{Kind: "pkg_add", Args: []string{"wireguard-tools", "kmod-wireguard"}}); err != nil {
+			return ProbeVPNOut(), false, fmt.Errorf("install the WireGuard packages: %w", err)
+		}
+	}
+	check := waitVPNOut
+	if s.enabled() {
+		check = nil // closing a gap, the tunnel may be down right now
+	}
+	rolledBack, err := applyVPNOut(vpnOutOnOps(s), check)
+	return ProbeVPNOut(), rolledBack, err
+}
+
+func vpnOutEnabled() bool { return uciGet("firewall."+vpnOutIface) != "" }
+
+// KeepVPNOutClosed closes the ways out that a change made in the panel has
+// just opened, if the VPN is on.
+func KeepVPNOutClosed() {
+	if !vpnOutEnabled() {
+		return
+	}
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	for _, c := range vpnOutConfigs {
+		InvalidateKey("ucishow|" + c)
+	}
+	s := readVPNOutState()
+	gaps := s.outside()
+	if len(gaps) == 0 {
+		return
+	}
+	log.Printf("vpnout: closing what the last change left outside the VPN: %s", strings.Join(gaps, ", "))
+	if _, err := applyVPNOut(vpnOutOnOps(s), nil); err != nil {
+		log.Printf("vpnout: %v", err)
+	}
+}
+
+var vpnOutBlockedText = map[string]string{
+	"no_way_out": "no local network goes out through this router",
+	"dns":        "the devices do not use the DNS server of this router",
+	"mwan3":      "mwan3 already decides the way out",
+	"pbr":        "pbr already decides the way out",
+}
+
+// waitVPNOut waits for the VPN server to answer.
+func waitVPNOut() error {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if h, _, _ := vpnOutPeerStats(); h > 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("the VPN server did not answer, so the VPN stays off. Check that the file is still valid")
+}
+
+// vpnOutPeerStats reads the last handshake (0: none) and the traffic.
+func vpnOutPeerStats() (handshake, rx, tx int64) {
+	out, err := deadlineOutput("wg", "show", vpnOutIface, "dump")
+	if err != nil {
+		return 0, 0, 0
+	}
+	return parseVPNOutDump(string(out))
+}
+
+// parseVPNOutDump reads `wg show <if> dump`: a line for the interface, then
+// one per peer (key, psk, endpoint, allowed ips, handshake, rx, tx, keepalive).
+func parseVPNOutDump(out string) (handshake, rx, tx int64) {
+	for i, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if f := strings.Split(line, "\t"); i > 0 && len(f) >= 7 {
+			handshake, _ = strconv.ParseInt(f[4], 10, 64)
+			rx, _ = strconv.ParseInt(f[5], 10, 64)
+			tx, _ = strconv.ParseInt(f[6], 10, 64)
+		}
+	}
+	return handshake, rx, tx
+}
+
+// ProbeVPNOut reads the state.
+func ProbeVPNOut() *VPNOutProbe {
+	s := readVPNOutState()
+	p := &VPNOutProbe{Installed: toolAvailable("wg"), Configured: s.configured(), Enabled: s.enabled(), Outside: []string{}}
+	_, p.Networks = s.routed()
+	if p.Networks == nil {
+		p.Networks = []string{}
+	}
+	if !p.Enabled {
+		p.Blocked = s.blocked()
+	}
+	if p.Configured {
+		iface, peer := s.network[vpnOutIface], s.network[vpnOutPeer]
+		p.Endpoint = net.JoinHostPort(peer.Option("endpoint_host"), peer.Option("endpoint_port"))
+		p.Address = iface.Option("addresses")
+		p.DNS = iface.Option("netgrip_dns")
+		p.IPv6 = s.ipv6()
+	}
+	if p.Enabled {
+		p.Handshake, p.RxBytes, p.TxBytes = vpnOutPeerStats()
+		p.Connected = p.Handshake > 0 && time.Since(time.Unix(p.Handshake, 0)) < vpnOutAlive
+		p.Outside = s.outside()
+		_, dns := s.dnsmasq()
+		p.FilterPaused = len(adGuardForwarders(dns.Options[vpnOutSavedPrefix+"server"])) > 0
+		vpnOutOpen.Lock()
+		if time.Now().Before(vpnOutOpen.until) && vpnOutOpenInKernel() {
+			p.OpenUntil = vpnOutOpen.until.Unix()
+		}
+		vpnOutOpen.Unlock()
+	}
+	return p
+}
+
+// ── Login pages ────────────────────────────────────────────────────────────
+
+var vpnOutOpen struct {
+	sync.Mutex
+	until time.Time
+	timer *time.Timer
+}
+
+// vpnOutOpenRules lets the devices out directly for a while. The kernel ends
+// it by itself when the entries of the set expire, also for the connections
+// that are already open, so it closes even if this process is gone. A reload
+// of the firewall (the tunnel coming up does one) or a reboot closes it early,
+// and without the mark the traffic takes the tunnel again.
+func vpnOutOpenRules(uplink, dns string, local []string, d time.Duration) string {
+	q := func(devs []string, suffix string) string {
+		out := make([]string, len(devs))
+		for i, dev := range devs {
+			out[i] = strconv.Quote(dev) + suffix
+		}
+		return strings.Join(out, ", ")
+	}
+	timeout := fmt.Sprintf(" timeout %ds", int(d.Seconds()))
+	rules := []string{
+		"add set inet fw4 ng_open { type ifname; flags timeout; }",
+		"flush set inet fw4 ng_open",
+		"add element inet fw4 ng_open { " + q(append([]string{uplink}, local...), timeout) + " }",
+		"insert rule inet fw4 forward iifname { " + q(local, "") + " } oifname @ng_open accept",
+		"insert rule inet fw4 forward iifname { " + q(local, "") + " } oifname " + strconv.Quote(uplink) + " oifname != @ng_open reject",
+		"insert rule inet fw4 mangle_prerouting iifname @ng_open meta mark set meta mark or " + vpnOutOpenMark,
+		"insert rule inet fw4 dstnat iifname @ng_open meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to " + dns,
+	}
+	return strings.Join(rules, "\n") + "\n"
+}
+
+// OpenVPNOut lets the devices go around the tunnel for five minutes, so
+// somebody can accept a login page. open=false ends it early.
+func OpenVPNOut(open bool) (*VPNOutProbe, error) {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	s := readVPNOutState()
+	if !s.enabled() {
+		return ProbeVPNOut(), fmt.Errorf("the VPN is off")
+	}
+	closeVPNOut(true)
+	if !open {
+		return ProbeVPNOut(), nil
+	}
+	_, networks := s.routed()
+	states, err := ubus.DumpInterfaces()
+	if err != nil {
+		return ProbeVPNOut(), err
+	}
+	uplink := ubus.ActiveWANL3Device()
+	local := []string{}
+	for _, i := range states {
+		if slices.Contains(networks, i.Name) && i.Up && i.L3Device != "" && !slices.Contains(local, i.L3Device) {
+			local = append(local, i.L3Device)
+		}
+	}
+	wan, err := ubus.GetWanStatus()
+	if err != nil || !wan.Up || uplink == "" || len(local) == 0 {
+		return ProbeVPNOut(), fmt.Errorf("there is no connection to open")
+	}
+	dns := wan.Gateway
+	for _, d := range wan.DNS {
+		if ip, err := netip.ParseAddr(d); err == nil && ip.Is4() {
+			dns = d
+			break
+		}
+	}
+	if _, err := netip.ParseAddr(dns); err != nil {
+		return ProbeVPNOut(), fmt.Errorf("the network does not say which DNS server to use")
+	}
+	if out, err := deadlineCombined(deadlineAction, "ip", "rule", "add", "fwmark", vpnOutOpenMark+"/"+vpnOutOpenMark,
+		"lookup", "main", "priority", vpnOutPrioOpen); err != nil {
+		return ProbeVPNOut(), fmt.Errorf("ip rule: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	const file = "/tmp/netgrip-vpnout-open.nft"
+	err = writeFileAtomic(file, []byte(vpnOutOpenRules(uplink, dns, local, vpnOutOpenFor)))
+	if err == nil {
+		var out []byte
+		if out, err = deadlineCombined(deadlineAction, "nft", "-f", file); err != nil {
+			err = fmt.Errorf("nft: %w (%s)", err, strings.TrimSpace(string(out)))
+		}
+	}
+	if err != nil {
+		closeVPNOut(true)
+		return ProbeVPNOut(), err
+	}
+	log.Printf("vpnout: the devices may go out directly for %s", vpnOutOpenFor)
+	flushConnections()
+	vpnOutOpen.Lock()
+	vpnOutOpen.until = time.Now().Add(vpnOutOpenFor)
+	vpnOutOpen.timer = time.AfterFunc(vpnOutOpenFor, func() {
+		vpnOutMu.Lock()
+		defer vpnOutMu.Unlock()
+		closeVPNOut(true)
+	})
+	vpnOutOpen.Unlock()
+	return ProbeVPNOut(), nil
+}
+
+// vpnOutOpenInKernel says the opening survived the reloads of the firewall.
+func vpnOutOpenInKernel() bool {
+	out, err := deadlineOutput("nft", "list", "chain", "inet", "fw4", "mangle_prerouting")
+	return err == nil && strings.Contains(string(out), "@ng_open")
+}
+
+// closeVPNOut removes what OpenVPNOut added. The rules live only in the
+// running firewall, so reloading it is enough.
+func closeVPNOut(reload bool) {
+	vpnOutOpen.Lock()
+	defer vpnOutOpen.Unlock()
+	if vpnOutOpen.timer != nil {
+		vpnOutOpen.timer.Stop()
+		vpnOutOpen.timer = nil
+	}
+	vpnOutOpen.until = time.Time{}
+	_, err := deadlineCombined(deadlineAction, "ip", "rule", "del", "priority", vpnOutPrioOpen)
+	if err != nil || !reload { // no rule, nothing was open
+		return
+	}
+	if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}}); err != nil {
+		log.Printf("vpnout: closing the direct way out: %v", err)
+	}
+	flushConnections()
+	log.Printf("vpnout: the devices go out only through the VPN again")
+}
+
+// CloseVPNOutAtBoot ends an opening whose timer died with the last process.
+func CloseVPNOutAtBoot() {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	if vpnOutEnabled() {
+		closeVPNOut(true)
+	}
+}

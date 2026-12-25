@@ -74,7 +74,15 @@ func (s interfaceStatus) defaultRouteFor(target string) (int, bool) {
 	return math.MaxInt, false
 }
 
+// VPNOutInterface is the tunnel the local networks go out through (#1512). Its
+// default route lives in a table of its own and netifd does not say so, but
+// the router itself still goes out through the real uplink.
+const VPNOutInterface = "vpnout"
+
 func (s interfaceStatus) hasDefaultRoute() bool {
+	if s.Interface == VPNOutInterface {
+		return false
+	}
 	_, ok := s.defaultRouteFor("0.0.0.0")
 	return ok
 }

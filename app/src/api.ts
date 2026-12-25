@@ -192,6 +192,27 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  vpnOut: () => request<import("./types").VPNOutProbe>("/api/vpnout"),
+  importVpnOut: (config: string) =>
+    request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config }),
+    }),
+  deleteVpnOut: () =>
+    request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout", { method: "DELETE" }),
+  setVpnOutEnabled: (enabled: boolean) =>
+    request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout/enabled", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }),
+  openVpnOut: (open: boolean) =>
+    request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ open }),
+    }),
   fan: (signal?: AbortSignal) =>
     request<import("./types").FanProbe>("/api/fan", { signal }),
   setFan: (mode: string, curve: import("./types").FanCurve) =>
