@@ -197,16 +197,14 @@ export function VLANNetworks() {
                         {caps?.routing && n.managed && <Pill tone={n.dhcp ? "accent" : "muted"}>{n.dhcp ? "DHCP" : t("ports.vlanMode.noDhcp")}</Pill>}
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    {!n.lan && <div className="flex shrink-0 items-center gap-1">
                       <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...n })}>
                         <span className="sr-only">{n.managed || !caps?.routing ? t("common.edit") : t("ports.vlanMode.giveNetwork")}</span>
                       </Button>
-                      {n.managed && (
-                        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
-                          <span className="sr-only">{t("common.delete")}</span>
-                        </Button>
-                      )}
-                    </div>
+                      <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setToDelete(n)}>
+                        <span className="sr-only">{t("common.delete")}</span>
+                      </Button>
+                    </div>}
                   </div>
 
                   {/* Meta like the reference: the numbers a segment is judged

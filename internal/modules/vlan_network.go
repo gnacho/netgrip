@@ -1,13 +1,11 @@
 package modules
 
 import (
-	"encoding/json"
 	"fmt"
 	"net"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -29,6 +27,7 @@ type VLANNetwork struct {
 	Ports     []string `json:"ports"`
 	Trunks    []string `json:"trunks"`
 	Managed   bool     `json:"managed"`
+	LAN       bool     `json:"lan,omitempty"` // the router's own network, not editable here
 	Problem   string   `json:"problem,omitempty"`
 }
 
@@ -75,7 +74,7 @@ func ProbeVLANNetworks() []VLANNetwork {
 
 	out := []VLANNetwork{}
 	for _, v := range vprobe.VLANs {
-		n := VLANNetwork{VID: v.VID, Ports: []string{}, Trunks: []string{}}
+		n := VLANNetwork{VID: v.VID, LAN: v.Default, Ports: []string{}, Trunks: []string{}}
 		for _, p := range v.Ports {
 			if p.Tagged {
 				n.Trunks = append(n.Trunks, p.Port)
@@ -95,8 +94,7 @@ func ProbeVLANNetworks() []VLANNetwork {
 		}
 		n.Managed = true
 		if sec, ok := network[iface]; ok {
-			n.Gateway = sec.Option("ipaddr")
-			n.Netmask = sec.Option("netmask")
+			n.Gateway, n.Netmask = addrAndMask(sec.Option("ipaddr"), sec.Option("netmask"))
 		}
 		if dhcpIface := vlanDHCPFor(dhcpSecs, iface); dhcpIface != "" {
 			sec := dhcpSecs[dhcpIface]
@@ -310,9 +308,6 @@ func vlanNetworkConflicts(n VLANNetwork) error {
 		}
 		addr := s.Option("ipaddr")
 		nm := s.Option("netmask")
-		if addr == "" || nm == "" {
-			continue
-		}
 		existing := subnetCIDR(addr, nm)
 		if existing == "" {
 			continue
@@ -406,22 +401,21 @@ func vlanNetworkOps(n VLANNetwork, iface string) []executor.Op {
 	}
 
 	// Friendly name, kept out of network/dhcp.
-	set(vlanNameSection(n.VID), "vlan")
-	set(vlanNameSection(n.VID)+".vid", strconv.Itoa(n.VID))
-	set(vlanNameSection(n.VID)+".name", n.Name)
+	return append(ops, vlanNameOps(n)...)
+}
 
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"netgrip"}},
-	)
-	return ops
+func vlanNameOps(n VLANNetwork) []executor.Op {
+	key := vlanNameSection(n.VID)
+	return []executor.Op{
+		{Kind: "uci_set", Args: []string{key, "vlan"}},
+		{Kind: "uci_set", Args: []string{key + ".vid", strconv.Itoa(n.VID)}},
+		{Kind: "uci_set", Args: []string{key + ".name", n.Name}},
+	}
 }
 
 // SaveVLANNetwork creates or updates one VLAN network. Snapshots of network,
 // dhcp and firewall are taken first; any failure restores all three.
-func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
+func SaveVLANNetwork(n VLANNetwork, from string) ([]VLANNetwork, bool, error) {
 	caps := VLANCapabilitiesForThisNode()
 	if !caps.Writable {
 		return ProbeVLANNetworks(), false, fmt.Errorf("%s", caps.Reason)
@@ -429,11 +423,9 @@ func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
 	if err := validateNetworkFor(caps, n); err != nil {
 		return ProbeVLANNetworks(), false, err
 	}
-	bridge := LANBridge()
-	networkShow := uciShowPkg("network")
-	sections := parseUCIShow(networkShow, "network")
-	if protectedVIDs(sections, bridge)[n.VID] {
-		return ProbeVLANNetworks(), false, fmt.Errorf("VLAN %d carries this router's own LAN and cannot be edited here", n.VID)
+	plan, err := currentVLANPlan(from)
+	if err != nil {
+		return ProbeVLANNetworks(), false, err
 	}
 	if known := vlanNetworkPorts(); len(known) > 0 {
 		for _, p := range append(append([]string{}, n.Ports...), n.Trunks...) {
@@ -456,147 +448,85 @@ func SaveVLANNetwork(n VLANNetwork) ([]VLANNetwork, bool, error) {
 	for _, p := range n.Trunks {
 		members = append(members, VLANPort{Port: p, Tagged: true})
 	}
-	if _, _, err := SetVLAN(VLANEdit{VID: n.VID, Ports: members}); err != nil {
+	if err := plan.set(n.VID, members); err != nil {
 		return ProbeVLANNetworks(), false, err
 	}
 
 	// A switch does not route: the switch membership is the whole network.
 	if !caps.Routing {
-		return ProbeVLANNetworks(), false, nil
+		rolledBack, err := plan.commit([]string{"network", "netgrip"}, vlanNameOps(n), nil)
+		return ProbeVLANNetworks(), rolledBack, err
 	}
 
-	snapNetwork, err := executor.Snapshot("network")
-	if err != nil {
-		return ProbeVLANNetworks(), false, err
-	}
-	snapDHCP, err := executor.Snapshot("dhcp")
-	if err != nil {
-		return ProbeVLANNetworks(), false, err
-	}
-	snapFirewall, err := executor.Snapshot("firewall")
-	if err != nil {
-		return ProbeVLANNetworks(), false, err
-	}
-
-	iface := VLANInterfaceSection(parseUCIShow(uciShowPkg("network"), "network"), bridge, n.VID)
+	iface := VLANInterfaceSection(plan.sections, plan.bridge, n.VID)
 	if iface == "" {
 		iface = fmt.Sprintf("vlan%d", n.VID)
 	}
-
-	restore := func() {
-		_ = executor.Restore("network", snapNetwork)
-		_ = executor.Restore("dhcp", snapDHCP)
-		_ = executor.Restore("firewall", snapFirewall)
-		reloadNetworkStack()
-	}
-
-	if err := executor.Apply(vlanNetworkOps(n, iface), nil); err != nil {
-		restore()
-		return ProbeVLANNetworks(), true, err
-	}
-	reloadNetworkStack()
-
-	if !vlanNetworkUp(iface) {
-		restore()
-		return ProbeVLANNetworks(), true, fmt.Errorf("the network did not come up; previous configuration restored")
-	}
-	return ProbeVLANNetworks(), false, nil
+	// One batch for the switch and the network, so a failure cannot leave the
+	// VLAN on the ports with no address or DHCP behind it.
+	rolledBack, err := plan.commit(vlanNetworkConfigs, vlanNetworkOps(n, iface), func() error {
+		if !waitInterfaceUpOn(iface, fmt.Sprintf("%s.%d", plan.bridge, n.VID)) {
+			return fmt.Errorf("the network did not come up; previous configuration restored")
+		}
+		return nil
+	})
+	return ProbeVLANNetworks(), rolledBack, err
 }
+
+// vlanNetworkConfigs are the configs a VLAN network writes to.
+var vlanNetworkConfigs = []string{"network", "dhcp", "firewall", "netgrip"}
 
 // DeleteVLANNetwork removes the layer 3 pieces and then the switch VLAN.
 func DeleteVLANNetwork(vid int) ([]VLANNetwork, bool, error) {
-	bridge := LANBridge()
-	sections := parseUCIShow(uciShowPkg("network"), "network")
-	if protectedVIDs(sections, bridge)[vid] {
-		return ProbeVLANNetworks(), false, fmt.Errorf("VLAN %d carries this router's own LAN and cannot be deleted", vid)
-	}
-	iface := VLANInterfaceSection(sections, bridge, vid)
-	if iface == "" {
-		return ProbeVLANNetworks(), false, fmt.Errorf("VLAN %d has no network to delete", vid)
-	}
-
-	snapNetwork, err := executor.Snapshot("network")
+	plan, err := currentVLANPlan("")
 	if err != nil {
 		return ProbeVLANNetworks(), false, err
 	}
-	snapDHCP, err := executor.Snapshot("dhcp")
-	if err != nil {
+	iface := VLANInterfaceSection(plan.sections, plan.bridge, vid)
+	if err := plan.remove(vid); err != nil {
 		return ProbeVLANNetworks(), false, err
-	}
-	snapFirewall, err := executor.Snapshot("firewall")
-	if err != nil {
-		return ProbeVLANNetworks(), false, err
-	}
-	restore := func() {
-		_ = executor.Restore("network", snapNetwork)
-		_ = executor.Restore("dhcp", snapDHCP)
-		_ = executor.Restore("firewall", snapFirewall)
-		reloadNetworkStack()
 	}
 
 	firewall := parseUCIShow(uciShowPkg("firewall"), "firewall")
-	zone := vlanZoneFor(firewall, iface)
+	zone := ""
+	if iface != "" { // on a switch the VLAN is only its ports
+		zone = vlanZoneFor(firewall, iface)
+	}
 	ops := []executor.Op{}
 	zoneName := ""
 	if zone != "" {
 		zoneName = firewall[zone].Option("name")
 	}
+	var forwardings []string
 	for name, f := range firewall {
 		if f.Type == "forwarding" && zoneName != "" && (f.Option("src") == zoneName || f.Option("dest") == zoneName) {
-			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"firewall." + name}})
+			forwardings = append(forwardings, name)
 		}
+	}
+	for _, name := range lastSectionFirst(forwardings) {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"firewall." + name}})
 	}
 	if zone != "" {
 		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"firewall." + zone}})
 	}
 	dhcp := parseUCIShow(uciShowPkg("dhcp"), "dhcp")
-	if d := vlanDHCPFor(dhcp, iface); d != "" {
+	if d := vlanDHCPFor(dhcp, iface); iface != "" && d != "" {
 		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"dhcp." + d}})
 	}
-	ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + iface}})
+	if iface != "" {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + iface}})
+	}
 	for _, key := range []string{vlanNameSection(vid) + ".name", vlanNameSection(vid) + ".vid", vlanNameSection(vid)} {
 		if uciSectionExists(key) {
 			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{key}})
 		}
 	}
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
-		executor.Op{Kind: "uci_commit", Args: []string{"netgrip"}},
-	)
-	if err := executor.Apply(ops, nil); err != nil {
-		restore()
-		return ProbeVLANNetworks(), true, err
-	}
-	// The interface is gone, so the switch VLAN can be removed safely.
-	if _, _, err := DeleteVLAN(vid); err != nil {
-		restore()
-		return ProbeVLANNetworks(), true, err
-	}
-	reloadNetworkStack()
-	return ProbeVLANNetworks(), false, nil
+	rolledBack, err := plan.commit(vlanNetworkConfigs, ops, nil)
+	return ProbeVLANNetworks(), rolledBack, err
 }
 
 func reloadNetworkStack() {
 	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}})
-}
-
-// vlanNetworkUp asks ubus whether the interface came up.
-func vlanNetworkUp(iface string) bool {
-	for i := 0; i < 16; i++ {
-		out, err := deadlineOutput("ubus", "call", "network.interface."+iface, "status")
-		if err == nil {
-			var st struct {
-				Up bool `json:"up"`
-			}
-			if json.Unmarshal(out, &st) == nil && st.Up {
-				return true
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return false
 }

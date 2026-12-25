@@ -387,16 +387,16 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ports/role", s.requireAuth(s.oneApplyAtATime(s.handlePortRoleSet)))
 	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.handlePortMACSet))
 	s.mux.HandleFunc("GET /api/vlans", s.requireAuth(s.handleVLANsGet))
-	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.handleVLANsSet))
-	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.handleVLANsDelete))
+	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsSet)))
+	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsDelete)))
 	s.mux.HandleFunc("GET /api/vlans/networks", s.requireAuth(s.handleVLANNetworksGet))
 	s.mux.HandleFunc("GET /api/vlans/capabilities", s.requireAuth(s.handleVLANCapabilitiesGet))
 	// What this router can do (#1157): one cached probe for every optional
 	// dependency, so a control can be disabled with the reason.
 	s.mux.HandleFunc("GET /api/capabilities", s.requireAuth(s.handleCapabilitiesGet))
 	s.mux.HandleFunc("GET /api/vlans/trunk-suggestion", s.requireAuth(s.handleVLANTrunkSuggestion))
-	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.handleVLANNetworkSet))
-	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.handleVLANNetworkDelete))
+	s.mux.HandleFunc("POST /api/vlans/network", s.requireAuth(s.oneApplyAtATime(s.handleVLANNetworkSet)))
+	s.mux.HandleFunc("DELETE /api/vlans/network", s.requireAuth(s.oneApplyAtATime(s.handleVLANNetworkDelete)))
 	s.mux.HandleFunc("GET /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPGet))
 	s.mux.HandleFunc("POST /api/vlans/snmp", s.requireAuth(s.handleVLANSNMPSet))
 	// Q-BRIDGE writes for a third-party switch (#956): confirm the switch
@@ -431,7 +431,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/switch", s.requireAuth(s.handleSwitchSet))
 	s.mux.HandleFunc("GET /api/port-stats", s.requireAuth(s.handlePortStatsGet))
 	s.mux.HandleFunc("GET /api/switch/modes", s.requireAuth(s.handleSwitchModesGet))
-	s.mux.HandleFunc("POST /api/switch/modes", s.requireAuth(s.handleSwitchModesApply))
+	s.mux.HandleFunc("POST /api/switch/modes", s.requireAuth(s.oneApplyAtATime(s.handleSwitchModesApply)))
 	s.mux.HandleFunc("GET /api/poe", s.requireAuth(s.handlePoEGet))
 	s.mux.HandleFunc("POST /api/poe/schedule", s.requireAuth(s.handlePoESchedule))
 	s.mux.HandleFunc("GET /api/poe/watchdog", s.requireAuth(s.handlePoEWatchdogGet))
@@ -439,9 +439,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/port-templates", s.requireAuth(s.handlePortTemplatesGet))
 	s.mux.HandleFunc("POST /api/port-templates", s.requireAuth(s.handlePortTemplatesSave))
 	s.mux.HandleFunc("DELETE /api/port-templates", s.requireAuth(s.handlePortTemplatesDelete))
-	s.mux.HandleFunc("POST /api/port-templates/apply", s.requireAuth(s.handlePortTemplatesApply))
+	s.mux.HandleFunc("POST /api/port-templates/apply", s.requireAuth(s.oneApplyAtATime(s.handlePortTemplatesApply)))
 	s.mux.HandleFunc("GET /api/roles", s.requireAuth(s.handleRolesGet))
-	s.mux.HandleFunc("POST /api/roles", s.requireAuth(s.handleRolesApply))
+	s.mux.HandleFunc("POST /api/roles", s.requireAuth(s.oneApplyAtATime(s.handleRolesApply)))
 	s.mux.HandleFunc("GET /api/dpi", s.requireAuth(s.handleDPIGet))
 	s.mux.HandleFunc("GET /api/dpi/apps", s.requireAuth(s.handleDPIAppsGet))
 	s.mux.HandleFunc("GET /api/dpi/timeline", s.requireAuth(s.handleDPITimelineGet))
@@ -4100,7 +4100,7 @@ func (s *Server) handleVLANsSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SetVLAN(edit)
+	probe, rolledBack, err := modules.SetVLAN(edit, clientIPFromRequest(r))
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
@@ -4267,7 +4267,7 @@ func (s *Server) handleVLANNetworkSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SaveVLANNetwork(n)
+	probe, rolledBack, err := modules.SaveVLANNetwork(n, clientIPFromRequest(r))
 	writeModuleResult(w, probe, rolledBack, err)
 }
 
@@ -4818,7 +4818,7 @@ func (s *Server) handleSwitchModesApply(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "explicit confirmation required (confirm=true)")
 		return
 	}
-	if err := modules.ApplySwitchMode(req.ID, req.UplinkPort); err != nil {
+	if err := modules.ApplySwitchMode(req.ID, req.UplinkPort, clientIPFromRequest(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -4901,7 +4901,7 @@ func (s *Server) handlePortTemplatesApply(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if err := modules.ApplyPortTemplate(req); err != nil {
+	if err := modules.ApplyPortTemplate(req, clientIPFromRequest(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -4918,7 +4918,7 @@ func (s *Server) handleRolesApply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if err := modules.ApplyRoleProfile(req); err != nil {
+	if err := modules.ApplyRoleProfile(req, clientIPFromRequest(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

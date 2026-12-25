@@ -2,9 +2,6 @@ package modules
 
 import (
 	"fmt"
-	"strings"
-
-	"github.com/gnacho/netgrip/internal/executor"
 )
 
 type SwitchMode struct {
@@ -16,188 +13,77 @@ type SwitchMode struct {
 func ListSwitchModes() []SwitchMode {
 	return []SwitchMode{
 		{
-			ID:          "trunk-uplink",
-			Name:        "Router-on-a-stick (trunk)",
-			Description: "First port as tagged trunk, all others as access on VLAN 1",
-		},
-		{
 			ID:          "extender",
 			Name:        "Extender (flat bridge)",
-			Description: "All ports bridged on VLAN 1, no routing or VLAN segmentation",
+			Description: "Every port back in the LAN, no VLAN segmentation",
 		},
 		{
 			ID:          "segmented-home",
 			Name:        "Segmented home",
-			Description: "Predefined VLANs: LAN(1), IoT(10), Guest(20), Camera(30). Ports 1-2 LAN, 3 IoT, 4 guest, uplink trunk",
+			Description: "Ports 1-2 stay in the LAN, port 3 goes to VLAN 10 (IoT) and port 4 to VLAN 20 (guests). The uplink carries both VLANs tagged. The router has to serve those networks",
 		},
 	}
 }
 
-func ApplySwitchMode(id string, uplinkPort string) error {
+func ApplySwitchMode(id, uplinkPort, from string) error {
 	switch id {
-	case "trunk-uplink":
-		return applyTrunkUplink(uplinkPort)
 	case "extender":
 		return applyExtender()
 	case "segmented-home":
-		return applySegmentedHome(uplinkPort)
+		return applySegmentedHome(uplinkPort, from)
 	default:
 		return fmt.Errorf("unknown switch mode: %s", id)
 	}
 }
 
-func applyTrunkUplink(uplink string) error {
-	if uplink == "" {
-		return fmt.Errorf("uplink port required")
-	}
-	snapNetwork, err := executor.Snapshot("network")
-	if err != nil {
-		return err
-	}
-	ports := bridgePortList()
-
-	var ops []executor.Op
-	// Remove all existing bridge-vlan sections
-	existing := parseBridgeVlanSections()
-	for _, sec := range existing {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + sec}})
-	}
-
-	// VLAN 1: all ports except uplink as untagged, uplink as tagged
-	for _, p := range ports {
-		val := p
-		if p == uplink {
-			val = p + ":t"
-		}
-		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network.vlan1_default.ports", val}})
-	}
-
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
-	)
-
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snapNetwork)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return err
-	}
-	return nil
-}
-
+// applyExtender puts every port back in the LAN.
 func applyExtender() error {
-	snapNetwork, err := executor.Snapshot("network")
+	plan, err := currentVLANPlan("")
 	if err != nil {
 		return err
 	}
-	ports := bridgePortList()
-
-	var ops []executor.Op
-	existing := parseBridgeVlanSections()
-	for _, sec := range existing {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + sec}})
-	}
-
-	// Single VLAN with all ports untagged
-	for _, p := range ports {
-		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network.vlan1_default.ports", p}})
-	}
-
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
-	)
-
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snapNetwork)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return err
-	}
-	return nil
-}
-
-func applySegmentedHome(uplink string) error {
-	if uplink == "" {
-		return fmt.Errorf("uplink port required")
-	}
-	snapNetwork, err := executor.Snapshot("network")
-	if err != nil {
-		return err
-	}
-	ports := bridgePortList()
-
-	var ops []executor.Op
-	existing := parseBridgeVlanSections()
-	for _, sec := range existing {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + sec}})
-	}
-
-	// VLAN 1 (LAN): ports 1-2 + uplink tagged
-	// VLAN 10 (IoT): port 3 + uplink tagged
-	// VLAN 20 (Guest): port 4 + uplink tagged
-	vlanAssign := map[string][]string{
-		"1":  {},
-		"10": {},
-		"20": {},
-	}
-	for i, p := range ports {
-		if p == uplink {
+	for vid := range plan.before {
+		if plan.guarded[vid] {
 			continue
 		}
-		switch {
-		case i < 2:
-			vlanAssign["1"] = append(vlanAssign["1"], p)
-		case i == 2:
-			vlanAssign["10"] = append(vlanAssign["10"], p)
-		case i == 3:
-			vlanAssign["20"] = append(vlanAssign["20"], p)
-		default:
-			vlanAssign["1"] = append(vlanAssign["1"], p)
+		if iface := VLANInterfaceSection(plan.sections, plan.bridge, vid); iface != "" {
+			return fmt.Errorf("VLAN %d still carries the %q network; delete that network first", vid, iface)
+		}
+		if err := plan.remove(vid); err != nil {
+			return err
 		}
 	}
-
-	for vid, members := range vlanAssign {
-		secName := "netgrip_vlan_" + vid
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + secName, "bridge-vlan"}})
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + secName + ".device", LANBridge()}})
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"network." + secName + ".vlan", vid}})
-		for _, p := range members {
-			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + secName + ".ports",
-				formatVlanPort(VLANPort{Port: p, PVID: true})}})
-		}
-		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"network." + secName + ".ports", uplink + ":t"}})
-	}
-
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"network"}},
-		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
-	)
-
-	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snapNetwork)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		return err
-	}
-	return nil
+	_, err = plan.commit([]string{"network"}, nil, nil)
+	return err
 }
 
-func parseBridgeVlanSections() []string {
-	out, err := deadlineOutput("uci", "show", "network")
-	if err != nil {
-		return nil
+// applySegmentedHome keeps the first two ports in the LAN, puts the third in
+// VLAN 10 (IoT) and the fourth in VLAN 20 (guests). The uplink carries both
+// tagged and stays in the LAN untagged, which is how it was already working.
+func applySegmentedHome(uplink, from string) error {
+	if uplink == "" {
+		return fmt.Errorf("uplink port required")
 	}
-	sections := map[string]bool{}
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasSuffix(line, ".type='bridge-vlan'") {
-			sec := strings.TrimPrefix(line, "network.")
-			sec = strings.TrimSuffix(sec, ".type='bridge-vlan'")
-			sections[sec] = true
+	var access []string
+	for _, p := range bridgePortList() {
+		if p != uplink {
+			access = append(access, p)
 		}
 	}
-	var result []string
-	for s := range sections {
-		result = append(result, s)
+	plan, err := currentVLANPlan(from)
+	if err != nil {
+		return err
 	}
-	return result
+	for i, vid := range []int{10, 20} {
+		members := []VLANPort{{Port: uplink, Tagged: true}}
+		if port := i + 2; port < len(access) {
+			plan.leave(access[port])
+			members = append(members, VLANPort{Port: access[port], PVID: true})
+		}
+		if err := plan.set(vid, members); err != nil {
+			return err
+		}
+	}
+	_, err = plan.commit([]string{"network"}, nil, nil)
+	return err
 }

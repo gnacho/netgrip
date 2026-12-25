@@ -257,7 +257,7 @@ func invalidateNetworkCache() {
 func modemUpWithin(iface string) bool {
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
-		if vlanNetworkUp(iface) {
+		if waitInterfaceUp(iface) {
 			return true
 		}
 		// vlanNetworkUp already sleeps between its own attempts; one extra

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -419,6 +420,7 @@ func Apply(ops []Op, rollbackOps []Op) error {
 			return fmt.Errorf("op %d (%s) rejected, nothing applied: %w", i, op.Kind, err)
 		}
 	}
+	defer markApplying(stagedConfigs(ops))()
 	for i, op := range ops {
 		if err := Run(op); err != nil {
 			revertErr := RevertStaged(stagedConfigs(ops[:i+1])...)
@@ -438,6 +440,49 @@ func Apply(ops []Op, rollbackOps []Op) error {
 		}
 	}
 	return nil
+}
+
+// applyMarkerDir holds one file per batch in progress. It is in RAM, like the
+// uci staging area, so a reboot clears both. A var so tests can move it.
+var applyMarkerDir = "/tmp"
+
+const applyMarkerPrefix = "netgrip-apply-"
+
+// markApplying records that a batch is staging changes in these configs, and
+// returns the function that clears the record.
+func markApplying(configs []string) func() {
+	if len(configs) == 0 {
+		return func() {}
+	}
+	f, err := os.CreateTemp(applyMarkerDir, applyMarkerPrefix)
+	if err != nil {
+		return func() {}
+	}
+	_, _ = f.WriteString(strings.Join(configs, " "))
+	_ = f.Close()
+	return func() { _ = os.Remove(f.Name()) }
+}
+
+// DropInterrupted discards what a batch left staged when the process died in
+// the middle of it, and returns the configs it touched. The next commit of
+// one of them, for any reason, would write half a change: with VLANs that is
+// enough to take the LAN down (#956). Call it once at startup.
+func DropInterrupted() []string {
+	markers, _ := filepath.Glob(filepath.Join(applyMarkerDir, applyMarkerPrefix+"*"))
+	var dropped []string
+	for _, m := range markers {
+		data, err := os.ReadFile(m)
+		if err != nil {
+			continue
+		}
+		for _, c := range strings.Fields(string(data)) {
+			if !slices.Contains(dropped, c) && RevertStaged(c) == nil {
+				dropped = append(dropped, c)
+			}
+		}
+		_ = os.Remove(m)
+	}
+	return dropped
 }
 
 // stagedConfigs lists, once each and in order, the configs that the uci ops

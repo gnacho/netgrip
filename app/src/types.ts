@@ -1961,6 +1961,7 @@ export interface VLANNetwork {
   ports: string[];
   trunks: string[];
   managed: boolean;
+  lan?: boolean;
   problem?: string;
 }
 

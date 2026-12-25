@@ -22,7 +22,7 @@ export function SwitchModesCard() {
     }).catch(() => {});
   }, []);
 
-  const needsUplink = (id: string) => id === "trunk-uplink" || id === "segmented-home";
+  const needsUplink = (id: string) => id === "segmented-home";
 
   if (modes.length === 0) return null;
 
