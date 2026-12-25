@@ -4,6 +4,6 @@
   "description": "Headless browser check of the panel against the QEMU instance (ci/smoke.py --e2e).",
   "type": "module",
   "dependencies": {
-    "playwright": "1.65.2"
+    "playwright": "1.66.1"
   }
 }
