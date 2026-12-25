@@ -1617,13 +1617,15 @@ export interface DiagnosticsTools {
 /** One line of the self-test with the reason behind it. `info` marks
  *  something that could not be proven but is not a fault. */
 export interface SelfTestCheck {
-  key: "internet" | "gateway" | "wan" | "dns" | "ntp" | "fleet_roaming" | "wifi_country";
+  key: "wan" | "address_overlap" | "internet" | "gateway" | "dns" | "ntp" | "fleet_roaming" | "wifi_country";
   ok: boolean;
   info?: boolean;
   /** English text, for nodes that do not send a reason code. */
   detail?: string;
   reason?: string;
   params?: Record<string, string>;
+  /** Key of the check that explains this failure. */
+  because?: string;
 }
 
 export interface SelfTestResult {
@@ -1632,7 +1634,9 @@ export interface SelfTestResult {
   dns: boolean;
   ntp: boolean;
   all_ok: boolean;
-  /** The same results with their reasons, in display order. */
+  /** Key of the check to look at first. Empty without faults. */
+  problem?: string;
+  /** The same results with their reasons, from cause to effect. */
   checks: SelfTestCheck[];
   tools: DiagnosticsTools;
 }

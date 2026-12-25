@@ -324,3 +324,32 @@ func TestBehindPortal(t *testing.T) {
 		t.Errorf("an open connection hid the login page: %+v", c)
 	}
 }
+
+func TestNameProblem(t *testing.T) {
+	check := func(key string, ok bool) SelfTestCheck { return SelfTestCheck{Key: key, OK: ok} }
+	silent := SelfTestCheck{Key: "gateway", Info: true}
+	for _, tc := range []struct {
+		name    string
+		checks  []SelfTestCheck
+		problem string
+		because string // keys explained by it
+	}{
+		{"all fine", []SelfTestCheck{check("wan", true), check("internet", true), check("dns", true)}, "", ""},
+		{"only a warning", []SelfTestCheck{check("wan", true), {Key: "wifi_country", Info: true}}, "", ""},
+		{"link down", []SelfTestCheck{check("wan", false), check("internet", false), silent, check("dns", false), check("ntp", false)}, "wan", "internet gateway dns"},
+		{"same addresses", []SelfTestCheck{check("wan", true), check("address_overlap", false), check("internet", false), check("dns", false)}, "address_overlap", "internet dns"},
+		{"provider down", []SelfTestCheck{check("wan", true), check("internet", false), check("gateway", true), check("dns", false)}, "internet", "dns"},
+		{"only names", []SelfTestCheck{check("wan", true), check("internet", true), check("dns", false), check("ntp", false)}, "dns", ""},
+	} {
+		problem := nameProblem(tc.checks)
+		var explained []string
+		for _, c := range tc.checks {
+			if c.Because == problem && problem != "" {
+				explained = append(explained, c.Key)
+			}
+		}
+		if problem != tc.problem || strings.Join(explained, " ") != tc.because {
+			t.Errorf("%s: problem %q explains %v", tc.name, problem, explained)
+		}
+	}
+}

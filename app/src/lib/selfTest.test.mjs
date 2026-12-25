@@ -13,7 +13,7 @@ test("an older node without a code shows its own text", () => {
 
 test("every code the server sends has a text in both languages", () => {
   const go = readFileSync(new URL("../../../internal/modules/diagnostics.go", import.meta.url), "utf8");
-  const codes = new Set(go.match(/"(internet|gateway|wan|dns|ntp|fleet|country)_[a-z]+"/g).map((s) => s.slice(1, -1)));
+  const codes = new Set(go.match(/"(internet|gateway|wan|dns|ntp|fleet|country|address)_[a-z]+"/g).map((s) => s.slice(1, -1)));
   codes.delete("fleet_roaming"); // a check key, not a reason
   assert.deepEqual(Object.keys(en.diagnostics.reason).sort(), [...codes].sort());
   assert.deepEqual(Object.keys(es.diagnostics.reason).sort(), [...codes].sort());

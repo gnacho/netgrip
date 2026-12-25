@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net"
+	"net/netip"
 	"strings"
 )
 
@@ -332,6 +333,59 @@ func GetWanStatus() (*WanStatus, error) {
 		return &WanStatus{Present: false, IPv4: []string{}, IPv6: []string{}, DNS: []string{}}, nil
 	}
 	return buildWanStatusPreferring(raw, preferredUplink())
+}
+
+// UplinkOverlap returns the network of this router that uses the same addresses
+// as the uplink, and the range of the uplink. With both in one range the
+// router looks for the outside on the wrong side, and nothing loads while the
+// link looks fine.
+func UplinkOverlap() (network, addrs string, found bool) {
+	raw, err := Call("network.interface", "dump")
+	if err != nil {
+		return "", "", false
+	}
+	return uplinkOverlap(raw, preferredUplink())
+}
+
+func uplinkOverlap(raw []byte, preferred string) (network, addrs string, found bool) {
+	var dump interfaceDump
+	if json.Unmarshal(raw, &dump) != nil {
+		return "", "", false
+	}
+	wan, ok := pickWanInterfacePreferring(dump.Interface, preferred)
+	if !ok {
+		return "", "", false
+	}
+	for _, other := range dump.Interface {
+		// A second uplink behind the same box shares its range on purpose, and
+		// so does an alias on the same device.
+		if other.Interface == wan.Interface || other.Interface == "loopback" ||
+			other.hasDefaultRoute() || other.L3Device == wan.L3Device {
+			continue
+		}
+		for _, a := range wan.ranges() {
+			for _, b := range other.ranges() {
+				if a.Overlaps(b) {
+					return other.Interface, a.String(), true
+				}
+			}
+		}
+	}
+	return "", "", false
+}
+
+// ranges lists the IPv4 ranges of an interface. A single address (PPPoE, a
+// VPN) is not a range.
+func (s interfaceStatus) ranges() []netip.Prefix {
+	var out []netip.Prefix
+	for _, a := range s.IPv4 {
+		addr, err := netip.ParseAddr(a.Address)
+		if err != nil || a.Mask < 1 || a.Mask > 30 {
+			continue
+		}
+		out = append(out, netip.PrefixFrom(addr, a.Mask).Masked())
+	}
+	return out
 }
 
 // activeWANInterface runs the same dump+pick GetWanStatus uses, for callers
