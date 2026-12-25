@@ -82,6 +82,17 @@ func Usable(certPath, keyPath string, now time.Time) error {
 	return nil
 }
 
+// ReadLeaf returns the certificate in a file, the first one of a chain. It
+// does not need the key.
+func ReadLeaf(certPath string) (*x509.Certificate, error) {
+	raw, err := os.ReadFile(certPath)
+	if err != nil {
+		return nil, err
+	}
+	_, leaf, err := parseCertChain(raw)
+	return leaf, err
+}
+
 // parseCertChain returns every certificate in the file, leaf first. The whole
 // chain is kept, not just the leaf: a pair with an intermediate needs it sent,
 // or clients that do not already hold that intermediate cannot build a path.

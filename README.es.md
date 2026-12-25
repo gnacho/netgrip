@@ -422,7 +422,8 @@ netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
 ```
 
 `netgrip pair` imprime un enlace `netgrip://pair?u=&t=&n=` que NetGrip Mobile
-escanea o pega. Al emparejar, la app guarda el token cifrado y el móvil nunca
+escanea o pega. Con HTTPS el enlace lleva también la huella del certificado,
+para que la app compruebe que habla con este router. Al emparejar, la app guarda el token cifrado y el móvil nunca
 tiene la contraseña del router. `viewer` es solo lectura: el panel rechaza
 cualquier petición que no sea GET hecha con ese token. `owner` se comporta como
 la sesión con contraseña. Cambiar la contraseña no revoca los tokens. Borrar

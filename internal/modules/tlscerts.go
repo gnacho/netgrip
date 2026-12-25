@@ -119,6 +119,16 @@ func certInfo(certFile, keyFile, source string) TLSCertInfo {
 	return info
 }
 
+// CertFingerprint is the SHA-256 of the certificate in a file, or "" when it
+// cannot be read.
+func CertFingerprint(certFile string) string {
+	leaf, err := certs.ReadLeaf(certFile)
+	if err != nil {
+		return ""
+	}
+	return fingerprint(leaf.Raw)
+}
+
 func fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
 	parts := make([]string, 0, len(sum))

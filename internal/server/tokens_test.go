@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -219,5 +221,34 @@ func TestOwnerTokenStillReadsOwnerOnlyRoutes(t *testing.T) {
 	}
 	if got := doAs(t, s, http.MethodGet, "/api/mcp", "", "").Code; got == http.StatusForbidden {
 		t.Fatalf("owner session GET /api/mcp = 403")
+	}
+}
+
+// The phone compares this fingerprint with the certificate it is shown before
+// it sends the token (#1491).
+func TestPairLinkNamesTheCertificateThePanelServes(t *testing.T) {
+	s := newTokenServer(t)
+	certFile, keyFile := writePair(t, t.TempDir(), "router")
+	reloader, err := NewCertReloader(certFile, keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := reloader.GetCertificate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256(served.Certificate[0]))
+	s.secure, s.servingCert = true, certFile
+	rec := doAs(t, s, http.MethodPost, "/api/pair", `{"name":"tls","role":"viewer"}`, "")
+	var out struct{ Link string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(out.Link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("f"); got != want {
+		t.Fatalf("fingerprint = %q, want %q (%s)", got, want, rec.Body.String())
 	}
 }
