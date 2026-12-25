@@ -148,10 +148,13 @@ func CheckFleetReachability() FleetMonitorState {
 	return state
 }
 
-// fleetProbeTarget turns the stored address into the host:port to dial. The
-// scheme picks the default port (https 443, http 8090), and an explicit port
-// always wins.
-func fleetProbeTarget(address string) (string, error) {
+// fleetProbeTargets turns the stored address into the host:port list to dial.
+// An explicit port always wins, and an explicit scheme picks its default port
+// (https 443, http 8090). A bare address, which is how older panels stored
+// nodes, tries 443 and then 8090: the same order every other fleet call uses
+// (fleetMovedCandidates), so a node serving HTTPS is not reported offline
+// while the rest of the fleet reaches it (#1499).
+func fleetProbeTargets(address string) ([]string, error) {
 	raw := strings.TrimSpace(address)
 	scheme := ""
 	switch {
@@ -164,30 +167,43 @@ func fleetProbeTarget(address string) (string, error) {
 	}
 	host := strings.TrimSuffix(raw, "/")
 	if host == "" {
-		return "", fmt.Errorf("empty address")
+		return nil, fmt.Errorf("empty address")
 	}
-	if _, _, err := net.SplitHostPort(host); err != nil {
-		port := "8090"
-		if scheme == "https" {
-			port = "443"
-		}
-		host = net.JoinHostPort(host, port)
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return []string{host}, nil
 	}
-	return host, nil
+	switch scheme {
+	case "https":
+		return []string{net.JoinHostPort(host, "443")}, nil
+	case "http":
+		return []string{net.JoinHostPort(host, "8090")}, nil
+	}
+	return []string{net.JoinHostPort(host, "443"), net.JoinHostPort(host, "8090")}, nil
 }
 
-// probeFleetNode dials the panel's port using the scheme defaults above.
-func probeFleetNode(address string) (bool, error) {
-	target, err := fleetProbeTarget(address)
-	if err != nil {
-		return false, err
-	}
+// probeFleetDial is replaceable in tests, where binding 443 is not an option.
+var probeFleetDial = func(target string) error {
 	conn, err := net.DialTimeout("tcp", target, 3*time.Second)
 	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
+// probeFleetNode dials the panel's port candidates in order and reports the
+// node online as soon as one answers. The error is the last one seen.
+func probeFleetNode(address string) (bool, error) {
+	targets, err := fleetProbeTargets(address)
+	if err != nil {
 		return false, err
 	}
-	_ = conn.Close()
-	return true, nil
+	var lastErr error
+	for _, target := range targets {
+		if lastErr = probeFleetDial(target); lastErr == nil {
+			return true, nil
+		}
+	}
+	return false, lastErr
 }
 
 func loadFleetMonitorState() {

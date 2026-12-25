@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -67,22 +68,67 @@ func TestFleetLoginMovedWithWrongPasswordStillSuggestsAddress(t *testing.T) {
 	}
 }
 
-func TestFleetProbeTargetUsesSchemeDefaults(t *testing.T) {
-	cases := map[string]string{
-		"https://192.168.8.3":      "192.168.8.3:443",
-		"https://192.168.8.3:4443": "192.168.8.3:4443",
-		"http://192.168.8.3":       "192.168.8.3:8090",
-		"192.168.8.3:8091":         "192.168.8.3:8091",
-		"192.168.8.3":              "192.168.8.3:8090",
+func TestFleetProbeTargetsUseSchemeDefaults(t *testing.T) {
+	cases := map[string][]string{
+		"https://192.168.8.3":      {"192.168.8.3:443"},
+		"https://192.168.8.3:4443": {"192.168.8.3:4443"},
+		"http://192.168.8.3":       {"192.168.8.3:8090"},
+		"192.168.8.3:8091":         {"192.168.8.3:8091"},
+		"192.168.8.3":              {"192.168.8.3:443", "192.168.8.3:8090"},
 	}
 	for in, want := range cases {
-		got, err := fleetProbeTarget(in)
+		got, err := fleetProbeTargets(in)
 		if err != nil {
 			t.Fatalf("%s: %v", in, err)
 		}
-		if got != want {
-			t.Errorf("fleetProbeTarget(%q) = %q, want %q", in, got, want)
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("fleetProbeTargets(%q) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// Un nodo guardado sin puerto que sirve en 443 sale en linea aunque el 8090
+// este cerrado (#1499), y si no responde ninguno el error es el del ultimo.
+func TestProbeFleetNodeBareAddressTriesHTTPSFirst(t *testing.T) {
+	old := probeFleetDial
+	t.Cleanup(func() { probeFleetDial = old })
+	var dialed []string
+	open := map[string]bool{}
+	probeFleetDial = func(target string) error {
+		dialed = append(dialed, target)
+		if open[target] {
+			return nil
+		}
+		return fmt.Errorf("dial tcp %s: connect: connection refused", target)
+	}
+
+	open["192.168.1.3:443"] = true
+	if ok, err := probeFleetNode("192.168.1.3"); !ok || err != nil {
+		t.Fatalf("esperaba en linea por 443, tuve %v %v", ok, err)
+	}
+	if strings.Join(dialed, ",") != "192.168.1.3:443" {
+		t.Fatalf("con 443 abierto no debe probar 8090: %v", dialed)
+	}
+
+	dialed = nil
+	open = map[string]bool{"192.168.1.3:8090": true}
+	if ok, _ := probeFleetNode("192.168.1.3"); !ok {
+		t.Fatal("un panel antiguo en 8090 debe seguir saliendo en linea")
+	}
+
+	dialed = nil
+	open = map[string]bool{}
+	ok, err := probeFleetNode("192.168.1.3")
+	if ok || err == nil || !strings.Contains(err.Error(), ":8090") {
+		t.Fatalf("esperaba fuera de linea con el error del 8090, tuve %v %v", ok, err)
+	}
+	if len(dialed) != 2 {
+		t.Fatalf("esperaba dos intentos, tuve %v", dialed)
+	}
+
+	dialed = nil
+	if ok, _ := probeFleetNode("https://192.168.1.3:4443"); ok || strings.Join(dialed, ",") != "192.168.1.3:4443" {
+		t.Fatalf("un puerto explicito solo prueba ese: %v", dialed)
 	}
 }
 
