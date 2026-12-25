@@ -62,6 +62,7 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 			Ifname  string `json:"ifname"`
 			Section string `json:"section"`
 			Config  struct {
+				Mode       string `json:"mode"`
 				SSID       string `json:"ssid"`
 				Encryption string `json:"encryption"`
 				Disabled   bool   `json:"disabled"`
@@ -89,6 +90,11 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 			TxPower: r.Config.TxPower,
 		}
 		for _, iface := range r.Interfaces {
+			// A client of somebody else's network is not one of ours to edit
+			// (#1503): the repeater page owns it.
+			if iface.Config.Mode == "sta" {
+				continue
+			}
 			clients := clientsByIface["hostapd."+iface.Ifname]
 			if clients == nil {
 				clients = []WirelessClient{}

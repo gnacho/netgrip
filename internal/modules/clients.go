@@ -1012,11 +1012,27 @@ func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
 }
 
 func wifiIfaceSections() []string {
-	out, err := deadlineOutput("sh", "-c", "uci show wireless | grep '=wifi-iface' | cut -d. -f2 | cut -d= -f1")
+	out, err := deadlineOutput("uci", "show", "wireless")
 	if err != nil {
 		return []string{}
 	}
-	return strings.Fields(string(out))
+	return ownWifiSections(string(out))
+}
+
+// ownWifiSections lists the Wi-Fi networks this router offers, in the order
+// they are declared. A client section (mode sta) is somebody else's network,
+// saved by the repeater, and schedules, isolation or blocks do not apply to it.
+func ownWifiSections(show string) []string {
+	sections := parseUCIShow(show, "wireless")
+	own := []string{}
+	for _, line := range strings.Split(show, "\n") {
+		name, ok := strings.CutSuffix(strings.TrimSpace(line), "=wifi-iface")
+		name = strings.TrimPrefix(name, "wireless.")
+		if ok && sections[name].Option("mode") != "sta" {
+			own = append(own, name)
+		}
+	}
+	return own
 }
 
 // ifaceBand resolves the band ("2g"/"5g"/...) of a wifi-iface section via
