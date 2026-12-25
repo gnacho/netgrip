@@ -805,9 +805,9 @@ export default {
     installShaping: "Install",
     installDone: "Support installed. Limiting works now.",
     installFailed: "The shaping support could not be installed.",
-    offloadShort: "Network acceleration can bypass the limit.",
-    offloadTitle: "Why the limit may not hold",
-    offloadHelp: "With acceleration on, traffic takes a shortcut that runs before the point where the limit acts. If the limit has to hold, turn it off: you lose some top speed, mostly on very fast lines.",
+    offloadShort: "Hardware acceleration bypasses this limit.",
+    offloadTitle: "Why the limit does not hold",
+    offloadHelp: "With hardware acceleration on, traffic goes straight from port to port and never reaches the point where the limit acts. Turn acceleration off if the limit has to hold. Software acceleration alone does respect it.",
     accelOff: "Turn off",
     notApplicableTitle: "Gateway only",
     notApplicableBody: "Per-device limits are applied on the router that shares the network.",
@@ -863,7 +863,7 @@ export default {
     },
     snmp: {
       title: "VLANs over SNMP",
-      body: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, and never creates or removes VLANs over SNMP.",
+      body: "Reads a managed switch's VLANs through the standard Q-BRIDGE MIB. Writing is only enabled after checking the switch accepts SET: the panel changes the membership of existing VLANs, with a verification read and rollback, keeps the port the router is connected to, and never creates or removes VLANs over SNMP.",
     },
     wwan: {
       title: "WAN over USB",
@@ -911,7 +911,7 @@ export default {
     },
     clientLimits: {
       title: "Per-device limit",
-      body: "The per-port limit slows a whole port; this one slows a single device, whatever port or Wi-Fi it comes in on. It is applied with tc on the LAN bridge and stored in the config, so it survives a reboot. With flow offloading on the limit may not hold: the card says so.",
+      body: "The per-port limit slows a whole port; this one slows a single device, whatever port or Wi-Fi it comes in on. It is applied with tc on the LAN bridge and stored in the config, so it survives a reboot. With hardware acceleration on the limit does not hold, and the card says so.",
     },
     thermalFan: {
       title: "Fan control",
@@ -1529,7 +1529,6 @@ export default {
     limitPlaceholder: "No limit",
     limitReservationHint: "Reserve the device IP so the limit survives IP changes.",
     limitNotApplicable: "Per-device limits only apply in router (gateway) mode.",
-    limitOffloadingHint: "Software Flow Offloading may bypass this limit.",
     parentalTitle: "Parental schedule",
     parentalBlockedNow: "blocked now",
     parentalNext: "blocks at {{time}} today",
@@ -2469,6 +2468,7 @@ export default {
       preview: "Show changes",
       previewHint: "These are the exact SETs that would be sent; nothing has been written.",
       noChanges: "There is nothing to change.",
+      before: "before {{value}}",
     },
     tabsAria: "Ports and VLANs sections",
     vlanMode: {
@@ -2573,8 +2573,7 @@ export default {
     rateUnsupported: "This device does not support per-port bandwidth limits.",
     egressUnsupported: "Egress limiting is not supported on this device: only ingress will be limited.",
     egressNote: "The egress limit replaces the port's transmission queue (tbf); it is reverted when the limit is removed.",
-    rateOffloadSW: "Flow offloading is on. With it, traffic can take the fast path before the points where the limit acts, so a limit may not hold. Turn it off in Security if you need the limit enforced.",
-    rateOffloadHW: "Hardware flow offloading (NSS) is on. In that mode forwarding does not pass the tc filters, so the per-port limit may not apply to downloads. Turn hardware offloading off to enforce the limit.",
+    rateOffloadHW: "Hardware acceleration is on. The chip can forward traffic without going through the limit, so it may not hold. Turn it off to enforce the limit.",
     globalTitle: "Limit for all ports",
     globalDesc: "Applies the same ingress and egress percentage to the whole chassis. Off by default: rarely needed.",
     pctOfLink: "{{pct}}% of link",

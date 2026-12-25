@@ -121,7 +121,36 @@ func TestProbeSNMPVLANsSaysWhenTheSwitchHasNoQBRIDGE(t *testing.T) {
 	snmpWalk = func(args ...string) (string, error) { return "", errors.New("timeout") }
 
 	probe := ProbeSNMPVLANs()
-	if probe.Reachable || !strings.Contains(probe.Reason, "Q-BRIDGE") {
+	if probe.Reachable || !strings.Contains(probe.Reason, "does not answer") {
 		t.Fatalf("probe = %+v", probe)
+	}
+	// snmpwalk exits 0 on a table the switch does not have.
+	snmpWalk = func(args ...string) (string, error) {
+		return "SNMPv2-SMI::mib-2.17.7.1.4.3.1.1 = No Such Object available on this agent at this OID\n", nil
+	}
+	if probe := ProbeSNMPVLANs(); probe.Reachable || !strings.Contains(probe.Reason, "Q-BRIDGE") {
+		t.Fatalf("probe = %+v", probe)
+	}
+}
+
+// Taken from snmpwalk against a switch with 40-byte lists.
+func TestJoinSNMPLines(t *testing.T) {
+	got := joinSNMPLines("a.1 = Hex-STRING: FF C0 \n00 01 \na.2 = Hex-STRING: 40 40 \n")
+	_, raw, _ := snmpValue(strings.Split(got, "\n")[0])
+	if len(hexBytes(raw)) != 4 {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestEmptyCommunityKeepsTheStoredOne(t *testing.T) {
+	t.Cleanup(SetSNMPSwitchPathForTest(filepath.Join(t.TempDir(), "snmp.json")))
+	if err := SaveSNMPSwitchConfig(SNMPSwitchConfig{Host: "192.0.2.9", Community: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveSNMPSwitchConfig(SNMPSwitchConfig{Host: "192.0.2.9"}); err != nil || LoadSNMPSwitchConfig().Community != "secret" {
+		t.Fatalf("err = %v, config = %+v", err, LoadSNMPSwitchConfig())
+	}
+	if err := SaveSNMPSwitchConfig(SNMPSwitchConfig{Host: "192.0.2.10"}); err == nil {
+		t.Fatal("the community of one switch must not be sent to another")
 	}
 }

@@ -81,8 +81,8 @@ func TestParseTcRateValue(t *testing.T) {
 func TestPoliceFilterArgs(t *testing.T) {
 	// Con matchall la accion debe llevar "action" delante: sin ella tc
 	// responde 'What is "police"?' (verificado en el LGS352C).
-	args := policeFilterArgs("lan20", "ingress", prioRateIngress, "100000kbit")
-	want := "filter add dev lan20 ingress protocol all prio 20 matchall action police rate 100000kbit burst 32k drop"
+	args := policeFilterArgs("lan20", "ingress", prioRateIngress, 100000)
+	want := "filter add dev lan20 ingress protocol all prio 20 matchall action police rate 100000kbit burst 3750000 drop"
 	if strings.Join(args, " ") != want {
 		t.Fatalf("se obtuvo %q, se esperaba %q", strings.Join(args, " "), want)
 	}
