@@ -173,7 +173,7 @@ and `snmp_status`.
 | Wireless | SSID, WPA2/WPA3, channel and width, power, split or unify bands, hidden network |
 | Guest & IoT Wi-Fi | Isolated subnets, one switch each |
 | Mesh / roaming | Radial graph, 802.11r/k/v via usteer |
-| VPN | WireGuard (server + client, QR peers) and OpenVPN (server + client, .ovpn downloads) |
+| VPN | Outgoing VPN for the whole house, WireGuard (server + client, QR peers) and OpenVPN (server + client, .ovpn downloads) |
 | DNS | Rebind protection |
 | QoS | SQM/cake with a bufferbloat grade |
 | DDNS | Dynamic DNS updates |

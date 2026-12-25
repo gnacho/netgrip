@@ -3,7 +3,7 @@ module github.com/gnacho/netgrip
 go 1.27
 
 require (
-	github.com/gnacho/netpulse/agent v1.5.10
+	github.com/gnacho/netpulse/agent v1.5.11-0.20261225172339-93ecc39c41c1
 	github.com/gonzalop/mq v0.13.0
 	github.com/mark3labs/mcp-go v1.10.0
 	github.com/vishvananda/netlink v1.3.1

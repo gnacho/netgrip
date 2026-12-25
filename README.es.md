@@ -179,7 +179,7 @@ el log: `server_status`, `list_clients`, `wireless_status`, `wan_status`,
 | WiFi | SSID, WPA2/WPA3, canal y ancho, potencia, separar o unificar bandas, red oculta |
 | WiFi invitados e IoT | Subredes aisladas, un interruptor cada una |
 | Malla / roaming | Grafo radial, 802.11r/k/v vía usteer |
-| VPN | WireGuard (servidor + cliente, peers con QR) y OpenVPN (servidor + cliente, descarga .ovpn) |
+| VPN | VPN de salida para toda la casa, WireGuard (servidor + cliente, peers con QR) y OpenVPN (servidor + cliente, descarga .ovpn) |
 | DNS | Protección contra rebinding |
 | QoS | SQM/cake con nota de bufferbloat |
 | DDNS | Actualización DNS dinámica |

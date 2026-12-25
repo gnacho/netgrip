@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, EyeOff, Fan, FolderSymlink, GitCompareArrows, HardDrive, Layers, ListChecks, Network, PackageCheck, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, GitCompareArrows, Globe, HardDrive, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -99,6 +99,62 @@ function PrivacyDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "vlan-keeps-lan",
+    version: "0.92.4",
+    icon: Network,
+    title: "Creating the first VLAN no longer takes the LAN down",
+    body: "On 0.92.3 and earlier, creating the first VLAN from the panel cut every other port off, and the panel said it had worked. Now the rest of the ports move to their own VLAN in the same change, and the previous configuration comes back if the LAN does not. You also cannot take out of the LAN the port you are connected through.",
+    pr: 1539,
+  },
+  {
+    id: "vpn-out",
+    version: "0.92.4",
+    icon: Globe,
+    title: "The whole house out through a VPN",
+    body: "Import a WireGuard file, switch it on, and every device goes out through the tunnel and only through it. If the VPN drops, devices have no Internet until it comes back or you switch it off. For a hotel login page, a button opens the direct way out for five minutes.",
+    pr: 1513,
+  },
+  {
+    id: "repeater-connects",
+    version: "0.92.4",
+    icon: Radio,
+    title: "Extend Wi-Fi connects, and says why when it does not",
+    body: "The page saved the network and said Connected, but the router never joined it. It joins now, and shows the real state: connecting, no Internet, waiting for a login, or switched off after failed attempts. Networks saved before this version have to be added again.",
+    pr: 1509,
+  },
+  {
+    id: "first-problem",
+    version: "0.92.4",
+    icon: Stethoscope,
+    title: "Diagnostics names the first problem",
+    body: "One fault used to show as four failures. The first real cause is now a sentence at the top, and the rest say what they are caused by. It also tests real Internet access, recognises a login page, and warns when the uplink uses the same addresses as your LAN.",
+    pr: 1510,
+  },
+  {
+    id: "fleet-manager",
+    version: "0.92.4",
+    icon: Crown,
+    title: "Choose which router manages the fleet",
+    body: "Any node can manage the fleet, not only the gateway. Handing it over needs a code from the new one, and there is a way to take over when the old one is gone.",
+    pr: 1495,
+  },
+  {
+    id: "poe-openwrt",
+    version: "0.92.4",
+    icon: PlugZap,
+    title: "PoE on more switches, and schedules that are saved",
+    body: "PoE ports can be controlled through realtek-poe and the kernel drivers. PoE schedules, the watchdog and port notes were never saved on any device, and now they are.",
+    pr: 1537,
+  },
+  {
+    id: "wireguard-at-home",
+    version: "0.92.4",
+    icon: ShieldCheck,
+    title: "The same WireGuard profile at home and outside",
+    body: "On routers with PPPoE, a phone connected to the home Wi-Fi could not use its own WireGuard profile. Now it works in both places.",
+    pr: 1515,
+  },
   {
     id: "fleet-batch-update",
     version: "0.92.4",

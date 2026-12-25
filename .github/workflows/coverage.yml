@@ -8,13 +8,6 @@ on:
 permissions:
   contents: read
 
-# El contexto `secrets` no es válido en el `if` de un step (fallaba el
-# workflow entero al hacer push); se expone como `env` a nivel workflow y
-# el step comprueba esa variable. Sin token (app Codecov aún no conectada)
-# el upload se omite y el resto del job sigue verde.
-env:
-  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
 jobs:
   coverage:
     name: Test coverage
@@ -47,12 +40,6 @@ jobs:
         run: npm run check:bundle-budget
 
       - name: Run tests with coverage
-        run: go test -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
-
-      - name: Upload coverage to Codecov
-        if: ${{ env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v6
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.txt
-          fail_ci_if_error: false
+        run: |
+          go test -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
+          go tool cover -func=coverage.txt | tail -1 >> "$GITHUB_STEP_SUMMARY"
