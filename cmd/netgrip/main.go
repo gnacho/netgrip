@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
@@ -158,6 +161,9 @@ func main() {
 	}
 
 	addr := fmt.Sprintf("%s:%d", *listen, *port)
+	// Before the modules: they subscribe to the same signals.
+	stopping, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
 	modules.StartHistoryCollector()
 	modules.StartMonitor()
 	// A manager that was away learns at once if its fleet moved on (#1494).
@@ -244,7 +250,7 @@ func main() {
 		scheme = "https"
 	}
 	log.Printf("netgrip %s listening on %s://%s (rpcd: %s)", version, scheme, addr, resolvedRPCd)
-	if err := serve(); err != nil {
+	if err := serveUntil(stopping, srv, serve); err != nil {
 		// One-shot actionable hint instead of a respawn loop of bare
 		// "address already in use" lines (#210).
 		log.Printf("cannot listen on %s: %v", addr, err)
@@ -253,4 +259,6 @@ func main() {
 		}
 		log.Fatal(err)
 	}
+	modules.WaitHistoryFlushed(time.Second)
+	log.Printf("netgrip %s stopped", version)
 }

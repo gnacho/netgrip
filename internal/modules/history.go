@@ -63,11 +63,23 @@ func collectLoop() {
 	}
 }
 
+// historyFlushed closes once the write on the way out is done.
+var historyFlushed = make(chan struct{})
+
+// WaitHistoryFlushed holds the exit for that write, up to limit.
+func WaitHistoryFlushed(limit time.Duration) {
+	select {
+	case <-historyFlushed:
+	case <-time.After(limit):
+	}
+}
+
 // flushLoop writes the ring on its own cadence, and once more when procd
 // stops the panel. The agent watches the same two signals
 // (netpulse_agent.go), and several notified contexts in one process is
 // fine: the runtime delivers the signal to every subscriber.
 func flushLoop() {
+	defer close(historyFlushed)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
