@@ -72,14 +72,14 @@ type AcmeProbe struct {
 	Log []string `json:"log,omitempty"`
 }
 
-// acmeLogLines keeps the last few lines that mention acme, oldest first.
-// The package logs through logger with tag "acme" (LOG_TAG in
-// me-common/files/acme.init), so the tag is what identifies them.
+// acmeLogLines keeps the last few lines of the issuance, oldest first. The
+// package logs with an "acme" tag, but what acme.sh prints, the reason of a
+// failure included, comes out of procd as "hook[pid]".
 func acmeLogLines(raw string) []string {
 	out := []string{}
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.Contains(strings.ToLower(line), "acme") {
+		if !strings.Contains(strings.ToLower(line), "acme") && !strings.Contains(line, " hook[") {
 			continue
 		}
 		out = append(out, line)
@@ -145,17 +145,26 @@ func ProbeACME() AcmeProbe {
 	probe.ServiceEnabled = executor.ServiceEnabled("acme")
 	if out, err := uciExec("show", "acme"); err == nil {
 		show := string(out)
-		// The first section of type `acme` carries account_email.
-		for _, s := range parseUCIShow(show, "acme") {
-			if s.Type == "acme" && probe.Email == "" {
-				probe.Email = s.Option("account_email")
-			}
-		}
+		probe.Email = acmeEmail(uciGet(acmeAccount + ".account_email"))
 		panelCert, panelKey := certPathsInUse()
 		probe.Certificates = acmeCerts(show, panelCert, panelKey)
 	}
 	probe.Log = acmeLogLines(acmeLog())
 	return probe
+}
+
+// acmeAccount is the section the package takes the account from: the first of
+// its type and no other. The stock config already has one, so a second section
+// of our own was ignored and every issuance used the example address (#1104).
+const acmeAccount = "acme.@acme[0]"
+
+// acmeEmail drops the address the stock config ships. The CA rejects it, and
+// taking it for the user's would hide that an email is still needed.
+func acmeEmail(email string) string {
+	if strings.HasSuffix(strings.ToLower(email), "@example.org") {
+		return ""
+	}
+	return email
 }
 
 var reDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
@@ -233,10 +242,21 @@ func ValidateAcmeRequest(req AcmeRequest) error {
 	}
 }
 
-// acmeIssueOps writes the global account and the panel's cert section, then
+// acmeCredential single-quotes the value of a KEY=value line. The package runs
+// the line through eval, so a token with a $ or an & reached the DNS provider
+// cut short (#1104). Quotes the user already typed around it are dropped first.
+func acmeCredential(line string) string {
+	key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+	if n := len(value); n >= 2 && value[0] == value[n-1] && (value[0] == '"' || value[0] == '\'') {
+		value = value[1 : n-1]
+	}
+	return key + "='" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// acmeIssueOps writes the account email and the panel's cert section, then
 // enables nightly renewal. Validation happens before this, in
 // ValidateAcmeRequest.
-func acmeIssueOps(req AcmeRequest) []executor.Op {
+func acmeIssueOps(req AcmeRequest, account string) []executor.Op {
 	stagingVal := "0"
 	if req.Staging {
 		stagingVal = "1"
@@ -245,11 +265,13 @@ func acmeIssueOps(req AcmeRequest) []executor.Op {
 	if method == "" {
 		method = "webroot"
 	}
-	ops := []executor.Op{
-		{Kind: "uci_set", Args: []string{"acme.global", "acme"}},
+	ops := []executor.Op{}
+	if account == "" {
+		account = "acme.global"
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{account, "acme"}})
 	}
 	if req.Email != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{"acme.global.account_email", req.Email}})
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{account + ".account_email", req.Email}})
 	}
 	ops = append(ops,
 		executor.Op{Kind: "uci_set", Args: []string{"acme.netgrip", "cert"}},
@@ -268,7 +290,7 @@ func acmeIssueOps(req AcmeRequest) []executor.Op {
 			executor.Op{Kind: "uci_delete", Args: []string{"acme.netgrip.credentials"}},
 		)
 		for _, line := range req.Credentials {
-			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.credentials", strings.TrimSpace(line)}})
+			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"acme.netgrip.credentials", acmeCredential(line)}})
 		}
 		// A leftover webroot from a previous HTTP-01 attempt is dead weight
 		// now, and the package only reads it in webroot mode anyway.
@@ -308,7 +330,11 @@ func StartPanelCertificate(req AcmeRequest) (*AcmeProbe, error) {
 		return &probe, fmt.Errorf("an account email is required for registration")
 	}
 	req.Email = email
-	if err := executor.Apply(acmeIssueOps(req), nil); err != nil {
+	account := ""
+	if uciGet(acmeAccount) != "" {
+		account = acmeAccount
+	}
+	if err := executor.Apply(acmeIssueOps(req, account), nil); err != nil {
 		return &probe, fmt.Errorf("write the acme configuration: %w", err)
 	}
 	if err := acmeRenew(); err != nil {
