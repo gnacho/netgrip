@@ -2,13 +2,15 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"strings"
 
 	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // subcommand claims the first argument when it names a one-shot command.
-// Anything else (a flag, or no argument at all) leaves it to the panel,
+// A flag, or no argument at all, leaves it to the panel,
 // which is the default and what a bare `netgrip` means.
 //
 // It returns handled so the decision is testable. The bug this replaces was
@@ -33,8 +35,38 @@ func subcommand(args []string) (code int, handled bool) {
 		// whoever types it gets the answer instead of a running panel.
 		fmt.Println(version)
 		return 0, true
+	case "help":
+		usage(os.Stdout)
+		return 0, true
+	}
+	if !strings.HasPrefix(args[0], "-") {
+		return unknownArgument(args[0]), true
 	}
 	return 0, false
+}
+
+// unknownArgument refuses a word that is neither a subcommand nor a flag.
+// Going on would start a second panel next to the running one (#1521).
+func unknownArgument(arg string) int {
+	fmt.Fprintf(os.Stderr, "netgrip: unknown command %q\n\n", arg)
+	usage(os.Stderr)
+	return 2
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `usage: netgrip [flags]           start the panel
+       netgrip <command> [args]
+
+commands:
+  doctor          check what this router supports and what is missing
+  token           manage API tokens
+  pair            show a pairing link for the mobile app
+  verify-release  check a downloaded release against its signature
+  version         print the version
+  help            print this text
+
+netgrip -h lists the flags.
+`)
 }
 
 // verifyReleaseCommand checks a release asset against its signed digest
