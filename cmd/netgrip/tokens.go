@@ -137,12 +137,16 @@ func pairCommand(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	panel := modules.CurrentPanelState()
 	externalURL := strings.TrimSpace(*external)
 	if externalURL == "" {
-		panel := modules.CurrentPanelState()
 		externalURL = modules.ProbeExternalAccess(panel.Port, panel.HTTPS).URL
 	}
-	fmt.Println(auth.PairLinkWithExternal(*base, externalURL, plain, hostname()))
+	fingerprint := ""
+	if panel.HTTPS {
+		fingerprint = modules.ProbeTLSCerts().Active.Fingerprint
+	}
+	fmt.Println(auth.PairLinkWith(strings.TrimSpace(*base), externalURL, plain, hostname(), fingerprint))
 	fmt.Fprintln(os.Stderr, "the link is a secret and is shown once: scan it or paste it into the app now")
 	return 0
 }

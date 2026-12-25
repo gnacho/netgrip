@@ -115,11 +115,25 @@ func TestPairLinkEncodesEveryField(t *testing.T) {
 }
 
 func TestPairLinkKeepsTheExternalURL(t *testing.T) {
-	link := PairLinkWithExternal("http://192.168.1.1:8090", "https://mandor.cloudless.club/", "ngt_abc", "casa")
+	link := PairLinkWith("http://192.168.1.1:8090", "https://mandor.cloudless.club/", "ngt_abc", "casa", "")
 	if !strings.Contains(link, "e=https%3A%2F%2Fmandor.cloudless.club") {
 		t.Fatalf("link %q does not carry the external URL", link)
 	}
 	if strings.Contains(link, "cloudless.club%2F") {
 		t.Fatalf("link %q keeps the trailing slash", link)
+	}
+}
+
+func TestPairLinkCarriesTheFingerprintOnlyOverHTTPS(t *testing.T) {
+	if link := PairLinkWith("https://192.168.1.1", "", "ngt_abc", "casa", "AB:CD:01"); !strings.HasSuffix(link, "&f=abcd01") {
+		t.Fatalf("link = %q", link)
+	}
+	for _, link := range []string{
+		PairLinkWith("http://192.168.1.1:8090", "", "ngt_abc", "casa", "AB:CD:01"),
+		PairLinkWith("https://192.168.1.1", "", "ngt_abc", "casa", ""),
+	} {
+		if strings.Contains(link, "&f=") {
+			t.Fatalf("link %q carries a fingerprint", link)
+		}
 	}
 }

@@ -409,7 +409,8 @@ netgrip pair --url http://192.168.1.1:8090 --name phone --role viewer
 ```
 
 `netgrip pair` prints a `netgrip://pair?u=&t=&n=` link that NetGrip Mobile
-scans or pastes. Pairing stores the token encrypted, so the phone never holds
+scans or pastes. Over HTTPS the link also carries the fingerprint of the
+certificate, so the app can check that it talks to this router. Pairing stores the token encrypted, so the phone never holds
 the router password. `viewer` is read only: the panel refuses every non-GET
 from that token. `owner` behaves like the password session. Changing the
 password does not revoke tokens. Deleting one is immediate. See

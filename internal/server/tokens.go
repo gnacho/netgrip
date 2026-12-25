@@ -96,12 +96,16 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	}
 	base := scheme + "://" + host
 	external := modules.ProbeExternalAccess(s.listenPort, s.secure)
+	fingerprint := ""
+	if s.secure {
+		fingerprint = modules.CertFingerprint(s.servingCert)
+	}
 	writeJSON(w, map[string]any{
 		"name":         req.Name,
 		"role":         req.Role,
 		"url":          base,
 		"external_url": external.URL,
-		"link":         auth.PairLinkWithExternal(base, external.URL, plain, s.routerName()),
+		"link":         auth.PairLinkWith(base, external.URL, plain, s.routerName(), fingerprint),
 	})
 }
 
