@@ -116,6 +116,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     pr: 1513,
   },
   {
+    id: "remote-tunnel",
+    version: "0.92.4",
+    icon: Globe,
+    title: "The app away from home, without a VPN",
+    body: "Connect the router to an FRP server of yours and paired phones reach it from anywhere, even without a public address. Encrypted from the phone to the router, and off by default. It is in System.",
+    pr: 1548,
+  },
+  {
     id: "repeater-connects",
     version: "0.92.4",
     icon: Radio,
