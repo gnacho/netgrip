@@ -108,6 +108,7 @@ func main() {
 	// that path returns above, so the restore route is unchanged.
 	modules.ApplyClientLimitsAtBoot()
 	modules.ApplyQuotaAtBoot()
+	modules.CloseVPNOutAtBoot()
 
 	// A client at home can use the same WireGuard profile as outside (#1514).
 	go modules.SyncWGInside()

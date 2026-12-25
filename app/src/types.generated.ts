@@ -51,6 +51,7 @@
 //   Capabilities             GET /api/capabilities
 //   FanProbe                 GET /api/fan
 //   RepeaterProbe            GET /api/repeater
+//   VPNOutProbe              GET /api/vpnout
 //   RepeaterScan             POST /api/repeater/scan (scan field)
 //   UCIChangesProbe          GET /api/uci/changes
 //   ChangeJournal            GET /api/changes
@@ -932,6 +933,26 @@ export interface UpnpRule {
   ext_ports: string;
   comment: string;
   managed: boolean;
+}
+
+/** GET /api/vpnout */
+export interface VPNOutProbe {
+  installed: boolean;
+  configured: boolean;
+  enabled: boolean;
+  connected: boolean;
+  endpoint?: string;
+  address?: string;
+  dns?: string;
+  ipv6: boolean;
+  handshake?: number;
+  rx_bytes: number;
+  tx_bytes: number;
+  open_until?: number;
+  networks: string[];
+  outside: string[];
+  filter_paused: boolean;
+  blocked?: string;
 }
 
 /** GET /api/wan/config */

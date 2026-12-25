@@ -47,6 +47,7 @@ const ALIASES: Record<Page, string> = {
   wg: "wireguard wg pares peers claves qr",
   ovpn: "openvpn ovpn certificados cliente servidor",
   tailscale: "tailscale malla vpn",
+  vpnout: "vpn salida proveedor ocultar ip kill switch viaje hotel wireguard conf",
   parental: "parental control hijos horarios pausa bloquear tiempo",
   dmz: "dmz host expuesto servidor",
   traffic: "trafico monitor en vivo ancho de banda velocidad consumo",

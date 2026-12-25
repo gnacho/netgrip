@@ -258,6 +258,23 @@ function demoRepeater(): T.RepeaterProbe {
   };
 }
 
+let demoVpnOut = { configured: true, enabled: true, openUntil: 0 };
+function demoVpnOutProbe(): T.VPNOutProbe {
+  const { configured, enabled, openUntil } = demoVpnOut;
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    installed: true, configured, enabled, connected: enabled, ipv6: false, networks: ["guest", "lan"], outside: [],
+    filter_paused: enabled, rx_bytes: enabled ? 734003200 : 0, tx_bytes: enabled ? 52428800 : 0,
+    ...(configured ? { endpoint: "vpn.example.com:51820", address: "10.2.0.2/32", dns: "10.2.0.1" } : {}),
+    ...(enabled ? { handshake: now - 40 } : {}),
+    ...(enabled && openUntil > now ? { open_until: openUntil } : {}),
+  };
+}
+function demoVpnOutSet(change: Partial<typeof demoVpnOut>): Promise<T.ModuleResult<T.VPNOutProbe>> {
+  demoVpnOut = { ...demoVpnOut, ...change };
+  return Promise.resolve({ status: "applied", rolled_back: false, state: demoVpnOutProbe() });
+}
+
 export const demoApi: typeof api = {
   // sesión
   login: async () => { await wait(400, 800); },
@@ -422,6 +439,11 @@ export const demoApi: typeof api = {
     { ssid: "", bssid: "11:22:33:44:55:66", channel: 36, quality: 40, hidden: true, encrypted: false, radio: "radio1", encryption: "none" },
   ] }),
   repeater: () => get(demoRepeater()),
+  vpnOut: () => get(demoVpnOutProbe()),
+  importVpnOut: () => demoVpnOutSet({ configured: true }),
+  deleteVpnOut: () => demoVpnOutSet({ configured: false }),
+  setVpnOutEnabled: (enabled) => demoVpnOutSet({ enabled, openUntil: 0 }),
+  openVpnOut: (open) => demoVpnOutSet({ openUntil: open ? Math.floor(Date.now() / 1000) + 300 : 0 }),
   setRepeaterUplink: async (n) => {
     const section = `ng_${n.ssid.toLowerCase()}`;
     demoUplinks = [...demoUplinks.filter((u) => u.section !== section),

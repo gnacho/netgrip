@@ -177,6 +177,12 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/repeater/enabled", s.requireAuth(s.handleRepeaterEnabled))
 	s.mux.HandleFunc("POST /api/repeater/scan", s.requireAuth(s.handleRepeaterScan))
 	s.mux.HandleFunc("POST /api/repeater/setup", s.requireAuth(s.handleRepeaterSetup))
+	// Outgoing VPN (#1512): the local networks through a WireGuard tunnel.
+	s.mux.HandleFunc("GET /api/vpnout", s.requireAuth(s.handleVPNOutGet))
+	s.mux.HandleFunc("POST /api/vpnout", s.requireAuth(s.handleVPNOutImport))
+	s.mux.HandleFunc("DELETE /api/vpnout", s.requireAuth(s.handleVPNOutDelete))
+	s.mux.HandleFunc("POST /api/vpnout/enabled", s.requireAuth(s.oneApplyAtATime(s.handleVPNOutEnabled)))
+	s.mux.HandleFunc("POST /api/vpnout/open", s.requireAuth(s.handleVPNOutOpen))
 	// Real certificates (#1104): state of the pair in use, import after
 	// vetting, export of what is served.
 	s.mux.HandleFunc("GET /api/tls", s.requireAuth(s.handleTLSGet))
@@ -918,6 +924,11 @@ func (s *Server) authGuard(next http.HandlerFunc, viewerMayWrite bool) http.Hand
 		}
 		next(rec, r)
 		s.auditWrite(r, subject, rec.status)
+		// A guest network switched on here comes with its own way out. With
+		// the outgoing VPN on, nothing done from the panel may open one.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.URL.Path, "/api/vpnout") {
+			modules.KeepVPNOutClosed()
+		}
 	}
 }
 
@@ -1372,6 +1383,60 @@ func (s *Server) handleRepeaterEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, rolledBack, err := modules.SetRepeaterEnabled(req.Enabled)
 	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleVPNOutGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeVPNOut())
+}
+
+func (s *Server) handleVPNOutImport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Config string `json:"config"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.ImportVPNOut(req.Config)
+	writeModuleResult(w, probe, false, err)
+}
+
+func (s *Server) handleVPNOutDelete(w http.ResponseWriter, _ *http.Request) {
+	probe, err := modules.DeleteVPNOut()
+	writeModuleResult(w, probe, false, err)
+}
+
+func (s *Server) handleVPNOutEnabled(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	// Undoing that change would bring back the network and the firewall of
+	// before the VPN, and leave half of it.
+	s.confirmMu.Lock()
+	pending := s.confirm != nil
+	s.confirmMu.Unlock()
+	if pending {
+		writeError(w, http.StatusConflict, "another change is waiting for you to keep it or undo it")
+		return
+	}
+	probe, rolledBack, err := modules.SetVPNOutEnabled(req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleVPNOutOpen(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Open bool `json:"open"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, err := modules.OpenVPNOut(req.Open)
+	writeModuleResult(w, probe, false, err)
 }
 
 func (s *Server) handleFanGet(w http.ResponseWriter, _ *http.Request) {

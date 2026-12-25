@@ -56,6 +56,7 @@ export type {
   RepeaterProbe,
   RepeaterScan,
   RepeaterUplink,
+  VPNOutProbe,
   StartupProbe,
   StartupService,
   CronProbe,
