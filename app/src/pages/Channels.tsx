@@ -5,6 +5,7 @@ import { api, HttpError } from "../api";
 import type { ChannelScore, UsteerAP, WifiChanMove, WifiChanRadio } from "../types";
 import { Banner, Button, Card, EmptyState, Pill, Skeleton } from "../components/ui";
 import { fmtTime, signalColor } from "../lib/format";
+import type { TFunction } from "i18next";
 
 /**
  * Canales (#846): el motor de NetPulse portado. Se puntúa cada canal de la
@@ -358,7 +359,7 @@ function ChannelBar({ s, max, height, current, recommended, t }: {
   height: number;
   current: boolean;
   recommended: boolean;
-  t: (k: string, o?: Record<string, string | number>) => string;
+  t: TFunction;
 }) {
   const pct = barPct(s.score, max);
   const tone = scoreTone(s.score, max);

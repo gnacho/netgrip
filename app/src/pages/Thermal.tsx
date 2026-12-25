@@ -4,6 +4,7 @@ import { Thermometer } from "lucide-react";
 import { api } from "../api";
 import type { FanCurve, FanProbe, ThermalProbe } from "../types";
 import { Banner, Button, Card, Field, Input, Pill, SegmentedControl, SkeletonRows, Sparkline, useToast } from "../components/ui";
+import type { TFunction } from "i18next";
 
 const SAMPLE_MS = 5000;
 const MAX_SAMPLES = 120; // diez minutos a 5 s
@@ -166,7 +167,7 @@ export function ThermalPage() {
 
 /** pwm1_enable tiene los mismos valores en todos los drivers que siguen la
  *  interfaz hwmon (0 sin control, 1 manual, 2 automático). */
-function pwmLabel(t: (key: string) => string, value: number): string {
+function pwmLabel(t: TFunction, value: number): string {
   if (value === 0) return t("thermal.pwmOff");
   if (value === 1) return t("thermal.pwmManual");
   if (value === 2) return t("thermal.pwmAuto");

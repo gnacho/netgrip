@@ -6,6 +6,7 @@ import type { L2Client, L2Probe } from "../types";
 import { Card, EmptyState, Input, Pill, Skeleton } from "../components/ui";
 import { usePolling } from "../hooks/usePolling";
 import { IlluDevices } from "../components/ui/illustrations";
+import type { TFunction } from "i18next";
 
 /**
  * Inventario de clientes de nivel 2 (#520): en un switch, la vista "Clients"
@@ -16,7 +17,7 @@ import { IlluDevices } from "../components/ui/illustrations";
  */
 
 /** Edad legible desde segundos (0 = desconocida). */
-function fmtAge(age: number | undefined, t: (k: string, o?: Record<string, string | number>) => string): string {
+function fmtAge(age: number | undefined, t: TFunction): string {
   if (!age) return t("l2clients.ageUnknown");
   if (age < 60) return t("l2clients.ageSeconds", { seconds: age });
   return t("l2clients.ageMinutes", { minutes: Math.floor(age / 60) });
@@ -27,7 +28,7 @@ function unfiltered(vlans: number[]): boolean {
   return vlans.length === 0 || (vlans.length === 1 && vlans[0] === 0);
 }
 
-function vlanText(vlans: number[], t: (k: string, o?: Record<string, string | number>) => string): string {
+function vlanText(vlans: number[], t: TFunction): string {
   if (unfiltered(vlans)) return t("l2clients.unfilteredVlan");
   return vlans.join(", ");
 }
@@ -130,7 +131,7 @@ export function L2ClientsPage() {
   );
 }
 
-function L2Row({ c, t }: { c: L2Client; t: (k: string, o?: Record<string, string | number>) => string }) {
+function L2Row({ c, t }: { c: L2Client; t: TFunction }) {
   return (
     <tr className="border-b border-border/60 last:border-0">
       <td className="py-2 pr-3 font-mono">{c.mac}</td>

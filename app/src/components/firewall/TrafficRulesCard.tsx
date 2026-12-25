@@ -9,6 +9,7 @@ import {
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
 import { useRollbackConfirm } from "../rollback";
+import type { TFunction } from "i18next";
 
 const TARGET_LABELS: Record<string, string> = {
   ACCEPT: "trafficRules.allow",
@@ -143,7 +144,7 @@ function fwSortValue(r: FWRule, key: FwSortKey): string {
   }
 }
 
-function fwSortLabel(key: FwSortKey, t: (k: string) => string): string {
+function fwSortLabel(key: FwSortKey, t: TFunction): string {
   switch (key) {
     case "name": return t("trafficRules.colName");
     case "src": return t("trafficRules.colSrc");

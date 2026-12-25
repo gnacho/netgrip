@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import type { NetPulseState } from "../../types";
 import { Banner } from "../ui";
+import type { TFunction } from "i18next";
 
 const STATUS_POLL_MS = 10_000;
 const STANDALONE_DISMISS_KEY = "netpulse-standalone-dismissed";
 
 /** relTime: "hace 3 min" / "3 min ago" a partir de un ts ISO (o null). */
-export function relTime(iso: string | null, t: (k: string, opts?: Record<string, unknown>) => string): string {
+export function relTime(iso: string | null, t: TFunction): string {
   if (!iso) return t("netpulse.never");
   const secs = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   if (secs < 60) return t("netpulse.relSec", { n: secs });

@@ -8,6 +8,7 @@ import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 import { initialUpgradeWatch, observeUpgrade, type UpgradeWatchEvent, type UpgradeWatchState } from "../../lib/upgradeWatch";
 import { upgradeProgressLine, upgradeProgressTiming } from "../../lib/upgradeProgress";
+import type { TFunction } from "i18next";
 
 const STEP_KEYS = ["update.stepDownload", "update.stepInstall", "update.stepReboot", "update.stepCheck"] as const;
 /** Ms cosméticos por paso; solo se usan en el modo demo. */
@@ -40,7 +41,7 @@ function healthFindings(h: SysUpdateHealth): boolean {
 }
 
 /** Warnings de owut reexpresados en llano (system.md §2). */
-function plainWarning(w: string, t: (k: string) => string): string {
+function plainWarning(w: string, t: TFunction): string {
   if (/netgrip/i.test(w)) return t("update.warnReinstall");
   return w;
 }
