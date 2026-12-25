@@ -109,6 +109,9 @@ func main() {
 	modules.ApplyClientLimitsAtBoot()
 	modules.ApplyQuotaAtBoot()
 
+	// A client at home can use the same WireGuard profile as outside (#1514).
+	go modules.SyncWGInside()
+
 	// Fan control (#1138): a saved mode is re-applied and the curve loop
 	// starts. Automatic mode touches nothing.
 	modules.LoadFanConfig()

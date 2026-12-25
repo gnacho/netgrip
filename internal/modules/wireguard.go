@@ -595,9 +595,13 @@ func SetWG(enable bool) (*WGProbe, bool, error) {
 	}
 
 	if enable {
-		return enableWG(snapNetwork, snapFirewall)
+		_, rolledBack, err := enableWG(snapNetwork, snapFirewall)
+		SyncWGInside()
+		return ProbeWG(), rolledBack, err
 	}
-	return disableWG(snapNetwork, snapFirewall)
+	_, rolledBack, err := disableWG(snapNetwork, snapFirewall)
+	SyncWGInside()
+	return ProbeWG(), rolledBack, err
 }
 
 func enableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
