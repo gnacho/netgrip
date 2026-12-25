@@ -244,8 +244,9 @@ function speedTestProbe(): T.SpeedTestProbe {
 
 let demoRepeaterOn = true;
 let demoUplinks: T.RepeaterUplink[] = [
-  { section: "ng_hotel", ssid: "Hotel Guest", radio: "radio0", enabled: true, has_key: true, linked: true },
-  { section: "ng_airport", ssid: "Airport", radio: "radio0", enabled: true, has_key: false, linked: false },
+  { section: "ng_hotel", ssid: "Hotel Guest", radio: "radio0", enabled: true, has_key: true, linked: true, failed: false, random_mac: false },
+  { section: "ng_cafe", ssid: "Cafe", radio: "radio0", enabled: false, has_key: true, linked: true, failed: true, random_mac: false },
+  { section: "ng_airport", ssid: "Airport", radio: "radio0", enabled: true, has_key: false, linked: false, failed: false, random_mac: false },
 ];
 function demoRepeater(): T.RepeaterProbe {
   const active = demoRepeaterOn ? demoUplinks.find((u) => u.enabled && u.linked) : undefined;
@@ -416,6 +417,7 @@ export const demoApi: typeof api = {
   // servicios
   repeaterScan: () => get({ scan: [
     { ssid: "Hotel Guest", bssid: "aa:bb:cc:dd:ee:ff", channel: 6, quality: 72, encrypted: true, radio: "radio0", encryption: "psk2" },
+    { ssid: "Hotel Guest", bssid: "aa:bb:cc:dd:ee:02", channel: 11, quality: 60, encrypted: false, radio: "radio0", encryption: "none" },
     { ssid: "Office", bssid: "aa:bb:cc:dd:ee:01", channel: 40, quality: 55, encrypted: true, radio: "radio1", encryption: "wpa-eap" },
     { ssid: "", bssid: "11:22:33:44:55:66", channel: 36, quality: 40, hidden: true, encrypted: false, radio: "radio1", encryption: "none" },
   ] }),
@@ -423,7 +425,7 @@ export const demoApi: typeof api = {
   setRepeaterUplink: async (n) => {
     const section = `ng_${n.ssid.toLowerCase()}`;
     demoUplinks = [...demoUplinks.filter((u) => u.section !== section),
-      { section, ssid: n.ssid, radio: n.radio, enabled: true, has_key: n.key !== "", linked: true }];
+      { section, ssid: n.ssid, radio: n.radio, enabled: true, has_key: n.key !== "", linked: true, failed: false, random_mac: n.random_mac }];
     return { status: "applied", rolled_back: false, state: demoRepeater() };
   },
   setRepeaterEnabled: async (enabled) => {
@@ -435,7 +437,7 @@ export const demoApi: typeof api = {
     return { status: "applied", rolled_back: false, state: demoRepeater() };
   },
   setRepeaterUplinkEnabled: async (section, enabled) => {
-    demoUplinks = demoUplinks.map((u) => (u.section === section ? { ...u, enabled } : u));
+    demoUplinks = demoUplinks.map((u) => (u.section === section ? { ...u, enabled, failed: false } : u));
     return { status: "applied", rolled_back: false, state: demoRepeater() };
   },
   fan: () => get({ available: true, chip: "pwmfan", chip_path: "/sys/class/hwmon/hwmon2", mode: "auto", curve: { low: 55, high: 70, low_pwm: 64, mid_pwm: 160, high_pwm: 255, crit: 85 }, pwm: 128, enable: 2, temp_c: 58 }),

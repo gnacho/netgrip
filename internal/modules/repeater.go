@@ -1,10 +1,13 @@
 package modules
 
 import (
+	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"net"
 	"os"
 	"regexp"
 	"slices"
@@ -41,6 +44,12 @@ type RepeaterUplink struct {
 	Linked bool `json:"linked"`
 	// station is that client section in the wireless config.
 	station string
+	// Failed means travelmate switched it off after several failed attempts,
+	// which looks the same as the owner doing it.
+	Failed bool `json:"failed"`
+	// RandomMAC means it connects with an address of its own.
+	RandomMAC bool `json:"random_mac"`
+	mac       string
 	// up means the radio is using that section: it is switched on, or
 	// travelmate reports being connected through it.
 	up bool
@@ -71,6 +80,10 @@ type RepeaterProbe struct {
 	LoginHost string `json:"login_host,omitempty"`
 }
 
+// repeaterOffOption is written next to travelmate's own "enabled" when the
+// owner switches a network off. Without it, travelmate gave up on it.
+const repeaterOffOption = "netgrip_off"
+
 // repeaterUplinks reads the uplink sections from `uci show travelmate`, each
 // one paired with its client section from `uci show wireless`.
 func repeaterUplinks(show, wireless string) []RepeaterUplink {
@@ -91,7 +104,10 @@ func repeaterUplinks(show, wireless string) []RepeaterUplink {
 			SSID:    s.Option("ssid"),
 			Radio:   s.Option("device"),
 			Enabled: s.Option("enabled") != "0",
+			mac:     s.Option("macaddr"),
 		}
+		uplink.Failed = !uplink.Enabled && s.Option(repeaterOffOption) != "1"
+		uplink.RandomMAC = uplink.mac != ""
 		for name, sta := range stations {
 			if sta.Option("ssid") == uplink.SSID && sta.Option("device") == uplink.Radio &&
 				strings.EqualFold(sta.Option("bssid"), s.Option("bssid")) {
@@ -208,6 +224,17 @@ type RepeaterNetwork struct {
 	// WPA2 or WPA3 with a key, open without one.
 	Encryption string `json:"encryption"`
 	Enabled    bool   `json:"enabled"`
+	// RandomMAC hides the address of the router from the network.
+	RandomMAC bool `json:"random_mac"`
+}
+
+// repeaterMAC makes up a unicast, locally administered address. It is kept
+// with the network, since a login page remembers who already passed.
+func repeaterMAC() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	b[0] = b[0]&^1 | 2
+	return strings.ToUpper(net.HardwareAddr(b).String())
 }
 
 // check completes the optional fields and rejects what could not connect.
@@ -250,10 +277,12 @@ func repeaterUplinkOps(probe RepeaterProbe, n RepeaterNetwork) []executor.Op {
 	// Replacing the network in use takes the radio off it, or it would stay
 	// connected with the previous password.
 	reload := []executor.Op{}
+	mac := ""
 	for _, u := range probe.Uplinks {
 		// Also the ones an older version saved under another section name.
 		if u.SSID == n.SSID && strings.HasPrefix(u.Section, "ng_") {
 			ops = append(ops, repeaterRemoveOps(u)...)
+			mac = cmp.Or(mac, u.mac)
 			if u.up {
 				reload = append(reload, executor.Op{Kind: "wifi_reload", Args: []string{u.Radio}})
 			}
@@ -275,11 +304,15 @@ func repeaterUplinkOps(probe RepeaterProbe, n RepeaterNetwork) []executor.Op {
 	set("travelmate."+sec, "uplink")
 	set("travelmate."+sec+".device", n.Radio)
 	set("travelmate."+sec+".ssid", n.SSID)
+	if n.RandomMAC {
+		set("travelmate."+sec+".macaddr", cmp.Or(mac, repeaterMAC()))
+	}
 	if n.Enabled {
 		set("travelmate."+sec+".enabled", "1")
 		set("travelmate.global.trm_enabled", "1")
 	} else {
 		set("travelmate."+sec+".enabled", "0")
+		set("travelmate."+sec+"."+repeaterOffOption, "1")
 	}
 	return append(append(ops, repeaterApplyOps()...), reload...)
 }
@@ -620,11 +653,14 @@ func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
 
 // repeaterUplinkEnabledOps flips one section on or off without deleting it.
 func repeaterUplinkEnabledOps(u RepeaterUplink, enabled bool) []executor.Op {
-	val := "0"
+	val, off := "0", "1"
 	if enabled {
-		val = "1"
+		val, off = "1", "0"
 	}
-	ops := []executor.Op{{Kind: "uci_set", Args: []string{"travelmate." + u.Section + ".enabled", val}}}
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{"travelmate." + u.Section + ".enabled", val}},
+		{Kind: "uci_set", Args: []string{"travelmate." + u.Section + "." + repeaterOffOption, off}},
+	}
 	if !enabled && u.up {
 		ops = append(ops, repeaterDropOps(u)...)
 	}

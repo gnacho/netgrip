@@ -712,6 +712,8 @@ export interface RepeaterUplink {
   enabled: boolean;
   has_key: boolean;
   linked: boolean;
+  failed: boolean;
+  random_mac: boolean;
 }
 
 export interface SerialModem {
