@@ -45,8 +45,11 @@ import (
 // owner actions on itself: the claim and its confirmation.
 
 var (
-	ErrFleetIsManager          = errors.New("this node manages its fleet: hand it over instead")
-	ErrFleetAlreadyManager     = errors.New("this node already manages the fleet")
+	ErrFleetIsManager      = errors.New("this node manages its fleet: hand it over instead")
+	ErrFleetAlreadyManager = errors.New("this node already manages the fleet")
+	// ErrFleetSuperseded is also an ErrFleetAlreadyManager, with its text: only
+	// the problem code tells them apart (#1498).
+	ErrFleetSuperseded         = fmt.Errorf("%w", ErrFleetAlreadyManager)
 	ErrFleetClaimInvalid       = errors.New("invalid or expired claim code")
 	ErrFleetClaimNeedsHandover = errors.New("this fleet has a manager: enter the code on the current manager")
 	ErrFleetHandoverBusy       = errors.New("a handover is already in progress")
@@ -305,8 +308,11 @@ func CreateFleetClaim(fromAddress string) (FleetClaim, error) {
 	if err != nil {
 		return FleetClaim{}, err
 	}
-	if cfg.Manager || cfg.SupersededBy != "" {
+	if cfg.SupersededBy != "" {
 		// A superseded manager first becomes a member (POST /api/fleet/leave).
+		return FleetClaim{}, ErrFleetSuperseded
+	}
+	if cfg.Manager {
 		return FleetClaim{}, ErrFleetAlreadyManager
 	}
 	from := strings.TrimSpace(fromAddress)
