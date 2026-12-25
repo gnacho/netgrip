@@ -687,6 +687,10 @@ export interface RepeaterProbe {
   iface?: string;
   setup_done: boolean;
   uplinks: RepeaterUplink[];
+  radios: string[];
+  state?: string;
+  active?: string;
+  login_host?: string;
 }
 
 /** POST /api/repeater/scan (scan field) */
@@ -697,6 +701,8 @@ export interface RepeaterScan {
   quality: number;
   hidden?: boolean;
   encrypted: boolean;
+  radio?: string;
+  encryption?: string;
 }
 
 export interface RepeaterUplink {
@@ -705,6 +711,7 @@ export interface RepeaterUplink {
   radio?: string;
   enabled: boolean;
   has_key: boolean;
+  linked: boolean;
 }
 
 export interface SerialModem {

@@ -2,9 +2,12 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,10 +22,11 @@ import (
 // integrates it: read its state, add and remove uplink sections, and turn it
 // on.
 //
-// Verified against the package (25.12.5: travelmate-2.4.9-r7): uplink
-// sections are `config uplink` with device/ssid/bssid/key/enabled, the global
-// section carries trm_enabled/trm_captive/trm_radio, and the init script
-// offers scan/setup/status/start/stop.
+// A saved network is two sections (#1503), verified against travelmate 2.4.9
+// and 3.2.0: a client (`sta`) wifi-iface in the wireless config, which is what
+// connects and holds the key, and an `uplink` section in the travelmate config
+// with its settings. travelmate pairs them by device, ssid and bssid, switches
+// the client section on and off itself, and ignores an uplink without one.
 var travelmateInit = "/etc/init.d/travelmate"
 
 type RepeaterUplink struct {
@@ -32,6 +36,14 @@ type RepeaterUplink struct {
 	Enabled bool   `json:"enabled"`
 	// HasKey says a key is set without ever sending it back to the browser.
 	HasKey bool `json:"has_key"`
+	// Linked is false when no client section goes with it, so travelmate can
+	// never connect it. Versions up to 0.92.3 saved networks that way.
+	Linked bool `json:"linked"`
+	// station is that client section in the wireless config.
+	station string
+	// up means the radio is using that section: it is switched on, or
+	// travelmate reports being connected through it.
+	up bool
 }
 
 type RepeaterProbe struct {
@@ -48,10 +60,26 @@ type RepeaterProbe struct {
 	Iface     string           `json:"iface,omitempty"`
 	SetupDone bool             `json:"setup_done"`
 	Uplinks   []RepeaterUplink `json:"uplinks"`
+	// Radios are the names a network can be saved on.
+	Radios []string `json:"radios"`
+	// State is what travelmate reports: connected, login (the network asks for
+	// one), no_internet, connecting, waiting or error. Empty while it is off.
+	State string `json:"state,omitempty"`
+	// Active is the section of the connected network, and LoginHost the server
+	// of its login page.
+	Active    string `json:"active,omitempty"`
+	LoginHost string `json:"login_host,omitempty"`
 }
 
-// repeaterUplinks reads the uplink sections from `uci show travelmate`.
-func repeaterUplinks(show string) []RepeaterUplink {
+// repeaterUplinks reads the uplink sections from `uci show travelmate`, each
+// one paired with its client section from `uci show wireless`.
+func repeaterUplinks(show, wireless string) []RepeaterUplink {
+	stations := parseUCIShow(wireless, "wireless")
+	for name, s := range stations {
+		if s.Type != "wifi-iface" || s.Option("mode") != "sta" {
+			delete(stations, name)
+		}
+	}
 	sections := parseUCIShow(show, "travelmate")
 	out := []RepeaterUplink{}
 	for name, s := range sections {
@@ -63,7 +91,14 @@ func repeaterUplinks(show string) []RepeaterUplink {
 			SSID:    s.Option("ssid"),
 			Radio:   s.Option("device"),
 			Enabled: s.Option("enabled") != "0",
-			HasKey:  s.Option("key") != "",
+		}
+		for name, sta := range stations {
+			if sta.Option("ssid") == uplink.SSID && sta.Option("device") == uplink.Radio &&
+				strings.EqualFold(sta.Option("bssid"), s.Option("bssid")) {
+				uplink.Linked, uplink.station = true, name
+				uplink.HasKey = sta.Option("key") != ""
+				uplink.up = sta.Option("disabled") != "1"
+			}
 		}
 		out = append(out, uplink)
 	}
@@ -73,106 +108,284 @@ func repeaterUplinks(show string) []RepeaterUplink {
 
 // ProbeRepeater reads the travelmate state.
 func ProbeRepeater() RepeaterProbe {
-	probe := RepeaterProbe{Uplinks: []RepeaterUplink{}}
+	probe := RepeaterProbe{Uplinks: []RepeaterUplink{}, Radios: []string{}}
 	if _, err := os.Stat(travelmateInit); err != nil {
 		return probe
 	}
 	probe.Installed = true
-	probe.Enabled = executor.ServiceEnabled("travelmate")
+	probe.Enabled = uciGet("travelmate.global.trm_enabled") == "1" && executor.ServiceEnabled("travelmate")
 	probe.Running = executor.ServiceRunning("travelmate")
 	probe.Captive = uciGet("travelmate.global.trm_captive") != "0"
 	probe.Proactive = uciGet("travelmate.global.trm_proactive") == "1"
 	probe.Radio = uciGet("travelmate.global.trm_radio")
 	probe.Iface = uciGet("travelmate.global.trm_iface")
 	probe.SetupDone = probe.Iface != ""
+	wireless, _ := uciExec("show", "wireless")
+	for name, s := range parseUCIShow(string(wireless), "wireless") {
+		if s.Type == "wifi-device" {
+			probe.Radios = append(probe.Radios, name)
+		}
+	}
+	sort.Strings(probe.Radios)
 	if out, err := uciExec("show", "travelmate"); err == nil {
-		probe.Uplinks = repeaterUplinks(string(out))
+		probe.Uplinks = repeaterUplinks(string(out), string(wireless))
+	}
+	if probe.Enabled && probe.Running {
+		raw, _ := os.ReadFile(travelmateStatusPath)
+		probe.setState(raw)
 	}
 	return probe
 }
 
+// travelmateStatusPath is a var so tests can point it at a temp file.
+var travelmateStatusPath = "/var/run/travelmate/travelmate.runtime.json"
+
+var reLoginHost = regexp.MustCompile(`^connected, net cp '([^']*)'`)
+
+// setState reads travelmate's status file. The interesting fields are
+// travelmate_status ("connected, net ok/72", "connected, net cp 'host'/72",
+// "connected, net nok/72", "processing", "not connected", "program error") and
+// station_id (radio/ssid/bssid, "-" for an empty bssid).
+func (p *RepeaterProbe) setState(raw []byte) {
+	var file struct {
+		Data struct {
+			Status  string `json:"travelmate_status"`
+			Station string `json:"station_id"`
+		} `json:"data"`
+	}
+	// The file is empty while the service starts.
+	p.State = "connecting"
+	if json.Unmarshal(raw, &file) != nil {
+		return
+	}
+	status := file.Data.Status
+	switch {
+	case strings.HasPrefix(status, "connected, net ok"):
+		p.State = "connected"
+	case strings.HasPrefix(status, "connected, net cp"):
+		p.State = "login"
+		if m := reLoginHost.FindStringSubmatch(status); m != nil {
+			p.LoginHost = m[1]
+		}
+	case strings.HasPrefix(status, "connected"):
+		p.State = "no_internet"
+	case status == "not connected":
+		p.State = "waiting"
+	case status == "program error":
+		p.State = "error"
+	}
+	if !strings.HasPrefix(status, "connected") {
+		return
+	}
+	for i := range p.Uplinks {
+		u := &p.Uplinks[i]
+		if u.Linked && strings.HasPrefix(file.Data.Station, u.Radio+"/"+u.SSID+"/") {
+			p.Active = u.Section
+			u.up = true
+		}
+	}
+}
+
 var reUplinkSection = regexp.MustCompile(`[^a-z0-9]+`)
 
-// uplinkSectionName derives a stable section name from the SSID, so adding
-// the same network twice updates it instead of stacking duplicates.
+// uplinkSectionName derives a section name from the SSID. Names that lose
+// characters on the way get a checksum, so two networks written in another
+// alphabet do not end up in the same section.
 func uplinkSectionName(ssid string) string {
-	name := strings.ToLower(strings.TrimSpace(ssid))
-	name = reUplinkSection.ReplaceAllString(name, "_")
-	name = strings.Trim(name, "_")
-	if name == "" {
-		name = "uplink"
+	name := strings.Trim(reUplinkSection.ReplaceAllString(strings.ToLower(ssid), "_"), "_")
+	if name != strings.ToLower(ssid) {
+		name = strings.TrimPrefix(fmt.Sprintf("%s_%08x", name, crc32.ChecksumIEEE([]byte(ssid))), "_")
 	}
 	return "ng_" + name
 }
 
-// repeaterUplinkOps writes (or updates) one uplink section.
-func repeaterUplinkOps(ssid, key, radio string, enabled bool) []executor.Op {
-	sec := "travelmate." + uplinkSectionName(ssid)
-	enabledVal := "0"
-	if enabled {
-		enabledVal = "1"
+// RepeaterNetwork is what the panel sends to save a network.
+type RepeaterNetwork struct {
+	SSID  string `json:"ssid"`
+	Key   string `json:"key"`
+	Radio string `json:"radio"`
+	// Encryption is the value of the scan. Empty means a name typed by hand:
+	// WPA2 or WPA3 with a key, open without one.
+	Encryption string `json:"encryption"`
+	Enabled    bool   `json:"enabled"`
+}
+
+// check completes the optional fields and rejects what could not connect.
+func (n *RepeaterNetwork) check(radios []string) error {
+	if strings.TrimSpace(n.SSID) == "" {
+		return fmt.Errorf("ssid is required")
 	}
-	ops := []executor.Op{
-		{Kind: "uci_set", Args: []string{sec, "uplink"}},
-		{Kind: "uci_set", Args: []string{sec + ".ssid", ssid}},
-		{Kind: "uci_set", Args: []string{sec + ".enabled", enabledVal}},
+	if n.Radio == "" && len(radios) > 0 {
+		n.Radio = radios[0]
 	}
-	if radio != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{sec + ".device", radio}})
+	if !slices.Contains(radios, n.Radio) {
+		return fmt.Errorf("there is no radio named %q", n.Radio)
 	}
-	// An empty key leaves the stored one alone: the form never receives it,
-	// so an empty field means "unchanged", not "open network".
-	if key != "" {
-		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{sec + ".key", key}})
+	if n.Encryption == "" {
+		n.Encryption = "none"
+		if n.Key != "" {
+			n.Encryption = "sae-mixed"
+		}
 	}
-	ops = append(ops,
-		executor.Op{Kind: "uci_commit", Args: []string{"travelmate"}},
-		executor.Op{Kind: "initd", Args: []string{"travelmate", "restart"}},
-	)
+	switch n.Encryption {
+	case "none", "owe":
+		n.Key = ""
+	case "psk", "psk2", "psk-mixed", "sae", "sae-mixed":
+		if l := len(n.Key); l < 8 || l > 64 {
+			return fmt.Errorf("the Wi-Fi password must have between 8 and 63 characters")
+		}
+	default:
+		return fmt.Errorf("this network uses a type of security that is not supported: %s", n.Encryption)
+	}
+	return nil
+}
+
+// repeaterUplinkOps writes both sections of a network. The client section is
+// written switched off: travelmate brings it up when its turn comes, so saving
+// a network does not touch the radio. Rewriting both from scratch leaves no
+// option of the previous network behind.
+func repeaterUplinkOps(probe RepeaterProbe, n RepeaterNetwork) []executor.Op {
+	sec := uplinkSectionName(n.SSID)
+	ops := []executor.Op{}
+	// Replacing the network in use takes the radio off it, or it would stay
+	// connected with the previous password.
+	reload := []executor.Op{}
+	for _, u := range probe.Uplinks {
+		// Also the ones an older version saved under another section name.
+		if u.SSID == n.SSID && strings.HasPrefix(u.Section, "ng_") {
+			ops = append(ops, repeaterRemoveOps(u)...)
+			if u.up {
+				reload = append(reload, executor.Op{Kind: "wifi_reload", Args: []string{u.Radio}})
+			}
+		}
+	}
+	set := func(key, val string) {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{key, val}})
+	}
+	set("wireless."+sec, "wifi-iface")
+	set("wireless."+sec+".device", n.Radio)
+	set("wireless."+sec+".mode", "sta")
+	set("wireless."+sec+".network", probe.Iface)
+	set("wireless."+sec+".ssid", n.SSID)
+	set("wireless."+sec+".encryption", n.Encryption)
+	if n.Key != "" {
+		set("wireless."+sec+".key", n.Key)
+	}
+	set("wireless."+sec+".disabled", "1")
+	set("travelmate."+sec, "uplink")
+	set("travelmate."+sec+".device", n.Radio)
+	set("travelmate."+sec+".ssid", n.SSID)
+	if n.Enabled {
+		set("travelmate."+sec+".enabled", "1")
+		set("travelmate.global.trm_enabled", "1")
+	} else {
+		set("travelmate."+sec+".enabled", "0")
+	}
+	return append(append(ops, repeaterApplyOps()...), reload...)
+}
+
+// repeaterRemoveOps deletes both sections of a network.
+func repeaterRemoveOps(u RepeaterUplink) []executor.Op {
+	ops := []executor.Op{{Kind: "uci_delete", Args: []string{"travelmate." + u.Section}}}
+	if u.station != "" {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"wireless." + u.station}})
+	}
 	return ops
 }
 
-// SetRepeaterUplink adds or updates an uplink and applies it.
-func SetRepeaterUplink(ssid, key, radio string, enabled bool) (*RepeaterProbe, bool, error) {
-	if strings.TrimSpace(ssid) == "" {
-		probe := ProbeRepeater()
-		return &probe, false, fmt.Errorf("ssid is required")
+func repeaterApplyOps() []executor.Op {
+	return []executor.Op{
+		{Kind: "uci_commit", Args: []string{"wireless"}},
+		{Kind: "uci_commit", Args: []string{"travelmate"}},
+		{Kind: "initd", Args: []string{"travelmate", "enable"}},
+		{Kind: "initd", Args: []string{"travelmate", "restart"}},
 	}
+}
+
+// applyRepeater runs the ops with the wireless config saved, since it also
+// holds the router's own networks.
+func applyRepeater(ops []executor.Op) error {
+	configs := []string{"wireless", "travelmate"}
+	saved := map[string]string{}
+	for _, c := range configs {
+		snap, err := executor.Snapshot(c)
+		if err != nil {
+			return err
+		}
+		saved[c] = snap
+	}
+	defer InvalidateKey("wireless")
+	defer InvalidateKey("ucishow|wireless")
+	err := executor.Apply(ops, nil)
+	if err != nil {
+		for _, c := range configs {
+			err = errors.Join(err, executor.Restore(c, saved[c]))
+		}
+	}
+	return err
+}
+
+// SetRepeaterUplink saves a network and lets travelmate connect to it. The
+// one-time setup of the uplink interface runs first when it is missing.
+func SetRepeaterUplink(n RepeaterNetwork) (*RepeaterProbe, bool, error) {
 	probe := ProbeRepeater()
 	if !probe.Installed {
 		return &probe, false, fmt.Errorf("travelmate is not installed")
 	}
-	if err := executor.Apply(repeaterUplinkOps(strings.TrimSpace(ssid), key, radio, enabled), nil); err != nil {
+	if err := n.check(probe.Radios); err != nil {
+		return &probe, false, err
+	}
+	if !probe.SetupDone {
+		after, err := RunRepeaterSetup()
+		if err != nil {
+			return after, false, err
+		}
+		probe = *after
+	}
+	if err := applyRepeater(repeaterUplinkOps(probe, n)); err != nil {
 		return &probe, true, err
 	}
 	after := ProbeRepeater()
 	return &after, false, nil
 }
 
-// SetRepeaterEnabled turns the service on or off (trm_enabled plus the init
-// script).
+// repeaterDropOps takes the router off a network. travelmate leaves the
+// client up when its network or the whole service is switched off, so the
+// radio has to be told.
+func repeaterDropOps(u RepeaterUplink) []executor.Op {
+	return []executor.Op{
+		{Kind: "uci_set", Args: []string{"wireless." + u.station + ".disabled", "1"}},
+		{Kind: "uci_commit", Args: []string{"wireless"}},
+		{Kind: "wifi_reload", Args: []string{u.Radio}},
+	}
+}
+
+// repeaterEnabledOps switches the service. The init script stays enabled at
+// boot in both cases: trm_enabled is what travelmate obeys.
+func repeaterEnabledOps(probe RepeaterProbe, enable bool) []executor.Op {
+	if enable {
+		return append([]executor.Op{{Kind: "uci_set", Args: []string{"travelmate.global.trm_enabled", "1"}}}, repeaterApplyOps()...)
+	}
+	ops := []executor.Op{
+		{Kind: "uci_set", Args: []string{"travelmate.global.trm_enabled", "0"}},
+		{Kind: "uci_commit", Args: []string{"travelmate"}},
+		{Kind: "initd", Args: []string{"travelmate", "stop"}},
+	}
+	for _, u := range probe.Uplinks {
+		if u.up {
+			ops = append(ops, repeaterDropOps(u)...)
+		}
+	}
+	return ops
+}
+
+// SetRepeaterEnabled turns the service on or off.
 func SetRepeaterEnabled(enable bool) (*RepeaterProbe, bool, error) {
 	probe := ProbeRepeater()
 	if !probe.Installed {
 		return &probe, false, fmt.Errorf("travelmate is not installed")
 	}
-	val := "0"
-	if enable {
-		val = "1"
-	}
-	ops := []executor.Op{
-		{Kind: "uci_set", Args: []string{"travelmate.global.trm_enabled", val}},
-		{Kind: "uci_commit", Args: []string{"travelmate"}},
-	}
-	if enable {
-		ops = append(ops,
-			executor.Op{Kind: "initd", Args: []string{"travelmate", "enable"}},
-			executor.Op{Kind: "initd", Args: []string{"travelmate", "restart"}},
-		)
-	} else {
-		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"travelmate", "stop"}})
-	}
-	if err := executor.Apply(ops, nil); err != nil {
+	if err := applyRepeater(repeaterEnabledOps(probe, enable)); err != nil {
 		return &probe, true, err
 	}
 	after := ProbeRepeater()
@@ -188,6 +401,10 @@ type RepeaterScan struct {
 	Quality   int    `json:"quality"`
 	Hidden    bool   `json:"hidden,omitempty"`
 	Encrypted bool   `json:"encrypted"`
+	// Radio is the one that heard it, and Encryption the matching UCI value:
+	// both go back as they are when the network is saved.
+	Radio      string `json:"radio,omitempty"`
+	Encryption string `json:"encryption,omitempty"`
 }
 
 // travelmateScanPath is a var so tests can point it at a temp file.
@@ -282,7 +499,33 @@ func parseRepeaterScanLine(line string) (RepeaterScan, bool) {
 	wpa := fieldOr(f, 3, "-")
 	auth := fieldOr(f, 5, "-")
 	row.Encrypted = wpa != "-" && wpa != "" && !strings.EqualFold(auth, "open") && !strings.EqualFold(auth, "none")
+	row.Encryption = scanEncryption(wpa, auth)
 	return row, true
+}
+
+// scanEncryption turns the scan columns (WPA1+WPA2, PSK+SAE) into the UCI
+// encryption of a client. Company logins (802.1X) keep their own name, which
+// is rejected when saving.
+func scanEncryption(wpa, auth string) string {
+	auth = strings.ToUpper(auth)
+	psk, sae := strings.Contains(auth, "PSK"), strings.Contains(auth, "SAE")
+	switch {
+	case strings.Contains(auth, "802.1X"):
+		return "wpa-eap"
+	case strings.Contains(auth, "OWE"):
+		return "owe"
+	case psk && sae:
+		return "sae-mixed"
+	case sae:
+		return "sae"
+	case psk && !strings.Contains(wpa, "WPA2"):
+		return "psk"
+	case psk && strings.Contains(wpa, "WPA1"):
+		return "psk-mixed"
+	case psk:
+		return "psk2"
+	}
+	return "none"
 }
 
 func fieldOr(f []string, i int, def string) string {
@@ -292,20 +535,39 @@ func fieldOr(f []string, i int, def string) string {
 	return def
 }
 
-// ScanRepeater asks travelmate to scan and returns the ranked list. The scan
-// takes seconds (it is a real iw scan per radio), so it gets its own budget.
+// ScanRepeater asks travelmate to scan with every radio, since each one only
+// hears its own band, and returns the networks from best to worst. A scan
+// takes seconds, so each radio gets its own budget. A radio that is off lists
+// nothing.
 func ScanRepeater() ([]RepeaterScan, error) {
-	if _, err := os.Stat(travelmateInit); err != nil {
+	probe := ProbeRepeater()
+	if !probe.Installed {
 		return nil, fmt.Errorf("travelmate is not installed")
 	}
-	if _, err := deadlineStdout(60*time.Second, travelmateInit, "scan"); err != nil {
-		return nil, fmt.Errorf("travelmate scan: %w", err)
+	out := []RepeaterScan{}
+	var failed error
+	done := false
+	for _, radio := range probe.Radios {
+		if _, err := deadlineStdout(30*time.Second, travelmateInit, "scan", radio); err != nil {
+			failed = fmt.Errorf("travelmate scan %s: %w", radio, err)
+			continue
+		}
+		raw, err := os.ReadFile(travelmateScanPath)
+		if err != nil {
+			failed = fmt.Errorf("read scan result: %w", err)
+			continue
+		}
+		done = true
+		for _, row := range parseRepeaterScan(raw) {
+			row.Radio = radio
+			out = append(out, row)
+		}
 	}
-	raw, err := os.ReadFile(travelmateScanPath)
-	if err != nil {
-		return nil, fmt.Errorf("read scan result: %w", err)
+	if !done && failed != nil {
+		return nil, failed
 	}
-	return parseRepeaterScan(raw), nil
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Quality > out[j].Quality })
+	return out, nil
 }
 
 // RunRepeaterSetup runs travelmate's one-time wizard with its own defaults
@@ -328,15 +590,6 @@ func RunRepeaterSetup() (*RepeaterProbe, error) {
 	return &probe, nil
 }
 
-// repeaterUplinkDeleteOps removes one saved network and restarts travelmate.
-func repeaterUplinkDeleteOps(section string) []executor.Op {
-	return []executor.Op{
-		{Kind: "uci_delete", Args: []string{"travelmate." + section}},
-		{Kind: "uci_commit", Args: []string{"travelmate"}},
-		{Kind: "initd", Args: []string{"travelmate", "restart"}},
-	}
-}
-
 // DeleteRepeaterUplink removes a network the panel created. A hand-made
 // section is refused: it is not ours to delete, same rule as the USB WAN.
 func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
@@ -347,24 +600,35 @@ func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
 	if !probe.Installed {
 		return &probe, fmt.Errorf("travelmate is not installed")
 	}
-	if err := executor.Apply(repeaterUplinkDeleteOps(section), nil); err != nil {
-		return &probe, err
+	for _, u := range probe.Uplinks {
+		if u.Section != section {
+			continue
+		}
+		ops := append(repeaterRemoveOps(u), repeaterApplyOps()...)
+		if u.up {
+			// travelmate forgets a deleted network but leaves the radio on it.
+			ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{u.Radio}})
+		}
+		if err := applyRepeater(ops); err != nil {
+			return &probe, err
+		}
+		after := ProbeRepeater()
+		return &after, nil
 	}
-	after := ProbeRepeater()
-	return &after, nil
+	return &probe, fmt.Errorf("there is no uplink section named %s", section)
 }
 
 // repeaterUplinkEnabledOps flips one section on or off without deleting it.
-func repeaterUplinkEnabledOps(section string, enabled bool) []executor.Op {
+func repeaterUplinkEnabledOps(u RepeaterUplink, enabled bool) []executor.Op {
 	val := "0"
 	if enabled {
 		val = "1"
 	}
-	return []executor.Op{
-		{Kind: "uci_set", Args: []string{"travelmate." + section + ".enabled", val}},
-		{Kind: "uci_commit", Args: []string{"travelmate"}},
-		{Kind: "initd", Args: []string{"travelmate", "restart"}},
+	ops := []executor.Op{{Kind: "uci_set", Args: []string{"travelmate." + u.Section + ".enabled", val}}}
+	if !enabled && u.up {
+		ops = append(ops, repeaterDropOps(u)...)
 	}
+	return append(ops, repeaterApplyOps()...)
 }
 
 // SetRepeaterUplinkEnabled keeps a network saved but out of rotation, so a
@@ -377,19 +641,15 @@ func SetRepeaterUplinkEnabled(section string, enabled bool) (*RepeaterProbe, err
 	if !probe.Installed {
 		return &probe, fmt.Errorf("travelmate is not installed")
 	}
-	found := false
 	for _, u := range probe.Uplinks {
-		if u.Section == section {
-			found = true
-			break
+		if u.Section != section {
+			continue
 		}
+		if err := applyRepeater(repeaterUplinkEnabledOps(u, enabled)); err != nil {
+			return &probe, err
+		}
+		after := ProbeRepeater()
+		return &after, nil
 	}
-	if !found {
-		return &probe, fmt.Errorf("there is no uplink section named %s", section)
-	}
-	if err := executor.Apply(repeaterUplinkEnabledOps(section, enabled), nil); err != nil {
-		return &probe, err
-	}
-	after := ProbeRepeater()
-	return &after, nil
+	return &probe, fmt.Errorf("there is no uplink section named %s", section)
 }

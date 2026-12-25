@@ -79,6 +79,7 @@
     "enabled",
     "installed",
     "proactive",
+    "radios",
     "running",
     "setup_done",
     "uplinks"

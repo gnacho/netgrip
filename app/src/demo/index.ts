@@ -242,6 +242,21 @@ function speedTestProbe(): T.SpeedTestProbe {
   };
 }
 
+let demoRepeaterOn = true;
+let demoUplinks: T.RepeaterUplink[] = [
+  { section: "ng_hotel", ssid: "Hotel Guest", radio: "radio0", enabled: true, has_key: true, linked: true },
+  { section: "ng_airport", ssid: "Airport", radio: "radio0", enabled: true, has_key: false, linked: false },
+];
+function demoRepeater(): T.RepeaterProbe {
+  const active = demoRepeaterOn ? demoUplinks.find((u) => u.enabled && u.linked) : undefined;
+  return {
+    installed: true, enabled: demoRepeaterOn, running: demoRepeaterOn, captive: true, proactive: false,
+    iface: "trm_wwan", setup_done: true, radios: ["radio0", "radio1"], uplinks: demoUplinks,
+    ...(demoRepeaterOn ? { state: active ? "connected" : "waiting" } : {}),
+    ...(active ? { active: active.section } : {}),
+  };
+}
+
 export const demoApi: typeof api = {
   // sesión
   login: async () => { await wait(400, 800); },
@@ -400,15 +415,29 @@ export const demoApi: typeof api = {
 
   // servicios
   repeaterScan: () => get({ scan: [
-    { ssid: "Hotel Guest", bssid: "aa:bb:cc:dd:ee:ff", channel: 6, quality: 72, encrypted: true },
-    { ssid: "", bssid: "11:22:33:44:55:66", channel: 36, quality: 40, hidden: true, encrypted: false },
+    { ssid: "Hotel Guest", bssid: "aa:bb:cc:dd:ee:ff", channel: 6, quality: 72, encrypted: true, radio: "radio0", encryption: "psk2" },
+    { ssid: "Office", bssid: "aa:bb:cc:dd:ee:01", channel: 40, quality: 55, encrypted: true, radio: "radio1", encryption: "wpa-eap" },
+    { ssid: "", bssid: "11:22:33:44:55:66", channel: 36, quality: 40, hidden: true, encrypted: false, radio: "radio1", encryption: "none" },
   ] }),
-  repeater: () => get({ installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [{ section: "ng_hotel", ssid: "Hotel Guest", radio: "radio1", enabled: true, has_key: true }] }),
-  setRepeaterUplink: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
-  setRepeaterEnabled: async (enabled: boolean) => ({ status: "applied", rolled_back: false, state: { installed: true, enabled, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
-  repeaterUplinkDelete: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
-  setRepeaterUplinkEnabled: async (_section: string, enabled: boolean) => ({ status: "applied", rolled_back: false, state: { installed: true, enabled, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [{ section: "ng_hotel", ssid: "Hotel Guest", radio: "radio1", enabled, has_key: true }] } }),
-  repeaterSetup: async () => ({ status: "applied", rolled_back: false, state: { installed: true, enabled: true, running: false, captive: true, proactive: false, radio: "radio1", iface: "trm_wwan", setup_done: true, uplinks: [] } }),
+  repeater: () => get(demoRepeater()),
+  setRepeaterUplink: async (n) => {
+    const section = `ng_${n.ssid.toLowerCase()}`;
+    demoUplinks = [...demoUplinks.filter((u) => u.section !== section),
+      { section, ssid: n.ssid, radio: n.radio, enabled: true, has_key: n.key !== "", linked: true }];
+    return { status: "applied", rolled_back: false, state: demoRepeater() };
+  },
+  setRepeaterEnabled: async (enabled) => {
+    demoRepeaterOn = enabled;
+    return { status: "applied", rolled_back: false, state: demoRepeater() };
+  },
+  repeaterUplinkDelete: async (section) => {
+    demoUplinks = demoUplinks.filter((u) => u.section !== section);
+    return { status: "applied", rolled_back: false, state: demoRepeater() };
+  },
+  setRepeaterUplinkEnabled: async (section, enabled) => {
+    demoUplinks = demoUplinks.map((u) => (u.section === section ? { ...u, enabled } : u));
+    return { status: "applied", rolled_back: false, state: demoRepeater() };
+  },
   fan: () => get({ available: true, chip: "pwmfan", chip_path: "/sys/class/hwmon/hwmon2", mode: "auto", curve: { low: 55, high: 70, low_pwm: 64, mid_pwm: 160, high_pwm: 255, crit: 85 }, pwm: 128, enable: 2, temp_c: 58 }),
   setFan: async (mode: string) => ({ status: "applied", rolled_back: false, state: { available: true, chip: "pwmfan", chip_path: "/sys/class/hwmon/hwmon2", mode, curve: { low: 55, high: 70, low_pwm: 64, mid_pwm: 160, high_pwm: 255, crit: 85 }, pwm: 128, enable: 1, temp_c: 58 } }),
   thermal: () => get({ zones: [{ name: "cpu-thermal", temp_c: 58, trips: [{ type: "passive", temp_c: 85 }, { type: "critical", temp_c: 110 }] }], chips: [{ name: "pwmfan", path: "/sys/class/hwmon/hwmon2", temps: [{ label: "SoC", temp_c: 58, crit_c: 110 }], fan: { rpm: 3115, pwm: 128, pwm_max: 255, enable: 2, fault: false, state: "ok" } }], cooling: [{ name: "pwm-fan", state: 1, max_state: 4 }] }),

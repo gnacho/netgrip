@@ -1311,20 +1311,13 @@ func (s *Server) handleRepeaterGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeRepeater())
 }
 
-type repeaterUplinkRequest struct {
-	SSID    string `json:"ssid"`
-	Key     string `json:"key"`
-	Radio   string `json:"radio"`
-	Enabled bool   `json:"enabled"`
-}
-
 func (s *Server) handleRepeaterUplink(w http.ResponseWriter, r *http.Request) {
-	var req repeaterUplinkRequest
+	var req modules.RepeaterNetwork
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SetRepeaterUplink(req.SSID, req.Key, req.Radio, req.Enabled)
+	probe, rolledBack, err := modules.SetRepeaterUplink(req)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 

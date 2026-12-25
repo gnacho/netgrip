@@ -24,8 +24,21 @@ travelmate.openwrt.ssid='openwrt'
 travelmate.openwrt.enabled='0'
 `
 
+const repeaterWirelessShow = `wireless.radio1=wifi-device
+wireless.radio0=wifi-device
+wireless.default_radio1=wifi-iface
+wireless.default_radio1.device='radio1'
+wireless.default_radio1.mode='ap'
+wireless.default_radio1.ssid='openwrt'
+wireless.trm_uplink1=wifi-iface
+wireless.trm_uplink1.device='radio1'
+wireless.trm_uplink1.mode='sta'
+wireless.trm_uplink1.ssid='Hotel_Guest'
+wireless.trm_uplink1.key='secret'
+`
+
 func TestRepeaterUplinks(t *testing.T) {
-	uplinks := repeaterUplinks(travelmateShow)
+	uplinks := repeaterUplinks(travelmateShow, repeaterWirelessShow)
 	if len(uplinks) != 2 {
 		t.Fatalf("uplinks = %+v, want two", uplinks)
 	}
@@ -36,9 +49,10 @@ func TestRepeaterUplinks(t *testing.T) {
 	if uplinks[1].SSID != "openwrt" || uplinks[1].Enabled || uplinks[1].HasKey {
 		t.Fatalf("second = %+v", uplinks[1])
 	}
-	// The key never leaves the router: only its presence is reported.
-	if uplinks[0].HasKey && uplinks[0].Section == "" {
-		t.Fatalf("section lost: %+v", uplinks[0])
+	// Only a client section makes a network able to connect (#1503). An access
+	// point with the same name is not one.
+	if !uplinks[0].Linked || uplinks[0].station != "trm_uplink1" || uplinks[1].Linked {
+		t.Fatalf("links = %+v", uplinks)
 	}
 }
 
@@ -94,11 +108,10 @@ func TestProbeRepeaterReadsGlobals(t *testing.T) {
 func TestUplinkSectionName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Hotel_Guest":     "ng_hotel_guest",
-		"  Mi Red 24  ":   "ng_mi_red_24",
-		"":                "ng_uplink",
-		"!!!":             "ng_uplink",
-		"Café del Puerto": "ng_caf_del_puerto",
 		"openwrt":         "ng_openwrt",
+		"Café del Puerto": "ng_caf_del_puerto_d1577a10",
+		"咖啡":              "ng_c6681ef0",
+		"酒店":              "ng_31aeafba",
 	} {
 		if got := uplinkSectionName(in); got != want {
 			t.Errorf("uplinkSectionName(%q) = %q, want %q", in, got, want)
@@ -106,40 +119,143 @@ func TestUplinkSectionName(t *testing.T) {
 	}
 }
 
-func TestRepeaterUplinkOps(t *testing.T) {
-	ops := repeaterUplinkOps("Hotel_Guest", "secret", "radio1", true)
-	want := map[string]string{
-		"travelmate.ng_hotel_guest":         "uplink",
-		"travelmate.ng_hotel_guest.ssid":    "Hotel_Guest",
-		"travelmate.ng_hotel_guest.device":  "radio1",
-		"travelmate.ng_hotel_guest.key":     "secret",
-		"travelmate.ng_hotel_guest.enabled": "1",
-	}
+// uciSets collects what a batch leaves written, key by key.
+func uciSets(ops []executor.Op) map[string]string {
 	got := map[string]string{}
 	for _, op := range ops {
 		if op.Kind == "uci_set" {
 			got[op.Args[0]] = op.Args[1]
 		}
 	}
-	for k, v := range want {
+	return got
+}
+
+func TestRepeaterUplinkOps(t *testing.T) {
+	probe := RepeaterProbe{Iface: "trm_wwan", Uplinks: repeaterUplinks(travelmateShow, repeaterWirelessShow)}
+	n := RepeaterNetwork{SSID: "Hotel_Guest", Key: "secret-key", Radio: "radio1", Encryption: "psk2", Enabled: true}
+	ops := repeaterUplinkOps(probe, n)
+	got := uciSets(ops)
+	for k, v := range map[string]string{
+		"wireless.ng_hotel_guest":            "wifi-iface",
+		"wireless.ng_hotel_guest.device":     "radio1",
+		"wireless.ng_hotel_guest.mode":       "sta",
+		"wireless.ng_hotel_guest.network":    "trm_wwan",
+		"wireless.ng_hotel_guest.ssid":       "Hotel_Guest",
+		"wireless.ng_hotel_guest.encryption": "psk2",
+		"wireless.ng_hotel_guest.key":        "secret-key",
+		"wireless.ng_hotel_guest.disabled":   "1",
+		"travelmate.ng_hotel_guest":          "uplink",
+		"travelmate.ng_hotel_guest.ssid":     "Hotel_Guest",
+		"travelmate.ng_hotel_guest.device":   "radio1",
+		"travelmate.ng_hotel_guest.enabled":  "1",
+		"travelmate.global.trm_enabled":      "1",
+	} {
 		if got[k] != v {
 			t.Errorf("%s = %q, want %q", k, got[k], v)
 		}
 	}
-	if !hasOpArg(ops, "uci_commit", "travelmate") || !hasOpArg(ops, "initd", "travelmate") {
-		t.Fatalf("ops miss the commit or the restart: %+v", ops)
+	if _, ok := got["travelmate.ng_hotel_guest.key"]; ok {
+		t.Error("the key was also written where travelmate does not read it")
+	}
+	if !hasOpArg(ops, "uci_commit", "wireless") || !hasOpArg(ops, "uci_commit", "travelmate") || !hasOpArg(ops, "initd", "travelmate") {
+		t.Fatalf("ops miss a commit or the restart: %+v", ops)
+	}
+	if hasOpArg(ops, "uci_delete", "travelmate.hotel") {
+		t.Error("a hand-made section was deleted")
 	}
 
-	// An empty key must not overwrite the stored one.
-	noKey := repeaterUplinkOps("Hotel_Guest", "", "radio1", false)
-	for _, op := range noKey {
-		if op.Kind == "uci_set" && op.Args[0] == "travelmate.ng_hotel_guest.key" {
-			t.Fatalf("empty key wrote a key option: %+v", noKey)
+	// Saving again replaces both sections of the previous version.
+	probe.Uplinks = []RepeaterUplink{{Section: "ng_old", SSID: "Hotel_Guest", station: "ng_old", Radio: "radio1", up: true}}
+	ops = repeaterUplinkOps(probe, n)
+	if !hasOpArg(ops, "uci_delete", "travelmate.ng_old") || !hasOpArg(ops, "uci_delete", "wireless.ng_old") || !hasOpArg(ops, "wifi_reload", "radio1") {
+		t.Errorf("the previous sections stay: %+v", ops)
+	}
+}
+
+func TestRepeaterNetworkCheck(t *testing.T) {
+	radios := []string{"radio0", "radio1"}
+	for _, tc := range []struct {
+		in   RepeaterNetwork
+		want string // encryption, empty when it is rejected
+	}{
+		{RepeaterNetwork{SSID: "a", Key: "12345678", Radio: "radio1"}, "sae-mixed"},
+		{RepeaterNetwork{SSID: "a"}, "none"},
+		{RepeaterNetwork{SSID: "a", Key: "12345678", Encryption: "psk2"}, "psk2"},
+		{RepeaterNetwork{SSID: "a", Key: "short", Encryption: "psk2"}, ""},
+		{RepeaterNetwork{SSID: "a", Encryption: "sae"}, ""},
+		{RepeaterNetwork{SSID: "a", Key: "12345678", Encryption: "wpa-eap"}, ""},
+		{RepeaterNetwork{SSID: "a", Radio: "radio9"}, ""},
+		{RepeaterNetwork{SSID: " "}, ""},
+	} {
+		n := tc.in
+		err := n.check(radios)
+		if (err != nil) != (tc.want == "") || (err == nil && n.Encryption != tc.want) {
+			t.Errorf("%+v -> %+v, %v", tc.in, n, err)
 		}
 	}
 }
 
-var _ = executor.Op{}
+func TestRepeaterState(t *testing.T) {
+	for _, tc := range []struct{ status, state, active, host string }{
+		{"connected, net ok/72", "connected", "hotel", ""},
+		{"connected, net cp 'login.example'/72", "login", "hotel", "login.example"},
+		{"connected, net nok/72", "no_internet", "hotel", ""},
+		{"processing", "connecting", "", ""},
+		{"not connected", "waiting", "", ""},
+		{"program error", "error", "", ""},
+	} {
+		p := RepeaterProbe{Uplinks: repeaterUplinks(travelmateShow, repeaterWirelessShow)}
+		p.setState([]byte(`{"data":{"travelmate_status":"` + tc.status + `","station_id":"radio1/Hotel_Guest/-"}}`))
+		if p.State != tc.state || p.Active != tc.active || p.LoginHost != tc.host {
+			t.Errorf("%q -> state %q active %q host %q", tc.status, p.State, p.Active, p.LoginHost)
+		}
+		if tc.active != "" && !p.Uplinks[0].up {
+			t.Errorf("%q: the network in use is not marked up", tc.status)
+		}
+	}
+	p := RepeaterProbe{}
+	p.setState(nil)
+	if p.State != "connecting" {
+		t.Errorf("empty file = %q", p.State)
+	}
+}
+
+func TestScanEncryption(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"WPA2", "PSK", "psk2"}, {"WPA1+WPA2", "PSK", "psk-mixed"}, {"WPA1", "PSK", "psk"},
+		{"WPA2+WPA3", "PSK+SAE", "sae-mixed"}, {"WPA3", "SAE", "sae"}, {"WPA3", "OWE", "owe"},
+		{"WPA2", "802.1X", "wpa-eap"}, {"-", "-", "none"},
+	} {
+		if got := scanEncryption(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("%s %s = %q, want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
+}
+
+// Each radio only hears its own band, so all of them are asked (#1503).
+func TestScanRepeaterAsksEveryRadio(t *testing.T) {
+	dir := t.TempDir()
+	oldInit, oldScan := travelmateInit, travelmateScanPath
+	travelmateInit, travelmateScanPath = filepath.Join(dir, "travelmate"), filepath.Join(dir, "scan")
+	t.Cleanup(func() { travelmateInit, travelmateScanPath = oldInit, oldScan })
+	script := `#!/bin/sh
+[ "$1" = scan ] || exit 1
+q=40; [ "$2" = radio1 ] && q=80
+echo "$q 6 AA:BB:CC:DD:EE:FF WPA2 CCMP PSK \"net $2\"" > ` + travelmateScanPath + "\n"
+	if err := os.WriteFile(travelmateInit, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if len(args) == 2 && args[1] == "wireless" {
+			return []byte(repeaterWirelessShow), nil
+		}
+		return nil, os.ErrNotExist
+	})
+	rows, err := ScanRepeater()
+	if err != nil || len(rows) != 2 || rows[0].Radio != "radio1" || rows[1].Radio != "radio0" || rows[0].Encryption != "psk2" {
+		t.Fatalf("rows = %+v, %v", rows, err)
+	}
+}
 
 func TestParseRepeaterScan(t *testing.T) {
 	raw := []byte(`[{"quality":72,"channel":6,"bssid":"aa:bb:cc:dd:ee:ff","ssid":"Hotel Guest","hidden":false,"encrypted":true,"wpa":[2],"ciphers":["CCMP"],"auth":["PSK"]},
@@ -233,26 +349,26 @@ func TestDeleteRepeaterUplinkRefusesForeignSection(t *testing.T) {
 	}
 }
 
-func TestRepeaterUplinkDeleteOps(t *testing.T) {
-	ops := repeaterUplinkDeleteOps("ng_hotel_guest")
-	if !hasOpArg(ops, "uci_delete", "travelmate.ng_hotel_guest") {
-		t.Fatalf("ops = %+v", ops)
-	}
-	if !hasOpArg(ops, "initd", "travelmate") {
-		t.Fatalf("travelmate is not restarted: %+v", ops)
-	}
-}
+// travelmate keeps the client up when its network or the service is switched
+// off, so both take it down (#1503).
+func TestRepeaterOffDropsTheConnection(t *testing.T) {
+	up := RepeaterUplink{Section: "ng_hotel", Radio: "radio1", station: "ng_hotel", up: true}
+	idle := RepeaterUplink{Section: "ng_cafe", Radio: "radio0", station: "ng_cafe"}
 
-func TestSetRepeaterUplinkEnabledOps(t *testing.T) {
-	ops := repeaterUplinkEnabledOps("ng_hotel_guest", false)
-	found := false
-	for _, op := range ops {
-		if op.Kind == "uci_set" && len(op.Args) == 2 && op.Args[0] == "travelmate.ng_hotel_guest.enabled" && op.Args[1] == "0" {
-			found = true
-		}
+	ops := repeaterUplinkEnabledOps(up, false)
+	if got := uciSets(ops); got["travelmate.ng_hotel.enabled"] != "0" || got["wireless.ng_hotel.disabled"] != "1" {
+		t.Errorf("network off = %+v", ops)
 	}
-	if !found {
-		t.Fatalf("disable did not write enabled=0: %+v", ops)
+	if !hasOpArg(ops, "wifi_reload", "radio1") {
+		t.Errorf("the radio stays connected: %+v", ops)
+	}
+	if ops := repeaterUplinkEnabledOps(idle, false); hasOpArg(ops, "wifi_reload", "radio0") {
+		t.Errorf("an idle network bounced the radio: %+v", ops)
+	}
+
+	ops = repeaterEnabledOps(RepeaterProbe{Uplinks: []RepeaterUplink{up, idle}}, false)
+	if !hasOpArg(ops, "wifi_reload", "radio1") || hasOpArg(ops, "wifi_reload", "radio0") {
+		t.Errorf("service off = %+v", ops)
 	}
 }
 
@@ -311,5 +427,13 @@ func TestParseRepeaterScanJSONFallback(t *testing.T) {
 	rows := parseRepeaterScan([]byte(raw))
 	if len(rows) != 1 || rows[0].SSID != "red" {
 		t.Fatalf("json fallback = %+v", rows)
+	}
+}
+
+// The networks saved by the repeater are not this router's own Wi-Fi.
+func TestOwnWifiSectionsLeavesTheRepeaterOut(t *testing.T) {
+	got := ownWifiSections(repeaterWirelessShow)
+	if len(got) != 1 || got[0] != "default_radio1" {
+		t.Fatalf("sections = %v", got)
 	}
 }
