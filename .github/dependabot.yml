@@ -1,0 +1,64 @@
+version: 2
+
+updates:
+  # The larger half of #1523, and the part no deprecation notice will ever
+  # announce: nothing was watching the Go module or either package.json.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      app-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /ci/e2e
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      e2e:
+        patterns:
+          - '*'
+
+  # Without this file the pins drift, and this repo showed the worst form of
+  # it: checkout at @v4 in two workflows and @v6 in five, so there was no
+  # answer to which one was the right one. Six sibling repos hit the Node 20
+  # deprecation in 24 hours; the only one that did not was the one watched.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns:
+          - '*'

@@ -23,7 +23,7 @@ jobs:
     name: Shell syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/trim-apt-sources
 
@@ -46,8 +46,8 @@ jobs:
             # without being a script.
             first="$(head -n1 "$f" 2>/dev/null || true)"
             case "$first" in
-              '#!'*/bin/sh*|'#!'*/bin/ash*|'#!'*/bin/dash*|'#!'*rc.common*) dialect=sh ;;
-              '#!'*/bin/bash*) dialect=bash ;;
+              '#!'*/bin/sh*|'#!'*/bin/ash*|'#!'*/bin/dash*|'#!'*rc.common*) dialect='sh' ;;
+              '#!'*/bin/bash*) dialect='bash' ;;
               *) continue ;;
             esac
             count=$((count + 1))
