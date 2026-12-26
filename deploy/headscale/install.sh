@@ -45,12 +45,21 @@ ok()   { printf '\033[1;32m ok\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m !!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//'; }
+# Without this the two shifts (here and at the end of the loop) run out of
+# arguments and set -e kills the script with no message at all, which is the
+# worst answer for something people pipe into sudo bash.
+need() {
+  case "${2:-}" in
+    "") die "$1 needs a value (see --help)" ;;
+    -*) die "$1 needs a value, got the option $2 (see --help)" ;;
+  esac
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --domain) DOMAIN="${2:-}"; shift ;;
-    --email)  EMAIL="${2:-}"; shift ;;
-    --user)   HS_USER="${2:-}"; shift ;;
+    --domain) need "$@"; DOMAIN="$2"; shift ;;
+    --email)  need "$@"; EMAIL="$2"; shift ;;
+    --user)   need "$@"; HS_USER="$2"; shift ;;
     --no-ui)  WITH_UI=0 ;;
     --force)  FORCE=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -88,7 +97,10 @@ apt-get install -y -qq curl ca-certificates gnupg openssl iproute2 >/dev/null
 ok "base packages"
 
 PUBLIC_IP="$(curl -4fsS --max-time 8 https://ifconfig.me 2>/dev/null || true)"
-[ -n "$PUBLIC_IP" ] || PUBLIC_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+# `ip route get` exits 2 when there is no route (an IPv6-only VPS, where the
+# curl above also found nothing), and pipefail would turn that into a silent
+# exit. An empty PUBLIC_IP is handled: it only drops the DERP ipv4 hint.
+[ -n "$PUBLIC_IP" ] || PUBLIC_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
 DNS_IP="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)"
 if [ "$TLS_MODE" = acme ]; then
   if [ -z "$DNS_IP" ]; then
@@ -119,7 +131,9 @@ curl -fsSL -o "$TMP/checksums.txt" "$REL/checksums.txt"
 ( cd "$TMP" && grep " $DEB\$" checksums.txt | sha256sum -c --status ) || die "checksum mismatch for $DEB"
 ok "sha256 verified"
 apt-get install -y -qq "$TMP/$DEB" >/dev/null
-ok "headscale $(headscale version 2>/dev/null | head -1)"
+# `headscale version` prints "headscale version v0.29.9", so take the last
+# field: that also works if upstream goes back to printing the number alone.
+ok "headscale $(headscale version 2>/dev/null | head -1 | awk '{print $NF}')"
 
 [ -f /etc/headscale/config.yaml ] && cp -a /etc/headscale/config.yaml "/etc/headscale/config.yaml.bak-$STAMP"
 DERP_IPV4=""
@@ -303,9 +317,16 @@ USER_ID="$(headscale users list -o json 2>/dev/null | tr -d ' \t\n' | grep -o "\
 [ -n "$USER_ID" ] || die "could not find user $HS_USER"
 API_KEY=""
 if [ "$WITH_UI" = 1 ]; then
-  API_KEY="$(headscale apikeys create --expiration 90d 2>/dev/null | tail -1)"
+  API_KEY="$(headscale apikeys create --expiration 90d 2>"$TMP/apikey.log" | tail -1 || true)"
+  # Not fatal: the server and the UI are already up, and a key can be made by
+  # hand. Dying here would leave a working install looking like a failure.
+  [ -n "$API_KEY" ] || { cat "$TMP/apikey.log" >&2; warn "could not create the Headplane API key; make one with: headscale apikeys create --expiration 90d"; }
 fi
-ROUTER_KEY="$(headscale preauthkeys create --user "$USER_ID" --reusable --expiration 24h 2>/dev/null | tail -1)"
+ROUTER_KEY="$(headscale preauthkeys create --user "$USER_ID" --reusable --expiration 24h 2>"$TMP/preauthkey.log" | tail -1 || true)"
+# This one is fatal: it is the only thing that gets the router connected, and
+# without it the summary below would hand out a `tailscale up --authkey` with
+# nothing after it. Re-running the script is safe.
+[ -n "$ROUTER_KEY" ] || { cat "$TMP/preauthkey.log" >&2; die "could not create the pre-auth key for the router"; }
 
 umask 077
 {
