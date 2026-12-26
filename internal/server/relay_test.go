@@ -116,6 +116,22 @@ func TestRelayForwardsToTheMemberWithTheNodeTokenOnly(t *testing.T) {
 	}
 }
 
+// Without a pin the relay accepts the node's certificate, as the rest of the
+// fleet traffic over the LAN does: the app may not know it yet. That is the
+// one branch where any certificate passes, so it is nailed down here instead
+// of living only in a comment.
+func TestRelayWithoutAPinAcceptsTheNodeCertificate(t *testing.T) {
+	door, token, node, _ := relayFixture(t)
+
+	w := relayCall{target: "/api/fleet/relay/ap/api/status", bearer: token, nodeToken: "ngt_node"}.do(door)
+	if w.Code != http.StatusOK {
+		t.Fatalf("relay without a pin = %d %s, want 200", w.Code, w.Body.String())
+	}
+	if node.got == nil {
+		t.Fatal("the request did not reach the node")
+	}
+}
+
 func TestRelayRefusals(t *testing.T) {
 	door, token, node, _ := relayFixture(t)
 	other := strings.Repeat("ab", 32)
