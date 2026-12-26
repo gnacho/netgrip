@@ -738,6 +738,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  setTailscaleServer: (login_server: string, auth_key: string) =>
+    request<import("./types").ModuleResult<import("./types").TSProbe>>("/api/tailscale/server", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ login_server, auth_key }),
+    }),
   multiwan: () => request<import("./types").MultiWanProbe>("/api/multiwan"),
   setMultiwan: (req: import("./types").MultiWanRequest) =>
     request<import("./types").ModuleResult<import("./types").MultiWanProbe>>("/api/multiwan", {

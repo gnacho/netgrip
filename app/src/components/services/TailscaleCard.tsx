@@ -4,7 +4,7 @@ import { ExternalLink, Waypoints } from "lucide-react";
 import { api } from "../../api";
 import type { TSProbe } from "../../types";
 import {
-  ActionBanner, Banner, Button, Card, HelpTip, KeyValue, Pill,
+  ActionBanner, Banner, Button, Card, Field, HelpTip, KeyValue, Pill,
   SkeletonRows, Toggle,
 } from "../ui";
 import { ServiceRow } from "./ServiceRow";
@@ -38,6 +38,21 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
     }
   };
 
+  const [form, setForm] = useState<{ server: string; key: string }>();
+  const own = probe?.login_server;
+  const join = async () => {
+    if (!form) return;
+    setDoneMsg(undefined);
+    const res = await run(() => api.setTailscaleServer(form.server.trim(), form.key.trim()));
+    if (res?.status === "applied") {
+      onChange(res.state);
+      setDoneMsg(form.key.trim() ? t("ts.joined") : t("ts.approve"));
+      setForm(undefined);
+    } else {
+      onChange(await api.tailscale());
+    }
+  };
+
   const state = (probe?.state ?? "").toLowerCase();
   const connected = !!probe?.running && (state === "running" || state === "connected");
   const needsLogin = state === "needslogin";
@@ -54,12 +69,14 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
   return (
     <Card index={index} title="Tailscale" icon={Waypoints} iconTone="violet">
       {/* Depende de una nube ajena: se avisa antes de instalar, no solo después. */}
-      <Banner tone="warn">
-        {t("ts.cloudWarn")}
-      </Banner>
+      {!own && (
+        <Banner tone="warn">
+          {t("ts.cloudWarn")}
+        </Banner>
+      )}
 
       {/* Headscale = el mismo cliente contra un servidor propio (#1549). */}
-      <div className="mt-3 mb-2 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      {!own && <div className="mt-3 mb-2 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
         <Pill tone="accent">{t("ts.recommendChip")}</Pill>
         <p className="flex-1 min-w-0 text-small text-muted">
           {t("ts.recommendBody")}{" "}
@@ -72,7 +89,7 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
             {t("ts.recommendLink")}
           </a>
         </p>
-      </div>
+      </div>}
 
       {!probe ? (
         <SkeletonRows rows={3} />
@@ -106,11 +123,11 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
           {needsLogin && probe.auth_url && (
             <div className="mt-2">
               <Banner tone="info">
-                <span className="block">{t("ts.linkHint")}</span>
+                <span className="block">{t(own ? "ts.ownLinkHint" : "ts.linkHint")}</span>
                 <span className="mt-2 inline-block">
                   <Button size="sm" icon={ExternalLink}
                     onClick={() => window.open(probe.auth_url, "_blank", "noopener,noreferrer")}>
-                    {t("ts.linkCta")}
+                    {t(own ? "ts.ownLinkCta" : "ts.linkCta")}
                   </Button>
                 </span>
               </Banner>
@@ -119,7 +136,7 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
 
           <Reveal open={connected && probe.ips.length > 0}>
             <div className="pt-2">
-              <KeyValue items={probe.ips.map((ip, i) => ({
+              <KeyValue items={[...(own ? [{ label: t("ts.server"), value: own.replace("https://", ""), mono: true }] : []), ...probe.ips.map((ip, i) => ({
                 label: i === 0 ? t("ts.ip") : "",
                 value: (
                   <span className="inline-flex items-center gap-1">
@@ -128,9 +145,36 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
                   </span>
                 ),
                 mono: true,
-              }))} />
+              }))]} />
             </div>
           </Reveal>
+
+          {!form ? (
+            <div className="mt-3">
+              <Button size="sm" variant="secondary" disabled={busy}
+                onClick={() => setForm({ server: own ?? "", key: "" })}>
+                {t(own ? "ts.changeServer" : "ts.ownServer")}
+              </Button>
+            </div>
+          ) : (
+            <form className="mt-3 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void join(); }}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={t("ts.serverLabel")} hint={t("ts.serverHint")} mono inputProps={{
+                  value: form.server, placeholder: "https://headscale.example.com", autoComplete: "off", inputMode: "url",
+                  onChange: (e) => setForm({ ...form, server: e.target.value }),
+                }} />
+                <Field label={t("ts.keyLabel")} hint={t("ts.keyHint")} mono inputProps={{
+                  value: form.key, type: "password", autoComplete: "off",
+                  onChange: (e) => setForm({ ...form, key: e.target.value }),
+                }} />
+              </div>
+              {connected && <Banner tone="warn">{t("ts.switchWarn")}</Banner>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="sm" loading={busy}>{t("ts.connect")}</Button>
+                <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setForm(undefined)}>{t("common.cancel")}</Button>
+              </div>
+            </form>
+          )}
         </>
       )}
     </Card>

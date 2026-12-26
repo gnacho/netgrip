@@ -529,6 +529,8 @@ export interface TSProbe {
   state: string;
   auth_url?: string;
   ips: string[];
+  /** The user's own control server, absent with the Tailscale cloud. */
+  login_server?: string;
 }
 
 export interface GuestProbe {
