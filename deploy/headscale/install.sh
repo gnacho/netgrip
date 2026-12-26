@@ -219,10 +219,18 @@ ok "$(caddy version | awk '{print "caddy "$1}')"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+EOF
+  # With --no-ui nothing listens on 3000: send the root to headscale instead
+  # of to a 502.
+  if [ "$WITH_UI" = 1 ]; then
+    cat <<'EOF'
 	redir / /admin/ 302
 	handle /admin* {
 		reverse_proxy 127.0.0.1:3000
 	}
+EOF
+  fi
+  cat <<'EOF'
 	handle {
 		reverse_proxy 127.0.0.1:8080
 	}
