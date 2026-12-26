@@ -357,7 +357,7 @@ export default {
     serialNone: "No serial devices plugged in (/dev/ttyUSB*, /dev/ttyACM*).",
     serialNeedsComgt: "A serial modem needs comgt installed (Services).",
     noneTitle: "No USB interface",
-    noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: install it from System → Software, under \"USB WAN\" for phones and adapters, or \"USB modems\" for 4G/5G ones.",
+    noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: install it from System → Software, under \"USB WAN\" for Android phones and adapters, \"iPhone tethering\" for Apple ones, or \"USB modems\" for 4G/5G ones.",
   },
   vpnout: {
     title: "Outgoing VPN",
@@ -3892,7 +3892,11 @@ export default {
       },
       usbwan: {
         title: "USB WAN",
-        desc: "Internet from a phone sharing its data or a USB Ethernet adapter.",
+        desc: "Internet from an Android phone sharing its data or a USB Ethernet adapter.",
+      },
+      usbiphone: {
+        title: "iPhone tethering",
+        desc: "An iPhone needs its own driver and the usbmuxd service to pair.",
       },
       usbmodem: {
         title: "USB modems (4G/5G)",

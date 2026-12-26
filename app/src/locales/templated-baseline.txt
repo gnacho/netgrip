@@ -648,7 +648,7 @@ wifi.impact.network_disabled
 wifi.impact.security_changes
 wifi.impact.ssid_changes
 
-# wizard.${}  (54)
+# wizard.${}  (56)
 wizard.doneTitle
 wizard.goToPanel
 wizard.guest.body
@@ -685,6 +685,8 @@ wizard.packages.tailscale.desc
 wizard.packages.tailscale.title
 wizard.packages.travelmate.desc
 wizard.packages.travelmate.title
+wizard.packages.usbiphone.desc
+wizard.packages.usbiphone.title
 wizard.packages.usbmodem.desc
 wizard.packages.usbmodem.title
 wizard.packages.usbstorage.desc

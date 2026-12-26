@@ -357,7 +357,7 @@ export default {
     serialNone: "No hay dispositivos serie conectados (/dev/ttyUSB*, /dev/ttyACM*).",
     serialNeedsComgt: "Para un módem serie hace falta comgt instalado (Servicios).",
     noneTitle: "Ningún interfaz USB",
-    noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, falta el módulo del kernel de ese dispositivo: se instala en Sistema → Software, en «WAN por USB» para móviles y adaptadores, o en «Módems USB» para los 4G/5G.",
+    noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, falta el módulo del kernel de ese dispositivo: se instala en Sistema → Software, en «WAN por USB» para móviles Android y adaptadores, «Compartir datos desde un iPhone» para los de Apple, o «Módems USB» para los 4G/5G.",
   },
   vpnout: {
     title: "VPN de salida",
@@ -3890,7 +3890,11 @@ export default {
       },
       usbwan: {
         title: "WAN por USB",
-        desc: "Internet desde un móvil compartiendo datos o un adaptador USB Ethernet.",
+        desc: "Internet desde un móvil Android compartiendo datos o un adaptador USB Ethernet.",
+      },
+      usbiphone: {
+        title: "Compartir datos desde un iPhone",
+        desc: "El iPhone necesita su propio driver y el servicio usbmuxd para emparejarse.",
       },
       usbmodem: {
         title: "Módems USB (4G/5G)",
