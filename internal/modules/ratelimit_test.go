@@ -105,3 +105,81 @@ func TestRateSupportCachedAndSeam(t *testing.T) {
 		t.Fatalf("la cache debe evitar re-probar, calls=%d", calls)
 	}
 }
+
+// Salidas reales de `tc qdisc show dev <port>`, copiadas de los routers.
+const (
+	qdiscMq = "qdisc mq 0: root \n" +
+		"qdisc fq_codel 0: parent :4 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 \n" +
+		"qdisc fq_codel 0: parent :3 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 \n"
+	qdiscNoqueue = "qdisc noqueue 0: root refcnt 2 \n"
+	qdiscTbf     = "qdisc tbf 1: root refcnt 5 rate 30Mbit burst 32Kb lat 100ms \n"
+	// Cola ajena con un tbf colgando de ella: la raiz es del usuario.
+	qdiscForeignWithTbfChild = "qdisc htb 1: root refcnt 5 r2q 10 default 0x10 direct_packets_stat 0 direct_qlen 1000\n" +
+		"qdisc tbf 20: parent 1:10 rate 10Mbit burst 32Kb lat 100ms \n"
+)
+
+func TestRootQdiscKind(t *testing.T) {
+	cases := []struct {
+		name string
+		show string
+		want string
+	}{
+		{"multicola de fabrica", qdiscMq, "mq"},
+		{"cola unica de fabrica", qdiscNoqueue, "noqueue"},
+		{"tbf nuestro", qdiscTbf, "tbf"},
+		{"raiz ajena con tbf debajo", qdiscForeignWithTbfChild, "htb"},
+		{"solo el clsact de los filtros", "qdisc clsact ffff: parent ffff:fff1 \n", ""},
+		{"tc no respondio", "", ""},
+	}
+	for _, c := range cases {
+		if got := rootQdiscKind(c.show); got != c.want {
+			t.Errorf("%s: rootQdiscKind = %q, se esperaba %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestEgressRootReplaceableFrom(t *testing.T) {
+	cases := []struct {
+		name string
+		show string
+		want bool
+	}{
+		// La raiz de fabrica en ipq807x. Antes se rechazaba y el limite de
+		// salida era imposible en toda la plataforma (#1561).
+		{"multicola de fabrica", qdiscMq, true},
+		{"cola unica de fabrica", qdiscNoqueue, true},
+		{"tbf nuestro, se re-aplica", qdiscTbf, true},
+		// Un SQM del usuario no se pisa ni aunque tenga un tbf debajo.
+		{"raiz ajena con tbf debajo", qdiscForeignWithTbfChild, false},
+		{"cake de un SQM", "qdisc cake 8001: root refcnt 2 bandwidth 100Mbit \n", false},
+		{"tc no respondio", "", false},
+	}
+	for _, c := range cases {
+		if got := egressRootReplaceableFrom(c.show); got != c.want {
+			t.Errorf("%s: egressRootReplaceableFrom = %v, se esperaba %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestKeepPhysicalEthPortsLeavesTheWiFiApsOut(t *testing.T) {
+	orig := physicalEthPort
+	defer func() { physicalEthPort = orig }()
+	// Puente real de un ipq807x: los AP cuelgan del puente y salen en brif.
+	physicalEthPort = func(p string) bool { return !strings.HasPrefix(p, "phy") }
+
+	got := keepPhysicalEthPorts([]string{"lan1", "lan2", "lan3", "lan4", "phy2-ap0", "phy3-ap0"})
+	want := []string{"lan1", "lan2", "lan3", "lan4"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("keepPhysicalEthPorts = %v, se esperaba %v", got, want)
+	}
+
+	// La ULTIMA boca es la que se sondea: tiene que ser una LAN, no un AP.
+	if got[len(got)-1] != "lan4" {
+		t.Fatalf("el sondeo caeria en %q en vez de en lan4", got[len(got)-1])
+	}
+
+	// Un equipo sin bocas cableadas no responde desde el WiFi.
+	if n := len(keepPhysicalEthPorts([]string{"phy0-ap0"})); n != 0 {
+		t.Fatalf("solo WiFi: se esperaban 0 bocas limitables, hay %d", n)
+	}
+}
