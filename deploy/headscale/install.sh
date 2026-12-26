@@ -44,7 +44,32 @@ say()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m ok\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m !!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,/^set -euo/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//'; }
+# Piped into `bash -s` (the documented way to run this) $0 is "bash" and there
+# is no file anywhere to read the header comment from, so the long help is
+# genuinely unavailable. Say the essentials instead of nothing: sed exits 2 on
+# the file it cannot open, and pipefail used to carry that straight out of the
+# script before the exit 0 next to the call (#1574).
+usage() {
+  _help="$(sed -n '2,/^set -euo/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//' || true)"
+  if [ -n "$_help" ]; then
+    printf '%s\n' "$_help"
+    return 0
+  fi
+  cat <<'USAGE'
+Headscale + Headplane on a fresh VPS, for NetGrip remote access.
+
+  install.sh --domain NAME [--email ADDRESS] [--user NAME] [--no-ui] [--force]
+
+  --domain NAME      public name of this server (required; must point to this VPS)
+  --email ADDRESS    contact for Let's Encrypt (optional)
+  --user NAME        Headscale user to create (default: home)
+  --no-ui            skip Headplane, the web UI
+  --force            carry on even if the domain does not resolve here yet
+
+Read from a pipe, so the full help in the file header is not available.
+The guide: https://github.com/gnacho/netgrip/blob/main/docs/headscale.md
+USAGE
+}
 # Without this the two shifts (here and at the end of the loop) run out of
 # arguments and set -e kills the script with no message at all, which is the
 # worst answer for something people pipe into sudo bash.
