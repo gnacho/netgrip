@@ -2580,7 +2580,7 @@ export default {
     rateUnsupported: "This device does not support per-port bandwidth limits.",
     egressUnsupported: "Egress limiting is not supported on this device: only ingress will be limited.",
     egressNote: "The egress limit replaces the port's transmission queue (tbf); it is reverted when the limit is removed.",
-    rateOffloadHW: "Hardware acceleration is on. The chip can forward traffic without going through the limit, so it may not hold. Turn it off to enforce the limit.",
+    rateOffloadHW: "Hardware acceleration is forwarding traffic by itself, without going through the limit, so it does not hold on those flows. Turn it off to enforce the limit.",
     globalTitle: "Limit for all ports",
     globalDesc: "Applies the same ingress and egress percentage to the whole chassis. Off by default: rarely needed.",
     pctOfLink: "{{pct}}% of link",

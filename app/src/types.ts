@@ -1715,8 +1715,11 @@ export interface RateProbe {
   ingress_supported?: boolean;
   /** El tbf de salida funciona en este kernel (probe real). */
   egress_supported?: boolean;
-  /** Aceleración por hardware activada: puede saltarse el límite (#1047). */
+  /** Aceleración por hardware pedida en la config (#1047). */
   offload_hw?: boolean;
+  /** El chip está reenviando flujos por su cuenta, leído de conntrack: es lo
+   *  que hace que el límite no se cumpla, y no el valor de la config (#1563). */
+  hw_offload_flows?: boolean;
 }
 
 export interface PortIsolationPort {
