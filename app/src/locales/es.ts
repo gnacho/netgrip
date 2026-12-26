@@ -2578,7 +2578,7 @@ export default {
     rateUnsupported: "Este dispositivo no soporta limitar la banda ancha por boca.",
     egressUnsupported: "El límite de salida no lo soporta este dispositivo: solo se limitará la entrada.",
     egressNote: "El límite de salida reemplaza la cola de transmisión de la boca (tbf); se revierte al quitar el límite.",
-    rateOffloadHW: "La aceleración por hardware está activada. El chip puede reenviar tráfico sin pasar por el límite, así que puede no cumplirse. Desactívala para que se cumpla.",
+    rateOffloadHW: "La aceleración por hardware está reenviando tráfico por su cuenta, sin pasar por el límite, así que en esos flujos no se cumple. Desactívala para que se cumpla.",
     globalTitle: "Límite para todas las bocas",
     globalDesc: "Aplica el mismo porcentaje de entrada y salida a todo el chasis. Apagado por defecto: casi nunca hace falta.",
     pctOfLink: "{{pct}} % del enlace",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Eye, Gauge, TriangleAlert, X } from "lucide-react";
 import { api } from "../../api";
 import { useUnsavedWhen } from "../../lib/unsaved";
+import { warnsHardwareOffload } from "../../lib/rateOffload";
 import type { MirrorProbe, RateProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Pill, Toggle } from "../ui";
 import { CardLoadError } from "../tools/diagnostics";
@@ -319,8 +320,10 @@ export function RateLimitCard() {
       {probe.tc_installed === false && (
         <p className="text-small text-muted mb-3">{t("ports.tcMissing")}</p>
       )}
-      {/* Only hardware offload: with the software one the limit holds (#1047). */}
-      {probe.offload_hw && (
+      {/* Only hardware offload, and only once the chip is really forwarding
+          flows: with the software one the limit holds (#1047), and the config
+          flag alone is a no-op on targets without hardware offload (#1563). */}
+      {warnsHardwareOffload(probe) && (
         <Banner tone="warn" className="mb-3">
           <span className="inline-flex items-start gap-1.5">
             <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />

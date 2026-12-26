@@ -183,3 +183,41 @@ func TestKeepPhysicalEthPortsLeavesTheWiFiApsOut(t *testing.T) {
 		t.Fatalf("solo WiFi: se esperaban 0 bocas limitables, hay %d", n)
 	}
 }
+
+func TestHWOffloadedFlowsFrom(t *testing.T) {
+	// Lineas reales de /proc/net/nf_conntrack del AX9000. El kernel marca
+	// [HW_OFFLOAD] o [OFFLOAD], nunca las dos: nf_conntrack_standalone.c
+	// mira IPS_HW_OFFLOAD_BIT primero y el otro va en el else.
+	swOffloaded := "ipv4     2 tcp      6 src=192.168.1.81 dst=213.32.24.173 sport=33900 dport=22222 packets=79245 bytes=5826110 src=213.32.24.173 dst=79.112.84.186 sport=22222 dport=33900 packets=135965 bytes=202822101 [OFFLOAD] mark=0 zone=0 use=3\n"
+	plain := "ipv4     2 tcp      6 97 TIME_WAIT src=192.168.1.81 dst=213.32.24.173 sport=48874 dport=22222 packets=29510 bytes=43527578 src=213.32.24.173 dst=79.112.84.186 sport=22222 dport=48874 packets=16089 bytes=899425 [ASSURED] mark=0 zone=0 use=2\n"
+	hwOffloaded := strings.Replace(swOffloaded, "[OFFLOAD]", "[HW_OFFLOAD]", 1)
+
+	cases := []struct {
+		name  string
+		table string
+		want  bool
+	}{
+		// El caso medido en ipq807x: 144 flujos por el fast path del kernel
+		// y ni uno por el chip. Aqui es donde el aviso era falso.
+		{"solo offload por software", plain + swOffloaded + swOffloaded, false},
+		{"tabla sin offload", plain, false},
+		{"conntrack no expuesto", "", false},
+		{"el chip reenvia un flujo", plain + swOffloaded + hwOffloaded, true},
+		{"la marca de hardware va primera", hwOffloaded + plain, true},
+	}
+	for _, c := range cases {
+		if got := hwOffloadedFlowsFrom(strings.NewReader(c.table)); got != c.want {
+			t.Errorf("%s: hwOffloadedFlowsFrom = %v, se esperaba %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestHWOffloadedFlowsFromReadsPastAVeryLongLine(t *testing.T) {
+	// La tabla puede traer lineas largas (helpers, etiquetas); el scanner por
+	// defecto corta a 64 KiB y devolveria false callando.
+	long := "ipv4 2 tcp 6 src=10.0.0.1 " + strings.Repeat("x", 70*1024) + " [ASSURED]\n"
+	table := long + "ipv4 2 tcp 6 src=10.0.0.2 dst=10.0.0.3 [HW_OFFLOAD] mark=0\n"
+	if !hwOffloadedFlowsFrom(strings.NewReader(table)) {
+		t.Fatal("una linea larga antes no debe ocultar la marca de hardware")
+	}
+}

@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,11 +42,16 @@ type RateProbe struct {
 	TcInstalled      bool       `json:"tc_installed"`
 	IngressSupported bool       `json:"ingress_supported"`
 	EgressSupported  bool       `json:"egress_supported"`
-	// OffloadHW is hardware flow offloading being on. A chip that forwards by
-	// itself does not go through the port qdisc, so the limit may not apply.
+	// OffloadHW is hardware flow offloading being asked for in the config.
 	// Software offloading is not reported: the limit was measured to hold with
 	// it (#1047).
 	OffloadHW bool `json:"offload_hw"`
+	// HWOffloadFlows is the chip actually forwarding flows by itself, which
+	// is what makes a limit not hold. It is read from conntrack and not from
+	// the config, because flow_offloading_hw is a no-op on a target without
+	// hardware offloading and the warning was showing up where the limit
+	// demonstrably holds (#1563).
+	HWOffloadFlows bool `json:"hw_offload_flows"`
 }
 
 type RateSetRequest struct {
@@ -211,7 +218,39 @@ func ProbeRateLimit() RateProbe {
 		IngressSupported: ingressOK,
 		EgressSupported:  egressOK,
 		OffloadHW:        off != nil && off.Software && off.Hardware,
+		HWOffloadFlows:   hwOffloadedFlows(),
 	}
+}
+
+// hwOffloadedFlows reporta si el chip esta reenviando algun flujo por su
+// cuenta. El kernel marca cada entrada de conntrack con [HW_OFFLOAD] o con
+// [OFFLOAD], excluyentes entre si (nf_conntrack_standalone.c comprueba
+// IPS_HW_OFFLOAD_BIT primero y el otro va en el else), asi que la primera
+// marca de hardware que aparezca prueba que el fast path del chip esta
+// activo. La config no vale como prueba: flow_offloading_hw='1' es un no-op
+// en los targets sin offload de hardware. Medido en ipq807x: 0 entradas
+// [HW_OFFLOAD] con 144 [OFFLOAD] a la vez, hw-tc-offload "off [fixed]" en
+// las bocas y el limite cumpliendose (#1563).
+func hwOffloadedFlows() bool {
+	f, err := os.Open("/proc/net/nf_conntrack")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return hwOffloadedFlowsFrom(f)
+}
+
+// hwOffloadedFlowsFrom para en la primera marca: la tabla puede tener
+// decenas de miles de lineas y basta una para saberlo.
+func hwOffloadedFlowsFrom(r io.Reader) bool {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		if strings.Contains(scanner.Text(), "[HW_OFFLOAD]") {
+			return true
+		}
+	}
+	return false
 }
 
 // ratePortActive reporta si la boca tiene aplicado lo que dice su config:
