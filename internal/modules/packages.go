@@ -52,8 +52,16 @@ var optionalCatalog = []OptionalPkg{
 	// feed tab refuses every kmod- name (#1565). Only the leaf drivers are
 	// listed: kmod-usb-net and kmod-usb-serial come in as dependencies, and
 	// leaving them out keeps removal from pulling shared base modules.
-	{ID: "usbwan", Packages: []string{"kmod-usb-net-rndis", "kmod-usb-net-cdc-ether"}, I18nKey: "wizard.packages.usbwan", Module: "wwan"},
+	// cdc_ncm is not an extra: a Pixel 6 or newer tethers through it and not
+	// through RNDIS, so without the driver the page waits for an interface
+	// that never appears (#1567).
+	{ID: "usbwan", Packages: []string{"kmod-usb-net-rndis", "kmod-usb-net-cdc-ether", "kmod-usb-net-cdc-ncm"}, I18nKey: "wizard.packages.usbwan", Module: "wwan"},
 	{ID: "usbmodem", Packages: []string{"uqmi", "umbim", "comgt", "kmod-usb-net-qmi-wwan", "kmod-usb-net-cdc-mbim", "kmod-usb-serial-option"}, I18nKey: "wizard.packages.usbmodem", Module: "wwan"},
+	// The iPhone is apart from usbwan on purpose: it is the only one that
+	// needs a daemon and not just a driver, and usbmuxd pulls eleven packages
+	// and 2.6 MiB where the driver alone is 0.1 MiB (measured on ipq807x).
+	// Somebody with an Android phone should not pay that.
+	{ID: "usbiphone", Packages: []string{"kmod-usb-net-ipheth", "usbmuxd"}, I18nKey: "wizard.packages.usbiphone", Module: "usbmuxd"},
 	// travelmate is what the repeater page drives (#1101): without it the page
 	// has nothing to show, so the install belongs there, not in a store run.
 	{ID: "travelmate", Packages: []string{"travelmate"}, I18nKey: "wizard.packages.travelmate", Module: "repeater"},
@@ -73,6 +81,10 @@ var optionalServices = map[string]string{
 	"multiwan":  "mwan3",
 	"snmp":      "snmpd",
 	"repeater":  "travelmate",
+	// The package also drops /etc/hotplug.d/usb/40-usbmuxd, so plugging the
+	// phone starts it; stopping and disabling the service on removal is what
+	// the rest of the catalog does and costs nothing here.
+	"usbmuxd": "usbmuxd",
 }
 
 // pkgInstalled reports whether one package is installed (apk on 25.12+,

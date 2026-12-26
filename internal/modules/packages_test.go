@@ -132,8 +132,9 @@ func TestOptionalCatalogCoversUSBWan(t *testing.T) {
 	// and the feed tab refuses every kmod- name, so the catalog is the only
 	// way in (#1565).
 	want := map[string][]string{
-		"usbwan":   {"kmod-usb-net-rndis", "kmod-usb-net-cdc-ether"},
-		"usbmodem": {"uqmi", "umbim", "comgt", "kmod-usb-net-qmi-wwan", "kmod-usb-net-cdc-mbim", "kmod-usb-serial-option"},
+		"usbwan":    {"kmod-usb-net-rndis", "kmod-usb-net-cdc-ether", "kmod-usb-net-cdc-ncm"},
+		"usbmodem":  {"uqmi", "umbim", "comgt", "kmod-usb-net-qmi-wwan", "kmod-usb-net-cdc-mbim", "kmod-usb-serial-option"},
+		"usbiphone": {"kmod-usb-net-ipheth", "usbmuxd"},
 	}
 	for id, pkgs := range want {
 		var entry *OptionalPkg
@@ -216,5 +217,62 @@ func TestEveryDriverTheWwanErrorsAskForIsInTheCatalog(t *testing.T) {
 		if !have[m[1]] {
 			t.Errorf("wwan.go manda instalar %q y el catalogo no lo ofrece", m[1])
 		}
+	}
+}
+
+// El defecto de #1567: el sondeo aceptaba cdc_ncm (un Pixel 6 o mas nuevo
+// comparte datos por ahi, no por RNDIS) y el catalogo no traia su driver, asi
+// que la pagina esperaba para siempre una interfaz que no podia aparecer. La
+// tabla es solo de moviles: los chipsets de adaptador USB-Ethernet no los
+// promete la pagina y cada uno trae su paquete con otro nombre.
+func TestPhoneTetheringDriversHaveTheirPackage(t *testing.T) {
+	phones := []struct {
+		driver, pkg, what string
+	}{
+		{"rndis_host", "kmod-usb-net-rndis", "Android por RNDIS"},
+		{"cdc_ncm", "kmod-usb-net-cdc-ncm", "Android por NCM (Pixel 6 en adelante)"},
+		{"ipheth", "kmod-usb-net-ipheth", "iPhone"},
+	}
+	inCatalog := map[string]bool{}
+	for _, e := range optionalCatalog {
+		for _, p := range e.Packages {
+			inCatalog[p] = true
+		}
+	}
+	for _, c := range phones {
+		if !inCatalog[c.pkg] {
+			t.Errorf("%s: el catalogo no trae %q, el panel no puede hacer que aparezca la interfaz", c.what, c.pkg)
+		}
+		// El sondeo tiene que darle un protocolo: los dos primeros estan en
+		// el mapa, ipheth cae al dhcp de los drivers desconocidos, que es lo
+		// que quiere.
+		if _, ok := modemDrivers[c.driver]; ok {
+			t.Errorf("%s: %q esta en modemDrivers, el panel pediria un protocolo que no necesita", c.what, c.driver)
+		}
+	}
+}
+
+// usbmuxd no es un driver, es un demonio: sin el, el iPhone no se empareja y
+// no aparece ninguna interfaz. Si se ofrece en el catalogo, el borrado tiene
+// que pararlo como con el resto de servicios (#1567).
+func TestTheIPhoneEntryStopsItsDaemonOnRemoval(t *testing.T) {
+	var entry *OptionalPkg
+	for i := range optionalCatalog {
+		if optionalCatalog[i].ID == "usbiphone" {
+			entry = &optionalCatalog[i]
+			break
+		}
+	}
+	if entry == nil {
+		t.Fatal("catalog has no \"usbiphone\" entry")
+	}
+	svc, ok := optionalServices[entry.Module]
+	if !ok {
+		t.Fatalf("el modulo %q no tiene servicio en optionalServices: el borrado dejaria usbmuxd corriendo", entry.Module)
+	}
+	// El init se llama usbmuxd en el paquete oficial (utils/usbmuxd/Makefile
+	// de openwrt/packages: INSTALL_BIN ./files/usbmuxd.init .../init.d/usbmuxd).
+	if svc != "usbmuxd" {
+		t.Errorf("servicio %q: el paquete oficial instala /etc/init.d/usbmuxd", svc)
 	}
 }

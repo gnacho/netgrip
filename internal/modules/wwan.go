@@ -24,9 +24,16 @@ import (
 // into /usbN/. Verified on a real adapter (enp198s0f0u2 -> .../usb4/4-2).
 var sysClassNet = "/sys/class/net"
 
-// usbWanDrivers are the drivers a plain DHCP client handles: Android RNDIS,
-// iPhone and USB-Ethernet (cdc_ether), NCM modems in their default mode, and
-// the usual USB-Ethernet chipsets.
+// usbWanDrivers are the drivers a plain DHCP client handles: Android RNDIS
+// (rndis_host) and NCM (cdc_ncm, which is what a Pixel 6 or newer uses),
+// USB-Ethernet adapters (cdc_ether and the usual chipsets), and NCM modems in
+// their default mode.
+//
+// The iPhone is not one of them, which the comment here used to claim: it
+// tethers through ipheth and needs usbmuxd running to pair before any
+// interface shows up. An unknown driver falls back to dhcp below, which is
+// what ipheth wants, so the iPhone works once its driver and daemon are
+// installed (the usbiphone catalog entry, #1567).
 var usbWanDrivers = map[string]string{
 	"rndis_host":     "dhcp",
 	"cdc_ether":      "dhcp",
