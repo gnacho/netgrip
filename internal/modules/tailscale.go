@@ -2,7 +2,11 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
+	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -17,6 +21,8 @@ type TSProbe struct {
 	State     string   `json:"state"` // Running | NeedsLogin | NoState | Stopped
 	AuthURL   string   `json:"auth_url,omitempty"`
 	IPs       []string `json:"ips"`
+	// LoginServer is the control server of the user, empty for the cloud.
+	LoginServer string `json:"login_server,omitempty"`
 }
 
 type tsStatus struct {
@@ -57,6 +63,8 @@ func ProbeTailscale() *TSProbe {
 		return p
 	}
 	p.State = st.BackendState
+	prefs := readTSPrefs()
+	p.LoginServer = prefs.server()
 	p.AuthURL = st.AuthURL
 	if st.Self.TailscaleIPs != nil {
 		p.IPs = st.Self.TailscaleIPs
@@ -64,19 +72,210 @@ func ProbeTailscale() *TSProbe {
 	// OpenWrt's tailscale status --json shows NeedsLogin but with an empty
 	// AuthURL; the login URL only appears in the output of tailscale up.
 	if p.State == "NeedsLogin" && p.AuthURL == "" {
-		p.AuthURL = tsLoginURL()
+		p.AuthURL = tsLoginURL(prefs)
 	}
 	return p
 }
 
-// tsLoginURL runs tailscale up with a bounded timeout and parses the
-// authentication URL from its output (the command prints it and then
-// blocks until authenticated, hence the timeout).
-func tsLoginURL() string {
-	out, _ := deadlineCombined(deadlineAction, "tailscale", "up", "--timeout=5s")
-	for _, field := range strings.Fields(string(out)) {
-		if strings.HasPrefix(field, "https://login.tailscale.com/") {
+// tsLoginURL asks for the authentication URL: the command prints it and then
+// blocks until authenticated, hence the timeout.
+func tsLoginURL(now tsPrefs) string {
+	server := now.server()
+	args := []string{"up", "--timeout=5s"}
+	if server != "" {
+		// "up" refuses to run without repeating every setting that is not the
+		// default one, and the login server is one of them.
+		args = tsLoginArgs(server, "5s", now)
+	}
+	out, _ := deadlineCombined(deadlineAction, "tailscale", args...)
+	return tsAuthURL(string(out), server)
+}
+
+// tsAuthURL takes the URL from the command's output. It ends up as a link in
+// the panel, so it must belong to the server in use.
+func tsAuthURL(out, server string) string {
+	prefix := "https://login.tailscale.com/"
+	if server != "" {
+		prefix = server + "/"
+	}
+	for _, field := range strings.Fields(out) {
+		if strings.HasPrefix(field, prefix) {
 			return strings.TrimRight(field, ".,")
+		}
+	}
+	return ""
+}
+
+// tsPrefs are the settings tailscaled remembers, so the panel keeps no copy.
+type tsPrefs struct {
+	ControlURL      string
+	CorpDNS         bool
+	RouteAll        bool
+	RunSSH          bool
+	ShieldsUp       bool
+	NoSNAT          bool
+	ExitNodeID      string
+	Hostname        string
+	AdvertiseRoutes []string
+	AdvertiseTags   []string
+}
+
+func readTSPrefs() tsPrefs {
+	var p tsPrefs
+	if out, err := deadlineOutput("tailscale", "debug", "prefs"); err == nil {
+		_ = json.Unmarshal(out, &p)
+	}
+	return p
+}
+
+// server is the control server in use, empty for the Tailscale cloud.
+func (p tsPrefs) server() string {
+	switch server := strings.TrimRight(p.ControlURL, "/"); server {
+	case "https://controlplane.tailscale.com", "https://login.tailscale.com":
+		return ""
+	default:
+		return server
+	}
+}
+
+// tsLoginArgs logs in to a control server, the Tailscale cloud when it is
+// empty. "login" starts from the default settings, so logging in again to the
+// same server has to repeat the ones there were: without that, a router would
+// stop announcing its LAN.
+func tsLoginArgs(server, timeout string, now tsPrefs) []string {
+	args := []string{"login", "--timeout=" + timeout}
+	if server != "" {
+		args = append(args, "--login-server="+server)
+	}
+	if now.ControlURL == "" || now.server() != server {
+		if server != "" {
+			// The router keeps its own DNS with a server of the user's:
+			// Tailscale would replace /etc/resolv.conf, and the names of the
+			// router would depend on it.
+			args = append(args, "--accept-dns=false")
+		}
+		return args
+	}
+	args = append(args, fmt.Sprintf("--accept-dns=%t", now.CorpDNS))
+	for flag, on := range map[string]bool{
+		"--accept-routes":            now.RouteAll,
+		"--ssh":                      now.RunSSH,
+		"--shields-up":               now.ShieldsUp,
+		"--snat-subnet-routes=false": now.NoSNAT,
+	} {
+		if on {
+			args = append(args, flag)
+		}
+	}
+	for flag, value := range map[string]string{
+		"--exit-node=":        now.ExitNodeID,
+		"--hostname=":         now.Hostname,
+		"--advertise-routes=": strings.Join(now.AdvertiseRoutes, ","),
+		"--advertise-tags=":   strings.Join(now.AdvertiseTags, ","),
+	} {
+		if value != "" {
+			args = append(args, flag+value)
+		}
+	}
+	return args
+}
+
+// checkTSServer validates what the form sends. Empty is the Tailscale cloud.
+func checkTSServer(server, key string) (string, error) {
+	server = strings.TrimRight(strings.TrimSpace(server), "/")
+	if server != "" {
+		u, err := url.Parse(server)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return "", errors.New("the server must be like https://headscale.example.com")
+		}
+		server = "https://" + strings.ToLower(u.Host)
+	}
+	if len(key) > 512 || strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return "", errors.New("the key has characters it cannot have")
+	}
+	return server, nil
+}
+
+// SetTailscaleServer joins the network of a control server. With a key it
+// joins at once, without one the probe carries the URL to approve the router.
+// If it fails, the connection there was before comes back.
+func SetTailscaleServer(server, key string) (*TSProbe, bool, error) {
+	key = strings.TrimSpace(key)
+	server, err := checkTSServer(server, key)
+	if err != nil {
+		return nil, false, err
+	}
+	InvalidateKey("tailscale")
+	defer InvalidateKey("tailscale")
+	if !tsInstalled() {
+		return nil, false, errors.New("tailscale is not installed")
+	}
+	if err := startTailscaled(); err != nil {
+		return ProbeTailscale(), true, err
+	}
+	before := ""
+	if st := tsStatusNow(); st != nil && st.BackendState == "Running" {
+		before = tsCurrentProfile()
+	}
+	now := readTSPrefs()
+	args := tsLoginArgs(server, "5s", now)
+	if key != "" {
+		file, err := os.CreateTemp("", "netgrip-ts-")
+		if err != nil {
+			return nil, false, err
+		}
+		defer os.Remove(file.Name())
+		_, err = file.WriteString(key)
+		if cerr := file.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		// In a file, because the arguments of a process are public.
+		args = append(tsLoginArgs(server, "20s", now), "--auth-key=file:"+file.Name())
+	}
+	out, err := deadlineCombined(deadlineAction, "tailscale", args...)
+	if err == nil {
+		return ProbeTailscale(), false, nil
+	}
+	if key == "" {
+		if tsAuthURL(string(out), server) != "" {
+			return ProbeTailscale(), false, nil
+		}
+	}
+	reason := tsLoginError(string(out))
+	if before != "" {
+		if out, err := deadlineCombined(deadlineAction, "tailscale", "switch", before); err != nil {
+			reason += ", and the previous connection did not come back: " + strings.TrimSpace(string(out))
+		}
+	}
+	return ProbeTailscale(), before != "", errors.New(reason)
+}
+
+// tsLoginError is the reason, without the URL and the advice around it.
+func tsLoginError(out string) string {
+	if strings.Contains(out, "timeout waiting") {
+		return "the server did not answer in time"
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := strings.TrimSpace(lines[len(lines)-1])
+	if last == "" {
+		return "tailscale could not log in"
+	}
+	return strings.TrimPrefix(last, "backend error: ")
+}
+
+// tsCurrentProfile is the ID of the account in use, the one marked with an
+// asterisk.
+func tsCurrentProfile() string {
+	out, err := deadlineOutput("tailscale", "switch", "--list")
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) > 1 && strings.HasSuffix(f[len(f)-1], "*") {
+			return f[0]
 		}
 	}
 	return ""
@@ -91,7 +290,9 @@ func SetTailscale(enable bool) (*TSProbe, bool, error) {
 	return disableTailscale()
 }
 
-func enableTailscale() (*TSProbe, bool, error) {
+// startTailscaled installs the package if needed, starts the service and waits
+// for it to answer.
+func startTailscaled() error {
 	var ops []executor.Op
 	if !tsInstalled() {
 		ops = append(ops, executor.Op{Kind: "pkg_add", Args: []string{"tailscale"}})
@@ -101,18 +302,30 @@ func enableTailscale() (*TSProbe, bool, error) {
 		executor.Op{Kind: "initd", Args: []string{"tailscale", "start"}},
 	)
 	if err := executor.Apply(ops, nil); err != nil {
-		return ProbeTailscale(), true, err
+		return err
 	}
-	// Wait for tailscaled to answer, then bring the node up. tailscale up
-	// blocks while unauthenticated, so it always runs with a timeout; the
-	// AuthURL is then read from tailscale status --json.
 	for range 10 {
-		if tsStatusNow() != nil {
+		// Until it has read its state, it does not know whether it is logged in.
+		if st := tsStatusNow(); st != nil && st.BackendState != "NoState" {
 			break
 		}
 		time.Sleep(time.Second)
 	}
-	_, _ = deadlineCombined(deadlineAction, "tailscale", "up", "--timeout=5s")
+	return nil
+}
+
+func enableTailscale() (*TSProbe, bool, error) {
+	if err := startTailscaled(); err != nil {
+		return ProbeTailscale(), true, err
+	}
+	// A router that was logged in connects by itself, unless somebody ran
+	// "tailscale down". One that was not gets its URL from the probe.
+	if st := tsStatusNow(); st != nil && st.BackendState == "Stopped" {
+		// Without flags: with any, it demands every other setting too.
+		if out, err := deadlineCombined(deadlineAction, "tailscale", "up"); err != nil {
+			log.Printf("tailscale up: %s", strings.TrimSpace(string(out)))
+		}
+	}
 	probe := ProbeTailscale()
 	if !probe.Running {
 		return probe, true, fmt.Errorf("tailscaled is not running after enable, rolled back")
