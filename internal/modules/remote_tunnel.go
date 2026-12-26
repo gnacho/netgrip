@@ -2,9 +2,12 @@
 // proxy the user runs (FRP), for the lines with no public address and the
 // phones with no VPN (#1544).
 //
-// The panel runs frpc itself, with its own configuration, instead of the
-// package's service: that one ships a sample that publishes SSH, and may
-// already carry tunnels of the user.
+// The panel runs the client itself, with its own configuration, instead of
+// the package's service: frpc's ships a sample that publishes SSH, and either
+// may already carry tunnels of the user.
+//
+// The client is xfrpc when there is a recent one (C, under 1 MB installed) and
+// frpc otherwise (Go, about 17 MB installed and 17 MB of memory) (#1555).
 package modules
 
 import (
@@ -27,14 +30,21 @@ import (
 	"time"
 )
 
-const remoteTunnelPackage = "frpc"
+const (
+	remoteTunnelPackage      = "frpc"
+	remoteTunnelLightPackage = "xfrpc"
+)
 
 // Variables so tests can point them elsewhere.
 var (
 	remoteTunnelPath    = "/etc/netgrip/remote-tunnel.json"
 	remoteTunnelRunPath = "/var/etc/netgrip-frpc.json"
 	remoteTunnelBin     = "/usr/bin/frpc"
-	remoteTunnelRetry   = 10 * time.Second
+	remoteTunnelLight   = "/usr/bin/xfrpc"
+	// remoteTunnelTick is how often the state of xfrpc is read from its
+	// connection to the server: release builds log nothing but errors.
+	remoteTunnelTick  = 2 * time.Second
+	remoteTunnelRetry = 10 * time.Second
 	// remoteTunnelUID is nobody: the tunnel needs no privilege, only the
 	// network.
 	remoteTunnelUID = 65534
@@ -128,7 +138,7 @@ func checkRemoteTunnel(cfg RemoteTunnelConfig) (RemoteTunnelConfig, error) {
 // nothing else. The https type passes TLS through untouched, so the server in
 // the middle sees no content.
 func remoteTunnelFRPC(cfg RemoteTunnelConfig, port int) ([]byte, error) {
-	u, err := url.Parse(cfg.URL)
+	host, err := remoteTunnelHost(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -139,23 +149,37 @@ func remoteTunnelFRPC(cfg RemoteTunnelConfig, port int) ([]byte, error) {
 		"auth":          map[string]any{"method": "token", "token": cfg.Token},
 		"log":           map[string]any{"to": "console", "level": "info", "disablePrintColor": true},
 		"proxies": []any{map[string]any{
-			// Names are shared by every router on the same server.
-			"name":          "netgrip-" + strings.ReplaceAll(u.Hostname(), ".", "-"),
+			"name":          remoteTunnelProxyName(host),
 			"type":          "https",
 			"localIP":       "127.0.0.1",
 			"localPort":     port,
-			"customDomains": []string{u.Hostname()},
+			"customDomains": []string{host},
 			"transport":     map[string]any{"proxyProtocolVersion": "v2"},
 		}},
 	})
 }
 
+// remoteTunnelHost is the name the server routes to this router.
+func remoteTunnelHost(cfg RemoteTunnelConfig) (string, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil {
+		return "", err
+	}
+	return u.Hostname(), nil
+}
+
+// remoteTunnelProxyName names the proxy. Names are shared by every router on
+// the same server.
+func remoteTunnelProxyName(host string) string {
+	return "netgrip-" + strings.ReplaceAll(host, ".", "-")
+}
+
 // ProbeRemoteTunnel is the state for the card.
 func ProbeRemoteTunnel() *RemoteTunnelProbe {
 	cfg := loadRemoteTunnel()
-	_, err := os.Stat(remoteTunnelBin)
+	_, ok := pickRemoteClient()
 	p := &RemoteTunnelProbe{
-		Installed: err == nil, Enabled: cfg.Enabled, Server: cfg.Server, Port: cfg.Port,
+		Installed: ok, Enabled: cfg.Enabled, Server: cfg.Server, Port: cfg.Port,
 		TokenSet: cfg.Token != "", URL: cfg.URL, State: "off",
 	}
 	if cfg.Enabled {
@@ -180,8 +204,8 @@ func SetRemoteTunnel(cfg RemoteTunnelConfig) (*RemoteTunnelProbe, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(remoteTunnelBin); cfg.Enabled && err != nil {
-		return nil, errors.New("frpc is not installed")
+	if _, ok := pickRemoteClient(); cfg.Enabled && !ok {
+		return nil, errors.New("no FRP client is installed (xfrpc 5.09 or later, or frpc)")
 	}
 	data, err := json.Marshal(cfg)
 	if err != nil {
@@ -243,26 +267,33 @@ func applyRemoteTunnel() {
 		remoteTunnel.state, remoteTunnel.err = "error", err.Error()
 		log.Printf("remote access: %v", err)
 	}
+	client, ok := pickRemoteClient()
+	if !ok {
+		fail(errors.New("no FRP client is installed"))
+		return
+	}
 	port, closeDoor, err := remoteTunnel.door()
 	if err != nil {
 		fail(err)
 		return
 	}
-	conf, err := remoteTunnelFRPC(cfg, port)
+	conf, err := client.config(cfg, port)
 	if err == nil {
-		err = writePrivate(remoteTunnelRunPath, conf)
+		err = writePrivate(client.runPath(), conf)
 	}
 	if err == nil && os.Getuid() == 0 {
-		err = os.Chown(remoteTunnelRunPath, remoteTunnelUID, remoteTunnelUID)
+		err = os.Chown(client.runPath(), remoteTunnelUID, remoteTunnelUID)
 	}
 	if err != nil {
 		closeDoor()
 		fail(err)
 		return
 	}
-	disableSampleFRPC()
+	if !client.light {
+		disableSampleFRPC()
+	}
 	quit, done := make(chan struct{}), make(chan struct{})
-	go superviseFRPC(remoteTunnel.run, quit, done)
+	go superviseFRPC(client, cfg.Port, remoteTunnel.run, quit, done)
 	remoteTunnel.stop = func() {
 		close(quit)
 		closeDoor()
@@ -270,12 +301,12 @@ func applyRemoteTunnel() {
 		case <-done:
 		case <-time.After(3 * time.Second):
 		}
-		os.Remove(remoteTunnelRunPath)
+		os.Remove(client.runPath())
 	}
 }
 
-// superviseFRPC keeps frpc running until quit closes.
-func superviseFRPC(run int, quit, done chan struct{}) {
+// superviseFRPC keeps the client running until quit closes.
+func superviseFRPC(client remoteClient, serverPort, run int, quit, done chan struct{}) {
 	defer close(done)
 	// Pdeathsig fires when the thread that started the child ends, not the
 	// process, so the goroutine keeps its thread.
@@ -283,7 +314,7 @@ func superviseFRPC(run int, quit, done chan struct{}) {
 	defer runtime.UnlockOSThread()
 	for {
 		setRemoteTunnelState(run, "connecting", "")
-		cmd := exec.Command(remoteTunnelBin, "-c", remoteTunnelRunPath)
+		cmd := exec.Command(client.bin, client.args()...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 		if os.Getuid() == 0 {
 			cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(remoteTunnelUID), Gid: uint32(remoteTunnelUID)}
@@ -302,7 +333,11 @@ func superviseFRPC(run int, quit, done chan struct{}) {
 				case <-ended:
 				}
 			}()
-			followFRPC(run, out)
+			if client.light {
+				followXFRPC(run, out, cmd.Process.Pid, serverPort)
+			} else {
+				followFRPC(run, out)
+			}
 			err = cmd.Wait()
 			close(ended)
 		}
@@ -312,10 +347,10 @@ func superviseFRPC(run int, quit, done chan struct{}) {
 		default:
 		}
 		if err == nil {
-			err = errors.New("frpc stopped")
+			err = errors.New(filepath.Base(client.bin) + " stopped")
 		}
 		setRemoteTunnelState(run, "error", err.Error())
-		log.Printf("remote access: frpc: %v, starting it again", err)
+		log.Printf("remote access: %s: %v, starting it again", filepath.Base(client.bin), err)
 		select {
 		case <-quit:
 			return
@@ -384,8 +419,12 @@ func disableSampleFRPC() {
 	}
 }
 
-// StartRemoteTunnelInstall installs frpc.
+// StartRemoteTunnelInstall installs xfrpc when the feeds carry one recent
+// enough, and frpc otherwise.
 func StartRemoteTunnelInstall() (InstallProgress, error) {
+	if xfrpcRecent(feedVersion(remoteTunnelLightPackage)) {
+		return StartInstallPackages([]string{remoteTunnelLightPackage}), nil
+	}
 	if !availablePackages([]string{remoteTunnelPackage})[remoteTunnelPackage] {
 		return InstallProgress{}, fmt.Errorf("%s is not available in this firmware's feeds", remoteTunnelPackage)
 	}
