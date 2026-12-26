@@ -48,9 +48,9 @@ usage() { sed -n '2,/^set -euo/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --domain) DOMAIN="${2:-}"; shift ;;
-    --email)  EMAIL="${2:-}"; shift ;;
-    --user)   HS_USER="${2:-}"; shift ;;
+    --domain) [ $# -ge 2 ] || die "--domain is required"; DOMAIN="$2"; shift ;;
+    --email)  [ $# -ge 2 ] || die "--email needs a value"; EMAIL="$2"; shift ;;
+    --user)   [ $# -ge 2 ] || die "--user needs a value"; HS_USER="$2"; shift ;;
     --no-ui)  WITH_UI=0 ;;
     --force)  FORCE=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -119,7 +119,7 @@ curl -fsSL -o "$TMP/checksums.txt" "$REL/checksums.txt"
 ( cd "$TMP" && grep " $DEB\$" checksums.txt | sha256sum -c --status ) || die "checksum mismatch for $DEB"
 ok "sha256 verified"
 apt-get install -y -qq "$TMP/$DEB" >/dev/null
-ok "headscale $(headscale version 2>/dev/null | head -1)"
+ok "$(headscale version 2>/dev/null | head -1)"
 
 [ -f /etc/headscale/config.yaml ] && cp -a /etc/headscale/config.yaml "/etc/headscale/config.yaml.bak-$STAMP"
 DERP_IPV4=""
@@ -305,7 +305,9 @@ API_KEY=""
 if [ "$WITH_UI" = 1 ]; then
   API_KEY="$(headscale apikeys create --expiration 90d 2>/dev/null | tail -1)"
 fi
-ROUTER_KEY="$(headscale preauthkeys create --user "$USER_ID" --reusable --expiration 24h 2>/dev/null | tail -1)"
+ROUTER_KEY="$(headscale preauthkeys create --user "$USER_ID" --reusable --expiration 24h 2>/dev/null | tail -1)" \
+  || die "could not create the router pre-auth key"
+[ -n "$ROUTER_KEY" ] || die "could not create the router pre-auth key"
 
 umask 077
 {
