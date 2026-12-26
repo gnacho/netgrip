@@ -38,6 +38,9 @@ let hintAddress: string | undefined;
 // router, which reports the countdown but not why it is long, so what the
 // card knew when it armed it has to survive here.
 let hintWatched = false;
+// The window the user just kept or reverted: a poll already on its way still
+// reports it as pending, and would put the dialog back on screen.
+let closedId: string | undefined;
 const listeners = new Set<() => void>();
 
 function publish(next: PendingConfirm | null) {
@@ -72,9 +75,11 @@ async function refresh(force = false) {
   if (typeof document !== "undefined" && document.hidden && !force) return;
   pollCount += 1;
   const checkAccess = force || pending?.kind === "port" || pollCount % 5 === 0;
+  const before = pending;
   try {
     const status = await api.confirmStatus().catch(() => undefined);
     if (status?.pending && status.id && status.expires) {
+      if (status.id === closedId) return;
       let address = hintAddress;
       // After a reload the card that armed it is gone. For a LAN change the
       // new address is in the config the router is serving right now, so it
@@ -86,6 +91,7 @@ async function refresh(force = false) {
       publish({ id: status.id, expires: status.expires, kind: "config", address, watched: hintWatched });
       return;
     }
+    if (status && before?.kind === "config" && pending === before) publish(null);
     if (!checkAccess) return;
     const access = await api.access().catch(() => undefined);
     const panel = access?.panel;
@@ -126,7 +132,8 @@ async function keepWindow(): Promise<void> {
     await api.keepPanelPort(current.id).catch(() => {});
     return;
   }
-  await api.confirmKeep(current.id).catch(() => {});
+  closedId = current.id;
+  await api.confirmKeep(current.id).catch(() => { closedId = undefined; });
 }
 
 async function revertWindow(): Promise<void> {
@@ -149,7 +156,8 @@ async function revertWindow(): Promise<void> {
     window.setTimeout(() => { window.location.reload(); }, 2500);
     return;
   }
-  await api.confirmRevert(current.id).catch(() => {});
+  closedId = current.id;
+  await api.confirmRevert(current.id).catch(() => { closedId = undefined; });
 }
 
 function usePolledWindow(): { pending: PendingConfirm | null; seconds: number } {
