@@ -13,8 +13,8 @@ import (
 // Banda ancha por boca (#443): limite de velocidad por boca en % del
 // ancho de enlace. La entrada se frena con un police en el gancho ingress
 // (mismo estilo que el control de tormentas); la salida con un qdisc raiz
-// tbf (los puertos DSA traen noqueue y lo aceptan, verificado en el
-// LGS352C). Persistencia en /etc/netgrip/rate.conf; el hook
+// tbf (los puertos DSA traen noqueue en el LGS352C y mq en ipq807x, y
+// aceptan el tbf en los dos casos). Persistencia en /etc/netgrip/rate.conf; el hook
 // /usr/libexec/netgrip-restore-rules lo re-aplica en el arranque.
 
 const rateConfPath = "/etc/netgrip/rate.conf"
@@ -84,22 +84,21 @@ func resetRateSupportForTest() {
 }
 
 // probeRateSupport comprueba de verdad que el kernel acepta un police en
-// ingress y un tbf como qdisc raiz (add + del transitorios en la primera
-// boca disponible, sin efecto en el trafico). El tbf solo se prueba en una
-// boca cuya cola raiz sea noqueue: si hubiera otra cola puesta (ajenio),
-// no la tocamos ni para sondear.
+// ingress y un tbf como qdisc raiz (add + del transitorios, sin efecto
+// apreciable en el trafico). Solo se prueba en bocas que este modulo pueda
+// limitar despues, y nunca sobre una cola raiz ajena.
 func probeRateSupport() (ingress, egress bool) {
 	if !tcInstalled() {
 		return false, false
 	}
-	ports := sortedBridgePorts()
+	ports := limitablePorts()
 	if len(ports) == 0 {
 		return false, false
 	}
 
-	// Ingress: filtro police temporal en la ULTIMA boca del orden
-	// alfabetico (lan9 en los chasis lanN): no es la tipica boca de
-	// gestion (lan1) y el add/del dura milisegundos.
+	// Ingress: filtro police temporal en la ULTIMA boca cableada del orden
+	// alfabetico: no es la tipica boca de gestion (lan1) y el add/del dura
+	// milisegundos.
 	src := ports[len(ports)-1]
 	hadClsact := tcHasClsact(src)
 	if !hadClsact {
@@ -115,9 +114,12 @@ func probeRateSupport() (ingress, egress bool) {
 		_, _ = tcRun("qdisc", "del", "dev", src, "clsact")
 	}
 
-	// Egress: tbf raiz temporal en la primera boca con cola raiz noqueue.
-	for _, port := range ports {
-		if !strings.Contains(tcQdiscShow(port), "noqueue") {
+	// Egress: tbf raiz temporal en la ultima boca cuya cola raiz se pueda
+	// reemplazar, por el mismo motivo que el police (evitar lan1). Si no hay
+	// ninguna, se reporta sin soporte en vez de responder desde otra boca.
+	for i := len(ports) - 1; i >= 0; i-- {
+		port := ports[i]
+		if !egressRootReplaceable(port) {
 			continue
 		}
 		if _, err := tcRun("qdisc", "add", "dev", port, "root",
@@ -128,6 +130,30 @@ func probeRateSupport() (ingress, egress bool) {
 		break
 	}
 	return ingress, egress
+}
+
+// limitablePorts son las bocas del puente que este modulo puede limitar de
+// verdad: las fisicas ethernet. /sys/class/net/<bridge>/brif incluye los
+// netdev de WiFi cuando los AP cuelgan del puente (phy2-ap0 y phy3-ap0 en
+// ipq807x), y sondear ahi medía otra interfaz: el tbf entraba en un AP, con
+// cola raiz noqueue, y se reportaba egress_supported aunque luego fallara
+// cada boca LAN. De paso dejaba el AP a 1 Mbit mientras duraba el sondeo.
+func limitablePorts() []string {
+	return keepPhysicalEthPorts(sortedBridgePorts())
+}
+
+// keepPhysicalEthPorts conserva el orden y deja fuera lo que no sea una boca
+// fisica ethernet. physicalEthPort es la costura que ya usa la resolucion de
+// la boca WAN (netinfo.go), asi la topologia de una placa se describe en el
+// test en vez de tener que estar presente.
+func keepPhysicalEthPorts(all []string) []string {
+	ports := make([]string, 0, len(all))
+	for _, p := range all {
+		if physicalEthPort(p) {
+			ports = append(ports, p)
+		}
+	}
+	return ports
 }
 
 // policeBurst is how much traffic the policer lets through before it starts
@@ -300,12 +326,46 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 	return nil
 }
 
+// rootQdiscKind devuelve la clase de la cola RAIZ a partir de la salida de
+// `tc qdisc show dev <port>`: la linea que lleva el token "root". El resto
+// son colas hijas (un fq_codel por cola en las bocas mq) o el clsact de los
+// filtros, y mirar la salida entera confunde: buscar "qdisc tbf" en todo el
+// texto daba por reemplazable una boca con cola raiz ajena que solo tuviera
+// un tbf colgando debajo.
+func rootQdiscKind(show string) string {
+	for _, line := range strings.Split(show, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || fields[0] != "qdisc" {
+			continue
+		}
+		for _, f := range fields[2:] {
+			if f == "root" {
+				return fields[1]
+			}
+		}
+	}
+	return ""
+}
+
+// egressRootReplaceableFrom decide sobre la salida de tc ya leida, para
+// poder probarla sin router. Vale la cola de fabrica, que es noqueue en las
+// bocas de cola unica y mq en las multicola (ipq807x y cualquier chasis con
+// varias colas por puerto), y un tbf puesto antes por este modulo. Quitar
+// nuestro tbf con `tc qdisc del dev <port> root` devuelve exactamente la que
+// habia, mq incluido con su fq_codel por cola: medido en 25.12.7. Una cola
+// ajena (htb, cake de un SQM) no se pisa.
+func egressRootReplaceableFrom(show string) bool {
+	switch rootQdiscKind(show) {
+	case "noqueue", "mq", "tbf":
+		return true
+	}
+	return false
+}
+
 // egressRootReplaceable reporta si la cola raiz de la boca se puede
-// reemplazar con seguridad: noqueue (estado de fabrica DSA) o un tbf
-// puesto previamente por este modulo.
+// reemplazar con seguridad.
 func egressRootReplaceable(port string) bool {
-	show := tcQdiscShow(port)
-	return strings.Contains(show, "noqueue") || strings.Contains(show, "qdisc tbf")
+	return egressRootReplaceableFrom(tcQdiscShow(port))
 }
 
 // ratePercentToKbps convierte un porcentaje del ancho de enlace a kbit/s
