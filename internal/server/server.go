@@ -511,7 +511,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/fleet/drift", s.requireAuth(s.handleFleetDrift))
 	// Fleet relay (#1557): the manager forwards to a member, and the member
 	// treats what arrives that way as coming from outside.
-	s.mux.HandleFunc(relayPrefix, s.requireAuth(s.handleFleetRelay))
+	// Any token of the manager opens the relay, a viewer one too: the manager
+	// writes nothing itself, and the node's own token decides what may be
+	// done there (the app keeps a viewer token of the manager).
+	s.mux.HandleFunc(relayPrefix, s.authGuard(s.handleFleetRelay, true))
 	s.mux.HandleFunc(relayedPrefix+"/", s.handleRelayed)
 	s.mux.HandleFunc("POST /api/fleet/drift/baseline", s.requireFleetGateway(s.handleFleetDriftBaseline))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))

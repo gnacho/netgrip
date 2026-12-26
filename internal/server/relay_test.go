@@ -117,11 +117,7 @@ func TestRelayForwardsToTheMemberWithTheNodeTokenOnly(t *testing.T) {
 }
 
 func TestRelayRefusals(t *testing.T) {
-	door, token, node, pin := relayFixture(t)
-	viewer, err := auth.AddToken("viewer", auth.RoleViewer)
-	if err != nil {
-		t.Fatal(err)
-	}
+	door, token, node, _ := relayFixture(t)
 	other := strings.Repeat("ab", 32)
 	for name, tc := range map[string]struct {
 		call    relayCall
@@ -139,7 +135,6 @@ func TestRelayRefusals(t *testing.T) {
 		"no relayed hop":      {relayCall{target: "/api/fleet/relay/ap/api/relayed/api/status", bearer: token, nodeToken: "n"}, 403, ""},
 		"not the api":         {relayCall{target: "/api/fleet/relay/ap/index.html", bearer: token, nodeToken: "n"}, 403, ""},
 		"dot segments":        {relayCall{target: "/api/fleet/relay/ap/api/../api/login", bearer: token, nodeToken: "n"}, 403, ""},
-		"viewer cannot write": {relayCall{method: "POST", target: "/api/fleet/relay/ap/api/wifi", bearer: viewer, nodeToken: "n", pin: pin}, 403, ""},
 	} {
 		node.got = nil
 		w := tc.call.do(door)
@@ -149,6 +144,18 @@ func TestRelayRefusals(t *testing.T) {
 		if tc.code != http.StatusOK && tc.problem != "node_certificate_mismatch" && node.got != nil {
 			t.Errorf("%s: the request reached the node", name)
 		}
+	}
+}
+
+func TestRelayLetsAViewerTokenOfTheManagerCarryAWriteTheNodeDecides(t *testing.T) {
+	door, _, node, pin := relayFixture(t)
+	viewer, err := auth.AddToken("viewer", auth.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := relayCall{method: "POST", target: "/api/fleet/relay/ap/api/wifi", bearer: viewer, nodeToken: "ngt_owner", pin: pin}.do(door)
+	if w.Code != http.StatusOK || node.got == nil || node.got.Header.Get("Authorization") != "Bearer ngt_owner" {
+		t.Fatalf("viewer relay write = %d %s", w.Code, w.Body.String())
 	}
 }
 
