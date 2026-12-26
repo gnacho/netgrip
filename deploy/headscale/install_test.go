@@ -10,6 +10,7 @@
 package headscale
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,5 +160,67 @@ func TestNoCommandSubstitutionCanDieSilently(t *testing.T) {
 		t.Errorf("line %d: a pipe inside a substitution with no `|| true`; "+
 			"pipefail plus set -e would exit here with no message:\n\t%s",
 			i+1, strings.TrimSpace(line))
+	}
+}
+
+// runPiped feeds the script to bash on stdin, which is how the guide and the
+// script's own header tell people to run it:
+//
+//	curl -fsSL .../install.sh | sudo bash -s -- --domain NAME
+func runPiped(t *testing.T, args ...string) (string, int) {
+	t.Helper()
+	data, err := os.ReadFile(installScript(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", append([]string{"-s", "--"}, args...)...)
+	cmd.Stdin = bytes.NewReader(data)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("running the installer from a pipe: %v", err)
+	}
+	return string(out), code
+}
+
+// The defect: usage() read the header comment out of "$0", which is "bash" when
+// the script arrives on stdin, so there was no file to read. sed exited 2 on it,
+// pipefail carried that out of the pipeline and set -e ended the script before
+// the exit 0 beside the call, leaving --help printing nothing at all with status
+// 2 in the one form the documentation recommends (#1574). Asking an installer
+// for its help before piping it into root is the careful thing to do.
+func TestHelpWorksWhenPipedIntoBash(t *testing.T) {
+	out, code := runPiped(t, "--help")
+	if code != 0 {
+		t.Errorf("exit code %d, want 0", code)
+	}
+	if strings.TrimSpace(out) == "" {
+		t.Fatal("--help printed nothing when piped into bash")
+	}
+	for _, want := range []string{"--domain", "--email", "--user", "--no-ui", "--force"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("piped --help does not mention %s", want)
+		}
+	}
+	// Without the file there is no long help, so it has to point somewhere.
+	if !strings.Contains(out, "docs/headscale.md") {
+		t.Error("piped --help does not link the guide, which is the only place the full help exists")
+	}
+}
+
+// The errors added in #1572 end in "(see --help)", which is only useful advice
+// if --help works in the same form the error was printed in.
+func TestTheAdviceInTheErrorsIsUsableWherePrinted(t *testing.T) {
+	out, code := runPiped(t, "--domain")
+	if code != 1 || !strings.Contains(out, "--domain needs a value") {
+		t.Fatalf("piped --domain with no value: exit %d, output %q", code, out)
+	}
+	if !strings.Contains(out, "--help") {
+		t.Fatal("the error does not point at --help")
+	}
+	if help, code := runPiped(t, "--help"); code != 0 || strings.TrimSpace(help) == "" {
+		t.Errorf("the error points at --help, which in this form gives exit %d and %q", code, help)
 	}
 }
