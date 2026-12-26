@@ -53,6 +53,7 @@ func TestReadXFRPCLine(t *testing.T) {
 	}{
 		"[3][Sat Dec 26 07:51:22 2026][2692](control.c:2065) Connection to server [192.168.1.81:7000] failed: Connection refused":        {"Connection refused", false},
 		"[3][Sat Dec 26 07:51:20 2026][2692](control.c:2065) Connection to server [192.168.1.81:7000] failed: No such file or directory": {"the server closed the connection", false},
+		"[3][Sat Dec 26 08:02:20 2026][9000](control.c:2065) Connection to server [192.168.1.81:7000] failed: Operation in progress":     {"the server does not answer", false},
 		"[3][Sat Dec 26 07:53:33 2026][4459](login.c:179) login response error: token in login doesn't match token from configuration":   {"token in login doesn't match token from configuration", true},
 		"[3][Sat Dec 26 07:53:33 2026][4459](control.c:871) New proxy response error: router config conflict":                            {"router config conflict", true},
 		"[3][Sat Dec 26 07:51:22 2026][2692](control.c:2157) connect_event_cb disconnect event: what=0x20":                               {"", false},

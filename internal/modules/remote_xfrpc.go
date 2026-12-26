@@ -144,9 +144,12 @@ func readXFRPCLine(line string) (reason string, sticky bool) {
 	if _, after, ok := strings.Cut(line, "Connection to server "); ok {
 		if _, why, ok := strings.Cut(after, "failed: "); ok {
 			why = strings.TrimSpace(why)
-			// errno is stale when the server closed the connection.
-			if why == "No such file or directory" || why == "Success" {
+			// errno is stale here: xfrpc prints whatever it held.
+			switch why {
+			case "No such file or directory", "Success":
 				why = "the server closed the connection"
+			case "Operation in progress":
+				why = "the server does not answer"
 			}
 			return why, false
 		}
