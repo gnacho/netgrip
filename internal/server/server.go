@@ -104,6 +104,9 @@ type Server struct {
 	// fleetClaims slows guessing of fleet claim codes (#1494), apart from
 	// logins so a mistyped code does not delay the owner's next login.
 	fleetClaims *loginThrottle
+	// relayed throttles token guesses that arrive relayed by a fleet
+	// manager (#1557), apart from the remote door's own.
+	relayed *loginThrottle
 	// confirmMu guards confirm, the single pending apply-rollback window
 	// (connectivity-risky changes with a revert timer). See confirm.go.
 	confirmMu sync.Mutex
@@ -123,6 +126,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 		servingCert: servingCert,
 		logins:      newLoginThrottle(),
 		fleetClaims: newLoginThrottle(),
+		relayed:     newLoginThrottle(),
 		secure:      secure,
 		listenPort:  listenPort,
 		mux:         http.NewServeMux(),
@@ -505,6 +509,10 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet/roster", s.requireOwner(s.handleFleetRosterSet))
 	s.mux.HandleFunc("GET /api/fleet/wifi-drift", s.requireAuth(s.handleFleetWifiDrift))
 	s.mux.HandleFunc("GET /api/fleet/drift", s.requireAuth(s.handleFleetDrift))
+	// Fleet relay (#1557): the manager forwards to a member, and the member
+	// treats what arrives that way as coming from outside.
+	s.mux.HandleFunc(relayPrefix, s.requireAuth(s.handleFleetRelay))
+	s.mux.HandleFunc(relayedPrefix+"/", s.handleRelayed)
 	s.mux.HandleFunc("POST /api/fleet/drift/baseline", s.requireFleetGateway(s.handleFleetDriftBaseline))
 	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
