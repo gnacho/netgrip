@@ -20,15 +20,21 @@ const write = async <V>(state: V): Promise<T.ModuleResult<V>> => {
 // demoArm simula la ventana de confirmación del servidor (uhttpd, SSH) para
 // que la demo enseñe el mismo diálogo keep/revert que el router.
 const demoArm = <V,>(res: T.ModuleResult<V>, confirm?: boolean): T.ModuleResult<V> => {
-  if (confirm) res.confirm = { id: `demo-${Date.now()}`, expires: Math.floor(Date.now() / 1000) + 120 };
+  if (confirm) res.confirm = openDemoConfirm();
   return res;
 };
 
 // ── Estado mutable del escenario ──────────────────────────────────────────
-// One fake pending-confirm window on first load, so the rollback dialog has
-// something to show in the demo. Kept out of `state`, it is not real data.
-let demoConfirm: string | undefined;
-let demoConfirmShown = false;
+// The pending-confirm window a change opens. The poller asks for it, so without
+// keeping it here the rollback dialog would never show in the demo. A fresh id
+// per window, like the server's: with a repeated one the panel thinks the
+// dialog was already dismissed.
+let demoConfirm: { id: string; expires: number } | undefined;
+const openDemoConfirm = () => {
+  const now = Date.now();
+  demoConfirm = { id: `demo-${now}`, expires: Math.floor(now / 1000) + 120 };
+  return demoConfirm;
+};
 const state = {
   clients: structuredClone(D.demoClients),
   // Tokens del demo: uno de ejemplo, viewer, para que la tarjeta no abra vacia.
@@ -994,7 +1000,7 @@ export const demoApi: typeof api = {
       status: "applied" as const,
       rolled_back: false,
       state: { ...state.dns },
-      confirm: { id: "demo", expires: Math.floor(Date.now() / 1000) + 120 },
+      confirm: openDemoConfirm(),
     };
   },
   adguardProtection: async (enable: boolean) => {
@@ -1203,7 +1209,7 @@ export const demoApi: typeof api = {
       status: "applied" as const,
       rolled_back: false,
       state: state.portRoles,
-      confirm: { id: "demo", expires: Math.floor(Date.now() / 1000) + 120 },
+      confirm: openDemoConfirm(),
     };
   },
   setPortMac: async (port, mac) => {
@@ -1213,7 +1219,7 @@ export const demoApi: typeof api = {
       status: "applied" as const,
       rolled_back: false,
       state: state.portRoles,
-      confirm: { id: "demo", expires: Math.floor(Date.now() / 1000) + 120 },
+      confirm: openDemoConfirm(),
     };
   },
   physPorts: () => get(D.demoPhysPorts),
@@ -1460,16 +1466,9 @@ export const demoApi: typeof api = {
   },
   snapshotDiff: () => get({ diffs: [] }),
   rollbackSnapshot: async () => { await wait(800, 1500); return { status: "ok" }; },
-  // A demo window on first ask, so the rollback dialog can be seen without
-  // touching a real router: it clears itself on keep/revert.
   confirmStatus: async () => {
-    if (!demoConfirm && !demoConfirmShown) {
-      demoConfirm = "demo-rollback";
-      demoConfirmShown = true;
-    }
-    // 30s, same window the router really uses now (matches LuCI's own default).
-    if (demoConfirm) return get({ pending: true, id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 30 });
-    return get({ pending: false });
+    if (demoConfirm && demoConfirm.expires <= Date.now() / 1000) await demoApi.confirmRevert(demoConfirm.id);
+    return get(demoConfirm ? { pending: true, ...demoConfirm } : { pending: false });
   },
   confirmKeep: async () => {
     await wait(300, 600);
@@ -1950,13 +1949,7 @@ export const demoApi: typeof api = {
     }),
   undoChange: async (_id) => {
     await wait(400, 800);
-    // Keep a window pending, the way the real server does: otherwise the
-    // confirm poller immediately reports "nothing pending" and the ribbon
-    // that undo is supposed to open never shows in the demo.
-    // A fresh id per window, like the server's confirm ids: reusing one makes
-    // the panel think the dialog was already dismissed for that window.
-    demoConfirm = `demo-undo-${Date.now()}`;
-    return { status: "applied", configs: ["network"], confirm: { id: demoConfirm, expires: Math.floor(Date.now() / 1000) + 120 } };
+    return { status: "applied", configs: ["network"], confirm: openDemoConfirm() };
   },
   audit: () =>
     get({
