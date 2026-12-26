@@ -2205,6 +2205,12 @@ export default {
     approve: "Ahora aprueba este router en el servidor.",
     ownLinkHint: "Se abre la página de tu servidor, que te dice cómo aprobar este router.",
     ownLinkCta: "Aprobar este router",
+    lanLabel: "Dar acceso a la red de casa",
+    lanHint: "Tus equipos llegan al router y a su red.",
+    approveRoute: "Después aprueba la ruta de la red de casa en el servidor o en Headplane.",
+    lanAccess: "Acceso a la red de casa",
+    yes: "Sí",
+    no: "No",
   },
   guest: {
     add: "Añadir",

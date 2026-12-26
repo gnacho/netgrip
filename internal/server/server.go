@@ -2604,12 +2604,13 @@ func (s *Server) handleTSServer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		LoginServer string `json:"login_server"`
 		AuthKey     string `json:"auth_key"`
+		LANAccess   bool   `json:"lan_access"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	probe, rolledBack, err := modules.SetTailscaleServer(req.LoginServer, req.AuthKey)
+	probe, rolledBack, err := modules.SetTailscaleServer(req.LoginServer, req.AuthKey, req.LANAccess)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 

@@ -2207,6 +2207,12 @@ export default {
     approve: "Now approve this router on the server.",
     ownLinkHint: "This opens your server's page, which tells you how to approve this router.",
     ownLinkCta: "Approve this router",
+    lanLabel: "Give access to the home network",
+    lanHint: "Your devices reach the router and its network.",
+    approveRoute: "Then approve the home network route on the server or in Headplane.",
+    lanAccess: "Home network access",
+    yes: "Yes",
+    no: "No",
   },
   guest: {
     add: "Add",

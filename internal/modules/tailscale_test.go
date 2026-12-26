@@ -89,3 +89,52 @@ func TestTSLoginAgainKeepsTheSettings(t *testing.T) {
 		t.Errorf("another server: %s", s)
 	}
 }
+
+func TestTSLanOps(t *testing.T) {
+	ops := tsLanOps(false, "lan", "lan wg0")
+	if len(ops) != 6 {
+		t.Fatalf("new iface and zone: %d ops, want 6: %+v", len(ops), ops)
+	}
+	if ops[0].Kind != "uci_set" || ops[0].Args[0] != "network.tailscale" || ops[2].Args[1] != "tailscale0" {
+		t.Errorf("iface ops: %+v", ops[:4])
+	}
+	if ops[4].Kind != "uci_add_list" || ops[4].Args[0] != "firewall.lan.network" || ops[4].Args[1] != "tailscale" {
+		t.Errorf("zone op: %+v", ops[4])
+	}
+	if ops := tsLanOps(true, "lan", "lan tailscale"); len(ops) != 0 {
+		t.Errorf("already open: %+v", ops)
+	}
+	if ops := tsLanOps(true, "lan", "lan"); len(ops) != 2 || ops[0].Kind != "uci_add_list" {
+		t.Errorf("iface there, zone missing: %+v", ops)
+	}
+	if ops := tsLanOps(false, "", ""); len(ops) != 4 {
+		t.Errorf("no lan zone: %d ops, want 4", len(ops))
+	}
+	if !tsZoneHas("lan tailscale") || tsZoneHas("lan tailscale0") || tsZoneHas("") {
+		t.Error("tsZoneHas")
+	}
+}
+
+func TestTSWithRoute(t *testing.T) {
+	base := []string{"login", "--timeout=5s"}
+	if got := strings.Join(tsWithRoute(base, "192.168.2.0/24"), " "); got != "login --timeout=5s --advertise-routes=192.168.2.0/24" {
+		t.Errorf("no routes yet: %s", got)
+	}
+	if len(base) != 2 {
+		t.Error("tsWithRoute changed its input")
+	}
+	had := []string{"login", "--advertise-routes=10.0.0.0/8", "--auth-key=file:/tmp/k"}
+	if got := strings.Join(tsWithRoute(had, "192.168.2.0/24"), " "); got != "login --advertise-routes=10.0.0.0/8,192.168.2.0/24 --auth-key=file:/tmp/k" {
+		t.Errorf("merge: %s", got)
+	}
+	if had[1] != "--advertise-routes=10.0.0.0/8" {
+		t.Error("tsWithRoute changed its input")
+	}
+	same := []string{"login", "--advertise-routes=192.168.2.0/24"}
+	if got := tsWithRoute(same, "192.168.2.0/24"); len(got) != 2 || got[1] != same[1] {
+		t.Errorf("duplicate: %v", got)
+	}
+	if got := tsWithRoute(base, ""); len(got) != 2 {
+		t.Errorf("empty cidr: %v", got)
+	}
+}

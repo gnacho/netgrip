@@ -659,7 +659,7 @@ export const demoApi: typeof api = {
     state.ts.state = enabled ? "connected" : "stopped";
     return write(state.ts);
   },
-  setTailscaleServer: async (login_server, auth_key) => {
+  setTailscaleServer: async (login_server, auth_key, lan_access) => {
     state.ts = {
       installed: true,
       running: true,
@@ -667,6 +667,7 @@ export const demoApi: typeof api = {
       ips: auth_key ? ["100.64.0.3"] : [],
       auth_url: auth_key ? undefined : `${login_server || "https://login.tailscale.com"}/register/demo`,
       login_server: login_server || undefined,
+      lan_access: lan_access || state.ts.lan_access,
     };
     return write(state.ts);
   },

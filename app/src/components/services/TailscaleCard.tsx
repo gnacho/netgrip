@@ -5,7 +5,7 @@ import { api } from "../../api";
 import type { TSProbe } from "../../types";
 import {
   ActionBanner, Banner, Button, Card, Field, HelpTip, KeyValue, Pill,
-  SkeletonRows, Toggle,
+  SettingRow, SkeletonRows, Toggle,
 } from "../ui";
 import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
@@ -38,12 +38,12 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
     }
   };
 
-  const [form, setForm] = useState<{ server: string; key: string }>();
+  const [form, setForm] = useState<{ server: string; key: string; lan: boolean }>();
   const own = probe?.login_server;
   const join = async () => {
     if (!form) return;
     setDoneMsg(undefined);
-    const res = await run(() => api.setTailscaleServer(form.server.trim(), form.key.trim()));
+    const res = await run(() => api.setTailscaleServer(form.server.trim(), form.key.trim(), form.lan));
     if (res?.status === "applied") {
       onChange(res.state);
       setDoneMsg(form.key.trim() ? t("ts.joined") : t("ts.approve"));
@@ -136,7 +136,10 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
 
           <Reveal open={connected && probe.ips.length > 0}>
             <div className="pt-2">
-              <KeyValue items={[...(own ? [{ label: t("ts.server"), value: own.replace("https://", ""), mono: true }] : []), ...probe.ips.map((ip, i) => ({
+              <KeyValue items={[...(own ? [
+                { label: t("ts.server"), value: own.replace("https://", ""), mono: true },
+                { label: t("ts.lanAccess"), value: probe.lan_access ? t("ts.yes") : t("ts.no") },
+              ] : []), ...probe.ips.map((ip, i) => ({
                 label: i === 0 ? t("ts.ip") : "",
                 value: (
                   <span className="inline-flex items-center gap-1">
@@ -152,7 +155,7 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
           {!form ? (
             <div className="mt-3">
               <Button size="sm" variant="secondary" disabled={busy}
-                onClick={() => setForm({ server: own ?? "", key: "" })}>
+                onClick={() => setForm({ server: own ?? "", key: "", lan: true })}>
                 {t(own ? "ts.changeServer" : "ts.ownServer")}
               </Button>
             </div>
@@ -168,6 +171,14 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
                   onChange: (e) => setForm({ ...form, key: e.target.value }),
                 }} />
               </div>
+              {/* Sin zona, fw4 rechaza todo lo que entra por tailscale0. */}
+              <SettingRow
+                title={t("ts.lanLabel")}
+                description={t("ts.lanHint")}
+                checked={form.lan}
+                onChange={(lan) => setForm({ ...form, lan })}
+              />
+              {form.lan && <p className="text-small text-muted">{t("ts.approveRoute")}</p>}
               {connected && <Banner tone="warn">{t("ts.switchWarn")}</Banner>}
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="sm" loading={busy}>{t("ts.connect")}</Button>
