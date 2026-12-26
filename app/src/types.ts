@@ -529,6 +529,10 @@ export interface TSProbe {
   state: string;
   auth_url?: string;
   ips: string[];
+  /** The user's own control server, absent with the Tailscale cloud. */
+  login_server?: string;
+  /** tailscale0 is in the lan zone: the tailnet reaches the router and its LAN. */
+  lan_access: boolean;
 }
 
 export interface GuestProbe {

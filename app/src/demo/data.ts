@@ -283,6 +283,7 @@ export const demoTailscale: T.TSProbe = {
   running: false,
   state: "stopped",
   ips: [],
+  lan_access: false,
 };
 
 export const demoGuest: T.GuestProbe = {

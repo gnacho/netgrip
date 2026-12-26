@@ -274,6 +274,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/portforward/delete", s.requireAuth(s.handleFwdDelete))
 	s.mux.HandleFunc("GET /api/tailscale", s.requireAuth(s.handleTSGet))
 	s.mux.HandleFunc("POST /api/tailscale", s.requireAuth(s.handleTSSet))
+	s.mux.HandleFunc("POST /api/tailscale/server", s.requireAuth(s.oneApplyAtATime(s.handleTSServer)))
 	s.mux.HandleFunc("GET /api/guestwifi", s.requireAuth(s.handleGuestGet))
 	s.mux.HandleFunc("POST /api/guestwifi", s.requireAuth(s.handleGuestSet))
 	s.mux.HandleFunc("GET /api/mesh", s.requireAuth(s.handleMeshGet))
@@ -2596,6 +2597,20 @@ func (s *Server) handleTSSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.SetTailscale(req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+func (s *Server) handleTSServer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		LoginServer string `json:"login_server"`
+		AuthKey     string `json:"auth_key"`
+		LANAccess   bool   `json:"lan_access"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	probe, rolledBack, err := modules.SetTailscaleServer(req.LoginServer, req.AuthKey, req.LANAccess)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 

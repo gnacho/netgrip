@@ -69,7 +69,17 @@ sudo bash install.sh --domain headscale.example.com
 On the router, Tailscale must be installed. NetGrip installs it from
 **VPN > Tailscale** (or `apk add tailscale` / `opkg install tailscale`).
 
-Then, over SSH, once per router:
+In the same card, open **Use my own server or a key**, enter
+`https://headscale.example.com` and paste the router key. Without a key, NetGrip
+gives you a link to your server that tells you how to approve the router.
+
+To reach the LAN behind the router, announce it over SSH:
+
+```sh
+tailscale set --advertise-routes=192.168.1.0/24
+```
+
+Without NetGrip, or to do it all at once over SSH:
 
 ```sh
 tailscale up --login-server https://headscale.example.com \
@@ -89,9 +99,6 @@ for several routers. For a new one, on the VPS:
 ```sh
 headscale preauthkeys create --user 1 --reusable --expiration 24h
 ```
-
-A field for this in the NetGrip Tailscale card is tracked in
-[#1549](https://github.com/gnacho/netgrip/issues/1549).
 
 ## 3. Connect your phone or laptop
 
