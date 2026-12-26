@@ -6,10 +6,10 @@ be disclosed.
 
 ## Before sending
 
-- Wait for the first release after 0.92.3. That version takes the LAN down when
-  the first VLAN is created (#1539), and it does not know `modules.packager`,
-  so it would still update itself from GitHub.
-- Point the Makefile at it and run `check-hashes.sh`.
+- Send 0.92.4 or later. Up to 0.92.3 the first VLAN takes the LAN down (#1539),
+  and the panel would still update itself from GitHub.
+- The Makefile points at 0.92.4. If there is a newer release, move it and run
+  `check-hashes.sh`.
 - Build it, install it in a 25.12 VM or router and use it. Their AI policy wants
   to know where and how it was tested, and only real tests count.
 - Read the Makefile and the scripts until you can explain every line in review.
@@ -47,6 +47,10 @@ be disclosed.
    - The binary runs under `qemu-aarch64` and prints `0.91.1`.
    - The frontend really is embedded: `dist/index.html` and the
      `dist/assets/*.js.gz` chunks are in the binary.
+
+   Built again on 26-Dic-2026 from the published 0.92.4, in the 25.12.7 SDK for
+   x86/64: `netgrip-0.92.4-r1.apk`, 7.5 MB, 17 MB installed. Installed in a
+   25.12.7 virtual machine, where it kept the settings and the panel answered.
 
    Re-run it rather than trusting this: the numbers move with every release.
 
