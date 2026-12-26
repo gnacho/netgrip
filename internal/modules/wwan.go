@@ -690,7 +690,10 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		section = pppSection
 		control = req.Serial
 		if !probe.PPP {
-			return &probe, false, fmt.Errorf("comgt is not installed (install comgt and kmod-usb-serial)")
+			// kmod-usb-serial alone creates no /dev/ttyUSB* for a modem: the
+			// driver that does is option, which pulls usb-serial-wwan and
+			// usb-serial behind it (#1565).
+			return &probe, false, fmt.Errorf("comgt is not installed (install comgt and kmod-usb-serial-option)")
 		}
 		// Only a serial port the probe found (#1484): the value becomes the
 		// PPP device and receives AT commands as root, so any other path

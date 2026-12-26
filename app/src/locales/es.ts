@@ -357,7 +357,7 @@ export default {
     serialNone: "No hay dispositivos serie conectados (/dev/ttyUSB*, /dev/ttyACM*).",
     serialNeedsComgt: "Para un módem serie hace falta comgt instalado (Servicios).",
     noneTitle: "Ningún interfaz USB",
-    noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, el módulo del kernel para ese dispositivo no está instalado: los de telefonía están en Servicios.",
+    noneBody: "Enchufa el móvil o el adaptador y recarga. Si no aparece, falta el módulo del kernel de ese dispositivo: se instala en Sistema → Software, en «WAN por USB» para móviles y adaptadores, o en «Módems USB» para los 4G/5G.",
   },
   vpnout: {
     title: "VPN de salida",
@@ -3887,6 +3887,14 @@ export default {
       usbstorage: {
         title: "Almacenamiento USB",
         desc: "Discos y memorias USB: FAT32, exFAT y ext4.",
+      },
+      usbwan: {
+        title: "WAN por USB",
+        desc: "Internet desde un móvil compartiendo datos o un adaptador USB Ethernet.",
+      },
+      usbmodem: {
+        title: "Módems USB (4G/5G)",
+        desc: "Los tres protocolos de módem con sus drivers: qmi, mbim y serie.",
       },
       netifyd: {
         title: "Análisis de tráfico",
