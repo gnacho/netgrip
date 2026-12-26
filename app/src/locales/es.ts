@@ -2178,7 +2178,10 @@ export default {
     tplCustomDesc: "Tú pones el puerto y el protocolo",
   },
   ts: {
-    cloudWarn: "Tailscale, un servicio de terceros que puede cambiar las condiciones o monitorizar tu actividad. Si prefieres no depender de terceros, usa WireGuard.",
+    cloudWarn: "Tailscale, un servicio de terceros que puede cambiar las condiciones o monitorizar tu actividad. Si prefieres no depender de terceros, usa tu propio servidor Headscale o WireGuard.",
+    recommendChip: "Recomendado: Headscale",
+    recommendBody: "Monta tu propio servidor Headscale y este mismo Tailscale se conecta a él, sin cuenta ni nube de terceros.",
+    recommendLink: "Cómo montarlo en un VPS",
     connected: "Conectado",
     off: "Apagado",
     ip: "IP Tailscale",

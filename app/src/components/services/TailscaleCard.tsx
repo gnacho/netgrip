@@ -11,6 +11,8 @@ import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
 import { CopyButton, Reveal } from "./shared";
 
+const HEADSCALE_GUIDE = "https://github.com/gnacho/netgrip/blob/main/docs/headscale";
+
 /**
  * Tailscale — "Tu red privada entre casas y móviles" (services.md §4).
  * Estado traducido; si hay auth_url, banner con CTA para vincular el router.
@@ -20,7 +22,8 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
   onChange: (p: TSProbe) => void;
   index?: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const guide = `${HEADSCALE_GUIDE}${i18n.language?.startsWith("en") ? "" : ".es"}.md`;
   const { phase, detail, busy, run, clear } = useActionCycle();
   const [doneMsg, setDoneMsg] = useState<string>();
 
@@ -54,6 +57,22 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
       <Banner tone="warn">
         {t("ts.cloudWarn")}
       </Banner>
+
+      {/* Headscale = el mismo cliente contra un servidor propio (#1549). */}
+      <div className="mt-3 mb-2 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+        <Pill tone="accent">{t("ts.recommendChip")}</Pill>
+        <p className="flex-1 min-w-0 text-small text-muted">
+          {t("ts.recommendBody")}{" "}
+          <a
+            href={guide}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent hover:text-accent-hover underline ring-focus"
+          >
+            {t("ts.recommendLink")}
+          </a>
+        </p>
+      </div>
 
       {!probe ? (
         <SkeletonRows rows={3} />
