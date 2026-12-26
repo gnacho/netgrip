@@ -23,7 +23,15 @@ type TSProbe struct {
 	IPs       []string `json:"ips"`
 	// LoginServer is the control server of the user, empty for the cloud.
 	LoginServer string `json:"login_server,omitempty"`
+	// LANAccess: tailscale0 is in the lan firewall zone, so the tailnet
+	// reaches this router and, once the route is approved, its LAN.
+	LANAccess bool `json:"lan_access"`
 }
+
+const (
+	tsIface  = "tailscale"
+	tsDevice = "tailscale0"
+)
 
 type tsStatus struct {
 	BackendState string `json:"BackendState"`
@@ -65,6 +73,7 @@ func ProbeTailscale() *TSProbe {
 	p.State = st.BackendState
 	prefs := readTSPrefs()
 	p.LoginServer = prefs.server()
+	p.LANAccess = tsInLanZone()
 	p.AuthURL = st.AuthURL
 	if st.Self.TailscaleIPs != nil {
 		p.IPs = st.Self.TailscaleIPs
@@ -196,10 +205,105 @@ func checkTSServer(server, key string) (string, error) {
 	return server, nil
 }
 
+// tsInLanZone reports whether the tailscale interface exists and belongs to
+// the lan firewall zone.
+func tsInLanZone() bool {
+	if uciGet("network."+tsIface+".device") != tsDevice {
+		return false
+	}
+	zone := wgLanZoneSection()
+	return zone != "" && tsZoneHas(uciGet("firewall."+zone+".network"))
+}
+
+func tsZoneHas(networks string) bool {
+	for _, n := range strings.Fields(networks) {
+		if n == tsIface {
+			return true
+		}
+	}
+	return false
+}
+
+// tsLanOps puts tailscale0 in the lan zone, the trust WireGuard peers get.
+// Without a zone fw4 rejects everything that arrives on tailscale0: the
+// tailnet reached neither the router nor the advertised LAN (verified on
+// OpenWrt 25.12.5 with tailscale 1.106, refused until it had a zone).
+func tsLanOps(haveIface bool, lanZone, zoneNetworks string) []executor.Op {
+	var ops []executor.Op
+	if !haveIface {
+		ops = append(ops,
+			executor.Op{Kind: "uci_set", Args: []string{"network." + tsIface, "interface"}},
+			executor.Op{Kind: "uci_set", Args: []string{"network." + tsIface + ".proto", "none"}},
+			executor.Op{Kind: "uci_set", Args: []string{"network." + tsIface + ".device", tsDevice}},
+			executor.Op{Kind: "uci_commit", Args: []string{"network"}},
+		)
+	}
+	if lanZone != "" && !tsZoneHas(zoneNetworks) {
+		ops = append(ops,
+			executor.Op{Kind: "uci_add_list", Args: []string{"firewall." + lanZone + ".network", tsIface}},
+			executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
+		)
+	}
+	return ops
+}
+
+// tsOpenLan applies tsLanOps and reloads what they touched.
+func tsOpenLan() error {
+	zone := wgLanZoneSection()
+	haveIface := uciGet("network."+tsIface+".device") == tsDevice
+	ops := tsLanOps(haveIface, zone, uciGet("firewall."+zone+".network"))
+	if len(ops) == 0 {
+		return nil
+	}
+	ops = append(ops, executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+	if executor.ServiceEnabled("firewall") {
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+	}
+	if err := executor.Apply(ops, nil); err != nil {
+		return err
+	}
+	if !haveIface {
+		// netifd flushes the addresses of tailscale0 the first time it
+		// claims the device; a restart of tailscaled puts them back
+		// (verified on 25.12.5: the 100.x address was gone until then).
+		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"tailscale", "restart"}})
+		for range 10 {
+			if st := tsStatusNow(); st != nil && st.BackendState != "NoState" {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	return nil
+}
+
+// tsWithRoute adds cidr to the --advertise-routes of a login, next to the
+// routes the router already announced.
+func tsWithRoute(args []string, cidr string) []string {
+	if cidr == "" {
+		return args
+	}
+	const flag = "--advertise-routes="
+	for i, a := range args {
+		if routes, ok := strings.CutPrefix(a, flag); ok {
+			for _, r := range strings.Split(routes, ",") {
+				if r == cidr {
+					return args
+				}
+			}
+			out := append([]string(nil), args...)
+			out[i] = a + "," + cidr
+			return out
+		}
+	}
+	return append(append([]string(nil), args...), flag+cidr)
+}
+
 // SetTailscaleServer joins the network of a control server. With a key it
 // joins at once, without one the probe carries the URL to approve the router.
-// If it fails, the connection there was before comes back.
-func SetTailscaleServer(server, key string) (*TSProbe, bool, error) {
+// With lan, the tailnet may reach the router and its LAN, which is announced
+// as a route. If it fails, the connection there was before comes back.
+func SetTailscaleServer(server, key string, lan bool) (*TSProbe, bool, error) {
 	key = strings.TrimSpace(key)
 	server, err := checkTSServer(server, key)
 	if err != nil {
@@ -212,6 +316,11 @@ func SetTailscaleServer(server, key string) (*TSProbe, bool, error) {
 	}
 	if err := startTailscaled(); err != nil {
 		return ProbeTailscale(), true, err
+	}
+	if lan {
+		if err := tsOpenLan(); err != nil {
+			return ProbeTailscale(), true, err
+		}
 	}
 	before := ""
 	if st := tsStatusNow(); st != nil && st.BackendState == "Running" {
@@ -234,6 +343,9 @@ func SetTailscaleServer(server, key string) (*TSProbe, bool, error) {
 		}
 		// In a file, because the arguments of a process are public.
 		args = append(tsLoginArgs(server, "20s", now), "--auth-key=file:"+file.Name())
+	}
+	if lan {
+		args = tsWithRoute(args, lanCIDR())
 	}
 	out, err := deadlineCombined(deadlineAction, "tailscale", args...)
 	if err == nil {
