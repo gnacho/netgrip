@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -123,5 +124,97 @@ func TestOptionalPkgAvailableNeedsEveryPackage(t *testing.T) {
 	}
 	if !optionalPkgAvailable(entry, map[string]bool{"kmod-usb-storage": true, "block-mount": true}) {
 		t.Fatal("entry with every package available must be available")
+	}
+}
+
+func TestOptionalCatalogCoversUSBWan(t *testing.T) {
+	// The USB WAN page (#1102) needs a driver before any interface exists,
+	// and the feed tab refuses every kmod- name, so the catalog is the only
+	// way in (#1565).
+	want := map[string][]string{
+		"usbwan":   {"kmod-usb-net-rndis", "kmod-usb-net-cdc-ether"},
+		"usbmodem": {"uqmi", "umbim", "comgt", "kmod-usb-net-qmi-wwan", "kmod-usb-net-cdc-mbim", "kmod-usb-serial-option"},
+	}
+	for id, pkgs := range want {
+		var entry *OptionalPkg
+		for i := range optionalCatalog {
+			if optionalCatalog[i].ID == id {
+				entry = &optionalCatalog[i]
+				break
+			}
+		}
+		if entry == nil {
+			t.Fatalf("catalog has no %q entry", id)
+		}
+		have := map[string]bool{}
+		for _, p := range entry.Packages {
+			have[p] = true
+		}
+		for _, p := range pkgs {
+			if !have[p] {
+				t.Errorf("%s: missing package %q", id, p)
+			}
+		}
+	}
+}
+
+// Los paquetes del catalogo que empiezan por kmod- son justo los que la
+// pestaña de paquetes del feed rechaza: si alguien "arregla" el hueco
+// quitando el prefijo de la lista de denegacion, abriria tambien el borrado,
+// y quitar kmod-nft-core desde ahi tira el cortafuegos.
+func TestCatalogKmodsAreTheOnesTheFeedTabRefuses(t *testing.T) {
+	kmods := 0
+	for _, e := range optionalCatalog {
+		for _, p := range e.Packages {
+			if !strings.HasPrefix(p, "kmod-") {
+				continue
+			}
+			kmods++
+			if !pkgDenied(p) {
+				t.Errorf("%s: %q ya no lo rechaza la pestaña del feed, el catalogo deja de ser la unica via", e.ID, p)
+			}
+		}
+	}
+	if kmods < 5 {
+		t.Fatalf("solo %d kmods en el catalogo: la prueba dejo de medir nada", kmods)
+	}
+}
+
+// Los modulos base compartidos no se listan: el borrado de una entrada hace
+// pkg_del de TODOS sus paquetes, y kmod-usb-net lo usan los demas drivers de
+// red por USB (kmod-usb-serial, igual con los serie).
+func TestCatalogLeavesSharedUSBBaseModulesOut(t *testing.T) {
+	shared := map[string]bool{"kmod-usb-net": true, "kmod-usb-serial": true, "kmod-usb-serial-wwan": true, "kmod-usb-core": true}
+	for _, e := range optionalCatalog {
+		for _, p := range e.Packages {
+			if shared[p] {
+				t.Errorf("%s: lista el modulo base compartido %q, que el borrado arrastraria", e.ID, p)
+			}
+		}
+	}
+}
+
+// Cada driver que el backend pide por su nombre en un mensaje de error tiene
+// que estar en el catalogo: si no, el mensaje manda a instalar algo que desde
+// el panel no se puede instalar, que era exactamente el defecto de #1565.
+func TestEveryDriverTheWwanErrorsAskForIsInTheCatalog(t *testing.T) {
+	src, err := os.ReadFile("wwan.go")
+	if err != nil {
+		t.Fatalf("no se pudo leer wwan.go: %v", err)
+	}
+	asked := regexp.MustCompile(`\(install [a-z0-9+_.-]+ and (kmod-[a-z0-9+_.-]+)\)`).FindAllStringSubmatch(string(src), -1)
+	if len(asked) < 3 {
+		t.Fatalf("solo %d mensajes casados: la prueba dejo de medir nada", len(asked))
+	}
+	have := map[string]bool{}
+	for _, e := range optionalCatalog {
+		for _, p := range e.Packages {
+			have[p] = true
+		}
+	}
+	for _, m := range asked {
+		if !have[m[1]] {
+			t.Errorf("wwan.go manda instalar %q y el catalogo no lo ofrece", m[1])
+		}
 	}
 }

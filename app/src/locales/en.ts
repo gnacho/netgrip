@@ -357,7 +357,7 @@ export default {
     serialNone: "No serial devices plugged in (/dev/ttyUSB*, /dev/ttyACM*).",
     serialNeedsComgt: "A serial modem needs comgt installed (Services).",
     noneTitle: "No USB interface",
-    noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: the telephony ones are in Services.",
+    noneBody: "Plug the phone or the adapter and reload. If it does not appear, the kernel module for that device is missing: install it from System → Software, under \"USB WAN\" for phones and adapters, or \"USB modems\" for 4G/5G ones.",
   },
   vpnout: {
     title: "Outgoing VPN",
@@ -3889,6 +3889,14 @@ export default {
       usbstorage: {
         title: "USB storage",
         desc: "USB disks and sticks: FAT32, exFAT and ext4.",
+      },
+      usbwan: {
+        title: "USB WAN",
+        desc: "Internet from a phone sharing its data or a USB Ethernet adapter.",
+      },
+      usbmodem: {
+        title: "USB modems (4G/5G)",
+        desc: "The three modem protocols with their drivers: qmi, mbim and serial.",
       },
       netifyd: {
         title: "Traffic analysis",
