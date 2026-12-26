@@ -87,34 +87,42 @@ func remoteBlocked(method, p string) bool {
 func (s *Server) remoteHandler() http.Handler {
 	guesses := newLoginThrottle()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The session cookie belongs to the panel at home, and the
-		// forwarding headers are whatever the sender wrote.
-		for _, h := range []string{"Cookie", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"} {
-			r.Header.Del(h)
-		}
-		addr := clientAddr(r)
-		if wait := guesses.retryAfter(addr); wait > 0 {
-			writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
-			return
-		}
-		plain, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if _, ok := auth.LookupToken(strings.TrimSpace(plain)); !bearer || !ok {
-			if bearer {
-				if wait := guesses.failed(addr); wait > 0 {
-					log.Printf("remote access: unknown token from %s, throttled for %s", addr, wait)
-				}
-			}
-			writeError(w, http.StatusUnauthorized, "a paired device is required")
-			return
-		}
-		guesses.succeeded(addr)
-		p := r.URL.Path
-		if !strings.HasPrefix(p, "/api/") || p != path.Clean(p) || remoteBlocked(r.Method, p) {
-			writeError(w, http.StatusForbidden, "not available from outside: connect at home to do this")
-			return
-		}
-		s.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteKey{}, true)))
+		s.serveRemote(w, r, guesses)
 	})
+}
+
+// serveRemote applies the rules of the remote door and hands what passes to
+// the panel marked as remote. The relayed route (#1557) uses it too, so a
+// request that a fleet manager forwards from the Internet meets on the member
+// exactly what it would meet on the member's own door.
+func (s *Server) serveRemote(w http.ResponseWriter, r *http.Request, guesses *loginThrottle) {
+	// The session cookie belongs to the panel at home, and the
+	// forwarding headers are whatever the sender wrote.
+	for _, h := range []string{"Cookie", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"} {
+		r.Header.Del(h)
+	}
+	addr := clientAddr(r)
+	if wait := guesses.retryAfter(addr); wait > 0 {
+		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
+	plain, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if _, ok := auth.LookupToken(strings.TrimSpace(plain)); !bearer || !ok {
+		if bearer {
+			if wait := guesses.failed(addr); wait > 0 {
+				log.Printf("remote access: unknown token from %s, throttled for %s", addr, wait)
+			}
+		}
+		writeError(w, http.StatusUnauthorized, "a paired device is required")
+		return
+	}
+	guesses.succeeded(addr)
+	p := r.URL.Path
+	if !strings.HasPrefix(p, "/api/") || p != path.Clean(p) || remoteBlocked(r.Method, p) {
+		writeError(w, http.StatusForbidden, "not available from outside: connect at home to do this")
+		return
+	}
+	s.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteKey{}, true)))
 }
 
 type remoteKey struct{}
