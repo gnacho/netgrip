@@ -11,7 +11,8 @@ import {
 } from "../ui";
 import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
-import { CopyButton, downloadText, qrMatrixSvg, Reveal, shortKey } from "./shared";
+import { CopyButton, downloadText, Reveal, shortKey } from "./shared";
+import { qrMatrix } from "../../lib/qrMatrix";
 
 /**
  * WireGuard — "Entra en tu casa desde fuera" (services.md §2). Card héroe a
@@ -627,7 +628,7 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
 function QrConfigModal({ config, onClose }: { config: string | undefined; onClose: () => void }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const svg = qrMatrixSvg(config);
+  const qr = qrMatrix(config);
   const [copied, setCopied] = useState(false);
   const copyConfig = async () => {
     if (!config) return;
@@ -649,10 +650,10 @@ function QrConfigModal({ config, onClose }: { config: string | undefined; onClos
   return (
     <Modal open={!!config} onClose={onClose} title={t("wg.qrModalTitle")}>
       <div className="flex flex-col items-center gap-3 py-2">
-        {svg && (
-          <span className="block bg-white" style={{ width: 300, height: 300 }}
+        {qr && (
+          <span className="block max-w-full bg-white" style={{ width: qr.side }}
             role="img" aria-label={t("wg.qrModalTitle")}
-            dangerouslySetInnerHTML={{ __html: svg }} />
+            dangerouslySetInnerHTML={{ __html: qr.svg }} />
         )}
         <p className="text-small text-muted text-center">{t("wg.qrHint")}</p>
         {config && (
