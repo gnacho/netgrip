@@ -2741,7 +2741,7 @@ export default {
   remoteTunnel: {
     title: "The app away from home",
     intro: "Your router connects to an FRP server of yours, and paired phones reach it through that server. Nothing is opened in your router, and it works without a public address.",
-    missing: "It needs the frpc package: 6 MB to download, and about 17 MB of memory while it is on.",
+    missing: "It needs an FRP client. It installs xfrpc, under 1 MB, if your firmware has version 5.09 or later. Otherwise frpc: 6 MB to download, and about 17 MB of memory while it is on.",
     install: "Install",
     server: "FRP server",
     port: "Server port",

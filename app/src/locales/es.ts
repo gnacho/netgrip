@@ -2739,7 +2739,7 @@ export default {
   remoteTunnel: {
     title: "La app fuera de casa",
     intro: "Tu router se conecta a un servidor FRP tuyo, y los móviles emparejados llegan a él por ahí. No se abre nada en el router, y funciona sin dirección pública.",
-    missing: "Necesita el paquete frpc: 6 MB de descarga y unos 17 MB de memoria mientras está encendido.",
+    missing: "Necesita un cliente FRP. Se instala xfrpc, de menos de 1 MB, si tu firmware trae la versión 5.09 o una posterior. Si no, frpc: 6 MB de descarga y unos 17 MB de memoria mientras está encendido.",
     install: "Instalar",
     server: "Servidor FRP",
     port: "Puerto del servidor",
