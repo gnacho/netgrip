@@ -1,3 +1,4 @@
+import { noteServerDate } from "./lib/routerClock";
 import { selfUpdatePath } from "./lib/selfUpdatePath";
 import type { PublicIP, WANConfig } from "./types";
 
@@ -74,6 +75,7 @@ export function disableDemo() {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
+  noteServerDate(res.headers.get("Date"));
   if (res.status === 401) {
     // Sesión muerta en caliente (p.ej. el router reinició tras un
     // sysupgrade y las sesiones viven en memoria): avisar para volver al

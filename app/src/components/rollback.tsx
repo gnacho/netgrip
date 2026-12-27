@@ -3,6 +3,7 @@ import { Clock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { routerNow, secondsLeft } from "../lib/routerClock";
 import { Button, IconTile, Modal, Pill } from "./ui";
 
 export interface PendingConfirm {
@@ -97,7 +98,7 @@ async function refresh(force = false) {
     const panel = access?.panel;
     if (panel?.pending_from && panel.pending_until) {
       const expires = Math.floor(Date.parse(panel.pending_until) / 1000);
-      if (!Number.isNaN(expires) && expires > Date.now() / 1000) {
+      if (!Number.isNaN(expires) && expires > routerNow()) {
         // We are already on the new address: the page only exists here after
         // the restart, so the current origin is the place to point at. The
         // real pending id is carried so keep/revert confirm exactly this
@@ -172,13 +173,15 @@ function usePolledWindow(): { pending: PendingConfirm | null; seconds: number } 
 
   useEffect(() => {
     if (!snapshot) { setSeconds(0); return; }
-    const tick = () => {
-      const left = Math.max(0, Math.ceil(snapshot.expires - Date.now() / 1000));
-      setSeconds(left);
-      if (left <= 0) void refresh();
-    };
+    const tick = () => setSeconds(secondsLeft(snapshot.expires));
     tick();
-    const timer = window.setInterval(tick, 1000);
+    // Only the interval asks again once the time is up. Every answer publishes
+    // a new snapshot and runs this effect, so asking from here as well would
+    // loop as fast as the router answers (#1606).
+    const timer = window.setInterval(() => {
+      tick();
+      if (snapshot.expires <= routerNow()) void refresh();
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [snapshot]);
 
