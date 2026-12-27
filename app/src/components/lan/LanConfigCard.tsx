@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { Globe, Network, Pencil } from "lucide-react";
 import { api } from "../../api";
 import { useUnsavedWhen } from "../../lib/unsaved";
@@ -13,6 +12,7 @@ import {
 } from "../ui";
 import { useActionCycle } from "../wifi/action";
 import { maskPrefix } from "../../lib/lanMask";
+import { LEASES, fmtLease } from "../../lib/dhcpLease";
 
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -24,21 +24,6 @@ export function isValidIp(s: string): boolean {
 const MASKS: Record<string, string> = { "24": "255.255.255.0", "16": "255.255.0.0" };
 
 
-
-/** Segundos de concesión DHCP (lease_time viene en segundos, estilo dnsmasq). */
-const LEASES = [
-  { value: "3600", labelKey: "lan.lease1h" },
-  { value: "43200", labelKey: "lan.lease12h" },
-  { value: "86400", labelKey: "lan.lease24h" },
-  { value: "604800", labelKey: "lan.lease7d" },
-];
-
-function fmtLease(t: TFunction, secs: number): string {
-  const hit = LEASES.find((l) => l.value === String(secs));
-  if (hit) return t(hit.labelKey);
-  const h = Math.round(secs / 3600);
-  return `${h} h`;
-}
 
 /** Card "Las direcciones de tu casa" (lan.md §2): héroe IP + LAN + DHCP en un solo guardado. */
 /** URL del panel en la IP nueva, con el esquema y el puerto actuales. */
