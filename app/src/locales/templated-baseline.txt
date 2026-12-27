@@ -335,7 +335,6 @@ help.wifiMain.title
 help.wifiRadar.body
 help.wifiRadar.title
 help.wifiSchedule.body
-help.wifiSchedule.title
 help.wwan.body
 help.wwan.title
 
