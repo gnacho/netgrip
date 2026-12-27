@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Clock, Globe, Home, Pencil, Plus, Router, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../../api";
+import { oneRowPerBlock } from "../../lib/firewallBlocks";
 import type { FirewallProbe, FWRule, FirewallRuleAdd, FWZone } from "../../types";
 import {
   ActionBanner, Banner, Button, Card, ConfirmDialog, EmptyState, Field, Modal,
@@ -189,8 +190,9 @@ export function TrafficRulesCard() {
 
   useEffect(() => { api.firewall().then(setProbe).catch(() => {}); }, []);
 
-  const managed = probe?.rules.filter((r) => r.managed) ?? [];
-  const otherRules = probe?.rules.filter((r) => !r.managed) ?? [];
+  const rules = oneRowPerBlock(probe?.rules ?? []);
+  const managed = rules.filter((r) => r.managed);
+  const otherRules = rules.filter((r) => !r.managed);
   const [sort, setSort] = useState<FwSort>({ key: "name", dir: 1 });
 
   const toggleSort = (key: FwSortKey) => {

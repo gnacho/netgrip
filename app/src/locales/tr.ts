@@ -2203,6 +2203,7 @@ export default {
     invalidPort: "Geçersiz port: 1 ile 65535 arası bir sayı.",
     invalidIp: "Geçerli bir adrese benzemiyor: noktalarla ayrılmış, 0 ile 255 arası 4 sayı.",
     duplicate: "Bu port zaten başka bir cihaz için açık.",
+    duplicateHost: "Bu port zaten bu cihaza gidiyor. O kuralı düzenleyip TCP + UDP seçin.",
     open: "Portu aç",
     tplNas: "NAS (güvenli web)",
     tplNasDesc: "HTTPS üzerinden NAS web arayüzünüz",

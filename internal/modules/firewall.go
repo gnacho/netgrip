@@ -811,6 +811,22 @@ func planFWRuleDelete(rules []FWRule, section string) error {
 	return fmt.Errorf("rule not found")
 }
 
+// fwRuleDeleteSections are the sections that go with a rule. The block of a
+// wired client is two rules, and leaving one behind keeps it half blocked.
+func fwRuleDeleteSections(rules []FWRule, section string) []string {
+	base := strings.TrimSuffix(section, wiredForwardSuffix)
+	if !strings.HasPrefix(base, "netgrip_block_") && !strings.HasPrefix(base, "netgrip_parental_") {
+		return []string{section}
+	}
+	var sections []string
+	for _, r := range rules {
+		if r.Section == base || r.Section == base+wiredForwardSuffix {
+			sections = append(sections, r.Section)
+		}
+	}
+	return sections
+}
+
 // DeleteFirewallRule deletes a listed traffic rule by section: NetGrip's own
 // and the ones created elsewhere. The bootstrap allowances (DHCP renew, IGMP,
 // IPsec, the ICMPv6 baseline) are refused by planFWRuleDelete.
@@ -831,11 +847,15 @@ func DeleteFirewallRule(section string) (*FirewallProbe, bool, error) {
 		_ = executor.Restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
-	ops := []executor.Op{
-		{Kind: "uci_delete", Args: []string{"firewall." + section}},
-		{Kind: "uci_commit", Args: []string{"firewall"}},
-		{Kind: "initd", Args: []string{"firewall", "reload"}},
+	sections := fwRuleDeleteSections(before, section)
+	var ops []executor.Op
+	for _, s := range sections {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"firewall." + s}})
 	}
+	ops = append(ops,
+		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
+		executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
+	)
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()
 		return ProbeFirewall(), true, err
@@ -846,7 +866,7 @@ func DeleteFirewallRule(section string) (*FirewallProbe, bool, error) {
 	// Anonymous sections (@rule[4]) are renumbered when one goes away, so the
 	// section name alone proves nothing: the count does.
 	InvalidateKey("ucishow|firewall")
-	if after := len(ProbeFirewall().Rules); after != len(before)-1 {
+	if after := len(ProbeFirewall().Rules); after != len(before)-len(sections) {
 		rollback()
 		return ProbeFirewall(), true, fmt.Errorf("rule still present after delete, rolled back")
 	}

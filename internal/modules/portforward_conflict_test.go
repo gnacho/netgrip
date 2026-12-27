@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -335,5 +336,71 @@ func TestFwdAddOpsAreTheBatchANewForwardAlwaysWrote(t *testing.T) {
 	want[7] = executor.Op{Kind: "uci_set", Args: []string{"firewall.netgrip_fwd_8080_192_168_1_10.proto", "tcp udp"}}
 	if !reflect.DeepEqual(both, want) {
 		t.Fatalf("tcp+udp is written as \"tcp udp\":\ngot:\n%s\nwant:\n%s", opsString(both), opsString(want))
+	}
+}
+
+// The checks before a write leave the firewall config cached for two seconds,
+// and the check after it has to see the new one (#1675).
+func TestFreshFwdSeesAWriteRightAfterARead(t *testing.T) {
+	fakeFwdRouter(t)
+	if n := len(ProbeFwd().Rules); n != 0 {
+		t.Fatalf("%d rules before the write", n)
+	}
+	written := uciExec
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		rule := fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "tcp")
+		if args[0] == "show" {
+			return []byte(fwdTestZones + rule), nil
+		}
+		for _, line := range strings.Split(rule, "\n") {
+			if key, value, ok := strings.Cut(line, "="); ok && key == args[len(args)-1] {
+				return []byte(strings.Trim(value, "'") + "\n"), nil
+			}
+		}
+		return written(args...)
+	})
+	if rules := freshFwd().Rules; len(rules) != 1 || rules[0].Section != fwdSecA {
+		t.Errorf("rules after the write: %+v", rules)
+	}
+}
+
+func TestFwRuleDeleteSections(t *testing.T) {
+	var rules []FWRule
+	for _, s := range []string{"netgrip_block_aa", "netgrip_block_aa_fwd", "netgrip_block_bb", "netgrip_parental_aa", "netgrip_parental_aa_fwd", "mine", "mine_fwd"} {
+		rules = append(rules, FWRule{Section: s})
+	}
+	for section, want := range map[string][]string{
+		"netgrip_block_aa":        {"netgrip_block_aa", "netgrip_block_aa_fwd"},
+		"netgrip_block_aa_fwd":    {"netgrip_block_aa", "netgrip_block_aa_fwd"},
+		"netgrip_block_bb":        {"netgrip_block_bb"},
+		"netgrip_parental_aa_fwd": {"netgrip_parental_aa", "netgrip_parental_aa_fwd"},
+		"mine":                    {"mine"},
+		"mine_fwd":                {"mine_fwd"},
+	} {
+		if got := fwRuleDeleteSections(rules, section); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s removes %v, want %v", section, got, want)
+		}
+	}
+}
+
+// Without the router's clock, what depends on a time window is not decided on
+// the process clock, which runs in UTC.
+func TestParentalActiveNowWithoutAClock(t *testing.T) {
+	dir := t.TempDir()
+	clock := &testClock{now: time.Date(2027, 8, 2, 22, 0, 0, 0, time.UTC)}
+	SetClientsSeamsForTest(t, ClientsSeams{RouterClock: clock.read, ParentalPath: filepath.Join(dir, "parental.json")})
+	days := []int{0, 1, 2, 3, 4, 5, 6}
+	if err := saveParentalRules(map[string]ParentalRule{
+		"aa:bb:cc:dd:ee:01": {MAC: "aa:bb:cc:dd:ee:01", Enabled: true, Days: days, Start: "21:00", End: "23:00"},
+		"aa:bb:cc:dd:ee:02": {MAC: "aa:bb:cc:dd:ee:02", Paused: true, Days: days, Start: "21:00", End: "23:00"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ok := range []bool{true, false} {
+		clock.ok = ok
+		active, _ := parentalActiveNow()
+		if active["aa:bb:cc:dd:ee:01"] != ok || !active["aa:bb:cc:dd:ee:02"] {
+			t.Errorf("clock ok=%v: active %v", ok, active)
+		}
 	}
 }

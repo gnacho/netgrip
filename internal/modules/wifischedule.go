@@ -258,7 +258,12 @@ func SetWifiSchedule(req WifiSchedule) ([]WifiScheduleState, bool, error) {
 		return ProbeWifiSchedule(), true, err
 	}
 
-	now, _ := routerLocalNow()
+	now, ok := routerLocalNow()
+	if !ok && req.Enabled && !req.Paused {
+		// The window cannot be placed without the router's clock. The
+		// schedule is saved and the ticker applies it when the clock is back.
+		return ProbeWifiSchedule(), false, nil
+	}
 	rolledBack := reconcileWifiSchedule(req.Section, wifiScheduleOffAt(now, req))
 	return ProbeWifiSchedule(), rolledBack, nil
 }

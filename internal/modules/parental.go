@@ -246,8 +246,11 @@ func SetParentalRule(req ParentalRule) (ParentalProbe, error) {
 	if err := saveParentalRules(rules); err != nil {
 		return ProbeParental(), err
 	}
-	now, _ := routerLocalNow()
-	reconcileParental(req.MAC, parentalBlocksAt(now, req))
+	// Without the router's clock only a rule with a window cannot be decided,
+	// and that one is enforced by nft from the next tick.
+	if now, ok := routerLocalNow(); ok || !parentalIsScheduled(req) {
+		reconcileParental(req.MAC, parentalBlocksAt(now, req))
+	}
 	return ProbeParental(), nil
 }
 
@@ -272,11 +275,14 @@ func RemoveParentalRule(mac string) (ParentalProbe, error) {
 // parentalActiveNow computes, for each rule, whether it blocks right now and
 // the "next block today" hint. Reads fresh state so manual edits take effect.
 func parentalActiveNow() (active map[string]bool, next map[string]string) {
-	now, _ := routerLocalNow()
+	now, clockOK := routerLocalNow()
 	active = map[string]bool{}
 	next = map[string]string{}
 	for mac, r := range loadParentalRules() {
 		mac = strings.ToLower(mac)
+		if !clockOK && parentalIsScheduled(r) {
+			continue
+		}
 		if parentalBlocksAt(now, r) {
 			active[mac] = true
 		} else if s := parentalNextToday(now, r); s != "" {
