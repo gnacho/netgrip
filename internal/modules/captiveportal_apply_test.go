@@ -1,0 +1,238 @@
+package modules
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
+)
+
+const (
+	cpOldUCI  = "config nodogsplash 'netgrip'\n\toption message 'old'\n"
+	cpOldPage = "<p>old page</p>"
+	cpOldCode = "old-code\n"
+)
+
+// fakePortal stands in for the router side of the captive portal: the
+// committed UCI config, the service and the files. ops records what reached
+// the executor, and failAt is the op that fails.
+type fakePortal struct {
+	uci       string
+	running   bool
+	installed bool
+	ops       []executor.Op
+	failAt    string
+	stuck     bool // the init script answers but the service does not change
+}
+
+func (f *fakePortal) run(op executor.Op) error {
+	if err := executor.Validate(op); err != nil {
+		return err
+	}
+	f.ops = append(f.ops, op)
+	switch op.Kind {
+	case "uci_commit":
+		f.uci = "changed"
+	case "initd":
+		if f.stuck {
+			f.stuck = false
+			return nil
+		}
+		switch op.Args[1] {
+		case "start", "restart":
+			f.running = true
+		case "stop":
+			f.running = false
+		}
+	}
+	return nil
+}
+
+// apply keeps the contract of executor.Apply: the whole batch is validated
+// before the first op runs.
+func (f *fakePortal) apply(ops, _ []executor.Op) error {
+	for _, op := range ops {
+		if err := executor.Validate(op); err != nil {
+			return err
+		}
+	}
+	for _, op := range ops {
+		if f.failAt != "" && strings.Join(append([]string{op.Kind}, op.Args...), " ") == f.failAt {
+			return errors.New("simulated failure")
+		}
+		if err := f.run(op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func newFakePortal(t *testing.T, running bool) *fakePortal {
+	t.Helper()
+	f := &fakePortal{uci: cpOldUCI, running: running, installed: true}
+
+	SetUciExecForTest(t, func(...string) ([]byte, error) { return nil, nil })
+	t.Setenv("PATH", t.TempDir()) // no real uci or sh behind nodogsplashSections
+
+	oldOps, oldRun := execOps, execRun
+	oldProbe, oldSnapshot, oldRestore, oldRunning := cpProbe, cpSnapshot, cpRestore, cpRunning
+	oldPoll := cpHealthPoll
+	oldRoot, oldScript, oldCode := cpWebRoot, cpAuthScript, cpCodePath
+	t.Cleanup(func() {
+		execOps, execRun = oldOps, oldRun
+		cpProbe, cpSnapshot, cpRestore, cpRunning = oldProbe, oldSnapshot, oldRestore, oldRunning
+		cpWebRoot, cpAuthScript, cpCodePath = oldRoot, oldScript, oldCode
+		cpHealthPoll = oldPoll
+	})
+	execOps, execRun = f.apply, f.run
+	cpProbe = func() *CaptivePortalProbe {
+		return &CaptivePortalProbe{
+			Applicable: true, Installed: f.installed, Active: true,
+			Running: f.running, Interface: "br-guest",
+		}
+	}
+	cpSnapshot = func(string) (string, bool) { return f.uci, true }
+	cpRestore = func(_, content string) error { f.uci = content; return nil }
+	cpRunning = func() bool { return f.running }
+	cpHealthPoll = 0
+
+	dir := t.TempDir()
+	cpWebRoot = filepath.Join(dir, "htdocs")
+	cpAuthScript = filepath.Join(dir, "nds_auth.sh")
+	cpCodePath = filepath.Join(dir, "nds_code")
+	if err := os.MkdirAll(cpWebRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cpWebRoot, "splash.html"), []byte(cpOldPage), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cpCodePath, []byte(cpOldCode), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// assertUntouched checks that config, files and service are what they were
+// before the save.
+func (f *fakePortal) assertUntouched(t *testing.T, running bool) {
+	t.Helper()
+	if f.uci != cpOldUCI {
+		t.Errorf("UCI config = %q, want the previous one", f.uci)
+	}
+	for path, want := range map[string]string{
+		filepath.Join(cpWebRoot, "splash.html"): cpOldPage,
+		cpCodePath:                              cpOldCode,
+	} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Errorf("%s was not put back: %d bytes (%v), want %q", filepath.Base(path), len(got), err, want)
+		}
+	}
+	if f.running != running {
+		t.Errorf("service running = %v, want %v", f.running, running)
+	}
+}
+
+// The message is a textarea, so a line break is an obvious thing to type, and
+// the executor refuses it in a UCI value. The refusal used to come after the
+// page was written, and its rollback stopped a portal that was running.
+func TestSetCaptivePortalRejectsBeforeTouchingAnything(t *testing.T) {
+	for name, message := range map[string]string{
+		"line break": "Hello\nEnjoy the network",
+		"semicolon":  "Hello; enjoy the network",
+	} {
+		for _, installed := range []bool{true, false} {
+			f := newFakePortal(t, true)
+			f.installed = installed
+			_, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: message, AccessCode: "new-code"})
+			if err == nil {
+				t.Fatalf("%s: expected an error", name)
+			}
+			if rolledBack {
+				t.Errorf("%s: reported a rollback, but nothing should have been applied", name)
+			}
+			if len(f.ops) != 0 {
+				t.Errorf("%s (installed=%v): ops ran: %v", name, installed, f.ops)
+			}
+			f.assertUntouched(t, true)
+		}
+	}
+}
+
+func TestCaptivePortalRollbackLeavesThePortalAsItWas(t *testing.T) {
+	enable := CaptivePortalConfig{Enabled: true, Message: "new", AccessCode: "new-code"}
+	cases := []struct {
+		name    string
+		cfg     CaptivePortalConfig
+		running bool
+		failAt  string
+	}{
+		{"enable fails on a running portal", enable, true, "initd nodogsplash start"},
+		{"enable fails on a stopped portal", enable, false, "initd nodogsplash start"},
+		{"disable fails on a running portal", CaptivePortalConfig{}, true, "initd nodogsplash disable"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakePortal(t, tc.running)
+			f.failAt = tc.failAt
+			_, rolledBack, err := SetCaptivePortal(tc.cfg)
+			if err == nil || !rolledBack {
+				t.Fatalf("rolledBack = %v, err = %v, want a rolled back failure", rolledBack, err)
+			}
+			f.assertUntouched(t, tc.running)
+		})
+	}
+}
+
+// Turning the portal off removes the code file before the health check: when
+// that check fails, the portal that comes back still has to accept the code.
+func TestCaptivePortalHealthcheckFailureOnDisable(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.stuck = true
+	SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte("nodogsplash"), nil })
+	_, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{})
+	if err == nil || !rolledBack {
+		t.Fatalf("rolledBack = %v, err = %v, want a rolled back failure", rolledBack, err)
+	}
+	f.assertUntouched(t, true)
+	if last := f.ops[len(f.ops)-1]; last.Kind != "initd" || last.Args[1] != "restart" {
+		t.Errorf("last op = %v, want a restart onto the restored config", last)
+	}
+}
+
+// A page that did not exist before the save must not outlive its rollback.
+func TestCaptivePortalRollbackRemovesNewFiles(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.failAt = "initd nodogsplash start"
+	page := filepath.Join(cpWebRoot, "splash.html")
+	for _, path := range []string{page, cpCodePath} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new", AccessCode: "new-code"}); err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, path := range []string{page, cpCodePath} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s is still there after the rollback (%v)", filepath.Base(path), err)
+		}
+	}
+}
+
+// The files are written one after the other: failing on the last one must not
+// leave the new page in front of a portal that kept its old config.
+func TestCaptivePortalFileFailureRestoresThePage(t *testing.T) {
+	f := newFakePortal(t, true)
+	cpAuthScript = t.TempDir() // a directory: writing the script fails
+	_, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new", AccessCode: "new-code"})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(f.ops) != 0 {
+		t.Errorf("ops ran: %v", f.ops)
+	}
+	f.assertUntouched(t, true)
+}
