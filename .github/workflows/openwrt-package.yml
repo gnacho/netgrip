@@ -36,6 +36,8 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Resolve release tag
         id: tag
         run: |
@@ -114,6 +116,8 @@ jobs:
           - linux-mips
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: frontend-dist
@@ -335,6 +339,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: netgrip-binary-${{ matrix.binary }}
@@ -433,7 +439,16 @@ jobs:
     container:
       # apk index needs apk-tools 3.x to read OpenWrt 25 .apk packages;
       # alpine:3.21 ships 2.14 and fails every package with IO ERROR (#296).
-      image: alpine:edge
+      #
+      # Pinned by digest: the edge tag is rebuilt in place, so the tag alone
+      # does not say which image a feed was signed in. The digest is the one
+      # of the multi-arch index, the "Digest:" line of
+      #   docker buildx imagetools inspect alpine:edge
+      # Nothing renews it: Dependabot does not read container images in
+      # workflows. Replace it by hand when the install step below no longer
+      # resolves against the edge repository. That step still takes its
+      # packages from the rolling repository; the pin covers the base image.
+      image: alpine:edge@sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83
     if: github.event_name != 'workflow_dispatch' || inputs.version != ''
     steps:
       - name: Install dependencies
@@ -441,6 +456,8 @@ jobs:
           apk add --no-cache git nodejs npm openssl curl github-cli jq zstd tar bash
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Resolve release tag
         id: tag
@@ -493,8 +510,17 @@ jobs:
           # build refuses these packages, and a v3 index has to be signed with
           # apk itself, not with usign (#296, #582).
           SDK_URL_DIR="https://downloads.openwrt.org/releases/25.12.5/targets/x86/64/"
-          SDK_NAME="$(curl -fsSL "$SDK_URL_DIR" | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1)"
+          SDK_NAME="openwrt-sdk-25.12.5-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+          # Pinned here, not read from the server that hands out the tarball.
+          # On an SDK bump, change the three values together and take the sum
+          # from the sha256sums file in that directory.
+          SDK_SHA="0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c"
           curl -fsSL "${SDK_URL_DIR}${SDK_NAME}" -o sdk.tar.zst
+          SDK_GOT="$(sha256sum sdk.tar.zst | cut -d' ' -f1)"
+          if [ "$SDK_GOT" != "$SDK_SHA" ]; then
+            echo "::error::SDK checksum mismatch: got $SDK_GOT, want $SDK_SHA"
+            exit 1
+          fi
           tar --zstd -xf sdk.tar.zst
           export PATH="${PWD}/${SDK_NAME%.tar.zst}/staging_dir/host/bin:$PATH"
           ./deploy/openwrt/sign-apk.sh feed ~/.abuild/netgrip-feed-key.pem deploy/openwrt/keys/netgrip-feed.pem
