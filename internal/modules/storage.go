@@ -210,6 +210,44 @@ func sambaSectionName(path string) string {
 	return "netgrip_" + name
 }
 
+// sambaShare is one folder with the section and the share name it gets.
+type sambaShare struct {
+	section, name, path string
+}
+
+// sambaShares names every folder of the list. Two folders can end up in the
+// same section (/mnt/sda1/Media and /mnt/sdb1/Media, but also Media and media,
+// or My.Docs and my_docs), and the last one used to win. The first folder keeps
+// the plain name and the rest get _2, _3... in list order, skipping any name
+// another folder of the list has by itself. SMB ignores case in share names;
+// names equal but for the case share a section, so unique sections are enough.
+func sambaShares(paths []string) []sambaShare {
+	plain := map[string]bool{}
+	for _, p := range paths {
+		plain[sambaSectionName(p)] = true
+	}
+	taken := map[string]bool{}
+	seen := map[string]bool{}
+	var shares []sambaShare
+	for _, p := range paths {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		base := p[strings.LastIndex(p, "/")+1:]
+		name, sec := base, sambaSectionName(base)
+		for n := 2; taken[sec]; n++ {
+			candidate := fmt.Sprintf("%s_%d", base, n)
+			if s := sambaSectionName(candidate); !plain[s] {
+				name, sec = candidate, s
+			}
+		}
+		taken[sec] = true
+		shares = append(shares, sambaShare{section: sec, name: name, path: p})
+	}
+	return shares
+}
+
 // storageServicePackages maps the services the page manages to the package
 // that provides them.
 var storageServicePackages = map[string][]string{
@@ -363,13 +401,12 @@ func sambaShareOps(paths []string, dropExisting bool) []executor.Op {
 			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + sec}})
 		}
 	}
-	for _, p := range paths {
-		sec := "samba4." + sambaSectionName(p)
-		base := p[strings.LastIndex(p, "/")+1:]
+	for _, share := range sambaShares(paths) {
+		sec := "samba4." + share.section
 		ops = append(ops,
 			executor.Op{Kind: "uci_set", Args: []string{sec, "sambashare"}},
-			executor.Op{Kind: "uci_set", Args: []string{sec + ".name", base}},
-			executor.Op{Kind: "uci_set", Args: []string{sec + ".path", p}},
+			executor.Op{Kind: "uci_set", Args: []string{sec + ".name", share.name}},
+			executor.Op{Kind: "uci_set", Args: []string{sec + ".path", share.path}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".browseable", "yes"}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".guest_ok", "yes"}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".read_only", "no"}},
