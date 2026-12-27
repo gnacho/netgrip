@@ -886,6 +886,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
         )}
         <RestrictionsSection
           mac={client.mac}
+          rules={JSON.stringify([parental?.rules?.[client.mac], quota?.quotas?.[client.mac], limit])}
           onShowList={onClose}
           onShowQuota={() => quotaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
         />

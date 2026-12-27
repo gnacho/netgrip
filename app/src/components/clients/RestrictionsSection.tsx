@@ -37,8 +37,10 @@ const PORTS_TAB: Partial<Record<ClientRestriction["type"], string>> = {
 const REFRESH_MS = 60 * 1000;
 
 /** What restricts this device now or at a chosen router time (#1685). */
-export function RestrictionsSection({ mac, onShowList, onShowQuota }: {
+export function RestrictionsSection({ mac, rules, onShowList, onShowQuota }: {
   mac: string;
+  /** The rules this dialog edits: a change to any of them asks again. */
+  rules: string;
   /** The manual block is a button of the list behind the dialog. */
   onShowList: () => void;
   /** The quota is edited further down in the same dialog. */
@@ -62,7 +64,7 @@ export function RestrictionsSection({ mac, onShowList, onShowQuota }: {
       .then((r) => { if (live) setData(r); })
       .catch(() => { if (live) { setData(undefined); setFailed(true); } });
     return () => { live = false; };
-  }, [mac, at, attempt]);
+  }, [mac, at, attempt, rules]);
 
   useEffect(() => {
     if (at !== "") return;
@@ -78,7 +80,7 @@ export function RestrictionsSection({ mac, onShowList, onShowQuota }: {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [mac, at, attempt]);
+  }, [mac, at, attempt, rules]);
 
   const rows = data?.restrictions ?? [];
   const onlyUnknown = rows.length > 0 && rows.every((r) => r.status === "unknown");
