@@ -203,7 +203,10 @@ func TestMQTTRetainedMomentaryCommandsAreIgnored(t *testing.T) {
 		action, payload, want string
 	}{
 		{"reboot", "PRESS", "reboot"},
-		{"reboot", "", "reboot"},
+		// Was {"reboot", "", "reboot"}: an empty payload no longer reboots
+		// anything (#1795). The case it was really covering - that the
+		// handler normalises before deciding - is this one instead.
+		{"reboot", " press\n", "reboot"},
 		{"banip", "RELOAD", "banip reload"},
 		{"banip", " reload\n", "banip reload"},
 	}

@@ -450,7 +450,7 @@ func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) 
 	case "sqm":
 		err = mqttSQM(payload)
 	case "reboot":
-		err = mqttReboot()
+		err = mqttRebootCommand(payload)
 	default:
 		err = fmt.Errorf("unsupported command %q", action)
 	}
@@ -458,6 +458,23 @@ func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) 
 	if client.IsConnected() {
 		publishState(client, node, version)
 	}
+}
+
+// mqttRebootCommand reboots only on the payload the Home Assistant button
+// sends (#1795). Running on anything at all made two accidents reboot a router:
+// publishing junk on the topic, and clearing a retained command, which in MQTT
+// means publishing an empty message. The clearing case is not hypothetical -
+// the README documents that very command - and the empty message reaches a
+// connected router as a live one, because the broker only sets the retained
+// flag when it replays to a new subscription.
+//
+// The payload arrives already trimmed and upper-cased, like every other
+// command's.
+func mqttRebootCommand(payload string) error {
+	if payload != "PRESS" {
+		return fmt.Errorf("reboot expects PRESS, got %q", payload)
+	}
+	return mqttReboot()
 }
 
 func mqttGuestWifi(payload string) error {

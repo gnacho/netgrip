@@ -154,18 +154,18 @@ hayas cambiado en el panel entretanto, así que ahí usa `retain` solo para fija
 un estado. Un reinicio o una recarga de banIP retenidos que llegan al conectar
 se ignoran.
 
-Para borrar una orden retenida, desactiva "MQTT activo" en la tarjeta y pulsa
-"Guardar": el router sigue conectado hasta que guardas. Después publica un
-mensaje vacío y retenido en el mismo topic, vuelve a activarlo y guarda:
+Para borrar una orden retenida, publica un mensaje vacío y retenido en el mismo
+topic:
 
 ```sh
 mosquitto_pub -h <broker> -r -n -t 'netgrip/<router>/command/<orden>'
 ```
 
-`<orden>` es `guest_wifi`, `banip`, `ipv6`, `sqm` o `reboot`. Mientras el router
-está conectado también recibe ese mensaje vacío como una orden: en `reboot`
-reinicia el router, y en las demás no cambia nada y avisa de un error en
-`netgrip/<router>/result`.
+`<orden>` es `guest_wifi`, `banip`, `ipv6`, `sqm` o `reboot`. Un router conectado
+también recibe ese mensaje vacío como una orden en vivo, y ninguna orden lo
+acepta: no cambia nada y avisa de un error en `netgrip/<router>/result`.
+`reboot` solo se ejecuta con `PRESS`, que es lo que publica el botón de Home
+Assistant.
 
 **Asistentes de IA (MCP), si los quieres.** NetGrip puede exponer un
 endpoint local de [MCP](https://modelcontextprotocol.io/) para que un
