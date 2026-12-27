@@ -301,3 +301,35 @@ func TestModeApplyReleasesTheGateWhenTheSnapshotFails(t *testing.T) {
 		t.Fatal("the gate is still held after the snapshot failed")
 	}
 }
+
+// The gate has to be held while the window is armed, not only while the mode
+// changes: a change let in between the two would chain its snapshots the
+// wrong way round. Arming is stopped at its last step to look at the gate.
+func TestModeApplyStillHoldsTheGateWhileArming(t *testing.T) {
+	pendingTestbed(t)
+	fakeUCI(t)
+	shortApplyGateWait(t)
+	stubSetMode(t, func(target string) (*modules.ModeProbe, bool, error) {
+		return &modules.ModeProbe{Mode: target}, false, nil
+	})
+	arming, letArm := make(chan struct{}), make(chan struct{})
+	armApplyWatchdog = func(*applyPending) { // restored by pendingTestbed
+		close(arming)
+		<-letArm
+	}
+	s := newTokenServer(t)
+
+	rec := doAs(t, s, http.MethodPost, "/api/mode/apply", `{"target":"ap","confirm":true}`, "")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("mode apply = %d: %s", rec.Code, rec.Body.String())
+	}
+	select {
+	case <-arming:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the window was never armed")
+	}
+	second := doAs(t, s, http.MethodPost, "/api/wifi", "{", "")
+	close(letArm)
+	wantGateRefusal(t, second.Code, second.Body.String())
+	holdApplyGate(t, s)()
+}
