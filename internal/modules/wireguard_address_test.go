@@ -182,3 +182,74 @@ func TestAddWGPeerDoesNotHandOutAnAddressInUse(t *testing.T) {
 	}
 	t.Fatalf("the new peer is not in the probe: %+v", probe.Peers)
 }
+
+// wgRoutingAddressCase is one peer whose routing mode is changed, with at
+// most one other peer next to it.
+type wgRoutingAddressCase struct {
+	name   string
+	target string // the allowed_ips entry of the peer whose mode changes
+	other  string // the entry of a second peer, "" when there is none
+	want   string
+}
+
+// runWGRoutingAddressCases changes the mode of the first peer through the
+// real SetWGPeerRouting and checks the address it is left with. Nothing else
+// in the config may change.
+func runWGRoutingAddressCases(t *testing.T, cases []wgRoutingAddressCase) {
+	t.Helper()
+	const target = "@wireguard_wg0[0]"
+	targetKey := wgFakeKey('T')
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			network := wgFakeServer + wgFakePeer(target, "wg0", 'T', c.target)
+			if c.other != "" {
+				network += wgFakePeer("@wireguard_wg0[1]", "wg0", 'O', c.other)
+			}
+			read := fakeWGRouter(t, network)
+			rest := parseUCIShow(read(), "network")
+			delete(rest, target)
+
+			probe, rolledBack, err := SetWGPeerRouting(targetKey, wgRouteFull, nil)
+			if err != nil || rolledBack {
+				t.Fatalf("SetWGPeerRouting: err=%v rolledBack=%v", err, rolledBack)
+			}
+			if got := parseUCIShow(read(), "network")[target].Options["allowed_ips"]; !reflect.DeepEqual(got, []string{c.want}) {
+				t.Errorf("the peer at %s is left with %v, want [%s]", c.target, got, c.want)
+			}
+			for _, p := range probe.Peers {
+				if p.PublicKey == targetKey && !reflect.DeepEqual(p.AllowedIPs, []string{c.want}) {
+					t.Errorf("the probe reports %v for the peer, want [%s]", p.AllowedIPs, c.want)
+				}
+			}
+			if rewritten := wgRewrittenSections(rest, parseUCIShow(read(), "network")); len(rewritten) != 0 {
+				t.Errorf("changing the mode of one peer rewrote %v", rewritten)
+			}
+		})
+	}
+}
+
+// Changing the routing mode of a peer leaves it on the address it has.
+// wgTunnelAddress only knows an address by its /32, so a peer written without
+// one is given an address again, and its own entry must not count as taken
+// while that address is picked: it would be moved off it and its device
+// would stop connecting (#1600).
+func TestSetWGPeerRoutingKeepsABareAddress(t *testing.T) {
+	runWGRoutingAddressCases(t, []wgRoutingAddressCase{
+		{name: "alone", target: "10.66.0.2", want: "10.66.0.2/32"},
+		{name: "before another bare peer", target: "10.66.0.2", other: "10.66.0.3", want: "10.66.0.2/32"},
+		{name: "after a peer with its /32", target: "10.66.0.3", other: "10.66.0.2/32", want: "10.66.0.3/32"},
+		{name: "written with the network mask", target: "10.66.0.2/24", want: "10.66.0.2/32"},
+		{name: "after another bare peer", target: "10.66.0.3", other: "10.66.0.2", want: "10.66.0.3/32"},
+	})
+}
+
+// What a change of mode did before the peer's own entries stopped counting,
+// and still has to: a peer known by its /32 stays where it is, and one from
+// the old full mode, which has no address, gets the first one nobody holds.
+func TestSetWGPeerRoutingKeepsItsAnswers(t *testing.T) {
+	runWGRoutingAddressCases(t, []wgRoutingAddressCase{
+		{name: "a peer with its /32", target: "10.66.0.5/32", want: "10.66.0.5/32"},
+		{name: "a peer with its /32 after another", target: "10.66.0.3/32", other: "10.66.0.2/32", want: "10.66.0.3/32"},
+		{name: "a peer from the old full mode", target: "0.0.0.0/0", other: "10.66.0.2/32", want: "10.66.0.3/32"},
+	})
+}
