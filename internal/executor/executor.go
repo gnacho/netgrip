@@ -161,6 +161,12 @@ var (
 	reService   = regexp.MustCompile(`^[a-z0-9_-]+$`)
 	rePkg       = regexp.MustCompile(`^[a-z0-9][a-z0-9+_.-]*$`)
 	reBadChars  = regexp.MustCompile("[;\n\r`]")
+
+	// reWifiText are the options whose text follows the 802.11 rules: any
+	// printable character is valid in a passphrase or a network name, and for
+	// an uplink somebody else chose it. Only a line break is refused there.
+	reWifiText  = regexp.MustCompile(`^wireless\.[^.]+\.(key|ssid)$`)
+	reLineBreak = regexp.MustCompile(`[\n\r]`)
 )
 
 var initdActions = map[string]bool{
@@ -173,14 +179,14 @@ func Validate(op Op) error {
 	switch op.Kind {
 	case "uci_set":
 		// Args: <config.section.option> <value>
-		if len(op.Args) != 2 || !reUCIKey.MatchString(op.Args[0]) || reBadChars.MatchString(op.Args[1]) {
-			return fmt.Errorf("invalid uci_set args: %v", op.Args)
+		bad := reBadChars
+		if len(op.Args) == 2 && reWifiText.MatchString(op.Args[0]) {
+			bad = reLineBreak
 		}
+		return validateUCIValue(op, bad)
 	case "uci_add_list", "uci_del_list":
 		// Args: <config.section.option> <value>
-		if len(op.Args) != 2 || !reUCIKey.MatchString(op.Args[0]) || reBadChars.MatchString(op.Args[1]) {
-			return fmt.Errorf("invalid %s args: %v", op.Kind, op.Args)
-		}
+		return validateUCIValue(op, reBadChars)
 	case "uci_delete":
 		if len(op.Args) != 1 || !reUCIKey.MatchString(op.Args[0]) {
 			return fmt.Errorf("invalid uci_delete args: %v", op.Args)
@@ -249,6 +255,21 @@ func Validate(op Op) error {
 		}
 	default:
 		return fmt.Errorf("op kind not allowlisted: %q", op.Kind)
+	}
+	return nil
+}
+
+// validateUCIValue checks an op made of a key and a value. The value may be a
+// password, so no error repeats it.
+func validateUCIValue(op Op, bad *regexp.Regexp) error {
+	if len(op.Args) != 2 {
+		return fmt.Errorf("%s needs a key and a value, got %d args", op.Kind, len(op.Args))
+	}
+	if !reUCIKey.MatchString(op.Args[0]) {
+		return fmt.Errorf("invalid %s key: %q", op.Kind, op.Args[0])
+	}
+	if bad.MatchString(op.Args[1]) {
+		return fmt.Errorf("invalid %s value for %s: it has a character that is not allowed", op.Kind, op.Args[0])
 	}
 	return nil
 }
@@ -346,7 +367,12 @@ func Run(op Op) error {
 		if op.Kind == "uci_delete" && uciEntryNotFound(out) {
 			return nil
 		}
-		return fmt.Errorf("%s %v: %w (%s)", op.Kind, op.Args, err, strings.TrimSpace(string(out)))
+		args := op.Args
+		switch op.Kind {
+		case "uci_set", "uci_add_list", "uci_del_list":
+			args = args[:1] // the value may be a password
+		}
+		return fmt.Errorf("%s %v: %w (%s)", op.Kind, args, err, strings.TrimSpace(string(out)))
 	}
 	if op.Kind == "initd" && op.Args[0] == "firewall" {
 		if reason := rejectedRuleset(out); reason != "" {
