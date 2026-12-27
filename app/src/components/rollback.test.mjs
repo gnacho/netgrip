@@ -151,7 +151,7 @@ const PER_SECOND = 3;
 
 test("a router clock behind the browser's does not turn the window into a request storm", async () => {
   const { calls, at } = await run({ skew: -3600, left: 30, ms: 2000 });
-  assert.ok(calls.length <= 5, `${calls.length} requests in 2 s`);
+  assert.ok(calls.length <= 2, `${calls.length} requests in 2 s`);
   assert.ok([29, 30].includes(at(1000)), `${at(1000)} s shown with 29 s left`);
 });
 
