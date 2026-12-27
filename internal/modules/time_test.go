@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
 
 // writeZoneTab creates a zone.tab fixture and points the module at it.
@@ -173,5 +175,189 @@ func TestSetNTPServerValidates(t *testing.T) {
 	}
 	if _, err := SetNTPServer(""); err != nil {
 		t.Fatalf("empty server should fall back to the pool: %v", err)
+	}
+}
+
+// stubSystemUCI answers `uci -q get <key>` from a map, the way uci prints
+// it: a list comes back on one line, space separated, and a missing key
+// exits 1.
+func stubSystemUCI(t *testing.T, values map[string]string) {
+	t.Helper()
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		if v, ok := values[args[len(args)-1]]; ok {
+			return []byte(v + "\n"), nil
+		}
+		return nil, errUCIMissing
+	})
+}
+
+const factoryNTPList = "0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org 2.openwrt.pool.ntp.org 3.openwrt.pool.ntp.org"
+
+// The clock card has to show what sysntpd runs with, and sysntpd only loads
+// the `timeserver` section system.ntp (#1591).
+func TestProbeTimeReadsTheTimeserverSection(t *testing.T) {
+	writeZoneTab(t, sampleZoneTab)
+	cases := []struct {
+		name        string
+		uci         map[string]string
+		wantServer  string
+		wantEnabled bool
+	}{
+		{
+			// The factory list is "no custom server": the card only offers
+			// the pool of the time zone when this field is empty (#911).
+			name:        "factory list",
+			uci:         map[string]string{"system.ntp.server": factoryNTPList, "system.ntp.enabled": "1"},
+			wantServer:  "",
+			wantEnabled: true,
+		},
+		{
+			name:        "factory list in another order",
+			uci:         map[string]string{"system.ntp.server": "3.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org 0.openwrt.pool.ntp.org 2.openwrt.pool.ntp.org"},
+			wantServer:  "",
+			wantEnabled: true,
+		},
+		{
+			name:        "one custom server",
+			uci:         map[string]string{"system.ntp.server": "ntp.example.org", "system.ntp.enabled": "1"},
+			wantServer:  "ntp.example.org",
+			wantEnabled: true,
+		},
+		{
+			name:        "several custom servers",
+			uci:         map[string]string{"system.ntp.server": "ntp1.example.org ntp2.example.org"},
+			wantServer:  "ntp1.example.org ntp2.example.org",
+			wantEnabled: true,
+		},
+		{
+			name:        "part of the factory list is a custom list",
+			uci:         map[string]string{"system.ntp.server": "0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org"},
+			wantServer:  "0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org",
+			wantEnabled: true,
+		},
+		{
+			// Written by earlier versions and never read by OpenWrt: the
+			// router is still on the factory list, so that is what shows.
+			name: "orphan ntpserver key is ignored",
+			uci: map[string]string{
+				"system.@system[0].ntpserver": "old.example.org",
+				"system.ntp.server":           factoryNTPList,
+			},
+			wantServer:  "",
+			wantEnabled: true,
+		},
+		{
+			name:        "disabled",
+			uci:         map[string]string{"system.ntp.server": "ntp.example.org", "system.ntp.enabled": "0"},
+			wantServer:  "ntp.example.org",
+			wantEnabled: false,
+		},
+		{
+			name:        "disabled with another spelling",
+			uci:         map[string]string{"system.ntp.server": factoryNTPList, "system.ntp.enabled": "off"},
+			wantServer:  "",
+			wantEnabled: false,
+		},
+		{
+			name: "orphan keys do not enable a disabled client",
+			uci: map[string]string{
+				"system.@system[0].ntpserver": "old.example.org",
+				"system.ntp.enabled":          "0",
+			},
+			wantServer:  "",
+			wantEnabled: false,
+		},
+		{
+			name:        "the option that is not the real one is ignored",
+			uci:         map[string]string{"system.@system[0].ntp": "0", "system.ntp.server": factoryNTPList},
+			wantServer:  "",
+			wantEnabled: true,
+		},
+		{
+			name:        "no timeserver section",
+			uci:         map[string]string{},
+			wantServer:  "",
+			wantEnabled: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stubSystemUCI(t, tc.uci)
+			p := ProbeTime()
+			if p.NTPServer != tc.wantServer {
+				t.Errorf("NTPServer = %q, want %q", p.NTPServer, tc.wantServer)
+			}
+			if p.NTPEnabled != tc.wantEnabled {
+				t.Errorf("NTPEnabled = %v, want %v", p.NTPEnabled, tc.wantEnabled)
+			}
+		})
+	}
+}
+
+func ntpOpLines(ops []executor.Op) string {
+	lines := make([]string, 0, len(ops))
+	for _, op := range ops {
+		lines = append(lines, op.Kind+" "+strings.Join(op.Args, " "))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// A custom server replaces the list sysntpd reads, turns the client on and
+// restarts it. Nothing is written to the key OpenWrt never read, and what an
+// earlier version left there is dropped (#1591).
+func TestSetNTPServerWritesTheTimeserverSection(t *testing.T) {
+	ops := stubExec(t)
+	if _, err := SetNTPServer(" ntp.example.org "); err != nil {
+		t.Fatalf("SetNTPServer: %v", err)
+	}
+	want := strings.Join([]string{
+		"uci_set system.ntp timeserver",
+		"uci_delete system.ntp.server",
+		"uci_add_list system.ntp.server ntp.example.org",
+		"uci_set system.ntp.enabled 1",
+		"uci_delete system.@system[0].ntpserver",
+		"uci_commit system",
+		"initd sysntpd restart",
+	}, "\n")
+	if got := ntpOpLines(*ops); got != want {
+		t.Fatalf("ops:\n%s\nwant:\n%s", got, want)
+	}
+	for i, op := range *ops {
+		if err := executor.Validate(op); err != nil {
+			t.Errorf("op %d would be refused by the executor: %v", i, err)
+		}
+	}
+}
+
+// Clearing the field goes back to the factory pool. An empty list would
+// leave sysntpd with no server at all, and it would not start.
+func TestSetNTPServerEmptyRestoresTheFactoryPool(t *testing.T) {
+	ops := stubExec(t)
+	if _, err := SetNTPServer(""); err != nil {
+		t.Fatalf("SetNTPServer: %v", err)
+	}
+	want := strings.Join([]string{
+		"uci_set system.ntp timeserver",
+		"uci_delete system.ntp.server",
+		"uci_add_list system.ntp.server 0.openwrt.pool.ntp.org",
+		"uci_add_list system.ntp.server 1.openwrt.pool.ntp.org",
+		"uci_add_list system.ntp.server 2.openwrt.pool.ntp.org",
+		"uci_add_list system.ntp.server 3.openwrt.pool.ntp.org",
+		"uci_delete system.@system[0].ntpserver",
+		"uci_commit system",
+		"initd sysntpd restart",
+	}, "\n")
+	if got := ntpOpLines(*ops); got != want {
+		t.Fatalf("ops:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestSetNTPServerRefusedWritesNothing(t *testing.T) {
+	ops := stubExec(t)
+	if _, err := SetNTPServer("ntp1.example.org ntp2.example.org"); err == nil {
+		t.Fatal("expected an error for two servers in one field")
+	}
+	if len(*ops) != 0 {
+		t.Fatalf("a refused server must not touch the router, got:\n%s", ntpOpLines(*ops))
 	}
 }
