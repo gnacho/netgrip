@@ -181,7 +181,13 @@ func dhcpOptionServers() (dns1, dns2, gw string) {
 	if err != nil {
 		return "", "", ""
 	}
-	for _, opt := range strings.Fields(string(out)) {
+	return dhcpOptionServersFrom(strings.Fields(string(out)))
+}
+
+// dhcpOptionServersFrom is the form's view of the dhcp_option values: the
+// first two-field 6, is DNS 1, the next one DNS 2, and the 3, is the gateway.
+func dhcpOptionServersFrom(values []string) (dns1, dns2, gw string) {
+	for _, opt := range values {
 		parts := strings.Split(opt, ",")
 		if len(parts) != 2 {
 			continue
@@ -292,7 +298,7 @@ func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
 		{Kind: "uci_set", Args: []string{"dhcp.lan.limit", strconv.Itoa(cfg.Limit)}},
 		{Kind: "uci_set", Args: []string{"dhcp.lan.leasetime", dhcpLeaseString(cfg.LeaseTime)}},
 	}
-	ops = append(ops, dhcpServerOptions(cfg)...)
+	ops = append(ops, dhcpServerOptions(cfg, dhcpOptionValues())...)
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}},
 		executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}},
@@ -318,24 +324,45 @@ func dhcpLeaseString(minutes int) string {
 	return fmt.Sprintf("%dm", minutes)
 }
 
-func dhcpServerOptions(cfg DHCPConfig) []executor.Op {
-	var otps []string
-	if cfg.Gateway != "" {
-		otps = append(otps, "3,"+cfg.Gateway)
-	}
-	if cfg.DNS1 != "" {
-		otps = append(otps, "6,"+cfg.DNS1)
-	}
-	if cfg.DNS2 != "" {
-		otps = append(otps, "6,"+cfg.DNS2)
-	}
+// dhcpServerOptions returns the ops that bring the gateway (option 3) and the
+// DNS servers (option 6) to cfg, given the dhcp_option values already set.
+// Each one is compared with what the form shows: when it is unchanged nothing
+// is touched, and when it changes only its own two-field entries are removed
+// and re-added (a DNS change also drops a force-DNS 6,<router> entry). Other
+// options such as 42 or 119 are never touched, and the list is never deleted.
+func dhcpServerOptions(cfg DHCPConfig, current []string) []executor.Op {
+	const key = "dhcp.lan.dhcp_option"
+	dns1, dns2, gw := dhcpOptionServersFrom(current)
 	var ops []executor.Op
-	if len(otps) > 0 {
-		for _, o := range otps {
-			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", o}})
+	if cfg.Gateway != gw {
+		ops = append(ops, dhcpOptionDelOps(current, "3")...)
+		if cfg.Gateway != "" {
+			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{key, "3," + cfg.Gateway}})
 		}
-	} else {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"dhcp.lan.dhcp_option"}})
+	}
+	if cfg.DNS1 != dns1 || cfg.DNS2 != dns2 {
+		ops = append(ops, dhcpOptionDelOps(current, "6")...)
+		for _, dns := range []string{cfg.DNS1, cfg.DNS2} {
+			if dns != "" {
+				ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{key, "6," + dns}})
+			}
+		}
+	}
+	return ops
+}
+
+// dhcpOptionDelOps removes every two-field "<code>,<value>" entry from the
+// current list, once per distinct value. Longer entries are left alone.
+func dhcpOptionDelOps(current []string, code string) []executor.Op {
+	var ops []executor.Op
+	seen := map[string]bool{}
+	for _, v := range current {
+		parts := strings.Split(v, ",")
+		if len(parts) != 2 || parts[0] != code || seen[v] {
+			continue
+		}
+		seen[v] = true
+		ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}})
 	}
 	return ops
 }
