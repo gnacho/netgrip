@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -135,5 +137,76 @@ func TestPairLinkCarriesTheFingerprintOnlyOverHTTPS(t *testing.T) {
 		if strings.Contains(link, "&f=") {
 			t.Fatalf("link %q carries a fingerprint", link)
 		}
+	}
+}
+
+// A pairing and a revocation arriving together both have to stick (#1598):
+// each one rewrites the whole registry from what it read.
+func TestConcurrentAddAndDeleteBothStick(t *testing.T) {
+	path := tokensAt(t)
+	const rounds = 100
+	lost, revived, failed := 0, 0, 0
+	for i := 0; i < rounds; i++ {
+		oldName, newName := fmt.Sprintf("old-%d", i), fmt.Sprintf("new-%d", i)
+		revoked, err := AddToken(oldName, RoleOwner)
+		if err != nil {
+			t.Fatalf("AddToken: %v", err)
+		}
+		var (
+			wg             sync.WaitGroup
+			created        string
+			addErr, delErr error
+		)
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			created, addErr = AddToken(newName, RoleViewer)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			delErr = DeleteToken(oldName)
+		}()
+		close(start)
+		wg.Wait()
+
+		if addErr != nil || delErr != nil {
+			failed++
+		}
+		if _, ok := LookupToken(created); addErr == nil && !ok {
+			lost++
+		}
+		if _, ok := LookupToken(revoked); delErr == nil && ok {
+			revived++
+		}
+		// Start every round from the same small registry.
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if lost+revived+failed > 0 {
+		t.Fatalf("%d rounds: %d created tokens lost, %d revoked tokens still valid, %d rounds with errors",
+			rounds, lost, revived, failed)
+	}
+}
+
+func TestTokenRegistryStaysPrivateAcrossRewrites(t *testing.T) {
+	path := tokensAt(t)
+	for _, name := range []string{"phone", "tablet"} {
+		if _, err := AddToken(name, RoleViewer); err != nil {
+			t.Fatalf("AddToken: %v", err)
+		}
+	}
+	if err := DeleteToken("phone"); err != nil {
+		t.Fatalf("DeleteToken: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("mode = %o, want 600", mode)
 	}
 }
