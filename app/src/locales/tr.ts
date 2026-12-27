@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "Kıs",
     quotaThrottleKbps: "Kısma hızı (kbps)",
     quotaThrottleKbpsPlaceholder: "örn. 512",
+    quotaIpv4Only: "Kotaya yalnızca IPv4 trafiği sayılır. IPv6 sayılmaz.",
     quotaLimitRequired: "Sıfırdan büyük bir sınır belirleyin",
     quotaNotApplicable: "Cihaz başına kotalar yalnızca yönlendirici (ağ geçidi) modunda uygulanır.",
     quotaRemaining: "{{amount}} kaldı",

@@ -1561,6 +1561,7 @@ export default {
     quotaActionThrottle: "速度を制限",
     quotaThrottleKbps: "制限後の速度 (kbps)",
     quotaThrottleKbpsPlaceholder: "例: 512",
+    quotaIpv4Only: "上限の対象は IPv4 の通信のみです。IPv6 は集計されません。",
     quotaLimitRequired: "0 より大きい上限を設定してください",
     quotaNotApplicable: "デバイスごとの上限はルーター (ゲートウェイ) モードでのみ有効です。",
     quotaRemaining: "残り {{amount}}",

@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "Drosseln",
     quotaThrottleKbps: "Drosselrate (kbit/s)",
     quotaThrottleKbpsPlaceholder: "z. B. 512",
+    quotaIpv4Only: "Nur IPv4-Verkehr zählt zum Kontingent. IPv6 wird nicht gezählt.",
     quotaLimitRequired: "Setz ein Limit größer als null",
     quotaNotApplicable: "Kontingente pro Gerät gelten nur im Router-Modus (Gateway).",
     quotaRemaining: "{{amount}} übrig",

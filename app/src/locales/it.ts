@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "Limita la velocità",
     quotaThrottleKbps: "Velocità limitata (kbps)",
     quotaThrottleKbpsPlaceholder: "es. 512",
+    quotaIpv4Only: "Solo il traffico IPv4 conta per la quota. L'IPv6 non viene conteggiato.",
     quotaLimitRequired: "Imposta un limite maggiore di zero",
     quotaNotApplicable: "Le quote per dispositivo valgono solo in modalità router (gateway).",
     quotaRemaining: "Restano {{amount}}",

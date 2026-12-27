@@ -1189,6 +1189,7 @@ function QuotaSection({ client, quota, usage, applicable, onChanged }: {
               <Input type="number" min={1} value={throttle} onChange={(e) => setThrottle(e.target.value)} placeholder={t("clients.quotaThrottleKbpsPlaceholder")} />
             </Field>
           )}
+          <p className="text-caption text-muted">{t("clients.quotaIpv4Only")}</p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => { setEnabled(false); void remove(); }}>{t("common.remove")}</Button>
             <Button size="sm" loading={busy} onClick={save}>{t("common.save")}</Button>
