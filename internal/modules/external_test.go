@@ -12,12 +12,12 @@ func TestExternalURLUsesPanelSchemeAndPort(t *testing.T) {
 		https bool
 		want  string
 	}{
-		{"mandor.cloudless.club", 443, true, "https://mandor.cloudless.club"},
-		{"mandor.cloudless.club", 8090, true, "https://mandor.cloudless.club:8090"},
-		{"mandor.cloudless.club", 8090, false, "http://mandor.cloudless.club:8090"},
-		{"mandor.cloudless.club", 80, false, "http://mandor.cloudless.club"},
-		{"http://mandor.cloudless.club/", 443, true, "https://mandor.cloudless.club"},
-		{"mandor.cloudless.club:8090", 443, true, "https://mandor.cloudless.club"},
+		{"home.example.com", 443, true, "https://home.example.com"},
+		{"home.example.com", 8090, true, "https://home.example.com:8090"},
+		{"home.example.com", 8090, false, "http://home.example.com:8090"},
+		{"home.example.com", 80, false, "http://home.example.com"},
+		{"http://home.example.com/", 443, true, "https://home.example.com"},
+		{"home.example.com:8090", 443, true, "https://home.example.com"},
 		{"", 443, true, ""},
 	}
 	for _, c := range cases {

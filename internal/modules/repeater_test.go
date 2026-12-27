@@ -396,9 +396,9 @@ func TestSetRepeaterUplinkEnabledUnknownSection(t *testing.T) {
 
 func TestParseRepeaterScanTravelmateFormat(t *testing.T) {
 	// The real shape travelmate 2.x writes: quality channel bssid wpa cipher auth ssid
-	raw := `100  11 9C:9D:7E:1B:EA:B2 WPA2         CCMP       PSK        "temiscira"
- 62  11 04:95:E6:76:55:A1 WPA1+WPA2    CCMP       PSK        "A&M-Ch"
-  0   1 64:64:4A:A0:3D:7E WPA2         CCMP       PSK        "temiscira"
+	raw := `100  11 00:00:5E:00:53:01 WPA2         CCMP       PSK        "HomeNet"
+ 62  11 00:00:5E:00:53:03 WPA1+WPA2    CCMP       PSK        "Shop&Cafe"
+  0   1 00:00:5E:00:53:02 WPA2         CCMP       PSK        "HomeNet"
  40   6 AA:BB:CC:DD:EE:FF -            -          -          "Cafe Libre"
  35   1 11:22:33:44:55:66 -            -          -          hidden
 `
@@ -406,13 +406,13 @@ func TestParseRepeaterScanTravelmateFormat(t *testing.T) {
 	if len(rows) != 5 {
 		t.Fatalf("got %d rows, want 5: %+v", len(rows), rows)
 	}
-	if rows[0].SSID != "temiscira" || rows[0].Quality != 100 || rows[0].Channel != 11 || rows[0].BSSID != "9C:9D:7E:1B:EA:B2" {
+	if rows[0].SSID != "HomeNet" || rows[0].Quality != 100 || rows[0].Channel != 11 || rows[0].BSSID != "00:00:5E:00:53:01" {
 		t.Fatalf("row0 = %+v", rows[0])
 	}
 	if !rows[0].Encrypted {
 		t.Fatalf("wpa2 net should be encrypted: %+v", rows[0])
 	}
-	if rows[1].SSID != "A&M-Ch" {
+	if rows[1].SSID != "Shop&Cafe" {
 		t.Fatalf("ssid with symbol = %q", rows[1].SSID)
 	}
 	if rows[3].SSID != "Cafe Libre" || rows[3].Encrypted {

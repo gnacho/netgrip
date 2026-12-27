@@ -48,7 +48,7 @@ func TestDomainNameFiltersWhatIsNotASite(t *testing.T) {
 		"CommT.Idealista.COM":          "commt.idealista.com",
 		"github.com:443":               "github.com",
 		"netgrip.cloudless.club.":      "netgrip.cloudless.club",
-		"ryzen-ai.local":               "",
+		"laptop.local":                 "",
 		"sonoff-cam2._rtsp._tcp.local": "",
 		"192.168.1.5":                  "",
 		"fe80::1":                      "",

@@ -29,7 +29,7 @@ func TestUsteerSettingsValidate(t *testing.T) {
 		{"mac bad", UsteerSettings{MACList: &[]string{"nope"}}, false},
 		{"mac bad level", UsteerSettings{MACList: &[]string{"b0:e9:fe:f4:8c:96,9"}}, false},
 		{"ssid empty", UsteerSettings{SSIDList: &[]string{""}}, false},
-		{"ssid ok", UsteerSettings{SSIDList: &[]string{"temiscira", "invitados"}}, true},
+		{"ssid ok", UsteerSettings{SSIDList: &[]string{"HomeNet", "invitados"}}, true},
 	}
 	for _, c := range cases {
 		err := c.in.validate()
@@ -43,7 +43,7 @@ func TestUsteerSettingsValidate(t *testing.T) {
 }
 
 func TestUsteerConfigOpsOnlyTouchesWhatIsSet(t *testing.T) {
-	ops := usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &[]string{"temiscira"}})
+	ops := usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &[]string{"HomeNet"}})
 
 	kinds := []string{}
 	for _, op := range ops {

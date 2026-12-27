@@ -120,11 +120,11 @@ func TestPairLinkEncodesEveryField(t *testing.T) {
 }
 
 func TestPairLinkKeepsTheExternalURL(t *testing.T) {
-	link := PairLinkWith("http://192.168.1.1:8090", "https://mandor.cloudless.club/", "ngt_abc", "casa", "")
-	if !strings.Contains(link, "e=https%3A%2F%2Fmandor.cloudless.club") {
+	link := PairLinkWith("http://192.168.1.1:8090", "https://home.example.com/", "ngt_abc", "casa", "")
+	if !strings.Contains(link, "e=https%3A%2F%2Fhome.example.com") {
 		t.Fatalf("link %q does not carry the external URL", link)
 	}
-	if strings.Contains(link, "cloudless.club%2F") {
+	if strings.Contains(link, "example.com%2F") {
 		t.Fatalf("link %q keeps the trailing slash", link)
 	}
 }
