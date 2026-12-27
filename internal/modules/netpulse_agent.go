@@ -59,6 +59,13 @@ type NetPulseConfig struct {
 	GwTarget      string
 	Enabled       bool
 	DiscoveryPort string // NETPULSE_DISCOVERY_PORT (opcional; default 5140)
+	DiscoveryOff  bool   // NETPULSE_DISCOVERY=0: do not look for servers (#1697)
+}
+
+// configured: server, slug and token are all there, so the agent reports to a
+// server the owner chose.
+func (c NetPulseConfig) configured() bool {
+	return c.Server != "" && c.Slug != "" && c.Token != ""
 }
 
 // Fases del agente always-on (#146): siempre corriendo.
@@ -66,7 +73,7 @@ const (
 	// NetPulsePhaseConnected: push-eando contra el server configurado.
 	NetPulsePhaseConnected = "connected"
 	// NetPulsePhaseSearching: sin config válida o server no alcanzable; el
-	// descubrimiento zero-touch sigue buscando (#147).
+	// descubrimiento sigue buscando uno que ofrecer (#147, #1697).
 	NetPulsePhaseSearching = "searching"
 )
 
@@ -80,6 +87,9 @@ type NetPulseInfo struct {
 	Status               runtime.Status
 	Phase                string // connected | searching (no hay estado off)
 	Discovery            netPulseDiscoveryState
+	DiscoveryEnabled     bool
+	OfferedServer        string    // found on the network, waiting for the owner ("" = none)
+	OfferEnrollable      bool      // false: that server wants the token typed by hand
 	StandaloneReplacedAt time.Time // última detección+sustitución del standalone
 }
 
@@ -107,8 +117,8 @@ func noteNetPulseStandaloneReplaced() {
 // StartNetPulseAgent arranca el agente embebido (llamar una vez desde main).
 // Adopta una instalación standalone previa y corre el agente ALWAYS-ON
 // (#146): con config válida pushea; sin ella (o con el server caído) queda
-// en searching y el descubrimiento zero-touch (#147) busca un server en la
-// LAN que lo acepte.
+// en searching y el descubrimiento (#147) busca un server en la LAN que
+// ofrecer al owner.
 func StartNetPulseAgent(version string) {
 	npMu.Lock()
 	if npStarted {
@@ -195,15 +205,19 @@ func NetPulseInfoNow() NetPulseInfo {
 	replaced := npStandaloneReplaced
 	st := npStatus
 	npMu.Unlock()
+	offer := netPulseOffer(cfg)
 	return NetPulseInfo{
 		Enabled:              cfg.Enabled,
-		Configured:           cfg.Server != "" && cfg.Slug != "" && cfg.Token != "",
+		Configured:           cfg.configured(),
 		Server:               cfg.Server,
 		Slug:                 cfg.Slug,
 		Interval:             cfg.Interval,
 		Status:               st,
 		Phase:                netPulsePhaseOf(st),
 		Discovery:            netPulseDiscoverySnapshot(),
+		DiscoveryEnabled:     !cfg.DiscoveryOff,
+		OfferedServer:        offer.URL,
+		OfferEnrollable:      offer.enrollable(),
 		StandaloneReplacedAt: replaced,
 	}
 }
@@ -235,6 +249,7 @@ func ReadNetPulseConfig(path string) (NetPulseConfig, error) {
 		GwTarget:      kv["NETPULSE_GW_TARGET"],
 		Enabled:       kv["NETPULSE_ENABLED"] == "1",
 		DiscoveryPort: kv["NETPULSE_DISCOVERY_PORT"],
+		DiscoveryOff:  kv["NETPULSE_DISCOVERY"] == "0",
 	}, nil
 }
 
@@ -271,7 +286,8 @@ func ValidateNetPulseTarget(server, slug string) error {
 
 // MergeNetPulseConfig fills the fields an update did not send from the
 // stored config, so saving server/slug/token/interval from the panel never
-// wipes the TLS fingerprint, scan interval, targets or discovery port.
+// wipes the TLS fingerprint, scan interval, targets, discovery port or the
+// search switch, which has its own setter.
 func MergeNetPulseConfig(old, next NetPulseConfig) NetPulseConfig {
 	if next.ServerFP == "" {
 		next.ServerFP = old.ServerFP
@@ -291,6 +307,7 @@ func MergeNetPulseConfig(old, next NetPulseConfig) NetPulseConfig {
 	if next.DiscoveryPort == "" {
 		next.DiscoveryPort = old.DiscoveryPort
 	}
+	next.DiscoveryOff = old.DiscoveryOff
 	return next
 }
 
@@ -354,6 +371,9 @@ func writeNetPulseEnv(path string, cfg NetPulseConfig) error {
 	if cfg.DiscoveryPort != "" {
 		b.WriteString("NETPULSE_DISCOVERY_PORT=" + cfg.DiscoveryPort + "\n")
 	}
+	if cfg.DiscoveryOff {
+		b.WriteString("NETPULSE_DISCOVERY=0\n")
+	}
 	enabled := "0"
 	if cfg.Enabled {
 		enabled = "1"
@@ -383,13 +403,18 @@ func AdoptStandaloneAgent() (bool, error) {
 func adoptNetPulseStandalone(p netpulsePaths) (bool, error) {
 	standaloneEnvExists := fileExists(p.standaloneEnv)
 	envExists := fileExists(p.env)
+	// The search switch can be saved before there is any server: a file like
+	// that has nothing the migration could overwrite.
+	stored, storedErr := ReadNetPulseConfig(p.env)
+	noServer := storedErr == nil && stored.Server == "" && stored.Slug == "" && stored.Token == ""
 
-	if standaloneEnvExists && !envExists {
+	if standaloneEnvExists && (!envExists || noServer) {
 		cfg, err := ReadNetPulseConfig(p.standaloneEnv)
 		if err != nil {
 			return false, fmt.Errorf("parse %s: %w", p.standaloneEnv, err)
 		}
 		cfg.Enabled = true
+		cfg.DiscoveryOff = cfg.DiscoveryOff || stored.DiscoveryOff
 		if err := writeNetPulseEnv(p.env, cfg); err != nil {
 			return false, fmt.Errorf("write %s: %w", p.env, err)
 		}
@@ -500,7 +525,7 @@ func fileExists(path string) bool {
 // derivado del base (SIGTERM) del proceso. Agente ALWAYS-ON (#146):
 // NETPULSE_ENABLED se ignora (se trata como 1; se sigue persistiendo por
 // compatibilidad) y una config incompleta NO apaga nada: el agente queda en
-// searching y el descubrimiento (#147) puede completarla solo.
+// searching y el descubrimiento (#147) busca un server que ofrecer al owner.
 func applyNetPulseAgent(p netpulsePaths) {
 	npMu.Lock()
 	if npCancel != nil {
@@ -523,8 +548,8 @@ func applyNetPulseAgent(p netpulsePaths) {
 	if !cfg.Enabled {
 		log.Printf("netpulse: NETPULSE_ENABLED=0 ignorado: el agente embebido es always-on (#146)")
 	}
-	if cfg.Server == "" || cfg.Slug == "" || cfg.Token == "" {
-		log.Printf("netpulse: config incompleta (server/slug/token), agente en searching; el descubrimiento buscará un server (#147)")
+	if !cfg.configured() {
+		log.Printf("netpulse: config incompleta (server/slug/token), agente en searching")
 		return
 	}
 

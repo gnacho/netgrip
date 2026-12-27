@@ -4030,6 +4030,12 @@ export default {
     relSec: "{{n}} sn önce",
     relMin: "{{n}} dk önce",
     relHour: "{{n}} sa önce",
+    offerFound: "{{server}} adresinde bir NetPulse sunucusu bulundu. Siz onaylayana kadar ona hiçbir şey gönderilmez.",
+    offerByHand: "{{server}} adresinde bir NetPulse sunucusu bulundu. Yönlendiricileri kendiliğinden kaydetmiyor: kullanmak için kısa adını ve belirtecini girin.",
+    offerConfirm: "Bu sunucuyu kullan",
+    offerConfirmed: "Bu yönlendirici artık {{server}} adresine bildiriyor",
+    search: "Ağda sunucu ara",
+    searchHint: "Bulunanlar burada görünür. Siz onaylamadan hiçbiri kullanılmaz.",
     standaloneNotice: "NetGrip’in gömülü aracısının yanına ayrı bir netpulse aracısı kurulmuştu: yapılandırması korunarak kaldırıldı.",
   },
   mqtt: {

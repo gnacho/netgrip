@@ -111,6 +111,7 @@ const state = {
     slug: "garcia-gw",
     interval: "30s",
   },
+  netpulseSearch: true,
   mqtt: {
     enabled: true,
     host: "broker.example.com",
@@ -1619,7 +1620,7 @@ export const demoApi: typeof api = {
   netpulse: () => get({
     ...state.netpulse,
     phase: "connected",
-    discovery: { foundServer: "https://netpulse.example.com", lastDiscoveryAt: new Date(Date.now() - 60_000).toISOString(), lastEnrollNote: "" },
+    discovery: { foundServer: "https://netpulse.example.com", lastDiscoveryAt: new Date(Date.now() - 60_000).toISOString(), lastEnrollNote: "", enabled: state.netpulseSearch, offeredServer: "", offerEnrollable: false },
     status: { running: true, pushOk: true, lastPush: new Date(Date.now() - 15_000).toISOString(), lastError: "" },
     standaloneReplacedAt: null,
   }),
@@ -1634,11 +1635,17 @@ export const demoApi: typeof api = {
     };    return {
       ...state.netpulse,
       phase: cfg.enabled ? "connected" : "searching",
-      discovery: { foundServer: cfg.server || state.netpulse.server, lastDiscoveryAt: new Date().toISOString(), lastEnrollNote: "" },
+      discovery: { foundServer: cfg.server || state.netpulse.server, lastDiscoveryAt: new Date().toISOString(), lastEnrollNote: "", enabled: state.netpulseSearch, offeredServer: "", offerEnrollable: false },
       status: { running: cfg.enabled, pushOk: cfg.enabled, lastPush: cfg.enabled ? new Date().toISOString() : null, lastError: "" },
       standaloneReplacedAt: null,
     };
   },
+  setNetPulseDiscovery: async (enabled) => {
+    await wait(200, 500);
+    state.netpulseSearch = enabled;
+    return demoApi.netpulse();
+  },
+  confirmNetPulse: async () => { await wait(400, 900); return demoApi.netpulse(); },
   restartAgent: async () => { await wait(200, 500); return { ok: true }; },
 
   // mqtt (integración #398): conexión sana en la demo

@@ -1550,6 +1550,18 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
+  setNetPulseDiscovery: (enabled: boolean) =>
+    request<import("./types").NetPulseState>("/api/netpulse/discovery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }),
+  confirmNetPulse: (server: string) =>
+    request<import("./types").NetPulseState>("/api/netpulse/discovery/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ server }),
+    }),
   restartAgent: () => request<{ ok: boolean }>("/api/netpulse/agent/restart", { method: "POST" }),
   mqtt: () =>
     request<import("./types").MQTTInfo>("/api/mqtt"),

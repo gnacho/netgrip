@@ -131,8 +131,11 @@ func TestRemoteKeepsVPNAndIntegrationsAtHome(t *testing.T) {
 		"openvpn": {
 			"POST /api/openvpn", "POST /api/openvpn/clients", "POST /api/openvpn/clients/delete", "POST /api/openvpn/host",
 		},
-		"webdav":       {"POST /api/storage/webdav", "POST /api/storage/webdav/password"},
-		"netpulse":     {"POST /api/netpulse", "POST /api/netpulse/agent/restart"},
+		"webdav": {"POST /api/storage/webdav", "POST /api/storage/webdav/password"},
+		"netpulse": {
+			"POST /api/netpulse", "POST /api/netpulse/agent/restart",
+			"POST /api/netpulse/discovery", "POST /api/netpulse/discovery/confirm",
+		},
 		"mqtt":         {"PUT /api/mqtt", "POST /api/mqtt/test"},
 		"push-config":  {"POST /api/push-config", "POST /api/push-config/push"},
 		"certificate":  {"POST /api/tls/import"},

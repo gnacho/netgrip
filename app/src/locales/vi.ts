@@ -3994,6 +3994,12 @@ export default {
     relSec: "{{n}} giây trước",
     relMin: "{{n}} phút trước",
     relHour: "{{n}} giờ trước",
+    offerFound: "Đã tìm thấy máy chủ NetPulse tại {{server}}. Không có gì được gửi tới đó cho đến khi bạn xác nhận.",
+    offerByHand: "Đã tìm thấy máy chủ NetPulse tại {{server}}. Máy chủ này không tự đăng ký router: hãy nhập slug và token để dùng.",
+    offerConfirm: "Dùng máy chủ này",
+    offerConfirmed: "Router này giờ báo trạng thái về {{server}}",
+    search: "Tìm máy chủ trong mạng",
+    searchHint: "Máy chủ tìm thấy sẽ hiện ở đây. Không máy chủ nào được dùng cho đến khi bạn xác nhận.",
     standaloneNotice: "Có một agent netpulse độc lập được cài song song với agent NetGrip nhúng sẵn: nó đã được gỡ, cấu hình được giữ lại.",
   },
   mqtt: {

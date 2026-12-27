@@ -3994,6 +3994,12 @@ export default {
     relSec: "{{n}} 秒前",
     relMin: "{{n}} 分前",
     relHour: "{{n}} 時間前",
+    offerFound: "{{server}} で NetPulse サーバーが見つかりました。確認するまで何も送信しません。",
+    offerByHand: "{{server}} で NetPulse サーバーが見つかりました。自動登録には対応していないため、使うにはスラッグとトークンを入力してください。",
+    offerConfirm: "このサーバーを使う",
+    offerConfirmed: "このルーターは {{server}} へ状態を送るようになりました",
+    search: "ネットワーク上のサーバーを探す",
+    searchHint: "見つかったサーバーはここに表示されます。確認するまでどれも使いません。",
     standaloneNotice: "NetGrip 内蔵のものとは別に、単独の netpulse エージェントが入っていました。設定を残したうえで削除しました。",
   },
   mqtt: {

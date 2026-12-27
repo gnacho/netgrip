@@ -4,7 +4,7 @@ import { Activity, Pencil, Server } from "lucide-react";
 import { api } from "../../api";
 import type { NetPulseState } from "../../types";
 import { relTime } from "./NetPulseStatus";
-import { Button, Card, Field, KeyValue, SettingRow, StatusDot, useToast } from "../ui";
+import { Banner, Button, Card, Field, KeyValue, SettingRow, StatusDot, useToast } from "../ui";
 
 const STATUS_POLL_MS = 10_000;
 
@@ -25,6 +25,8 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
   const [enabled, setEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [, forceTick] = useState(0);
 
   const refresh = () => {
@@ -102,8 +104,54 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
     }
   };
 
+  const discovery = state?.discovery;
+  const offered = discovery?.offeredServer;
+
+  // The address travels with the click: if another server took its place
+  // since it was shown, the router refuses and the card shows the new one.
+  const confirmOffer = async (address: string) => {
+    setConfirming(true);
+    try {
+      const s = await api.confirmNetPulse(address);
+      setState(s);
+      setServer(s.server);
+      setSlug(s.slug);
+      setEnabled(s.enabled);
+      setEditing(false);
+      push({ tone: "ok", text: t("netpulse.offerConfirmed", { server: s.server }) });
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+      refresh();
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const setSearch = async (on: boolean) => {
+    setSwitching(true);
+    try {
+      setState(await api.setNetPulseDiscovery(on));
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   return (
     <Card index={index} title={t("netpulse.title")} icon={Activity}>
+      {offered && (
+        <Banner
+          className="mb-3"
+          action={discovery.offerEnrollable && (
+            <Button size="sm" onClick={() => void confirmOffer(offered)} loading={confirming}>
+              {t("netpulse.offerConfirm")}
+            </Button>
+          )}
+        >
+          {t(discovery.offerEnrollable ? "netpulse.offerFound" : "netpulse.offerByHand", { server: offered })}
+        </Banner>
+      )}
       {!showForm && state ? (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -213,6 +261,15 @@ export function NetPulseCard({ index = 0 }: { index?: number }) {
             </Button>
           </div>
         </>
+      )}
+      {discovery && (
+        <SettingRow
+          title={t("netpulse.search")}
+          description={t("netpulse.searchHint")}
+          checked={discovery.enabled}
+          onChange={(on) => void setSearch(on)}
+          busy={switching}
+        />
       )}
     </Card>
   );

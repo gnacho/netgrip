@@ -585,6 +585,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/executor/apply", s.handleExecutorApply)
 	s.mux.HandleFunc("GET /api/executor/token", s.requireOwner(s.handleExecutorToken))
 	s.mux.HandleFunc("POST /api/netpulse/agent/restart", s.handleAgentRestart)
+	s.mux.HandleFunc("POST /api/netpulse/discovery", s.requireOwner(s.handleNetPulseDiscoverySet))
+	s.mux.HandleFunc("POST /api/netpulse/discovery/confirm", s.requireOwner(s.handleNetPulseConfirm))
 	return s
 }
 
@@ -5787,6 +5789,9 @@ func netPulseState() map[string]any {
 			"foundServer":     info.Discovery.FoundServer,
 			"lastDiscoveryAt": lastDiscovery,
 			"lastEnrollNote":  info.Discovery.LastEnrollNote,
+			"enabled":         info.DiscoveryEnabled,
+			"offeredServer":   info.OfferedServer,
+			"offerEnrollable": info.OfferEnrollable,
 		},
 		"standaloneReplacedAt": standaloneReplacedAt,
 		"status": map[string]any{
@@ -5850,6 +5855,43 @@ func (s *Server) handleNetPulseSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, netPulseState())
+}
+
+// handleNetPulseDiscoverySet turns the search for NetPulse servers on or off.
+func (s *Server) handleNetPulseDiscoverySet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Enabled == nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if err := modules.SetNetPulseDiscovery(*req.Enabled); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, netPulseState())
+}
+
+// handleNetPulseConfirm enrolls the router in the server that was found on
+// the network. The body carries the address the owner was shown.
+func (s *Server) handleNetPulseConfirm(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Server string `json:"server"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Server == "" {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	err := modules.ConfirmNetPulseServer(req.Server)
+	switch {
+	case errors.Is(err, modules.ErrNetPulseNotOffered), errors.Is(err, modules.ErrNetPulseEnrolling):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeJSON(w, netPulseState())
+	}
 }
 
 func (s *Server) handleMQTTGet(w http.ResponseWriter, _ *http.Request) {

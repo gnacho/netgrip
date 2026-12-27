@@ -3994,6 +3994,12 @@ export default {
     relSec: "{{n}}초 전",
     relMin: "{{n}}분 전",
     relHour: "{{n}}시간 전",
+    offerFound: "{{server}}에서 NetPulse 서버를 찾았습니다. 확인하기 전에는 아무것도 보내지 않습니다.",
+    offerByHand: "{{server}}에서 NetPulse 서버를 찾았습니다. 자동 등록을 지원하지 않으므로 사용하려면 슬러그와 토큰을 입력하세요.",
+    offerConfirm: "이 서버 사용",
+    offerConfirmed: "이제 이 라우터가 {{server}}(으)로 상태를 보냅니다",
+    search: "네트워크에서 서버 찾기",
+    searchHint: "찾은 서버가 여기에 표시됩니다. 확인하기 전에는 어떤 서버도 사용하지 않습니다.",
     standaloneNotice: "NetGrip 내장 에이전트와 별개로 설치된 netpulse 에이전트가 있었습니다. 설정은 남기고 제거했습니다.",
   },
   mqtt: {

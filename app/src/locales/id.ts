@@ -3994,6 +3994,12 @@ export default {
     relSec: "{{n}} dtk lalu",
     relMin: "{{n}} mnt lalu",
     relHour: "{{n}} j lalu",
+    offerFound: "Server NetPulse ditemukan di {{server}}. Tidak ada yang dikirim ke sana sampai Anda mengonfirmasinya.",
+    offerByHand: "Server NetPulse ditemukan di {{server}}. Server ini tidak mendaftarkan router secara otomatis: isi slug dan tokennya untuk memakainya.",
+    offerConfirm: "Pakai server ini",
+    offerConfirmed: "Router ini sekarang melapor ke {{server}}",
+    search: "Cari server di jaringan",
+    searchHint: "Server yang ditemukan muncul di sini. Tidak ada yang dipakai sampai Anda mengonfirmasinya.",
     standaloneNotice: "Agen netpulse mandiri terpasang berdampingan dengan yang tertanam di NetGrip: sudah dibuang, konfigurasinya dipertahankan.",
   },
   mqtt: {

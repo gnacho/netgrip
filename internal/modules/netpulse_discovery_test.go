@@ -60,20 +60,6 @@ func withFakeDiscovery(t *testing.T, probe func(port int, timeout time.Duration)
 	t.Cleanup(func() { npProbe, npEnroll = oldProbe, oldEnroll })
 }
 
-// waitEnrolled: espera (eventually) a que el estado de discovery registre
-// un intento de enrollment.
-func waitEnrolled(t *testing.T) bool {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if !netPulseDiscoverySnapshot().LastEnrollAt.IsZero() {
-			return true
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	return false
-}
-
 func resetDiscoveryState(t *testing.T) {
 	t.Helper()
 	npDiscMu.Lock()
@@ -88,39 +74,6 @@ func resetDiscoveryState(t *testing.T) {
 		npDiscMu.Unlock()
 		StopNetPulseAgent()
 	})
-}
-
-func TestDiscoveryEnrollsOnIncompleteConfig(t *testing.T) {
-	resetDiscoveryState(t)
-	p := tmpPaths(t) // sin env file: config incompleta
-
-	var mu sync.Mutex
-	gotServer, gotToken := "", ""
-	withFakeDiscovery(t,
-		func(port int, timeout time.Duration) *netPulseDiscoveryResult {
-			return &netPulseDiscoveryResult{V: 1, Type: "netpulse-server",
-				URL: "http://192.168.1.50:3000", Autoenroll: true, PairingToken: "ptok"}
-		},
-		func(p netpulsePaths, server, token string) error {
-			mu.Lock()
-			gotServer, gotToken = server, token
-			mu.Unlock()
-			return nil
-		})
-
-	netPulseTryDiscovery(p)
-	if !waitEnrolled(t) {
-		t.Fatal("debe intentar el enrollment con config incompleta")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if gotServer != "http://192.168.1.50:3000" || gotToken != "ptok" {
-		t.Fatalf("enroll recibió %q/%q", gotServer, gotToken)
-	}
-	d := netPulseDiscoverySnapshot()
-	if d.FoundServer != "http://192.168.1.50:3000" || d.LastDiscovery.IsZero() {
-		t.Fatalf("estado de discovery: %+v", d)
-	}
 }
 
 func TestDiscoverySkipsWhenConnected(t *testing.T) {
@@ -177,51 +130,6 @@ func TestDiscoverySkipsSameServer(t *testing.T) {
 	}
 	if netPulseDiscoverySnapshot().LastEnrollAt != (time.Time{}) {
 		t.Fatal("mismo server configurado: no debe re-enrollar")
-	}
-}
-
-func TestDiscoveryDifferentServerNeedsStale(t *testing.T) {
-	resetDiscoveryState(t)
-	p := tmpPaths(t)
-	mustWrite(t, p.env, "NETPULSE_SERVER=http://192.168.1.226:3000\nNETPULSE_SLUG=s\nNETPULSE_TOKEN=t\nNETPULSE_ENABLED=1\n")
-
-	enrolled := atomic.Int32{}
-	withFakeDiscovery(t,
-		func(port int, timeout time.Duration) *netPulseDiscoveryResult {
-			return &netPulseDiscoveryResult{V: 1, Type: "netpulse-server",
-				URL: "http://192.168.1.50:3000", Autoenroll: true, PairingToken: "ptok"}
-		},
-		func(p netpulsePaths, server, token string) error {
-			enrolled.Add(1)
-			return nil
-		})
-
-	npMu.Lock()
-	oldStarted := npStartedAt
-	npStartedAt = time.Now().Add(-time.Hour) // proceso arrancado hace rato
-	npMu.Unlock()
-	t.Cleanup(func() {
-		npMu.Lock()
-		npStartedAt = oldStarted
-		npMu.Unlock()
-	})
-
-	// Push reciente: el server configurado sigue vivo; no se cambia.
-	storeNetPulseStatus(runtime.Status{Running: true, PushOk: true, LastPush: time.Now().Add(-time.Minute)})
-	netPulseTryDiscovery(p)
-	time.Sleep(150 * time.Millisecond)
-	if enrolled.Load() != 0 {
-		t.Fatal("push reciente: no debe cambiar de server")
-	}
-
-	// Sin pushes aceptados durante el periodo stale: sí se re-enrolla.
-	storeNetPulseStatus(runtime.Status{Running: true, PushOk: false, LastPush: time.Now().Add(-netPulseStaleAfter - time.Minute)})
-	netPulseTryDiscovery(p)
-	if !waitEnrolled(t) {
-		t.Fatal("server stale: debe re-enrollar contra el descubierto")
-	}
-	if enrolled.Load() != 1 {
-		t.Fatalf("enrollments: %d (esperaba 1)", enrolled.Load())
 	}
 }
 
