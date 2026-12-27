@@ -749,6 +749,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [download, setDownload] = useState("");
@@ -797,6 +798,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
         .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
       const res = await api.setClientLimits([...others, { mac: client.mac, ip: client.ip, down, up, name: client.name }]);
       if (res.state) onUpdateLimits(res.state);
+      if (res.rolled_back) push({ tone: "warn", text: t("clientLimits.applyFailed") });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -814,6 +816,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
         .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
       const res = await api.setClientLimits(others);
       if (res.state) onUpdateLimits(res.state);
+      if (res.rolled_back) push({ tone: "warn", text: t("clientLimits.applyFailed") });
       setEnabled(false);
       setDownload("");
       setUpload("");

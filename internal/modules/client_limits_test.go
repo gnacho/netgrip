@@ -45,7 +45,7 @@ func TestNormalizeLimit(t *testing.T) {
 // The command shape is what actually runs on the router; a broken rate string
 // or a missing class would fail silently there.
 func TestClientLimitOps(t *testing.T) {
-	ops := clientLimitOps("br-lan", []clientLimit{
+	ops := clientLimitOps("br-lan", 1000, []clientLimit{
 		{MAC: "aa:bb:cc:dd:ee:01", IP: "192.168.1.50", Down: 10, Up: 2},
 		{MAC: "aa:bb:cc:dd:ee:02", IP: "192.168.1.20", Down: 5, Up: 1},
 	})
@@ -82,7 +82,7 @@ func TestClientLimitOpsNothingToLimit(t *testing.T) {
 		{"only rows without a direction", []clientLimit{{IP: "192.168.1.50"}}},
 	}
 	for _, c := range cases {
-		if got := clientLimitOps("br-lan", c.limits); len(got) != 0 {
+		if got := clientLimitOps("br-lan", 1000, c.limits); len(got) != 0 {
 			t.Errorf("%s: ops =\n%s\nwant none", c.name, strings.Join(got, "\n"))
 		}
 	}
@@ -91,7 +91,7 @@ func TestClientLimitOpsNothingToLimit(t *testing.T) {
 // The whole command list for one capped device, in order. This is what runs
 // on the router, so it is pinned literally.
 func TestClientLimitOpsOneLimitLiteral(t *testing.T) {
-	got := clientLimitOps("br-lan", []clientLimit{{MAC: "aa:bb:cc:dd:ee:01", IP: "192.168.1.50", Down: 10, Up: 2}})
+	got := clientLimitOps("br-lan", 1000, []clientLimit{{MAC: "aa:bb:cc:dd:ee:01", IP: "192.168.1.50", Down: 10, Up: 2}})
 	want := []string{
 		"qdisc add dev br-lan root handle 1: htb default 9999",
 		"class add dev br-lan parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
@@ -336,7 +336,7 @@ func TestApplyClientLimitsRefusedKeepsTheStoredOnes(t *testing.T) {
 // A device capped only up is something to limit: its policer must not be
 // dropped along with the empty set.
 func TestClientLimitOpsUpOnly(t *testing.T) {
-	ops := clientLimitOps("br-lan", []clientLimit{{IP: "192.168.1.50", Up: 2}})
+	ops := clientLimitOps("br-lan", 1000, []clientLimit{{IP: "192.168.1.50", Up: 2}})
 	joined := strings.Join(ops, "\n")
 	if strings.Contains(joined, "root") {
 		t.Fatalf("up-only limits must not touch the root:\n%s", joined)
@@ -354,7 +354,7 @@ func TestClientLimitOpsUpOnly(t *testing.T) {
 // A device capped only down must not get an ingress qdisc: adding one with no
 // up filter would be a no-op that still costs a qdisc on the bridge.
 func TestClientLimitOpsDownOnly(t *testing.T) {
-	ops := clientLimitOps("br-lan", []clientLimit{{IP: "192.168.1.50", Down: 10}})
+	ops := clientLimitOps("br-lan", 1000, []clientLimit{{IP: "192.168.1.50", Down: 10}})
 	joined := strings.Join(ops, "\n")
 	if strings.Contains(joined, "handle ffff: ingress") {
 		t.Fatalf("down-only limits must not add an ingress qdisc:\n%s", joined)
@@ -374,7 +374,7 @@ func TestClientLimitOpsMixedRows(t *testing.T) {
 		"limit last":  {idle, capped},
 		"limit amid":  {idle, capped, idle},
 	} {
-		joined := strings.Join(clientLimitOps("br-lan", limits), "\n")
+		joined := strings.Join(clientLimitOps("br-lan", 1000, limits), "\n")
 		for _, w := range []string{
 			"qdisc add dev br-lan root handle 1: htb default 9999",
 			"u32 match ip dst 192.168.1.50/32 flowid 1:10",
@@ -399,22 +399,32 @@ func TestApplyClientLimitsReplacesTheStoredUploads(t *testing.T) {
 	}
 }
 
-// A cap reads as active only with its half on the bridge.
+// A cap reads as active only with its own filters on the bridge: the queue can
+// be in place while the filter of one device failed.
 func TestProbeClientLimitsActive(t *testing.T) {
 	root, ingress, _ := strings.Cut(tcBridgeOurs, "\n")
+	const (
+		downs = "filter protocol ip pref 10 u32 chain 0 \nfilter protocol ip pref 11 u32 chain 0 \n"
+		ups   = "filter protocol ip pref 20 u32 chain 0 \nfilter protocol ip pref 21 u32 chain 0 \n"
+	)
 	for _, tc := range []struct {
-		name, show string
-		want       []bool // both, down, up
+		name, show, filters string
+		want                []bool // no address, both, down, up
 	}{
-		{"both", tcBridgeOurs, []bool{true, true, true}},
-		{"root only", root + "\n", []bool{false, true, false}},
-		{"ingress only", qdiscNoqueue + ingress, []bool{false, false, true}},
-		{"nothing", qdiscNoqueue, []bool{false, false, false}},
+		{"both", tcBridgeOurs, downs + ups, []bool{false, true, true, true}},
+		{"root only", root + "\n", downs, []bool{false, false, true, false}},
+		{"ingress only", qdiscNoqueue + ingress, ups, []bool{false, false, false, true}},
+		{"nothing", qdiscNoqueue, "", []bool{false, false, false, false}},
+		{"queues without a filter", tcBridgeOurs, "", []bool{false, false, false, false}},
+		{"no upload filter", tcBridgeOurs, downs, []bool{false, false, true, false}},
+		{"second download filter missing", tcBridgeOurs, "filter protocol ip pref 10 u32 chain 0 \n" + ups, []bool{false, true, false, true}},
+		{"second upload filter missing", tcBridgeOurs, downs + "filter protocol ip pref 20 u32 chain 0 \n", []bool{false, true, true, false}},
 	} {
 		e := newSuspendEnv(t)
-		writeToolFile(t, e.conf, "client-limits.json", `[{"ip":"192.168.1.50","down":10,"up":5},{"ip":"192.168.1.51","down":10},{"ip":"192.168.1.52","up":5}]`)
+		writeToolFile(t, e.conf, "client-limits.json", `[{"mac":"aa:bb:cc:dd:ee:01","ip":"","down":10,"up":5},{"ip":"192.168.1.50","down":10,"up":5},{"ip":"192.168.1.51","down":10},{"ip":"192.168.1.52","up":5}]`)
 		for _, dev := range []string{"br-lan", LANBridge()} {
 			writeToolFile(t, e.dir, "tc."+dev, tc.show)
+			writeToolFile(t, e.dir, "filters."+dev, tc.filters)
 		}
 		var got []bool
 		for _, l := range ProbeClientLimits().Limits {
@@ -423,5 +433,66 @@ func TestProbeClientLimitsActive(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: active = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Everything without a download cap goes through the default class, so its
+// rate follows the LAN ports and never drops below the 1000 Mbit it had.
+func TestPlanClientLimitsDefaultClassRate(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ports map[string]string // speed as sysfs prints it, "" when it cannot be read
+		want  string
+	}{
+		{"fastest port", map[string]string{"lan1": "1000\n", "lan2": "2500\n", "lan3": "-1\n", "phy0-ap0": ""}, "2500mbit"},
+		{"ten gigabit port", map[string]string{"lan1": "10000\n", "lan2": "100\n"}, "10000mbit"},
+		{"only a slow device is plugged in", map[string]string{"lan1": "100\n", "lan2": "-1\n", "phy0-ap0": ""}, "1000mbit"},
+		{"every port down", map[string]string{"lan1": "-1\n", "phy0-ap0": ""}, "10000mbit"},
+		{"no ports to read", nil, "10000mbit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			setForTest(t, &sysClassNet, root)
+			for port, speed := range tc.ports {
+				for _, dir := range []string{filepath.Join(root, "br-lan", "brif", port), filepath.Join(root, port)} {
+					if err := os.MkdirAll(dir, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if speed != "" {
+					mustWrite(t, filepath.Join(root, port, "speed"), speed)
+				}
+			}
+			fakeBridgeTc(t, qdiscNoqueue, "")
+			ops, err := planClientLimits("br-lan", nil, []clientLimit{{IP: "192.168.1.50", Down: 10}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "class add dev br-lan parent 1: classid 1:9999 htb rate " + tc.want + " ceil " + tc.want
+			if len(ops) < 2 || ops[1] != want {
+				t.Fatalf("ops =\n%s\nwant the default class as\n%s", strings.Join(ops, "\n"), want)
+			}
+			ops, err = planClientLimits("br-lan", nil, []clientLimit{{IP: "192.168.1.50", Up: 2}})
+			if err != nil || strings.Contains(strings.Join(ops, "\n"), "htb") {
+				t.Fatalf("upload only: ops = %q, err = %v, want no htb", ops, err)
+			}
+		})
+	}
+}
+
+// While restrictions are suspended a cap is stored and tc is left alone.
+func TestApplyClientLimitsSuspendedOnlyStores(t *testing.T) {
+	e := newSuspendEnv(t)
+	SuspendRestrictions()
+	e.clearLogs()
+	probe, failed, err := ApplyClientLimits([]clientLimit{{IP: "192.168.1.77", Down: 3}})
+	if err != nil || failed {
+		t.Fatalf("failed = %v, err = %v", failed, err)
+	}
+	if got := e.changes(); len(got) != 0 {
+		t.Fatalf("tc was changed while suspended: %q", got)
+	}
+	if len(probe.Limits) != 1 || probe.Limits[0].Active {
+		t.Fatalf("limits = %+v, want the new one stored and not active", probe.Limits)
 	}
 }
