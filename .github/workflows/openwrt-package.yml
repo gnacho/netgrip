@@ -23,12 +23,15 @@ concurrency:
   group: openwrt-package-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
+# Read by default; each job that publishes asks for write itself.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   create-release:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -55,8 +58,14 @@ jobs:
   frontend:
     needs: [create-release]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
+      # npm ci runs third-party code here. Only the upload step needs the
+      # token, and it gets it from its own environment.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -90,6 +99,8 @@ jobs:
   binaries:
     needs: [create-release, frontend]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -201,6 +212,8 @@ jobs:
   package:
     needs: [create-release, binaries]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -422,9 +435,6 @@ jobs:
       # alpine:3.21 ships 2.14 and fails every package with IO ERROR (#296).
       image: alpine:edge
     if: github.event_name != 'workflow_dispatch' || inputs.version != ''
-    permissions:
-      contents: write
-      pages: write
     steps:
       - name: Install dependencies
         run: |
@@ -500,7 +510,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      pages: write
     steps:
       - name: Download feed artifact
         uses: actions/download-artifact@v8
@@ -515,7 +524,7 @@ jobs:
       # and 1.6 GB that every clone of this repository paid for (#1422), at
       # about 86 MB per release.
       - name: Deploy to gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./feed
