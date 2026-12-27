@@ -2181,6 +2181,7 @@ export default {
     invalidPort: "올바른 포트가 아닙니다. 1부터 65535 사이의 숫자여야 합니다.",
     invalidIp: "올바른 주소로 보이지 않습니다. 0부터 255 사이의 숫자 4개를 점으로 구분해 입력하십시오.",
     duplicate: "그 포트는 이미 다른 기기로 열려 있습니다.",
+    duplicateHost: "이 포트는 이미 이 기기로 연결됩니다. 해당 규칙을 편집해 TCP + UDP를 선택하세요.",
     open: "포트 열기",
     tplNas: "NAS(보안 웹)",
     tplNasDesc: "HTTPS로 접속하는 NAS 웹 화면",

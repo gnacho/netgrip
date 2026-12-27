@@ -2181,6 +2181,7 @@ export default {
     invalidPort: "Cổng không hợp lệ: số từ 1 đến 65535.",
     invalidIp: "Địa chỉ có vẻ không hợp lệ: 4 số từ 0 đến 255, cách nhau bằng dấu chấm.",
     duplicate: "Cổng đó đã được mở cho thiết bị khác.",
+    duplicateHost: "Cổng này đã trỏ đến thiết bị này. Hãy sửa quy tắc đó và chọn TCP + UDP.",
     open: "Mở cổng",
     tplNas: "NAS (web bảo mật)",
     tplNasDesc: "Giao diện web NAS của bạn qua HTTPS",

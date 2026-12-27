@@ -2181,6 +2181,7 @@ export default {
     invalidPort: "有効なポートではありません。1 から 65535 までの数字です。",
     invalidIp: "有効なアドレスに見えません。0 から 255 までの数字 4 つをピリオドで区切ります。",
     duplicate: "そのポートはすでに別の機器で開いています。",
+    duplicateHost: "このポートはすでにこのデバイスに転送されています。そのルールを編集して TCP + UDP を選んでください。",
     open: "ポートを開く",
     tplNas: "NAS（安全なウェブ）",
     tplNasDesc: "NAS の管理画面に HTTPS で",

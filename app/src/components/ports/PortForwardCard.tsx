@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fwdConflict } from "../../lib/fwdConflict";
 import type { TFunction } from "i18next";
 import {
   ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Clapperboard, DoorOpen, Gamepad2, HardDrive,
@@ -381,9 +382,8 @@ export function NewRuleModal({ template, rule, probe, busy, onClose, onDelete, o
   }, [template, rule]);
 
   const portOk = (p: string) => /^\d+$/.test(p) && Number(p) >= 1 && Number(p) <= 65535;
-  const duplicate = probe?.rules.some((r) =>
-    r.section !== rule?.section && r.src_dport === srcDport && srcDport !== "");
-  const valid = portOk(srcDport) && portOk(destPort) && isValidIp(destIP) && !duplicate;
+  const conflict = fwdConflict(probe?.rules ?? [], { section: rule?.section, srcDport, destIP, proto });
+  const valid = portOk(srcDport) && portOk(destPort) && isValidIp(destIP) && !conflict;
 
   return (
     <Modal open={!!template || !!rule} onClose={onClose}
@@ -460,7 +460,7 @@ export function NewRuleModal({ template, rule, probe, busy, onClose, onDelete, o
       {/* 3. Puertos y protocolo (auto-rellenados por la plantilla) */}
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Field label={t("fwd.extPortLabel")} mono
-          error={srcDport && !portOk(srcDport) ? t("fwd.invalidPort") : duplicate ? t("fwd.duplicate") : undefined}
+          error={srcDport && !portOk(srcDport) ? t("fwd.invalidPort") : conflict ? t(conflict === "sameHost" ? "fwd.duplicateHost" : "fwd.duplicate") : undefined}
           inputProps={{ value: srcDport, onChange: (e) => setSrcDport(e.target.value), inputMode: "numeric", placeholder: "443" }} />
         <Field label={t("fwd.intPortLabel")} mono
           error={destPort && !portOk(destPort) ? t("fwd.invalidPort") : undefined}

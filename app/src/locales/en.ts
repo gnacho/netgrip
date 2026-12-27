@@ -2203,6 +2203,7 @@ export default {
     invalidPort: "Not a valid port: a number from 1 to 65535.",
     invalidIp: "That doesn't look like a valid address: 4 numbers from 0 to 255 separated by dots.",
     duplicate: "That port is already open for another device.",
+    duplicateHost: "That port already goes to this device. Edit that rule and choose TCP + UDP.",
     open: "Open port",
     tplNas: "NAS (secure web)",
     tplNasDesc: "Your NAS web UI over HTTPS",

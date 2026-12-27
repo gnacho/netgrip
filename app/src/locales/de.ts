@@ -2203,6 +2203,7 @@ export default {
     invalidPort: "Kein gültiger Port: eine Zahl von 1 bis 65535.",
     invalidIp: "Das sieht nicht nach einer gültigen Adresse aus: 4 Zahlen von 0 bis 255, durch Punkte getrennt.",
     duplicate: "Dieser Port ist bereits für ein anderes Gerät geöffnet.",
+    duplicateHost: "Dieser Port führt bereits zu diesem Gerät. Bearbeite die Regel und wähle TCP + UDP.",
     open: "Port öffnen",
     tplNas: "NAS (sichere Weboberfläche)",
     tplNasDesc: "Die Weboberfläche deines NAS über HTTPS",

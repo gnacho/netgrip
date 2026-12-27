@@ -522,3 +522,34 @@ func TestRouterLocalNowReportsAFailedDate(t *testing.T) {
 		})
 	}
 }
+
+// Saving a schedule without the router's clock keeps it for the ticker: the
+// network is not switched off on UTC time (#1675).
+func TestSetWifiScheduleWithoutAClock(t *testing.T) {
+	for _, tc := range []struct {
+		clockOK, paused, off bool
+	}{
+		{clockOK: true, off: true},
+		{clockOK: false, off: false},
+		{clockOK: false, paused: true, off: true}, // a pause needs no clock
+	} {
+		dir, clock := setupWifiSchedTick(t, false, false)
+		clock.now, clock.ok = time.Date(2027, 8, 2, 23, 0, 0, 0, time.UTC), tc.clockOK
+		db := filepath.Join(dir, "uci.db")
+		f, err := os.OpenFile(db, os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.WriteString("wireless." + schedSection + "=wifi-iface\n")
+		f.Close()
+		_, _, err = SetWifiSchedule(WifiSchedule{Section: schedSection, Enabled: true, Paused: tc.paused,
+			Days: []int{0, 1, 2, 3, 4, 5, 6}, Start: "22:00", End: "07:00"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		log, _ := os.ReadFile(filepath.Join(dir, "uci.log"))
+		if off := strings.Contains(string(log), "set wireless."+schedSection+".disabled=1"); off != tc.off {
+			t.Errorf("clock ok=%v paused=%v: switched off=%v, want %v", tc.clockOK, tc.paused, off, tc.off)
+		}
+	}
+}

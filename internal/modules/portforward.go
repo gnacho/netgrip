@@ -350,10 +350,18 @@ func fwdWriteConflict(editing, target, srcDport, destIP, proto string) error {
 	return nil
 }
 
+// freshFwd reads the forwards without the cached firewall config. Every check
+// before a write fills that cache, so reading through it afterwards shows the
+// rules as they were and a good write gets rolled back.
+func freshFwd() *FwdProbe {
+	InvalidateKey("ucishow|firewall")
+	InvalidateKey("portforward")
+	return ProbeFwd()
+}
+
 // AddFwdRule creates a redirect rule with snapshot, reload and rollback.
 func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, error) {
 	InvalidateKey("ucishow|firewall")
-	InvalidateKey("portforward")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
 	}
@@ -375,15 +383,15 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 
 	if err := executor.Apply(fwdAddOps(section, srcDport, destIP, destPort, proto), nil); err != nil {
 		rollback()
-		return ProbeFwd(), true, err
+		return freshFwd(), true, err
 	}
-	for _, r := range ProbeFwd().Rules {
+	for _, r := range freshFwd().Rules {
 		if r.Section == section {
 			return ProbeFwd(), false, nil
 		}
 	}
 	rollback()
-	return ProbeFwd(), true, fmt.Errorf("rule not present after reload, rolled back")
+	return freshFwd(), true, fmt.Errorf("rule not present after reload, rolled back")
 }
 
 // fwdAddOps builds the batch that creates the redirect at section. Pure, so
@@ -460,7 +468,6 @@ func fwdUpdateOps(section, target, name, currentName, srcDport, destIP, destPort
 // own rules.
 func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*FwdProbe, bool, error) {
 	InvalidateKey("ucishow|firewall")
-	InvalidateKey("portforward")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
 	}
@@ -507,16 +514,16 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 	ops := fwdUpdateOps(section, target, resolved, current.Name, srcDport, destIP, destPort, strings.ReplaceAll(proto, "tcpudp", "tcp udp"))
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()
-		return ProbeFwd(), true, err
+		return freshFwd(), true, err
 	}
-	for _, r := range ProbeFwd().Rules {
+	for _, r := range freshFwd().Rules {
 		if r.Section == target && r.SrcDport == srcDport && r.DestIP == destIP && r.DestPort == destPort &&
 			(resolved == "" || r.Name == resolved) {
 			return ProbeFwd(), false, nil
 		}
 	}
 	rollback()
-	return ProbeFwd(), true, fmt.Errorf("rule not present after edit, rolled back")
+	return freshFwd(), true, fmt.Errorf("rule not present after edit, rolled back")
 }
 
 // fwdRuleListed reports whether the probe shows that section. Pure, so the
@@ -540,7 +547,6 @@ func fwdRuleListed(rules []FwdRule, section string) bool {
 // it always had.
 func RemoveFwdRule(section string) (*FwdProbe, bool, error) {
 	InvalidateKey("ucishow|firewall")
-	InvalidateKey("portforward")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
 	}
@@ -563,15 +569,15 @@ func RemoveFwdRule(section string) (*FwdProbe, bool, error) {
 	}
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()
-		return ProbeFwd(), true, err
+		return freshFwd(), true, err
 	}
 	// Anonymous sections are renumbered when one is removed (@redirect[4]
 	// becomes the next rule's name), so "is that section still there" would
 	// match a different rule and roll back a delete that worked. The count
 	// is what tells the truth.
-	if after := len(ProbeFwd().Rules); after != len(before)-1 {
+	if after := len(freshFwd().Rules); after != len(before)-1 {
 		rollback()
-		return ProbeFwd(), true, fmt.Errorf("rule still present after delete, rolled back")
+		return freshFwd(), true, fmt.Errorf("rule still present after delete, rolled back")
 	}
 	return ProbeFwd(), false, nil
 }
