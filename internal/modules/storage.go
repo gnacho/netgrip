@@ -352,54 +352,67 @@ func SetStoragePaths(name string, paths []string) (StorageProbe, error) {
 		}
 	}
 
-	old := storageServicePaths(name)
-	ops, rollback := storagePathsOps(name, paths, old)
-	if err := executor.Apply(ops, rollback); err != nil {
-		return ProbeStorage(), err
+	err := applyStoragePaths(name, paths)
+	return ProbeStorage(), err
+}
+
+// storageSettle is how long a service gets to come back after the restart; a
+// var so the tests do not wait.
+var storageSettle = 2 * time.Second
+
+// applyStoragePaths writes the folder list and restarts the service. If either
+// fails, or the service does not come back, the previous config is restored.
+func applyStoragePaths(name string, paths []string) error {
+	snap, err := executor.Snapshot(name)
+	if err != nil {
+		return fmt.Errorf("snapshot %s: %w", name, err)
+	}
+	restore := func() error {
+		err := executor.Restore(name, snap)
+		_ = execRun(executor.Op{Kind: "initd", Args: []string{name, "restart"}})
+		return err
+	}
+
+	if err := execOps(storagePathsOps(name, paths), nil); err != nil {
+		if rbErr := restore(); rbErr != nil {
+			return fmt.Errorf("%w; rollback incomplete: %w", err, rbErr)
+		}
+		return err
 	}
 	InvalidateKey("storage")
 
 	// minidlna no arranca si una carpeta no existe: si no volvió, se restaura.
-	time.Sleep(2 * time.Second)
+	time.Sleep(storageSettle)
 	if !probeStorageService(name).Running {
-		_ = executor.Apply(rollback, nil)
-		return ProbeStorage(), fmt.Errorf("%s did not come back with those folders; previous ones restored", name)
+		if err := restore(); err != nil {
+			return fmt.Errorf("%s did not come back with those folders; rollback incomplete: %w", name, err)
+		}
+		return fmt.Errorf("%s did not come back with those folders; previous ones restored", name)
 	}
-	return ProbeStorage(), nil
+	return nil
 }
 
-// storagePathsOps builds the ops and their inverse for the folder list.
-func storagePathsOps(name string, paths, old []string) (ops, rollback []executor.Op) {
+// storagePathsOps builds the ops for the folder list.
+func storagePathsOps(name string, paths []string) []executor.Op {
 	if name == "samba4" {
-		ops = sambaShareOps(paths, true)
-		rollback = sambaShareOps(old, false)
-		return ops, rollback
+		return sambaShareOps(paths)
 	}
-	ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}})
-	rollback = append(rollback, executor.Op{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}})
+	ops := []executor.Op{{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}}}
 	for _, p := range paths {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", p}})
 	}
-	for _, p := range old {
-		rollback = append(rollback, executor.Op{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", p}})
-	}
-	for _, set := range []*[]executor.Op{&ops, &rollback} {
-		*set = append(*set,
-			executor.Op{Kind: "uci_commit", Args: []string{"minidlna"}},
-			executor.Op{Kind: "initd", Args: []string{"minidlna", "restart"}},
-		)
-	}
-	return ops, rollback
+	return append(ops,
+		executor.Op{Kind: "uci_commit", Args: []string{"minidlna"}},
+		executor.Op{Kind: "initd", Args: []string{"minidlna", "restart"}},
+	)
 }
 
 // sambaShareOps recreates the NetGrip shares for the given folders. Shares
 // are guest (no password) and writable: the panel has no Samba user base.
-func sambaShareOps(paths []string, dropExisting bool) []executor.Op {
+func sambaShareOps(paths []string) []executor.Op {
 	var ops []executor.Op
-	if dropExisting {
-		for _, sec := range sambaNetgripSections() {
-			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + sec}})
-		}
+	for _, sec := range sambaNetgripSections() {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + sec}})
 	}
 	for _, share := range sambaShares(paths) {
 		sec := "samba4." + share.section

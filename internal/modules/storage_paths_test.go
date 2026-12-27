@@ -2,10 +2,9 @@ package modules
 
 import "testing"
 
-// #720: la lista de carpetas se escribe como media_dir y su inversa las deja
-// como estaban.
+// #720: la lista de carpetas se escribe como media_dir.
 func TestStoragePathsOps(t *testing.T) {
-	ops, rollback := storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"}, []string{"/mnt"})
+	ops := storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"})
 
 	adds := 0
 	for _, op := range ops {
@@ -22,18 +21,6 @@ func TestStoragePathsOps(t *testing.T) {
 	last := ops[len(ops)-1]
 	if last.Kind != "initd" || last.Args[0] != "minidlna" || last.Args[1] != "restart" {
 		t.Errorf("last op should restart minidlna, got %+v", last)
-	}
-	if rollback[len(rollback)-1].Kind != "initd" {
-		t.Errorf("rollback should restart too, got %+v", rollback[len(rollback)-1])
-	}
-	oldAdds := 0
-	for _, op := range rollback {
-		if op.Kind == "uci_add_list" && op.Args[1] == "/mnt" {
-			oldAdds++
-		}
-	}
-	if oldAdds != 1 {
-		t.Errorf("rollback should restore /mnt, got %d", oldAdds)
 	}
 }
 
@@ -52,10 +39,9 @@ func TestSetStoragePathsValidation(t *testing.T) {
 	}
 }
 
-// Samba: una sección sambashare por carpeta, invitada y escribible, y la
-// inversa las quita.
+// Samba: una sección sambashare por carpeta, invitada y escribible.
 func TestSambaShareOps(t *testing.T) {
-	ops := sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"}, true)
+	ops := sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"})
 	sets := map[string]string{}
 	for _, op := range ops {
 		if op.Kind == "uci_set" {

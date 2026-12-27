@@ -105,7 +105,7 @@ func TestSambaShareOpsUniqueNames(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := shareNames(sambaShareOps(tc.paths, true)); !reflect.DeepEqual(got, tc.want) {
+			if got := shareNames(sambaShareOps(tc.paths)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("shares = %v\nwant     %v", got, tc.want)
 			}
 		})
@@ -118,7 +118,7 @@ func TestSambaShareOpsKeepsPlainNames(t *testing.T) {
 	fakeStorageUCI(t, "samba4", "")
 	got := shareNames(sambaShareOps([]string{
 		"/mnt/sda", "/mnt/sda/Music", "/mnt/sda1/My.Docs", "/mnt/sda1/tv-shows", "/mnt/sda1/Media_2", "/mnt/sda1/_x_", "/mnt/sda1/...",
-	}, true))
+	}))
 	want := map[string][2]string{
 		"/mnt/sda":           {"netgrip_sda", "sda"},
 		"/mnt/sda/Music":     {"netgrip_music", "Music"},
@@ -139,7 +139,7 @@ func TestSambaSuffixedShareReadsBackAndGoes(t *testing.T) {
 	committed, _ := fakeStorageUCI(t, "samba4", "samba4.byhand=sambashare\nsamba4.byhand.path='/mnt/hand'\n")
 	save := func(paths ...string) {
 		t.Helper()
-		ops := sambaShareOps(paths, true)
+		ops := sambaShareOps(paths)
 		if err := executor.Apply(ops[:len(ops)-1], nil); err != nil { // all but the restart
 			t.Fatal(err)
 		}
