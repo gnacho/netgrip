@@ -75,14 +75,37 @@ func blockInfoFor(device string) (uuid, fstype string, err error) {
 	return uuid, fstype, nil
 }
 
+// storageIocharsetFS lists the filesystems that take iocharset, by the type
+// `block info` reports (NTFS is "ntfs" there, whichever driver mounts it).
+// ext2/3/4, f2fs and btrfs reject it as an unknown parameter and the mount
+// fails, so a type missing here gets no such option: a filename charset left
+// at its default is better than a disk that never mounts.
+var storageIocharsetFS = map[string]bool{
+	"vfat":  true,
+	"exfat": true,
+	"ntfs":  true,
+}
+
+// storageMountOptions decides the options for one filesystem type: the fstab
+// `options` value and the data string for mount(2). Both come from here so
+// the entry written for the next boot and the mount done now cannot drift.
+func storageMountOptions(fstype string, readOnly bool) (fstab, data string) {
+	fstab = "rw"
+	if readOnly {
+		fstab = "ro"
+	}
+	if storageIocharsetFS[fstype] {
+		data = "iocharset=utf8"
+		fstab += "," + data
+	}
+	return fstab, data
+}
+
 // storageMountOps writes the fstab entry. Kept pure so the keys and values
 // can be asserted in a test.
-func storageMountOps(target, uuid string, readOnly bool) []executor.Op {
+func storageMountOps(target, uuid, fstype string, readOnly bool) []executor.Op {
 	sec := "fstab." + StorageSectionName(target)
-	opts := "rw,iocharset=utf8"
-	if readOnly {
-		opts = "ro,iocharset=utf8"
-	}
+	opts, _ := storageMountOptions(fstype, readOnly)
 	return []executor.Op{
 		{Kind: "uci_set", Args: []string{sec, "mount"}},
 		{Kind: "uci_set", Args: []string{sec + ".target", target}},
@@ -156,12 +179,12 @@ func MountStorage(req StorageMountRequest) (StorageProbe, error) {
 	if err := os.MkdirAll(req.Target, 0755); err != nil {
 		return ProbeStorage(), err
 	}
-	if err := executor.Apply(storageMountOps(req.Target, uuid, req.ReadOnly), nil); err != nil {
+	if err := executor.Apply(storageMountOps(req.Target, uuid, fstype, req.ReadOnly), nil); err != nil {
 		return ProbeStorage(), err
 	}
 
 	flags := uintptr(0)
-	data := "iocharset=utf8"
+	_, data := storageMountOptions(fstype, req.ReadOnly)
 	if req.ReadOnly {
 		flags = syscall.MS_RDONLY
 	}
