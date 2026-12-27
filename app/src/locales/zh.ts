@@ -3757,6 +3757,7 @@ export default {
     sinceDate: "自 {{date}} 起",
     changes_other: "自 {{date}} 的快照以来有 {{count}} 处变更",
     viewChanges: "查看改动内容",
+    orderChanged: "内容相同，但顺序已改变。最先匹配的规则生效，因此结果可能不同。",
     createNow: "立即创建备份",
   },
   wizard: {

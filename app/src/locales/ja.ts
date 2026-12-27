@@ -3757,6 +3757,7 @@ export default {
     sinceDate: "{{date}} から",
     changes_other: "{{date}}のスナップショット以降、{{count}}件の変更があります",
     viewChanges: "変更点を見る",
+    orderChanged: "行の内容は同じですが、順序が変わりました。最初に一致したルールが適用されるため、結果が変わることがあります。",
     createNow: "今すぐバックアップを作成",
   },
   wizard: {

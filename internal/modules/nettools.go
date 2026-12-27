@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -52,6 +54,9 @@ type DriftLine struct {
 type DriftConfig struct {
 	Config string      `json:"config"`
 	Lines  []DriftLine `json:"lines"`
+	// OrderChanged says the lines are the same in another order. Only the
+	// firewall reports it, and Lines is empty then.
+	OrderChanged bool `json:"order_changed,omitempty"`
 }
 
 type DriftProbe struct {
@@ -441,6 +446,8 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 		lines := diffLines(string(baseContent), current)
 		if len(lines) > 0 {
 			changed = append(changed, DriftConfig{Config: cfg, Lines: lines})
+		} else if cfg == "firewall" && firewallOrderChanged(string(baseContent), current) {
+			changed = append(changed, DriftConfig{Config: cfg, Lines: []DriftLine{}, OrderChanged: true})
 		}
 	}
 	return &DriftProbe{
@@ -460,7 +467,8 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 // already use both values, once per occurrence gained or lost (#1589).
 //
 // Only how many times a line appears is compared, not where: the same lines
-// in another order are no difference.
+// in another order are no difference. firewallOrderChanged covers the one config
+// where they are.
 func diffLines(before, after string) []DriftLine {
 	old := strings.Split(strings.TrimSpace(before), "\n")
 	// left counts the occurrences of each old line not matched yet.
@@ -494,4 +502,54 @@ func diffLines(before, after string) []DriftLine {
 		return lines[i].Text < lines[j].Text
 	})
 	return lines
+}
+
+// firewallOrderChanged compares two firewall exports that have the same lines.
+//
+// fw4 emits rules, redirects and nat sections in the order of the file and the
+// first match wins, so each of those types is compared in sequence. The other
+// sections, and the options inside a section, can move without changing the
+// result: for them it only matters that no line went to another section.
+func firewallOrderChanged(before, after string) bool {
+	if before == after {
+		return false
+	}
+	oldAll, oldOrdered := firewallExportSections(before)
+	newAll, newOrdered := firewallExportSections(after)
+	return !slices.Equal(oldAll, newAll) || !maps.EqualFunc(oldOrdered, newOrdered, slices.Equal)
+}
+
+// firewallExportSections returns the text of every section, sorted, and the ones
+// whose position counts by type, in file order. The options of a section are
+// sorted, so their order does not make two sections different.
+func firewallExportSections(export string) (all []string, ordered map[string][]string) {
+	ordered = map[string][]string{}
+	var head string
+	var options []string
+	add := func() {
+		slices.Sort(options)
+		text := head + "\n" + strings.Join(options, "\n")
+		all = append(all, text)
+		if f := strings.Fields(head); len(f) > 1 && f[0] == "config" {
+			switch f[1] {
+			case "rule", "redirect", "nat":
+				ordered[f[1]] = append(ordered[f[1]], text)
+			}
+		}
+		options = nil
+	}
+	for _, st := range uciStatements(export) {
+		text := strings.TrimSpace(st.text)
+		switch {
+		case text == "":
+		case reUCIHeadLine.MatchString(text):
+			add()
+			head = text
+		default:
+			options = append(options, text)
+		}
+	}
+	add()
+	slices.Sort(all)
+	return all, ordered
 }

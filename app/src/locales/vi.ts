@@ -3757,6 +3757,7 @@ export default {
     sinceDate: "từ {{date}}",
     changes_other: "Có {{count}} thay đổi kể từ ảnh chụp ngày {{date}}",
     viewChanges: "Xem đã đổi gì",
+    orderChanged: "Các dòng vẫn như cũ nhưng thứ tự đã đổi. Quy tắc khớp đầu tiên được áp dụng, nên kết quả có thể khác.",
     createNow: "Tạo bản sao lưu ngay",
   },
   wizard: {

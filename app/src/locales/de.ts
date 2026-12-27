@@ -3791,6 +3791,7 @@ export default {
     changes_one: "Es gibt {{count}} Änderung seit der Sicherung vom {{date}}",
     changes_other: "Es gibt {{count}} Änderungen seit der Sicherung vom {{date}}",
     viewChanges: "Änderungen ansehen",
+    orderChanged: "Die Zeilen sind dieselben, aber ihre Reihenfolge hat sich geändert. Es gilt die erste passende Regel, daher kann das Ergebnis anders sein.",
     createNow: "Sicherung jetzt erstellen",
   },
   wizard: {

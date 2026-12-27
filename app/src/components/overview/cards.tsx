@@ -1032,13 +1032,17 @@ export function DriftSection({ drift, onChange }: { drift?: DriftProbe; onChange
         {(drift.configs ?? []).map((cfg) => (
           <div key={cfg.config} className="mb-3 last:mb-0">
             <p className="text-small font-semibold mb-1">{cfg.config}</p>
-            <div className="rounded-sm border border-border bg-surface-2 p-2 font-mono text-caption max-h-56 overflow-y-auto">
-              {cfg.lines.map((line, i) => (
-                <div key={i} className={line.kind === "added" ? "text-ok" : "text-danger"}>
-                  {line.kind === "added" ? "+" : "-"} {line.text}
-                </div>
-              ))}
-            </div>
+            {cfg.order_changed ? (
+              <p className="text-small text-muted">{t("drift.orderChanged")}</p>
+            ) : (
+              <div className="rounded-sm border border-border bg-surface-2 p-2 font-mono text-caption max-h-56 overflow-y-auto">
+                {cfg.lines.map((line, i) => (
+                  <div key={i} className={line.kind === "added" ? "text-ok" : "text-danger"}>
+                    {line.kind === "added" ? "+" : "-"} {line.text}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </Modal>

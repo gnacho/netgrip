@@ -3791,6 +3791,7 @@ export default {
     changes_one: "There's {{count}} change since the snapshot of {{date}}",
     changes_other: "There are {{count}} changes since the snapshot of {{date}}",
     viewChanges: "See what changed",
+    orderChanged: "The lines are the same, but their order has changed. The first rule that matches wins, so the result can be different.",
     createNow: "Create backup now",
   },
   wizard: {

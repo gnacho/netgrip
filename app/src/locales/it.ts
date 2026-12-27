@@ -3791,6 +3791,7 @@ export default {
     changes_one: "C'è {{count}} modifica dall'istantanea del {{date}}",
     changes_other: "Ci sono {{count}} modifiche dall'istantanea del {{date}}",
     viewChanges: "Vedi cosa è cambiato",
+    orderChanged: "Le righe sono le stesse, ma l'ordine è cambiato. Si applica la prima regola che corrisponde, quindi il risultato può essere diverso.",
     createNow: "Crea un backup adesso",
   },
   wizard: {

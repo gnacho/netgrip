@@ -3757,6 +3757,7 @@ export default {
     sinceDate: "sejak {{date}}",
     changes_other: "Ada {{count}} perubahan sejak cuplikan {{date}}",
     viewChanges: "Lihat yang berubah",
+    orderChanged: "Barisnya sama, tetapi urutannya berubah. Aturan pertama yang cocok akan berlaku, jadi hasilnya bisa berbeda.",
     createNow: "Buat cadangan sekarang",
   },
   wizard: {
