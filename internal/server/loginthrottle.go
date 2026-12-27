@@ -16,6 +16,7 @@
 package server
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -38,6 +39,12 @@ const (
 	// the panel spend. A router has tens of megabytes, and this map must
 	// never be a way to eat them.
 	loginMaxTracked = 1024
+
+	// loginMaxWaiting is how many logins from one address may wait for
+	// their turn. A fleet manager signs in to a node several times at once,
+	// and behind a reverse proxy everybody has the same address, so it is
+	// well above what those need.
+	loginMaxWaiting = 32
 )
 
 type loginAttempts struct {
@@ -46,14 +53,21 @@ type loginAttempts struct {
 	touched      time.Time
 }
 
+// loginTurn lets the logins of one address through one at a time.
+type loginTurn struct {
+	busy  chan struct{} // holds one value while a login is being checked
+	users int           // the one being checked and those waiting
+}
+
 type loginThrottle struct {
-	mu   sync.Mutex
-	seen map[string]*loginAttempts
-	now  func() time.Time // replaced in tests
+	mu    sync.Mutex
+	seen  map[string]*loginAttempts
+	turns map[string]*loginTurn // only addresses with a login in progress
+	now   func() time.Time      // replaced in tests
 }
 
 func newLoginThrottle() *loginThrottle {
-	return &loginThrottle{seen: map[string]*loginAttempts{}, now: time.Now}
+	return &loginThrottle{seen: map[string]*loginAttempts{}, turns: map[string]*loginTurn{}, now: time.Now}
 }
 
 // retryAfter is how long this address must wait, or zero if it may try now.
@@ -68,6 +82,40 @@ func (t *loginThrottle) retryAfter(addr string) time.Duration {
 		return wait
 	}
 	return 0
+}
+
+// enter waits until no other login from this address is being checked. The
+// caller asks retryAfter again once in, because the logins before it may have
+// failed, and calls leave when its own result is recorded. It returns false
+// when too many are waiting already or ctx ends first.
+func (t *loginThrottle) enter(ctx context.Context, addr string) (leave func(), ok bool) {
+	t.mu.Lock()
+	turn := t.turns[addr]
+	if turn == nil {
+		turn = &loginTurn{busy: make(chan struct{}, 1)}
+		t.turns[addr] = turn
+	}
+	if turn.users > loginMaxWaiting {
+		t.mu.Unlock()
+		return nil, false
+	}
+	turn.users++
+	t.mu.Unlock()
+
+	done := func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if turn.users--; turn.users == 0 {
+			delete(t.turns, addr)
+		}
+	}
+	select {
+	case turn.busy <- struct{}{}:
+		return func() { <-turn.busy; done() }, true
+	case <-ctx.Done():
+		done()
+		return nil, false
+	}
 }
 
 // failed records a rejected attempt and returns how long the address must

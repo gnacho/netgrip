@@ -690,6 +690,14 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+// writeLoginThrottled answers a login that has to wait before trying again.
+func writeLoginThrottled(w http.ResponseWriter, wait time.Duration) {
+	seconds := int(wait.Seconds()) + 1
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	writeError(w, http.StatusTooManyRequests,
+		fmt.Sprintf("too many attempts, try again in %d seconds", seconds))
+}
+
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// Login is outside requireAuth, so it needs the guard of its own. A page
 	// on another port of the router cannot read the answer, but it can make
@@ -703,17 +711,28 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	addr := clientAddr(r)
 	if wait := s.logins.retryAfter(addr); wait > 0 {
-		seconds := int(wait.Seconds()) + 1
-		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		writeError(w, http.StatusTooManyRequests,
-			fmt.Sprintf("too many attempts, try again in %d seconds", seconds))
+		writeLoginThrottled(w, wait)
 		return
 	}
 	var req loginRequest
 	// Bounded like the remote door's login: the body is decoded before the
 	// password is checked, so without a limit anyone who reaches the port
 	// decides how much memory the panel spends on it.
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+	malformed := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req)
+	// One login per address at a time from here on. The body is read before,
+	// so a request that is still arriving does not hold the others.
+	leave, ok := s.logins.enter(r.Context(), addr)
+	if !ok {
+		writeLoginThrottled(w, 0)
+		return
+	}
+	defer leave()
+	if wait := s.logins.retryAfter(addr); wait > 0 {
+		writeLoginThrottled(w, wait)
+		return
+	}
+	if malformed != nil {
+		s.logins.failed(addr)
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}

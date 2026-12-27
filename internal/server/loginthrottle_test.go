@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -121,6 +122,56 @@ func TestOldRecordsAreForgotten(t *testing.T) {
 	if _, still := tr.seen["192.0.2.10"]; still {
 		t.Error("a record with no attempt for an hour should have been dropped")
 	}
+}
+
+// The logins that wait for their turn are bounded, and an address with none in
+// progress leaves nothing behind.
+func TestLoginTurnsAreBounded(t *testing.T) {
+	const addr = "192.0.2.10"
+	tr := newLoginThrottle()
+	leave, ok := tr.enter(context.Background(), addr)
+	if !ok {
+		t.Fatal("the first login did not get in")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	results := make(chan bool, loginMaxWaiting+1)
+	for range loginMaxWaiting + 1 {
+		go func() {
+			_, ok := tr.enter(ctx, addr)
+			results <- ok
+		}()
+	}
+	// All of them wait except one, which is over the limit.
+	select {
+	case ok := <-results:
+		if ok {
+			t.Fatal("two logins from one address are being checked at once")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%d logins are waiting, the limit is %d", loginMaxWaiting+1, loginMaxWaiting)
+	}
+	if other, ok := tr.enter(context.Background(), "198.51.100.7"); !ok {
+		t.Error("another address has to wait too")
+	} else {
+		other()
+	}
+
+	// A client that hangs up stops waiting.
+	cancel()
+	for range loginMaxWaiting {
+		if <-results {
+			t.Fatal("a login whose client is gone got in")
+		}
+	}
+	leave()
+	if len(tr.turns) != 0 {
+		t.Errorf("%d addresses kept with no login in progress", len(tr.turns))
+	}
+	if leave, ok = tr.enter(context.Background(), addr); !ok {
+		t.Fatal("the address cannot sign in again")
+	}
+	leave()
 }
 
 func addrN(i int) string {
