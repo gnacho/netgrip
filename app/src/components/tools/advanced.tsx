@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Lock, ShieldAlert, ShieldCheck, X } from "lucide-react";
-import { api } from "../../api";
+import { api, HttpError } from "../../api";
+import { macAclPayload, type MacAclMode } from "../../lib/macAcl";
 import type { IGMPProbe, MACACLProbe, StormPort, StormProbe } from "../../types";
-import { Banner, Button, Card, Pill, SegmentedControl, SettingRow, Toggle } from "../ui";
+import { Banner, Button, Card, ConfirmDialog, Pill, SegmentedControl, SettingRow, Toggle } from "../ui";
 import { CardLoadError } from "./diagnostics";
 import { PortAddPicker, PortOverrides } from "../ports/PortOverrides";
 
@@ -241,8 +242,6 @@ export function StormControlCard() {
   );
 }
 
-type MacAclMode = "off" | "allow" | "deny";
-
 const MAC_PILL_TONE: Record<MacAclMode, "muted" | "ok" | "danger"> = {
   off: "muted",
   allow: "ok",
@@ -264,6 +263,7 @@ export function MacAclCard() {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [extras, setExtras] = useState<string[]>([]);
   const [failMsg, setFailMsg] = useState<string>();
+  const [lockout, setLockout] = useState<{ port: string; mode: MacAclMode; macs: string[] }>();
 
   const load = useCallback(async () => {
     setError(false);
@@ -289,23 +289,19 @@ export function MacAclCard() {
   const shownSet = new Set(shown.map((p) => p.port));
   const candidates = wired.filter((p) => !shownSet.has(p.port)).map((p) => p.port);
 
-  /** Modo efectivo: el borrador local si existe, si no el del probe. */
-  const modeOf = (port: string): MacAclMode => {
-    const m = modes[port] ?? probe?.ports.find((x) => x.port === port)?.mode;
-    return m === "allow" || m === "deny" ? m : "off";
-  };
-
-  const apply = async (port: string) => {
+  const save = async (port: string, mode: MacAclMode, macs: string[], acceptLockout = false) => {
+    setLockout(undefined);
     setBusyPort(port);
     setFailMsg(undefined);
     try {
-      const mode = modeOf(port);
-      const macs = (macText[port] ?? "")
-        .split("\n").map((m) => m.trim()).filter(Boolean);
-      await api.setMacAcl(port, mode, macs);
+      await api.setMacAcl(port, mode, macs, acceptLockout);
+      setModes(({ [port]: _, ...rest }) => rest);
+      setMacText(({ [port]: _, ...rest }) => rest);
       await load();
     } catch (e) {
-      setFailMsg(`${port}: ${e instanceof Error ? e.message : String(e)}`);
+      // 409: the list blocks the device this panel is open on.
+      if (e instanceof HttpError && e.status === 409) setLockout({ port, mode, macs });
+      else setFailMsg(`${port}: ${e instanceof Error ? e.message : String(e)}`);
     } finally { setBusyPort(undefined); }
   };
 
@@ -314,14 +310,7 @@ export function MacAclCard() {
       setExtras((prev) => prev.filter((x) => x !== port));
       return;
     }
-    setBusyPort(port);
-    setFailMsg(undefined);
-    try {
-      await api.setMacAcl(port, "off", []);
-      await load();
-    } catch (e) {
-      setFailMsg(`${port}: ${e instanceof Error ? e.message : String(e)}`);
-    } finally { setBusyPort(undefined); }
+    await save(port, "off", []);
   };
 
   const modeLabel: Record<MacAclMode, string> = {
@@ -333,20 +322,22 @@ export function MacAclCard() {
   return (
     <Card variant="subtle" animate={false} title={t("tools.macAclTitle")} icon={Lock} help="macacl">
       <p className="text-small text-muted mb-3">{t("tools.macAclIntro")}</p>
-      <PortOverrides count={shown.length}>
+      <PortOverrides count={shown.length} defaultOpen={shown.some((p) => p.pending)}>
         {shown.map((p) => {
-          const mode = modeOf(p.port);
+          const mode = modes[p.port] ?? p.mode;
           const macs = macText[p.port] ?? p.macs.join("\n");
+          const next = macAclPayload(p, { mode: modes[p.port], text: macText[p.port] });
+          const incomplete = next.mode !== "off" && next.macs.length === 0;
           const isOpen = expanded.includes(p.port);
-          const dirty =
-            mode !== (p.mode === "allow" || p.mode === "deny" ? p.mode : "off") ||
-            macs !== p.macs.join("\n");
+          const dirty = mode !== p.mode || macs !== p.macs.join("\n");
           return (
             <div key={p.port} className="rounded-md border border-border/60">
               <div className="flex items-center gap-2 px-2.5 py-2">
-                <span className="w-14 shrink-0 font-mono text-small">{p.port}</span>
-                <Pill tone={MAC_PILL_TONE[mode]}>{modeLabel[mode]}</Pill>
-                <span className="text-caption text-muted">{t("tools.macAclCount", { count: p.macs.length })}</span>
+                <span className="w-10 sm:w-14 shrink-0 font-mono text-small">{p.port}</span>
+                {p.pending
+                  ? <Pill tone="warn">{t("tools.macAclPending")}</Pill>
+                  : <Pill tone={MAC_PILL_TONE[mode]}>{modeLabel[mode]}</Pill>}
+                <span className="hidden sm:inline text-caption text-muted">{t("tools.macAclCount", { count: p.macs.length })}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -354,7 +345,7 @@ export function MacAclCard() {
                       prev.includes(p.port) ? prev.filter((x) => x !== p.port) : [...prev, p.port],
                     )}
                   aria-label={`${t("tools.macAclEdit")} ${p.port}`}
-                  className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:text-text transition-colors duration-[var(--dur-fast)] ring-focus"
+                  className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-text transition-colors duration-[var(--dur-fast)] ring-focus"
                 >
                   <ChevronDown
                     size={16}
@@ -373,6 +364,25 @@ export function MacAclCard() {
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
+              {p.pending && (
+                <Banner
+                  tone="warn"
+                  className="mx-2.5 mb-2.5"
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={busyPort === p.port}
+                      disabled={incomplete}
+                      onClick={() => void save(p.port, next.mode, next.macs)}
+                    >
+                      {t("tools.macAclConfirm")}
+                    </Button>
+                  }
+                >
+                  {t("tools.macAclPendingBody")}
+                </Banner>
+              )}
               {isOpen && (
                 <div className="border-t border-border/60 px-2.5 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -392,8 +402,8 @@ export function MacAclCard() {
                       size="sm"
                       className="ml-auto"
                       loading={busyPort === p.port}
-                      disabled={!dirty}
-                      onClick={() => void apply(p.port)}
+                      disabled={!dirty || incomplete}
+                      onClick={() => void save(p.port, next.mode, next.macs)}
                     >
                       {t("tools.macAclApply")}
                     </Button>
@@ -417,6 +427,14 @@ export function MacAclCard() {
         <PortAddPicker candidates={candidates} onAdd={(port) => setExtras((prev) => [...prev, port])} />
       </PortOverrides>
       {failMsg && <Banner tone="danger" className="mt-2" onDismiss={() => setFailMsg(undefined)}>{failMsg}</Banner>}
+      <ConfirmDialog
+        open={lockout !== undefined}
+        onClose={() => setLockout(undefined)}
+        onConfirm={() => { if (lockout) void save(lockout.port, lockout.mode, lockout.macs, true); }}
+        title={t("tools.macAclLockoutTitle")}
+        consequence={t("tools.macAclLockoutBody", { port: lockout?.port })}
+        confirmLabel={t("tools.macAclLockoutConfirm")}
+      />
     </Card>
   );
 }

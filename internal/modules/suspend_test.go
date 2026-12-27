@@ -93,6 +93,8 @@ esac
 	setForTest(t, &clientLimitsPath, filepath.Join(e.conf, "client-limits.json"))
 	setForTest(t, &rateConfPath, filepath.Join(e.conf, "rate.conf"))
 	setForTest(t, &macAclPath, filepath.Join(e.conf, "mac-acl.json"))
+	setForTest(t, &macACLPortsFn, func() map[string]bool { return map[string]bool{"lan1": true, "lan2": true, "lan3": true} })
+	setForTest(t, &netdevExistsFn, func(string) bool { return true })
 	setForTest(t, &quotaRulesFile, filepath.Join(e.conf, "quota.nft"))
 	setForTest(t, &parentalNftPath, filepath.Join(e.conf, "parental.nft"))
 	setForTest(t, &tcReady, func() bool { return true })
@@ -121,7 +123,7 @@ esac
 	writeToolFile(t, e.conf, "quota.json", `{"`+panelMAC+`":{"mac":"`+panelMAC+`","ip":"192.168.1.50","period":"daily","limit":110,"action":"throttle","throttle_kbps":64}}`)
 	writeToolFile(t, e.conf, "quota-state.json", `{"`+panelMAC+`":{"period":"daily","period_key":"2026-10-07","ip":"192.168.1.50","used":100}}`)
 	writeToolFile(t, e.dir, "nft.json", quotaCountersJSON(7, 5))
-	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "bridge.netgrip_acl", "inet.fw4"} {
+	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "netdev.netgrip_acl", "bridge.netgrip_acl", "inet.fw4"} {
 		writeToolFile(t, e.dir, "table."+table, "")
 	}
 	writeToolFile(t, e.conf, "parental.nft", "table inet netgrip {}\n")
@@ -182,7 +184,7 @@ func (e *suspendEnv) changes() []string {
 
 func (e *suspendEnv) wantLifted() {
 	e.t.Helper()
-	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "bridge.netgrip_acl"} {
+	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "netdev.netgrip_acl", "bridge.netgrip_acl"} {
 		if e.has(table) {
 			e.t.Errorf("table %s is loaded", table)
 		}
@@ -324,7 +326,7 @@ func TestSuspendTwiceAndResumeRestoresExactly(t *testing.T) {
 	if got := e.read(e.conf, "wireless"); got != wireless {
 		t.Errorf("wireless:\n%s\nwas:\n%s", got, wireless)
 	}
-	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "bridge.netgrip_acl"} {
+	for _, table := range []string{"inet.netgrip", "inet.netgrip_quota", "netdev.netgrip_acl"} {
 		if !e.has(table) {
 			t.Errorf("table %s did not come back", table)
 		}
@@ -371,6 +373,7 @@ func TestSuspendedPathsApplyNothing(t *testing.T) {
 			_, _, err := ApplyClientLimits([]clientLimit{{MAC: mac, IP: "192.168.1.60", Down: 3}})
 			return err
 		}},
+		"acl at boot": {run: RestoreMACACL},
 		"set acl": {saved: "mac-acl.json", run: func() error {
 			return SetMACACL(MACACLSetRequest{Port: "lan3", Mode: "deny", MACs: []string{mac}})
 		}},
@@ -462,7 +465,7 @@ func TestSuspendPartialFailure(t *testing.T) {
 	if got := kinds(items, "failed"); !RestrictionsFailed(items) || len(got) != 1 || got["quota"] != 1 {
 		t.Fatalf("failed items: %+v", items)
 	}
-	if e.has("inet.netgrip") || e.has("bridge.netgrip_acl") {
+	if e.has("inet.netgrip") || e.has("netdev.netgrip_acl") {
 		t.Error("one failure stopped the rest")
 	}
 	_ = os.Remove(filepath.Join(e.dir, "fail"))
@@ -488,7 +491,7 @@ func TestResumePartialFailureCanBeRetried(t *testing.T) {
 	if items := ResumeRestrictions(); kinds(items, "failed")["client_block"] == 0 {
 		t.Fatalf("the failure was not reported: %+v", items)
 	}
-	if !e.has("bridge.netgrip_acl") {
+	if !e.has("netdev.netgrip_acl") {
 		t.Error("one failure stopped the rest")
 	}
 	_ = os.Remove(filepath.Join(e.dir, "fail"))
@@ -586,6 +589,12 @@ func TestRestoreRulesScriptHonoursTheMarker(t *testing.T) {
 		e.clearLogs()
 		body := strings.ReplaceAll(string(script), "/etc/netgrip/restrictions-suspended", suspendMarkerPath)
 		body = strings.ReplaceAll(body, "/etc/netgrip/", e.conf+"/")
+		// Stands for the binary, which has its own tests for what it applies.
+		writeToolFile(t, e.dir, "netgrip", "#!/bin/sh\necho \"$*\" >> '"+e.dir+"/netgrip.log'\n")
+		if err := os.Chmod(filepath.Join(e.dir, "netgrip"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body = strings.ReplaceAll(body, "/usr/sbin/netgrip", filepath.Join(e.dir, "netgrip"))
 		if suspended {
 			writeToolFile(t, e.conf, "suspended", "")
 		}
@@ -594,8 +603,11 @@ func TestRestoreRulesScriptHonoursTheMarker(t *testing.T) {
 		if applied := strings.Contains(tc, "tbf"); applied == suspended {
 			t.Errorf("suspended=%v: port rate applied=%v (%v)\n%s\n%s", suspended, applied, err, tc, out)
 		}
-		if applied := len(toolLog(e.dir, "nft")) > 0; applied == suspended {
-			t.Errorf("suspended=%v: mac acl applied=%v\n%s", suspended, applied, out)
+		calls := strings.Join(toolLog(e.dir, "netgrip"), "\n")
+		for _, flag := range []string{"-restore-mac-acl", "-restore-client-limits"} {
+			if applied := strings.Contains(calls, flag); applied == suspended {
+				t.Errorf("suspended=%v: %s run=%v\n%s", suspended, flag, applied, out)
+			}
 		}
 	}
 }

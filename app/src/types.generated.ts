@@ -33,7 +33,7 @@
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
-//   MACACLProbe              GET /api/macacl
+//   MACACLProbe              GET /api/mac-acl
 //   ClientRestrictions       GET /api/clients/restrictions
 //   WifiUI                   GET /api/wifi
 //   ProcessesProbe           GET /api/processes
@@ -554,11 +554,12 @@ export interface LEDEditProbe {
 
 export interface MACACLPort {
   port: string;
-  mode: string;
+  mode: "off" | "allow" | "deny";
   macs: string[];
+  pending: boolean;
 }
 
-/** GET /api/macacl */
+/** GET /api/mac-acl */
 export interface MACACLProbe {
   applicable: boolean;
   ports: MACACLPort[];

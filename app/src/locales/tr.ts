@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "Port bazında MAC listeleri",
-      body: "Bir portta yalnızca belirli cihazlara izin verir (veya engeller). Garaj gibi açıkta kalan portlar için.",
+      body: "Bir portta yalnızca belirli cihazlara izin verir (veya engeller). Garaj gibi açıkta kalan portlar için. Donanımsal switch bulunan yönlendiricilerde iki LAN portu arasındaki trafik CPU'ya ulaşmayabilir ve bu filtre onu görmez.",
     },
     mirror: {
       title: "Port yansıtma",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "Port bazında MAC listeleri",
     macAclCount: "{{count}} MAC",
     macAclEdit: "Düzenle",
+    macAclPending: "Uygulanmadı",
+    macAclPendingBody: "Bu izin listesi, listeler henüz çalışmazken kaydedildi; bu yüzden kimseyi engellemiyor. Onayladığınızda bu porttan yalnızca listedeki cihazlar geçebilir.",
+    macAclConfirm: "Onayla ve uygula",
+    macAclLockoutTitle: "Erişimi kaybedebilirsiniz",
+    macAclLockoutBody: "Bu liste kullandığınız cihazı engelliyor. {{port}} portuna bağlıysa ağı ve bu paneli kaybeder. Geri almak için başka bir port veya Wi-Fi kullanın ya da SSH ile netgrip unlock çalıştırın.",
+    macAclLockoutConfirm: "Yine de engelle",
   },
   alerts: {
     dismiss: "Bu uyarıyı kapat",

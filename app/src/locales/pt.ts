@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "Listas de MAC por porta",
-      body: "Só deixa (ou bloqueia) dispositivos concretos numa porta. Para portas expostas, p. ex. numa garagem.",
+      body: "Só deixa (ou bloqueia) dispositivos concretos numa porta. Para portas expostas, p. ex. numa garagem. Em routers com switch por hardware, o tráfego entre duas portas LAN pode não passar pelo CPU e este filtro não o vê.",
     },
     mirror: {
       title: "Espelho de portas",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "Listas MAC por porta",
     macAclCount: "{{count}} MACs",
     macAclEdit: "Editar",
+    macAclPending: "Não aplicada",
+    macAclPendingBody: "Esta lista de permitidos foi guardada quando as listas ainda não funcionavam, por isso não bloqueia ninguém. Depois de a confirmares, só os seus dispositivos passam por esta porta.",
+    macAclConfirm: "Confirmar e aplicar",
+    macAclLockoutTitle: "Podes perder o acesso",
+    macAclLockoutBody: "Esta lista bloqueia o dispositivo que estás a usar. Se estiver ligado a {{port}}, perde a rede e este painel. Para desfazer, usa outra porta ou o Wi-Fi, ou executa netgrip unlock por SSH.",
+    macAclLockoutConfirm: "Bloquear mesmo assim",
   },
   alerts: {
     dismiss: "Descartar este aviso",

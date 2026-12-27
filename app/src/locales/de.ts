@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "MAC-Listen pro Port",
-      body: "Lässt nur bestimmte Geräte an einen Port oder sperrt sie dort. Für exponierte Ports, z. B. in einer Garage.",
+      body: "Lässt nur bestimmte Geräte an einen Port oder sperrt sie dort. Für exponierte Ports, z. B. in einer Garage. Bei Routern mit Hardware-Switch erreicht der Verkehr zwischen zwei LAN-Ports die CPU unter Umständen nicht, und dieser Filter sieht ihn nicht.",
     },
     mirror: {
       title: "Port-Spiegelung",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "MAC-Listen pro Port",
     macAclCount: "{{count}} MACs",
     macAclEdit: "Bearbeiten",
+    macAclPending: "Nicht angewendet",
+    macAclPendingBody: "Diese Erlaubnisliste wurde gespeichert, als die Listen noch nicht funktionierten, und sperrt daher niemanden. Nach dem Bestätigen kommen nur noch ihre Geräte durch diesen Port.",
+    macAclConfirm: "Bestätigen und anwenden",
+    macAclLockoutTitle: "Du könntest den Zugriff verlieren",
+    macAclLockoutBody: "Diese Liste sperrt das Gerät, das du gerade benutzt. Hängt es an {{port}}, verliert es das Netz und dieses Panel. Rückgängig machst du das über einen anderen Port, WLAN oder netgrip unlock per SSH.",
+    macAclLockoutConfirm: "Trotzdem sperren",
   },
   alerts: {
     dismiss: "Diese Warnung ausblenden",

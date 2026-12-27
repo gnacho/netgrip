@@ -1145,7 +1145,7 @@ export default {
     },
     macacl: {
       title: "포트별 MAC 목록",
-      body: "특정 기기만 포트에서 허용하거나 차단합니다. 차고처럼 노출된 포트에 씁니다.",
+      body: "특정 기기만 포트에서 허용하거나 차단합니다. 차고처럼 노출된 포트에 씁니다. 하드웨어 스위치가 있는 라우터에서는 두 LAN 포트 사이의 트래픽이 CPU를 거치지 않을 수 있어 이 필터가 보지 못합니다.",
     },
     mirror: {
       title: "포트 미러링",
@@ -3076,6 +3076,12 @@ export default {
     macAclTitle: "포트별 MAC 목록",
     macAclCount: "MAC {{count}}개",
     macAclEdit: "편집",
+    macAclPending: "적용 안 됨",
+    macAclPendingBody: "이 허용 목록은 목록 기능이 아직 작동하지 않을 때 저장되어 아무도 차단하지 않습니다. 확인하면 목록에 있는 기기만 이 포트를 통과할 수 있습니다.",
+    macAclConfirm: "확인 후 적용",
+    macAclLockoutTitle: "접속이 끊길 수 있습니다",
+    macAclLockoutBody: "이 목록은 지금 사용 중인 기기를 차단합니다. {{port}}에 연결되어 있다면 네트워크와 이 패널을 쓸 수 없게 됩니다. 되돌리려면 다른 포트나 Wi-Fi를 쓰거나 SSH로 netgrip unlock을 실행하세요.",
+    macAclLockoutConfirm: "그래도 차단",
   },
   alerts: {
     dismiss: "이 알림 닫기",

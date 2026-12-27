@@ -60,6 +60,7 @@ const state = {
   lan: structuredClone(D.demoLan),
   dns: structuredClone(D.demoDns),
   packages: [...D.demoPackages],
+  macAcl: structuredClone(D.demoMacAcl),
   optionalPkgs: structuredClone(D.demoOptionalPackages),
   drift: structuredClone(D.demoDriftClean),
   snapshots: [...D.demoSnapshots],
@@ -1327,7 +1328,7 @@ export const demoApi: typeof api = {
   portSecurity: () => get(D.demoPortSecurity),
   setPortLearning: async () => { await wait(800, 1500); return { status: "ok" }; },
   setPortStaticMac: async () => { await wait(800, 1500); return { status: "ok" }; },
-  macAcl: () => get(D.demoMacAcl),
+  macAcl: () => get(state.macAcl),
   runBufferbloatTest: async () => {
     await wait(2500, 4000);
     return { timestamp: new Date().toISOString(), baseline_ms: 8, loaded_ms: 14, delta_ms: 6, grade: "A", samples_loaded: [12, 14, 11, 13] };
@@ -1340,7 +1341,12 @@ export const demoApi: typeof api = {
   pushConfigGet: () => get({ server_url: "https://netpulse.example.com", router_id: "rt1", token: "" }),
   pushConfigSet: async () => { await wait(600, 1200); return { status: "saved" }; },
   pushSnapshot: async () => { await wait(1200, 2000); return { ok: true, snapshot_id: "20260829-210000" }; },
-  setMacAcl: async () => { await wait(800, 1500); return { status: "ok" }; },
+  setMacAcl: async (port, mode, macs) => {
+    await wait(800, 1500);
+    state.macAcl.ports = state.macAcl.ports.map((p) =>
+      p.port === port ? { port, mode: mode as typeof p.mode, macs, pending: false } : p);
+    return { status: "ok" };
+  },
   templates: () => get({ templates: D.demoTemplates }),
   applyTemplate: async () => { await wait(800, 1500); return { status: "ok" }; },
 

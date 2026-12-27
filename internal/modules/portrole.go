@@ -373,6 +373,8 @@ func SetPortRole(port, role string) (*PortRolesProbe, bool, error) {
 	}
 	InvalidateKey("mode")
 	invalidateClients()
+	// A MAC list must not stay on a port that is now the WAN.
+	SyncMACACL()
 	return ProbePortRoles(), false, nil
 }
 
