@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -530,7 +531,7 @@ func wgLanZoneSection() string {
 }
 
 func wgPeers() []WGPeer {
-	out, err := wgExec("", "sh", "-c", "uci show network | grep '=wireguard_"+wgIface+"' | cut -d. -f2 | cut -d= -f1")
+	out, err := wgExec("", "sh", "-c", "uci show network | grep '=wireguard_"+wgIface+"$' | cut -d. -f2 | cut -d= -f1")
 	if err != nil {
 		return []WGPeer{}
 	}
@@ -787,7 +788,11 @@ func addWGPeer(name, pubkey string, allowedIPs []string, admin bool, routing str
 		}
 	}
 	if len(allowedIPs) == 0 {
-		allowedIPs = []string{nextWGAddress(probe)}
+		address, err := nextWGAddress(probe)
+		if err != nil {
+			return probe, false, err
+		}
+		allowedIPs = []string{address}
 	}
 	show, err := uciShowNetwork()
 	if err != nil {
@@ -1039,44 +1044,74 @@ func wgIPv4Entry(entry string) (netip.Prefix, bool) {
 	return p, err == nil && p.Addr().Is4()
 }
 
-// nextWGAddress returns the first free host of the server's /24, with the
+// errWGRangeFull is what a tunnel with no address left for one more peer
+// answers. Handing out one in use would cut off the device that holds it.
+var errWGRangeFull = errors.New("no free address left in the tunnel network")
+
+// nextWGAddress returns the first free host of the server's network, with the
 // /32 a peer's allowed_ips takes. Taken are the interface's own addresses and
 // every host a peer names, with or without a mask: comparing only the peers'
 // literal entries handed out the server's address and the address of a peer
 // written without one (#1600). addresses is a list and may carry IPv6: the
-// range is that of its first IPv4 entry.
-func nextWGAddress(probe *WGProbe) string {
+// network is that of its first IPv4 entry.
+//
+// In a network larger than a /24 the search starts in the server's own /24.
+func nextWGAddress(probe *WGProbe) (string, error) {
 	used := map[netip.Addr]bool{}
-	var base netip.Addr
+	var server netip.Prefix
 	for _, a := range strings.Fields(probe.Address) {
 		p, ok := wgIPv4Entry(a)
 		if !ok {
 			continue
 		}
 		used[p.Addr()] = true
-		if !base.IsValid() {
-			base = p.Addr()
+		if !server.IsValid() {
+			server = p
 		}
 	}
-	if !base.IsValid() {
-		return "10.66.0.2/32"
+	if !server.IsValid() {
+		server = netip.MustParsePrefix("10.66.0.1/24")
+	}
+	if server.IsSingleIP() { // written without a mask
+		server = netip.PrefixFrom(server.Addr(), 24)
 	}
 	for _, peer := range probe.Peers {
 		for _, ip := range peer.AllowedIPs {
 			// A network such as 10.0.0.0/24 is a route to a site, not a
 			// host: it holds no address and does not use up the range.
-			if p, ok := wgIPv4Entry(ip); ok && (p.IsSingleIP() || p.Masked().Addr() != p.Addr()) {
+			if p, ok := wgHostEntry(ip); ok {
 				used[p.Addr()] = true
 			}
 		}
 	}
-	host := base.As4()
-	for i := 2; i < 255; i++ {
-		host[3] = byte(i)
-		if candidate := netip.AddrFrom4(host); !used[candidate] {
-			return candidate.String() + "/32"
+	ranges := []netip.Prefix{server.Masked()}
+	if server.Bits() < 24 {
+		ranges = []netip.Prefix{netip.PrefixFrom(server.Addr(), 24).Masked(), server.Masked()}
+	}
+	for _, r := range ranges {
+		for a := r.Addr(); r.Contains(a); a = a.Next() {
+			if wgAssignable(a, server) && !used[a] {
+				return netip.PrefixFrom(a, 32).String(), nil
+			}
 		}
 	}
-	host[3] = 254
-	return netip.AddrFrom4(host).String() + "/32"
+	return "", errWGRangeFull
+}
+
+// wgAssignable leaves out the network and broadcast addresses of the tunnel.
+// From a /24 up it also leaves out .0, .1 and .255, which the panel has never
+// handed out. A /31 has two hosts and nothing else.
+func wgAssignable(a netip.Addr, server netip.Prefix) bool {
+	if server.Bits() <= 24 {
+		last := a.As4()[3]
+		return last > 1 && last < 255
+	}
+	return server.Bits() == 31 || (a != server.Masked().Addr() && server.Contains(a.Next()))
+}
+
+// wgHostEntry reads an allowed_ips entry that names one IPv4 host: with its
+// /32, without a mask, or with the mask of its network.
+func wgHostEntry(entry string) (netip.Prefix, bool) {
+	p, ok := wgIPv4Entry(entry)
+	return p, ok && (p.IsSingleIP() || p.Masked().Addr() != p.Addr())
 }

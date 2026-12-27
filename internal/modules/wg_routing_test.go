@@ -105,6 +105,11 @@ func TestWGTunnelAddress(t *testing.T) {
 		{"legacy full peer has none", []string{"0.0.0.0/0", "::/0"}, ""},
 		{"a routed subnet is not an address", []string{"192.168.1.0/24"}, ""},
 		{"empty", nil, ""},
+		{"the unspecified address is nobody's", []string{"0.0.0.0", "::"}, ""},
+		{"without a mask", []string{"0.0.0.0/0", "10.1.0.7"}, "10.1.0.7/32"},
+		{"with the mask of the tunnel", []string{"192.168.1.0/24", "10.1.0.7/24"}, "10.1.0.7/32"},
+		{"ipv6 without a mask", []string{"fd00::2"}, "fd00::2/128"},
+		{"the entry with its /32 goes first", []string{"10.1.0.7", "10.1.0.2/32"}, "10.1.0.2/32"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
