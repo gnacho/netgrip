@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,6 +73,7 @@ var (
 	webdavConfPath     = webdavConf
 	webdavHtpasswdPath = webdavHtpasswd
 	webdavInitPath     = "/etc/init.d/" + webdavService
+	webdavUCIPath      = "/etc/config/webdav"
 	webdavRunDir       = "/var/run"
 )
 
@@ -195,8 +197,11 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 	// before our own instance restarts.
 	disableStockLighttpd()
 
-	oldConf, hadConf := readFileOrEmpty(webdavConfPath)
-	oldHtpass, hadHtpass := readFileOrEmpty(webdavHtpasswdPath)
+	undo, err := webdavUndo()
+	if err != nil {
+		return ProbeWebDAV(), fmt.Errorf("nothing was changed: %w", err)
+	}
+	_, hadHtpass := readFileOrEmpty(webdavHtpasswdPath)
 
 	if err := os.MkdirAll(filepath.Dir(webdavConfPath), 0o700); err != nil {
 		return ProbeWebDAV(), err
@@ -207,13 +212,13 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 			return ProbeWebDAV(), err
 		}
 		if err := os.WriteFile(webdavHtpasswdPath, []byte(hash+"\n"), 0o600); err != nil {
-			return ProbeWebDAV(), err
+			return ProbeWebDAV(), undone(err, undo())
 		}
 	} else if !hadHtpass {
 		return ProbeWebDAV(), fmt.Errorf("WebDAV needs a user and a password")
 	}
 	if err := os.WriteFile(webdavConfPath, []byte(webdavConfig(req)), 0o600); err != nil {
-		return ProbeWebDAV(), err
+		return ProbeWebDAV(), undone(err, undo())
 	}
 
 	ops := []executor.Op{
@@ -236,22 +241,79 @@ func SetWebDAV(req WebDAVRequest) (*WebDAVProbe, error) {
 		executor.Op{Kind: "initd", Args: []string{webdavService, "restart"}},
 	)
 	if err := execOps(ops, nil); err != nil {
-		restoreFile(webdavConfPath, oldConf, hadConf)
-		restoreFile(webdavHtpasswdPath, oldHtpass, hadHtpass)
-		return ProbeWebDAV(), err
+		return ProbeWebDAV(), undone(err, undo())
 	}
 	InvalidateKey("storage")
 
 	// The service must answer on its port: lighttpd starts, loads mod_webdav
 	// and dies without it, which leaves the card saying "running" while the
 	// port is closed. The check is a seam for the same reason as execOps.
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(webdavSettle)
 	if !webdavRunning() {
-		restoreFile(webdavConfPath, oldConf, hadConf)
-		_ = execRun(executor.Op{Kind: "initd", Args: []string{webdavService, "restart"}})
-		return ProbeWebDAV(), fmt.Errorf("the WebDAV server did not stay up with those settings; previous ones restored")
+		return ProbeWebDAV(), undone(fmt.Errorf("the WebDAV server did not stay up with those settings"), undo())
 	}
 	return ProbeWebDAV(), nil
+}
+
+// webdavSettle is how long the server gets to come up after a restart, and
+// webdavEnabled whether it starts at boot; vars for the tests.
+var (
+	webdavSettle  = 1500 * time.Millisecond
+	webdavEnabled = func() bool { return executor.ServiceEnabled(webdavService) }
+)
+
+// webdavUndo notes the settings, the files and the service as they are now,
+// and returns what puts all of them back.
+func webdavUndo() (func() error, error) {
+	// An empty package is what the router has before the first save.
+	uci := "package webdav\n"
+	if _, err := os.Stat(webdavUCIPath); err == nil {
+		if uci, err = executor.Snapshot("webdav"); err != nil {
+			return nil, err
+		}
+	}
+	conf, hadConf := readFileOrEmpty(webdavConfPath)
+	htpass, hadHtpass := readFileOrEmpty(webdavHtpasswdPath)
+	enabled, running := webdavEnabled(), webdavRunning()
+	return func() error {
+		restoreFile(webdavConfPath, conf, hadConf)
+		restoreFile(webdavHtpasswdPath, htpass, hadHtpass)
+		err := errors.Join(executor.Restore("webdav", uci), restoreService(webdavService, enabled, running))
+		InvalidateKey("storage")
+		if err != nil || !running {
+			return err
+		}
+		time.Sleep(webdavSettle)
+		if !webdavRunning() {
+			return fmt.Errorf("%s did not start again", webdavService)
+		}
+		return nil
+	}, nil
+}
+
+// restoreService puts a service back the way it was: whether it starts at
+// boot, and running on the config that was just restored, or stopped.
+func restoreService(name string, enabled, running bool) error {
+	boot, action := "disable", "stop"
+	if enabled {
+		boot = "enable"
+	}
+	if running {
+		action = "restart"
+	}
+	return errors.Join(
+		execRun(executor.Op{Kind: "initd", Args: []string{name, boot}}),
+		execRun(executor.Op{Kind: "initd", Args: []string{name, action}}),
+	)
+}
+
+// undone tells the user what happened to a change that failed with err and was
+// taken back with the result undoErr.
+func undone(err, undoErr error) error {
+	if undoErr != nil {
+		return fmt.Errorf("%w; rollback incomplete: %w", err, undoErr)
+	}
+	return fmt.Errorf("%w; previous settings restored", err)
 }
 
 func bool01(b bool) string {

@@ -3,6 +3,7 @@ package modules
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -179,8 +180,14 @@ func sambaNetgripSections() []string {
 	if err != nil {
 		return nil
 	}
+	return netgripShareSections(string(out))
+}
+
+// netgripShareSections is sambaNetgripSections over a config already read, in
+// the order of the file.
+func netgripShareSections(show string) []string {
 	var secs []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(show, "\n") {
 		if !strings.HasSuffix(line, "=sambashare") {
 			continue
 		}
@@ -217,10 +224,15 @@ type sambaShare struct {
 }
 
 // sambaSavedShares reads the shares in the config: the ones of this panel, and
-// the names taken by the ones made by hand.
-func sambaSavedShares() (own []sambaShare, foreign []string) {
-	saved := parseUCIShow(uciShowPkg("samba4"), "samba4")
-	for _, sec := range sambaNetgripSections() {
+// the names taken by the ones made by hand. Both come from one read, and a
+// read that fails is an error: taken for "no shares", it renamed them all.
+func sambaSavedShares() (own []sambaShare, foreign []string, err error) {
+	out, err := storageOutput(storageProbeTimeout, "uci", "show", "samba4")
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the saved shares: %w", err)
+	}
+	saved := parseUCIShow(string(out), "samba4")
+	for _, sec := range netgripShareSections(string(out)) {
 		own = append(own, sambaShare{section: sec, name: saved[sec].Option("name"), path: saved[sec].Option("path")})
 	}
 	for sec, s := range saved {
@@ -228,7 +240,7 @@ func sambaSavedShares() (own []sambaShare, foreign []string) {
 			foreign = append(foreign, s.Option("name"))
 		}
 	}
-	return own, foreign
+	return own, foreign, nil
 }
 
 // sambaShares names every folder of the list. A folder that is already shared
@@ -408,33 +420,42 @@ func applyStoragePaths(name string, paths []string) error {
 	if err != nil {
 		return fmt.Errorf("snapshot %s: %w", name, err)
 	}
+	ops, err := storagePathsOps(name, paths)
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	wasRunning := storageRunning(name)
 	restore := func() error {
 		err := executor.Restore(name, snap)
-		_ = execRun(executor.Op{Kind: "initd", Args: []string{name, "restart"}})
-		return err
+		restartErr := execRun(executor.Op{Kind: "initd", Args: []string{name, "restart"}})
+		InvalidateKey("storage")
+		if err != nil || restartErr != nil {
+			return errors.Join(err, restartErr)
+		}
+		if wasRunning {
+			time.Sleep(storageSettle)
+			if !storageRunning(name) {
+				return fmt.Errorf("%s did not start again", name)
+			}
+		}
+		return nil
 	}
 
-	if err := execOps(storagePathsOps(name, paths), nil); err != nil {
-		if rbErr := restore(); rbErr != nil {
-			return fmt.Errorf("%w; rollback incomplete: %w", err, rbErr)
-		}
-		return err
+	if err := execOps(ops, nil); err != nil {
+		return undone(err, restore())
 	}
 	InvalidateKey("storage")
 
 	// minidlna no arranca si una carpeta no existe: si no volvió, se restaura.
 	time.Sleep(storageSettle)
-	if !probeStorageService(name).Running {
-		if err := restore(); err != nil {
-			return fmt.Errorf("%s did not come back with those folders; rollback incomplete: %w", name, err)
-		}
-		return fmt.Errorf("%s did not come back with those folders; previous ones restored", name)
+	if !storageRunning(name) {
+		return undone(fmt.Errorf("%s did not come back with those folders", name), restore())
 	}
 	return nil
 }
 
 // storagePathsOps builds the ops for the folder list.
-func storagePathsOps(name string, paths []string) []executor.Op {
+func storagePathsOps(name string, paths []string) ([]executor.Op, error) {
 	if name == "samba4" {
 		return sambaShareOps(paths)
 	}
@@ -445,14 +466,17 @@ func storagePathsOps(name string, paths []string) []executor.Op {
 	return append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"minidlna"}},
 		executor.Op{Kind: "initd", Args: []string{"minidlna", "restart"}},
-	)
+	), nil
 }
 
 // sambaShareOps recreates the NetGrip shares for the given folders. Shares
 // are guest (no password) and writable: the panel has no Samba user base.
-func sambaShareOps(paths []string) []executor.Op {
+func sambaShareOps(paths []string) ([]executor.Op, error) {
 	var ops []executor.Op
-	own, foreign := sambaSavedShares()
+	own, foreign, err := sambaSavedShares()
+	if err != nil {
+		return nil, err
+	}
 	for _, share := range own {
 		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + share.section}})
 	}
@@ -472,7 +496,7 @@ func sambaShareOps(paths []string) []executor.Op {
 	return append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"samba4"}},
 		executor.Op{Kind: "initd", Args: []string{"samba4", "restart"}},
-	)
+	), nil
 }
 
 func ProbeStorage() StorageProbe {
@@ -592,15 +616,20 @@ func probeStorageService(name string) StorageService {
 		svc.Enabled = initEnabled
 	}
 
-	for _, proc := range storageServiceProcesses(name) {
-		out, err = storageCombined(storageProbeTimeout, "pidof", proc)
-		if err == nil && strings.TrimSpace(string(out)) != "" {
-			svc.Running = true
-			break
-		}
-	}
+	svc.Running = storageRunning(name)
 
 	return svc
+}
+
+// storageRunning reports whether one of the processes of the service is there.
+func storageRunning(name string) bool {
+	for _, proc := range storageServiceProcesses(name) {
+		out, err := storageCombined(storageProbeTimeout, "pidof", proc)
+		if err == nil && strings.TrimSpace(string(out)) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func SetStorageService(name string, action string) error {
