@@ -110,7 +110,7 @@ func TestApplyFleetUsteerRevertsArmedPeersWhenOneFails(t *testing.T) {
 		{ID: "b", Name: "rt2", Address: strings.TrimPrefix(b.server(t).URL, "http://"), Password: "x"},
 	})
 
-	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)}, nil)
 	if err != nil {
 		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestApplyFleetUsteerPreflightAbortsBeforeWriting(t *testing.T) {
 		{ID: "b", Name: "rt2", Address: strings.TrimPrefix(b.server(t).URL, "http://"), Password: "x"},
 	})
 
-	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)}, nil)
 	if err != nil {
 		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestApplyFleetUsteerUndoesKeptPeerWhenLaterKeepFails(t *testing.T) {
 		{ID: "b", Name: "rt2", Address: strings.TrimPrefix(b.server(t).URL, "http://"), Password: "x"},
 	})
 
-	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	report, err := ApplyFleetUsteer([]string{"a", "b"}, UsteerSettings{Aggressiveness: intPtr(2)}, nil)
 	if err != nil {
 		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}

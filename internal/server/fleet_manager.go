@@ -276,6 +276,8 @@ func (s *Server) handleFleetAuthorize(w http.ResponseWriter, r *http.Request, id
 	switch {
 	case errors.Is(err, modules.ErrFleetNodeNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, modules.ErrFleetHandoverBusy):
+		status, problem = http.StatusConflict, "handover_busy"
 	case problem == "wrong_password":
 		status = http.StatusBadRequest
 	}

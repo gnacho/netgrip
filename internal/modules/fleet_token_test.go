@@ -609,13 +609,13 @@ func TestHandoverCarriesTokens(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	fleetHandoverActive.Store(true)
-	t.Cleanup(func() { fleetHandoverActive.Store(false) })
+	fleetMembersMu.Lock()
 	wantOperable(t, "ap1")
 	if got := storedCredential(t, "ap1"); got != "root-secret" || len(ap1.managerTokens()) != 0 {
+		fleetMembersMu.Unlock()
 		t.Fatalf("moved during a handover: credential = %q, tokens = %v", got, ap1.managerTokens())
 	}
-	fleetHandoverActive.Store(false)
+	fleetMembersMu.Unlock()
 	wantOperable(t, "ap1")
 	t1 := storedCredential(t, "ap1")
 	if !isFleetToken(t1) {

@@ -176,6 +176,7 @@ type handoverPair struct {
 	dropAnswer int
 	calls      int
 	imports    int
+	during     func() // runs on the old node after the import, before the answer
 }
 
 func newHandoverPair(t *testing.T) *handoverPair {
@@ -221,6 +222,9 @@ func newHandoverPair(t *testing.T) *handoverPair {
 			w.WriteHeader(status)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
+		}
+		if p.during != nil {
+			p.during()
 		}
 		if p.dropAnswer > 0 {
 			p.dropAnswer--

@@ -42,6 +42,11 @@ const confirmTimeout = 30 * time.Second
 // unusable for the case it was built for (#1328).
 const addressConfirmTimeout = 2 * time.Minute
 
+// fleetConfirmTimeout is the window of this node during a fleet-wide change.
+// The panel closes it itself when the members are done, and a member may take
+// its 40 s to answer.
+const fleetConfirmTimeout = 2 * time.Minute
+
 // confirmEntry is a single pending apply-rollback window. The revert closure
 // restores the pre-change UCI state; it is captured so tests can inject a
 // no-op and assert on timer/keep/revert behaviour without a real uci binary.

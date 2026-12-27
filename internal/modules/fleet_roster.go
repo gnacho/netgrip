@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
@@ -135,9 +136,21 @@ func FleetWritesAllowed() bool {
 	return fleetGatewayFn()
 }
 
+var (
+	// fleetReadTokenMu makes the delete and the add of MintFleetReadToken one
+	// step: a second call in between failed with "already exists".
+	fleetReadTokenMu sync.Mutex
+	// fleetSyncMu lets one roster sync run at a time. Two at once each replace
+	// the read token the other has just handed out. It is held while talking
+	// to the members, so never take it with fleetConfigMu held.
+	fleetSyncMu sync.Mutex
+)
+
 // MintFleetReadToken replaces the reserved fleet-read viewer token on this
 // node and returns the plaintext once. Previous tokens stop working.
 func MintFleetReadToken() (string, error) {
+	fleetReadTokenMu.Lock()
+	defer fleetReadTokenMu.Unlock()
 	if err := auth.DeleteToken(fleetReadTokenName); err != nil {
 		return "", err
 	}
@@ -328,18 +341,38 @@ func SyncFleetRoster() error {
 	return err
 }
 
+// loadFleetToSync returns the fleet with a working read token for this node.
+// A new one is stored before the lock goes, so nobody else replaces it.
+func loadFleetToSync() (FleetConfig, error) {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	cfg, err := LoadFleetConfig()
+	if err != nil || !fleetToSync(cfg) || fleetSelfTokenValid(cfg.SelfToken) {
+		return cfg, err
+	}
+	if cfg.SelfToken, err = MintFleetReadToken(); err != nil {
+		return cfg, fmt.Errorf("gateway fleet-read token: %w", err)
+	}
+	if err := SaveFleetConfig(cfg); err != nil {
+		log.Printf("fleet roster: save gateway config: %v", err)
+	}
+	return cfg, nil
+}
+
+// fleetToSync reports whether this node has members of its own to sync.
+func fleetToSync(cfg FleetConfig) bool {
+	return cfg.ManagedBy == "" && cfg.SupersededBy == "" && len(cfg.Nodes) > 0
+}
+
 // saveMintedFleetTokens stores the tokens a sync minted, by node id, on the
 // fleet as it is now: nodes may have been added, removed or moved while the
 // sync was talking to the members.
-func saveMintedFleetTokens(selfToken string, minted map[string]string) error {
+func saveMintedFleetTokens(minted map[string]string) error {
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
-	}
-	if selfToken != "" {
-		cfg.SelfToken = selfToken
 	}
 	for i := range cfg.Nodes {
 		if tok, ok := minted[cfg.Nodes[i].ID]; ok {
@@ -355,24 +388,18 @@ func saveMintedFleetTokens(selfToken string, minted map[string]string) error {
 // until its owner leaves. It never pushes again on its own, so a returning
 // manager and the new one cannot ping-pong the members.
 func syncFleetRoster() (map[string]error, error) {
-	cfg, err := LoadFleetConfig()
+	fleetSyncMu.Lock()
+	defer fleetSyncMu.Unlock()
+	cfg, err := loadFleetToSync()
 	if err != nil {
 		return nil, err
 	}
-	if cfg.ManagedBy != "" || cfg.SupersededBy != "" || len(cfg.Nodes) == 0 {
+	if !fleetToSync(cfg) {
 		return nil, nil
 	}
 	ownID, ownName := fleetOwnIDFn()
 	ownAddr := fleetOwnAddrFn()
-	selfToken, minted := "", map[string]string{}
-	if !fleetSelfTokenValid(cfg.SelfToken) {
-		tok, err := MintFleetReadToken()
-		if err != nil {
-			return nil, fmt.Errorf("gateway fleet-read token: %w", err)
-		}
-		cfg.SelfToken = tok
-		selfToken = tok
-	}
+	minted := map[string]string{}
 	roster := []FleetRosterNode{{
 		ID: ownID, Name: ownName, Address: ownAddr, FleetToken: cfg.SelfToken, Gateway: true,
 	}}
@@ -396,8 +423,8 @@ func syncFleetRoster() (map[string]error, error) {
 		})
 		targets = append(targets, *n)
 	}
-	if selfToken != "" || len(minted) > 0 {
-		if err := saveMintedFleetTokens(selfToken, minted); err != nil {
+	if len(minted) > 0 {
+		if err := saveMintedFleetTokens(minted); err != nil {
 			log.Printf("fleet roster: save gateway config: %v", err)
 		}
 	}

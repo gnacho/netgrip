@@ -148,6 +148,17 @@ func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
 	if fleetManagerAnswersFn(c.fromAddress) {
 		return FleetTakeoverResult{}, ErrFleetManagerReachable
 	}
+	// Read again: a roster may have arrived while the manager was asked.
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	asked := cfg.ManagedBy
+	if cfg, err = LoadFleetConfig(); err != nil {
+		return FleetTakeoverResult{}, err
+	}
+	if cfg.ManagedBy != asked {
+		// Another manager took this node meanwhile, and it does answer.
+		return FleetTakeoverResult{}, ErrFleetManagerReachable
+	}
 	nodes := make([]FleetNode, 0, len(cfg.Nodes))
 	for _, n := range cfg.Nodes {
 		n.Password, n.TakeOver = "", false
@@ -176,6 +187,11 @@ func AuthorizeFleetNode(id, address, password string) error {
 	if id == "" || password == "" {
 		return fmt.Errorf("id and password required")
 	}
+	release, err := holdFleetMembers()
+	if err != nil {
+		return err
+	}
+	defer release()
 	prev, stored, replaced, err := storeFleetNodeCredentials(id, address, password)
 	if err != nil {
 		return err

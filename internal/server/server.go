@@ -3578,6 +3578,22 @@ func (s *Server) handleUsteerSetConfig(w http.ResponseWriter, r *http.Request) {
 	s.finishRiskyApply(w, profile, false, err, req.Confirm, snapshots, []string{"usteer"})
 }
 
+// fleetUsteerWindow is the confirm window of this node while the rest of the
+// fleet settles, the same net the members have. It ends in the change journal,
+// like any other apply.
+func (s *Server) fleetUsteerWindow(snapshot string) (keep func() bool, revert func()) {
+	snapshots, reloads := map[string]string{"usteer": snapshot}, []string{"usteer"}
+	id, _ := s.armConfirmSnapshots(snapshots, reloads, fleetConfirmTimeout)
+	keep = func() bool {
+		if !s.keepConfirm(id) && !s.wasKept(id) {
+			return false
+		}
+		modules.RecordChange(snapshots, reloads)
+		return true
+	}
+	return keep, func() { s.revertConfirm(id) }
+}
+
 func (s *Server) handleFleetUsteerApply(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Nodes    []string               `json:"nodes"`
@@ -3587,7 +3603,20 @@ func (s *Server) handleFleetUsteerApply(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	report, err := modules.ApplyFleetUsteer(req.Nodes, req.Settings)
+	if modules.FleetUsteerTouchesLocal(req.Nodes) {
+		if !s.takeApplyGate(w, r) {
+			return
+		}
+		defer s.releaseApplyGate()
+		// The window below closes by itself when every node is done, and one
+		// that joins another keeps both changes. The other is the user's to
+		// confirm.
+		if _, _, pending := s.confirmStatus(); pending {
+			writeError(w, http.StatusConflict, "another change on this router is waiting for you to keep or undo it")
+			return
+		}
+	}
+	report, err := modules.ApplyFleetUsteer(req.Nodes, req.Settings, s.fleetUsteerWindow)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -5266,11 +5295,19 @@ func (s *Server) handleFleetAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := modules.AddFleetNode(node); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, fleetChangeStatus(err), err.Error())
 		return
 	}
 	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "added"})
+}
+
+// fleetChangeStatus tells a change that has to wait from one that failed.
+func fleetChangeStatus(err error) int {
+	if errors.Is(err, modules.ErrFleetHandoverBusy) {
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
 }
 
 func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
@@ -5282,7 +5319,7 @@ func (s *Server) handleFleetDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := modules.RemoveFleetNode(req.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, fleetChangeStatus(err), err.Error())
 		return
 	}
 	syncFleetRosterAsync()
@@ -5308,7 +5345,7 @@ func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := modules.UpdateFleetNodeAddress(req.ID, req.Address); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, fleetChangeStatus(err), err.Error())
 		return
 	}
 	syncFleetRosterAsync()

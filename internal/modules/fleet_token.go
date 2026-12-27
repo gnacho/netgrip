@@ -75,9 +75,11 @@ func fleetManagerLogin(node FleetNode, timeout time.Duration) (*http.Client, str
 // moveFleetNodeToToken replaces the stored password of node with a token. On
 // any failure the entry stays as it is and the member keeps working.
 func moveFleetNodeToToken(node FleetNode, client *http.Client, base string) {
-	if fleetHandoverInFlight() {
+	release, err := holdFleetMembers()
+	if err != nil {
 		return
 	}
+	defer release()
 	retryKey := node.ID + "|" + node.Address
 	if at, ok := fleetTokenRetry.Load(retryKey); ok && time.Now().Before(at.(time.Time)) {
 		return
