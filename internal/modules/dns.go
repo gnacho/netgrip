@@ -333,12 +333,16 @@ func setHostsFile(path, ip, hostname string, remove bool) (bool, error) {
 // line of its own is appended as a new line, even when its address already
 // has one or the name is an extra name elsewhere. Removing an entry drops
 // its whole line. A last line with no newline gets one before an append.
+//
+// The address to set is always IPv4, so a line of that name with any other
+// kind of address is not the entry: it stays, and its extra names with it.
 func editHostsRaw(raw, ip, hostname string, remove bool) string {
 	var b strings.Builder
 	found := false
 	for _, line := range strings.SplitAfter(raw, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !strings.EqualFold(fields[1], hostname) {
+		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !strings.EqualFold(fields[1], hostname) ||
+			(!remove && !reIPv4.MatchString(fields[0])) {
 			b.WriteString(line)
 			continue
 		}

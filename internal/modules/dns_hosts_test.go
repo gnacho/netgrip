@@ -281,3 +281,20 @@ func TestSetHostsFileKeepsMode(t *testing.T) {
 		}
 	}
 }
+
+// The endpoint only takes IPv4, so setting an address never lands on the IPv6
+// line of the same name, nor on the extra names that line carries.
+func TestSetHostsFileSetLeavesIPv6Lines(t *testing.T) {
+	path := writeHostsFixture(t, hostsFixture)
+	mustSetHostsFile(t, path, "192.168.8.1", "localhost", false)
+	want := strings.Replace(hostsFixture, "127.0.0.1 localhost\n", "192.168.8.1 localhost\n", 1)
+	if got := readHostsFixture(t, path); got != want {
+		t.Errorf("edit:\n%q\nwant:\n%q", got, want)
+	}
+
+	path = writeHostsFixture(t, "fd00::9 printer printer6\n")
+	mustSetHostsFile(t, path, "192.168.8.9", "printer", false)
+	if got, want := readHostsFixture(t, path), "fd00::9 printer printer6\n192.168.8.9 printer\n"; got != want {
+		t.Errorf("add next to an IPv6 line:\n%q\nwant:\n%q", got, want)
+	}
+}
