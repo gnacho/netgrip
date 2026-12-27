@@ -79,11 +79,23 @@ func binaryAssetName() string {
 	return "netgrip-linux-" + arch
 }
 
-// apkPrintArch reports the package architecture apk manages on this root
+// apkArchFile lists the package architectures apk accepts, the native one
+// first. Overridable in tests.
+var apkArchFile = "/etc/apk/arch"
+
+// apkPackageArch reports the package architecture apk manages on this root
 // ("aarch64_cortex-a53", "x86_64"...). Empty means apk is not the package
-// manager here, which is the case on OpenWrt 24 and earlier (opkg).
+// manager here, which is the case on OpenWrt 24 and earlier (opkg). It reads
+// the file OpenWrt ships because `apk --print-arch` answers with the CPU
+// family ("aarch64"), and no release package is named after that (#1804).
 // Overridable in tests.
-var apkPrintArch = func() string {
+var apkPackageArch = func() string {
+	list, _ := os.ReadFile(apkArchFile)
+	for arch := range strings.FieldsSeq(string(list)) {
+		if arch != "all" && arch != "noarch" {
+			return arch
+		}
+	}
 	out, err := deadlineOutput("apk", "--print-arch")
 	if err != nil {
 		return ""
@@ -337,7 +349,7 @@ func CheckSelfUpdate(currentVersion string) *SelfUpdateCheck {
 	// Prefer the package manager when apk is in use: installing the release
 	// package keeps the database in sync, which the raw binary replace never
 	// did (#809).
-	if pkg := apkAssetForRelease(release, apkPrintArch()); pkg.URL != "" {
+	if pkg := apkAssetForRelease(release, apkPackageArch()); pkg.URL != "" {
 		result.ApkURL = pkg.URL
 		result.ApkSize = pkg.Size
 		result.ApkDigestURL = pkg.Digest
@@ -702,6 +714,15 @@ var apkAddInstall = func(apkPath string) ([]byte, error) {
 	return deadlineCombined(deadlineAction, "apk", "add", "--no-scripts", "--allow-untrusted", "--force-overwrite", apkPath)
 }
 
+// apkUnpin turns the entry `apk add <file>` leaves in /etc/apk/world, which
+// names that exact package by its hash, back into a plain "netgrip". With the
+// hash there, `apk upgrade` never moves NetGrip again on a router that uses
+// the package feed (#1804). The installed version satisfies the plain name,
+// so nothing is downloaded or reinstalled. A var so tests can stub it.
+var apkUnpin = func() ([]byte, error) {
+	return deadlineCombined(deadlineAction, "apk", "add", "--no-scripts", "--no-network", "netgrip")
+}
+
 // verifyPackageRelease checks a downloaded release asset against its signed
 // digest. A var so tests can inject a failure.
 var verifyPackageRelease = verifyReleaseDigest
@@ -744,6 +765,9 @@ func installViaApk(target selfUpdateTarget, currentBin, currentVersion string) e
 
 	if out, err := apkAddInstall(apkPath); err != nil {
 		return fmt.Errorf("apk add: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	if out, err := apkUnpin(); err != nil {
+		log.Printf("netgrip: self-update: apk keeps NetGrip pinned to this package, run \"apk add netgrip\" to let apk upgrade it again: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	// The .apk carries its own signed digest, and that signature says as
 	// little about which release it is as the binary's does: an old genuine
