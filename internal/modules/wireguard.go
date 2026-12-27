@@ -772,7 +772,11 @@ func addWGPeer(name, pubkey string, allowedIPs []string, admin bool, routing str
 	if err != nil {
 		return probe, false, err
 	}
-	section := "wgpeer" + strconv.Itoa(len(probe.Peers))
+	existingSections := make([]string, 0, len(probe.Peers))
+	for _, p := range probe.Peers {
+		existingSections = append(existingSections, p.Section)
+	}
+	section := nextWGPeerSection(existingSections)
 	base := "network." + section
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{base, "wireguard_" + wgIface}},
@@ -1000,22 +1004,55 @@ func buildWGClientConfig(c wgClientConfig) string {
 	b.WriteString("PersistentKeepalive = 25\n")
 	return b.String()
 }
+
+// wgPeerPrefix is the UCI section name prefix for WireGuard peers.
+const wgPeerPrefix = "wgpeer"
+
+// nextWGPeerSection returns the first wgpeerN section name that no existing
+// peer section uses. Counting the peers instead would reuse a live section
+// after a removal: uci set on an existing section overwrites its keys.
+func nextWGPeerSection(existing []string) string {
+	taken := map[string]bool{}
+	for _, s := range existing {
+		taken[s] = true
+	}
+	for n := 0; ; n++ {
+		name := wgPeerPrefix + strconv.Itoa(n)
+		if !taken[name] {
+			return name
+		}
+	}
+}
+
+// wgHost returns the address part of an address or CIDR ("10.0.0.2/32" ->
+// "10.0.0.2"). allowed_ips without a mask are valid for netifd.
+func wgHost(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if i := strings.IndexByte(addr, '/'); i >= 0 {
+		addr = addr[:i]
+	}
+	return addr
+}
+
+// nextWGAddress returns the first host address in the interface subnet that
+// is not the interface's own address and not in any peer's allowed_ips.
 func nextWGAddress(probe *WGProbe) string {
-	base := strings.Split(probe.Address, ".")
+	ifaceHost := wgHost(probe.Address)
+	base := strings.Split(ifaceHost, ".")
 	if len(base) != 4 {
 		return "10.66.0.2/32"
 	}
 	prefix := strings.Join(base[:3], ".")
-	used := map[string]bool{}
+	used := map[string]bool{ifaceHost: true}
 	for _, p := range probe.Peers {
 		for _, ip := range p.AllowedIPs {
-			used[ip] = true
+			used[wgHost(ip)] = true
 		}
 	}
 	for i := 2; i < 255; i++ {
-		candidate := fmt.Sprintf("%s.%d/32", prefix, i)
+		candidate := fmt.Sprintf("%s.%d", prefix, i)
 		if !used[candidate] {
-			return candidate
+			return candidate + "/32"
 		}
 	}
 	return prefix + ".254/32"
