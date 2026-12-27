@@ -109,6 +109,12 @@ func TestNextWGAddressKeepsItsAnswers(t *testing.T) {
 			peers:   wgHosts("10.66.0", 2, 254),
 			want:    "10.66.0.254/32",
 		},
+		{
+			name:    "the range is used up and .254 is the server",
+			address: "10.66.0.254/24",
+			peers:   wgHosts("10.66.0", 2, 253),
+			want:    "10.66.0.254/32",
+		},
 	})
 }
 
