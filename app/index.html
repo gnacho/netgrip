@@ -32,7 +32,7 @@
           // i18n.ts: what was chosen, else the browser's. The list is the
           // one in src/locales/langs.ts; a language missing here only means
           // the attribute says "en" for one frame, never a wrong catalog.
-          var langs = ["en", "de", "es", "fr", "it", "pt", "ru", "zh", "ja", "ko"];
+          var langs = ["en", "de", "es", "fr", "id", "it", "pt", "tr", "vi", "ru", "zh", "ja", "ko", "hi", "bn"];
           var l = localStorage.getItem("netgrip-lang") || navigator.language || "";
           l = l.slice(0, 2).toLowerCase();
           document.documentElement.lang = langs.indexOf(l) === -1 ? "en" : l;
