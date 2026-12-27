@@ -400,6 +400,21 @@ export function ClientsPage() {
     }
   };
 
+  // Only the type: what the form holds about the reservation is not saved
+  // yet and stays that way (#1805).
+  const removeType = async (mac: string) => {
+    setBusyMac(mac); setActionError(undefined);
+    try {
+      await api.setClientMeta(mac, "", "");
+      setEditTarget(undefined);
+      await load();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("clients.failed"));
+    } finally {
+      setBusyMac(undefined);
+    }
+  };
+
   const row = (c: Client) => {
     const DevIcon = deviceTypeIcon(c.device_type, c.name);
     return (
@@ -679,6 +694,7 @@ export function ClientsPage() {
         client={editTarget}
         busy={busyMac === editTarget?.mac}
         onSave={saveEdit}
+        onRemoveType={removeType}
         onClose={() => setEditTarget(undefined)}
       />
 
@@ -1295,10 +1311,11 @@ function BlockBandModal({ client, bands, busy, onApply, onClose }: {
 }
 
 /** Modal de edición: solo nombre y tipo de dispositivo. */
-function EditClientModal({ client, busy, onSave, onClose }: {
+function EditClientModal({ client, busy, onSave, onRemoveType, onClose }: {
   client?: Client;
   busy: boolean;
   onSave: (mac: string, name: string, deviceType: string, reserved: boolean, ip: string) => void;
+  onRemoveType: (mac: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1323,7 +1340,7 @@ function EditClientModal({ client, busy, onSave, onClose }: {
       footer={
         <>
           {client.device_type && (
-            <Button variant="ghost" onClick={() => onSave(client.mac, "", "", reserved, ip)} loading={busy}>
+            <Button variant="ghost" onClick={() => onRemoveType(client.mac)} loading={busy}>
               {t("clients.resetMeta")}
             </Button>
           )}
