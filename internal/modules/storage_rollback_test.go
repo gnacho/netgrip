@@ -2,6 +2,9 @@ package modules
 
 import (
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -56,6 +59,49 @@ func TestStoragePathsRollbackWhenServiceStaysDown(t *testing.T) {
 			}
 		})
 	}
+}
+
+// When the snapshot cannot be put back the new folders are still there, and the
+// error has to say so instead of promising the previous ones.
+func TestStoragePathsReportsFailedRestore(t *testing.T) {
+	for name, before := range storageRollbackConfigs {
+		for cause, restartErr := range map[string]error{
+			"restart fails":      errors.New("restart failed"),
+			"service stays down": nil,
+		} {
+			t.Run(name+"/"+cause, func(t *testing.T) {
+				committed, _ := fakeStorageUCI(t, name, before)
+				stubStorageRestart(t, restartErr)
+				failUCIImport(t)
+
+				err := applyStoragePaths(name, []string{"/mnt/new"})
+				if err == nil || !strings.Contains(err.Error(), "rollback incomplete") {
+					t.Fatalf("err = %v, want the failed restore in it", err)
+				}
+				if strings.Contains(err.Error(), "previous ones restored") {
+					t.Errorf("nothing was restored, but err = %v", err)
+				}
+				if !strings.Contains(committed(), "/mnt/new") {
+					t.Errorf("the restore was meant to fail:\n%s", committed())
+				}
+			})
+		}
+	}
+}
+
+// failUCIImport makes `uci import` fail and leaves the rest to the uci on PATH.
+func failUCIImport(t *testing.T) {
+	t.Helper()
+	uci, err := exec.LookPath("uci")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1\" = import ] && { echo 'uci: I/O error' >&2; exit 1; }\nexec '" + uci + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "uci"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func assertStorageRestored(t *testing.T, before, committed, staged string) {
