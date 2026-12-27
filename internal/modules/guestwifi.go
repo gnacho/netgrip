@@ -166,8 +166,8 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 		if strings.TrimSpace(cfg.SSID) == "" {
 			return nil, fmt.Errorf("ssid is required")
 		}
-		if len(cfg.Key) < 8 {
-			return nil, fmt.Errorf("key must be at least 8 characters")
+		if !validWPAKey(cfg.Key) {
+			return nil, errWPAKey
 		}
 		subnet, err := pickGuestSubnet(cfg.Subnet, existingGuestSubnets()...)
 		if err != nil {
@@ -238,8 +238,8 @@ func guestOps(cfg GuestConfig) ([]executor.Op, error) {
 
 	changed := false
 	if cfg.SSID != "" || cfg.Key != "" {
-		if cfg.Key != "" && len(cfg.Key) < 8 {
-			return nil, fmt.Errorf("key must be at least 8 characters")
+		if cfg.Key != "" && !validWPAKey(cfg.Key) {
+			return nil, errWPAKey
 		}
 		for _, section := range sections {
 			base := "wireless." + section

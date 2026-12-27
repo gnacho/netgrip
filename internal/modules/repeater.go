@@ -258,8 +258,12 @@ func (n *RepeaterNetwork) check(radios []string) error {
 	case "none", "owe":
 		n.Key = ""
 	case "psk", "psk2", "psk-mixed", "sae", "sae-mixed":
-		if l := len(n.Key); l < 8 || l > 64 {
-			return fmt.Errorf("the Wi-Fi password must have between 8 and 63 characters")
+		// The key of somebody else's network, so a raw PSK copied out of
+		// their config is as likely as a passphrase (#1732). The length was
+		// the only rule, and 64 characters that are not hex are the one
+		// length hostapd cannot read either way.
+		if !validWPAKey(n.Key) {
+			return errWPAKey
 		}
 	default:
 		return fmt.Errorf("this network uses a type of security that is not supported: %s", n.Encryption)

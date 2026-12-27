@@ -186,8 +186,8 @@ func iotOps(cfg IoTConfig) ([]executor.Op, error) {
 	if strings.TrimSpace(cfg.SSID) == "" {
 		return nil, fmt.Errorf("ssid is required")
 	}
-	if len(cfg.Key) < 8 {
-		return nil, fmt.Errorf("key must be at least 8 characters")
+	if !validWPAKey(cfg.Key) {
+		return nil, errWPAKey
 	}
 
 	devices := []string{}

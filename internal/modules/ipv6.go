@@ -28,6 +28,20 @@ func uciGet(key string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// uciGetRaw is uciGet with the value left as it is: `uci get` ends its output
+// with a newline and that is the only thing taken off. A WPA key may begin or
+// end with a space - a passphrase is any printable character, spaces included
+// - and showing it trimmed shows a key that does not work (#1732). The
+// executor refuses a line break in a value, so there is no other newline to
+// confuse this with.
+func uciGetRaw(key string) string {
+	out, err := uciExec("-q", "get", key)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(string(out), "\r\n")
+}
+
 func uciSectionExists(key string) bool {
 	_, err := uciExec("-q", "get", key)
 	return err == nil
