@@ -351,16 +351,19 @@ var (
 )
 
 // iwinfoEssid extracts the ESSID from `iwinfo <if> info` output. Hidden
-// interfaces report "ESSID: unknown", which is returned as "unknown".
+// interfaces report "ESSID: unknown", which is returned as "unknown". iwinfo
+// does not escape a double quote inside the name, so the name runs up to the
+// last quote of its own line.
 func iwinfoEssid(info string) string {
 	i := strings.Index(info, "ESSID:")
 	if i < 0 {
 		return ""
 	}
-	rest := strings.TrimSpace(info[i+len("ESSID:"):])
+	rest, _, _ := strings.Cut(info[i+len("ESSID:"):], "\n")
+	rest = strings.TrimSpace(rest)
 	if strings.HasPrefix(rest, `"`) {
 		rest = rest[1:]
-		if j := strings.IndexByte(rest, '"'); j >= 0 {
+		if j := strings.LastIndexByte(rest, '"'); j >= 0 {
 			return rest[:j]
 		}
 		return ""
