@@ -253,3 +253,25 @@ func TestClientLimitOpsDownOnly(t *testing.T) {
 		t.Fatalf("down filter missing:\n%s", joined)
 	}
 }
+
+// One row that limits is enough, wherever it sits in the list: the rows
+// around it that limit nothing must not make the set look empty.
+func TestClientLimitOpsMixedRows(t *testing.T) {
+	idle := clientLimit{IP: "192.168.1.60"}
+	capped := clientLimit{IP: "192.168.1.50", Down: 10}
+	for name, limits := range map[string][]clientLimit{
+		"limit first": {capped, idle},
+		"limit last":  {idle, capped},
+		"limit amid":  {idle, capped, idle},
+	} {
+		joined := strings.Join(clientLimitOps("br-lan", limits), "\n")
+		for _, w := range []string{
+			"qdisc add dev br-lan root handle 1: htb default 9999",
+			"u32 match ip dst 192.168.1.50/32 flowid 1:10",
+		} {
+			if !strings.Contains(joined, w) {
+				t.Errorf("%s: missing %q in ops:\n%s", name, w, joined)
+			}
+		}
+	}
+}
