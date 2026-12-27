@@ -31,17 +31,18 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const [imageErr, setImageErr] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    api.captiveportal().then(setProbe).catch(() => {});
-  }, []);
+  // Only what was stored goes into the form. Any other answer from the router
+  // leaves the edits that are not saved yet (#1838).
+  const load = (p: CaptivePortalProbe) => {
+    setProbe(p);
+    setTitle(p.title || "");
+    setMessage(p.message || "");
+    setSessionMinutes(String(p.session_minutes || 0));
+  };
 
   useEffect(() => {
-    if (probe) {
-      setTitle(probe.title || "");
-      setMessage(probe.message || "");
-      setSessionMinutes(String(probe.session_minutes || 0));
-    }
-  }, [probe]);
+    api.captiveportal().then(load).catch(() => {});
+  }, []);
 
   if (!gateway) return null;
 
@@ -51,30 +52,44 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const sessionOk = Number.isFinite(minutes) && minutes >= 0;
   const codeOk = accessCode === "" || /^[A-Za-z0-9_-]{4,32}$/.test(accessCode);
 
-  const apply = async (enabled: boolean, fields?: Partial<Parameters<typeof api.setCaptiveportal>[0]>, done?: string) => {
+  const send = async (cfg: Parameters<typeof api.setCaptiveportal>[0], done: string) => {
     setDoneMsg(undefined);
-    const res = await run(() => api.setCaptiveportal(enabled
-      ? { enabled, title, message, access_code: accessCode, session_minutes: minutes, custom_html: customHtml, ...fields }
-      : { enabled },
-    ));
-    if (res) {
-      setProbe(res.state);
-      if (res.status === "applied") setDoneMsg(done ?? (enabled ? t("captiveportal.doneOn") : t("captiveportal.doneOff")));
-    } else {
+    const res = await run(() => api.setCaptiveportal(cfg));
+    if (!res) {
       setProbe(await api.captiveportal().catch(() => probe));
+      return undefined;
     }
+    setProbe(res.state);
+    if (res.status !== "applied") return undefined;
+    setDoneMsg(done);
+    return res.state;
+  };
+
+  const apply = async (enabled: boolean) => {
+    const stored = enabled
+      ? await send({ enabled, title, message, access_code: accessCode, session_minutes: minutes, custom_html: customHtml }, t("captiveportal.doneOn"))
+      : await send({ enabled }, t("captiveportal.doneOff"));
+    if (stored) load(stored);
   };
 
   const save = () => apply(true);
 
+  // A removal goes with what the router has, not with the form. The API keeps
+  // the code and the page that are not sent.
+  const remove = (what: { clear_access_code: true } | { clear_custom_html: true }, done: string) => send({
+    enabled: true, title: probe?.title ?? "", message: probe?.message ?? "", session_minutes: probe?.session_minutes ?? 0, ...what,
+  }, done);
+
+  // The field can still hold the code or page that was just saved, and the
+  // next save would put it back.
   const removeCode = () => {
     setAccessCode("");
-    return apply(true, { access_code: "", clear_access_code: true }, t("captiveportal.codeRemoved"));
+    return remove({ clear_access_code: true }, t("captiveportal.codeRemoved"));
   };
 
   const removePage = () => {
     setCustomHtml("");
-    return apply(true, { custom_html: "", clear_custom_html: true }, t("captiveportal.customRemoved"));
+    return remove({ clear_custom_html: true }, t("captiveportal.customRemoved"));
   };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -167,7 +182,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                 {probe.has_access_code && (
                   <div className="mt-2 flex items-center gap-2">
                     <Pill tone="ok">{t("captiveportal.codeSet")}</Pill>
-                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk} onClick={() => setConfirmCode(true)}>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy} onClick={() => setConfirmCode(true)}>
                       {t("captiveportal.codeRemove")}
                     </Button>
                   </div>
@@ -209,7 +224,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                 {probe.custom_html && (
                   <div className="mt-2 flex items-center gap-2">
                     <Pill tone="ok">{t("captiveportal.customSet")}</Pill>
-                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk || !codeOk} onClick={() => setConfirmPage(true)}>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy} onClick={() => setConfirmPage(true)}>
                       {t("captiveportal.customRemove")}
                     </Button>
                   </div>
