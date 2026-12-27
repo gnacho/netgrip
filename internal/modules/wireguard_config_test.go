@@ -91,9 +91,9 @@ func TestBuildWGClientConfigDefaultPort(t *testing.T) {
 		PrivateKey: "priv",
 		Address:    "10.66.0.4/32",
 		ServerKey:  "pub",
-		Endpoint:   "1.2.3.4",
+		Endpoint:   "203.0.113.4",
 	})
-	if !strings.Contains(got, "Endpoint = 1.2.3.4:51820\n") {
+	if !strings.Contains(got, "Endpoint = 203.0.113.4:51820\n") {
 		t.Fatalf("missing default port:\n%s", got)
 	}
 }

@@ -15,7 +15,7 @@ func TestWGRoutingInferred(t *testing.T) {
 		{"one private range routed is lan", []string{"192.168.1.0/24"}, true, wgRouteLAN},
 		{"10 dot range is lan", []string{"10.0.0.0/8"}, true, wgRouteLAN},
 		{"172.16 range is lan", []string{"172.20.0.0/16"}, true, wgRouteLAN},
-		{"public range is split", []string{"8.8.8.0/24"}, true, wgRouteSplit},
+		{"public range is split", []string{"203.0.113.0/24"}, true, wgRouteSplit},
 		{"several ranges is split", []string{"192.168.1.0/24", "10.0.0.0/8"}, true, wgRouteSplit},
 		{"not routed back is split", []string{"192.168.1.0/24"}, false, wgRouteSplit},
 		{"empty is split", nil, true, wgRouteSplit},
@@ -44,7 +44,7 @@ func TestWGRoutingOfPrefersTheStoredMode(t *testing.T) {
 		t.Fatalf("legacy full peer read back as %q", got)
 	}
 	// Garbage in UCI is not a mode.
-	if got := wgRoutingOf("everything", []string{"8.8.8.0/24"}, true); got != wgRouteSplit {
+	if got := wgRoutingOf("everything", []string{"203.0.113.0/24"}, true); got != wgRouteSplit {
 		t.Fatalf("invalid stored mode read back as %q", got)
 	}
 }
@@ -164,7 +164,7 @@ func TestIsPrivateCIDR(t *testing.T) {
 			t.Fatalf("%q should be private", c)
 		}
 	}
-	for _, c := range []string{"8.8.8.0/24", "172.32.0.0/16", "2001:db8::/32", "nope"} {
+	for _, c := range []string{"203.0.113.0/24", "172.32.0.0/16", "2001:db8::/32", "nope"} {
 		if isPrivateCIDR(c) {
 			t.Fatalf("%q should not be private", c)
 		}

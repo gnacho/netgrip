@@ -44,8 +44,8 @@ func FuzzParseTraceroute(f *testing.F) {
 }
 
 func FuzzParseResolverAnswers(f *testing.F) {
-	f.Add("Server:\t\t192.168.1.1\nAddress:\t192.168.1.1:53\n\nName:\texample.com\nAddress: 93.184.216.34\n")
-	f.Add("example.com.\t\t300\tIN\tA\t93.184.216.34\n")
+	f.Add("Server:\t\t192.168.1.1\nAddress:\t192.168.1.1:53\n\nName:\texample.com\nAddress: 192.0.2.34\n")
+	f.Add("example.com.\t\t300\tIN\tA\t192.0.2.34\n")
 	f.Add("")
 	f.Fuzz(func(t *testing.T, out string) {
 		_ = parseNslookup(out)

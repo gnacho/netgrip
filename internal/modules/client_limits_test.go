@@ -10,7 +10,7 @@ import (
 )
 
 func TestIPParsingGuards(t *testing.T) {
-	for _, ok := range []string{"192.168.1.1", "10.0.0.255", "1.2.3.4"} {
+	for _, ok := range []string{"192.168.1.1", "10.0.0.255", "203.0.113.4"} {
 		if !isIPv4Literal(ok) {
 			t.Fatalf("%q should parse", ok)
 		}

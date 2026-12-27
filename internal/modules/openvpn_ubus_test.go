@@ -2,7 +2,7 @@ package modules
 
 import "testing"
 
-// Real ubus payloads captured from the routers.
+// Payloads shaped like the output of `ubus call network.interface.<name> status`.
 
 const ubusWanPPPoE = `{
 	"uptime": 989739,
@@ -12,9 +12,9 @@ const ubusWanPPPoE = `{
 	"delegation": true,
 	"ipv4-address": [
 		{
-			"address": "79.112.56.116",
+			"address": "203.0.113.45",
 			"mask": 32,
-			"ptpaddr": "79.112.56.1"
+			"ptpaddr": "203.0.113.1"
 		}
 	],
 	"ipv6-address": [
@@ -51,8 +51,8 @@ const ubusApNoAddress = `{
 }`
 
 func TestParseUbusIPv4WanPPPoE(t *testing.T) {
-	if got := parseUbusIPv4(ubusWanPPPoE); got != "79.112.56.116" {
-		t.Fatalf("parseUbusIPv4(wan) = %q, want 79.112.56.116", got)
+	if got := parseUbusIPv4(ubusWanPPPoE); got != "203.0.113.45" {
+		t.Fatalf("parseUbusIPv4(wan) = %q, want 203.0.113.45", got)
 	}
 }
 
