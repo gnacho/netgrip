@@ -1,8 +1,13 @@
 package modules
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidDDNSSection(t *testing.T) {
@@ -36,6 +41,80 @@ func TestForceDDNSUpdateMissingSection(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("expected not found error, got %v", err)
 	}
+}
+
+// The updater a forced update starts is fire-and-forget, but it still has to
+// be reaped when it exits: a child nobody waits for stays a zombie until the
+// panel restarts (#1599).
+func TestForceDDNSUpdateReapsItsChild(t *testing.T) {
+	if _, err := os.Stat("/proc/self/stat"); err != nil {
+		t.Skipf("no /proc on this platform: %v", err)
+	}
+	trueBin, err := exec.LookPath("true")
+	if err != nil {
+		t.Skipf("no true binary: %v", err)
+	}
+	// A symlink gives the child a process name nothing else here uses,
+	// without executing a file this process has just written.
+	const comm = "ngddnsreap"
+	fake := filepath.Join(t.TempDir(), comm)
+	if err := os.Symlink(trueBin, fake); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	origPath, origExists := ddnsUpdaterPath, ddnsSectionExists
+	ddnsUpdaterPath = fake
+	ddnsSectionExists = func(string) bool { return true }
+	defer func() { ddnsUpdaterPath, ddnsSectionExists = origPath, origExists }()
+
+	if _, err := ForceDDNSUpdate("netgrip_reap_test"); err != nil {
+		t.Fatalf("ForceDDNSUpdate: %v", err)
+	}
+
+	// The child exists by the time the call returns and exits at once, so it
+	// stays in /proc exactly as long as nobody has waited for it.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		pid, state, found := childByComm(comm)
+		if !found {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("updater child %d was never reaped (state %s)", pid, state)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// childByComm looks in /proc for a child of this process named comm and
+// returns its pid and state.
+func childByComm(comm string) (int, string, bool) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0, "", false
+	}
+	self := strconv.Itoa(os.Getpid())
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		raw, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid ...
+		stat := string(raw)
+		open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
+		if open < 0 || end < open || stat[open+1:end] != comm {
+			continue
+		}
+		fields := strings.Fields(stat[end+1:])
+		if len(fields) < 2 || fields[1] != self {
+			continue
+		}
+		return pid, fields[0], true
+	}
+	return 0, "", false
 }
 
 func TestDdnsEntryOpsToggleOnPreservesExisting(t *testing.T) {
