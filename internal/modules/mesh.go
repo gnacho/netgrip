@@ -102,7 +102,7 @@ func meshRadioSupported(radio string) bool {
 // ProbeMesh reads the current mesh state without changing anything.
 func ProbeMesh() *MeshProbe {
 	p := &MeshProbe{Radios: []string{}, Interfaces: []MeshInterface{}}
-	if !hasUplink() || !executor.ServiceEnabled("firewall") {
+	if !hasUplink() || !firewallEnabled() {
 		p.Note = "not_a_router"
 		return p
 	}
@@ -144,14 +144,14 @@ func ProbeMesh() *MeshProbe {
 	}
 
 	// Live interfaces via iw, then their neighbours via iw ... station dump.
-	iwOut, _ := deadlineOutput("sh", "-c", "iw dev 2>/dev/null")
+	iwOut, _ := deadlineOutput("iw", "dev")
 	for _, chunk := range splitInterfaces(string(iwOut)) {
 		if !strings.Contains(chunk, "type mesh point") {
 			continue
 		}
 		iface := MeshInterface{Ifname: ifaceName(chunk), Links: []MeshLink{}}
 		iface.MeshID = meshIDFromIw(chunk)
-		dump, _ := deadlineOutput("sh", "-c", "iw dev "+iface.Ifname+" station dump 2>/dev/null")
+		dump, _ := deadlineOutput("iw", "dev", iface.Ifname, "station", "dump")
 		iface.Links = parseStationDump(string(dump))
 		p.Interfaces = append(p.Interfaces, iface)
 		p.Nodes += len(iface.Links)

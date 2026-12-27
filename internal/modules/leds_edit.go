@@ -68,23 +68,24 @@ type LEDEditProbe struct {
 	Triggers map[string][]string `json:"triggers"`
 	// Devices are netdev names a trigger may follow (lan1, wan, ...).
 	Devices []string `json:"devices"`
+	// AllOff says the lights were turned off with the switch for all of them.
+	AllOff bool `json:"all_off"`
 }
 
 // ProbeLEDEdit returns the editable view. It reuses ProbeLEDs so read-only
 // callers keep the same shape.
 func ProbeLEDEdit() *LEDEditProbe {
 	base := ProbeLEDs()
-	p := &LEDEditProbe{Applicable: base.Applicable, LEDs: base.LEDs, Triggers: map[string][]string{}, Devices: []string{}}
+	p := &LEDEditProbe{Applicable: base.Applicable, LEDs: base.LEDs, Triggers: map[string][]string{}, Devices: []string{}, AllOff: base.AllOff}
 
-	if out, _ := deadlineOutput("sh", "-c", "ls /sys/class/net 2>/dev/null"); len(out) > 0 {
-		for _, d := range lines(string(out)) {
-			// lo is never a port worth watching; everything else (lan1, wan,
-			// br-lan) is.
-			if d == "lo" {
-				continue
-			}
-			p.Devices = append(p.Devices, d)
+	devs, _ := os.ReadDir(sysClassNet)
+	for _, d := range devs {
+		// lo is never a port worth watching; everything else (lan1, wan,
+		// br-lan) is.
+		if d.Name() == "lo" {
+			continue
 		}
+		p.Devices = append(p.Devices, d.Name())
 	}
 
 	// The inventory only knows the sections UCI has. Board LEDs with no
@@ -105,12 +106,12 @@ func ProbeLEDEdit() *LEDEditProbe {
 	}
 
 	for _, l := range p.LEDs {
-		out, err := deadlineOutput("sh", "-c", "cat /sys/class/leds/"+l.Sysfs+"/trigger 2>/dev/null")
-		if err != nil {
+		out := readLEDFile(l.Sysfs, "trigger")
+		if out == "" {
 			continue
 		}
 		var trig []string
-		for _, t := range strings.Fields(string(out)) {
+		for _, t := range strings.Fields(out) {
 			t = strings.ReplaceAll(t, "[", "")
 			t = strings.ReplaceAll(t, "]", "")
 			if t != "" && t != "none" {
@@ -126,13 +127,17 @@ func ProbeLEDEdit() *LEDEditProbe {
 // change was undone. Persisting goes through UCI and the led service; no sysfs
 // write.
 //
-// turnOff is the one switch for every light, and it is refused in both
-// positions: all this could do was write default=0 on every LED, which keeps
-// no record of what each one had, so there was nothing to turn them back on
-// with (#1629).
+// turnOff is the one switch for every light, see switchLEDs. It goes alone: a
+// patch in the same request could ask for the opposite.
 func SetLEDs(patches []LEDPatch, turnOff *bool) (*LEDEditProbe, bool, error) {
+	ledsMu.Lock()
+	defer ledsMu.Unlock()
 	if turnOff != nil {
-		return ProbeLEDEdit(), false, fmt.Errorf("turning all the lights off or back on at once is not available yet")
+		if len(patches) > 0 {
+			return ProbeLEDEdit(), false, fmt.Errorf("turn all the lights off or on, or change one of them, not both at once")
+		}
+		rolledBack, err := switchLEDs(*turnOff)
+		return ProbeLEDEdit(), rolledBack, err
 	}
 	var ops []executor.Op
 	// A board LED with no section yet: section name -> sysfs name. uci
@@ -183,8 +188,10 @@ func SetLEDs(patches []LEDPatch, turnOff *bool) (*LEDEditProbe, bool, error) {
 			set(section, "trigger", trig)
 			// none, default-on, heartbeat and the phy* ones take no dev/mode;
 			// remove stale values so the section reads like a fresh one. uci
-			// set with an empty value leaves the option there, so delete.
-			if trig == "none" || trig == "default-on" || trig == "heartbeat" || strings.HasPrefix(trig, "phy") {
+			// set with an empty value leaves the option there, so delete. Not
+			// while all the lights are off: the card then sends none for a LED
+			// that gets its netdev trigger back, and needs its port with it.
+			if !ledsAllOff() && (trig == "none" || trig == "default-on" || trig == "heartbeat" || strings.HasPrefix(trig, "phy")) {
 				for _, opt := range []string{"dev", "mode"} {
 					if uciSectionExists("system." + section + "." + opt) {
 						ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"system." + section + "." + opt}})
@@ -289,6 +296,12 @@ func resolveLEDSection(sel string, creating map[string]string) (section, sysfs s
 	if !sysfsLEDExists(sel) {
 		return "", "", fmt.Errorf("unknown led %q", sel)
 	}
+	return bareLEDSection(sel, creating)
+}
+
+// bareLEDSection returns the section for a LED of sysfs that no section points
+// at. sysfs and creating are those of resolveLEDSection.
+func bareLEDSection(sel string, creating map[string]string) (section, sysfs string, err error) {
 	// Two sysfs names can give the same section name (blue:status and
 	// blue_status). A section is this LED's only when its sysfs says so;
 	// any other one with the name is somebody else's and stays untouched.
@@ -357,7 +370,7 @@ func validLEDLabel(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -_.:()", r) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -_.:()/#", r) {
 			return false
 		}
 	}
@@ -376,11 +389,11 @@ func validLEDTrigger(section, trig string) bool {
 	if sysfs == "" {
 		return true
 	}
-	out, err := deadlineOutput("sh", "-c", "cat /sys/class/leds/"+sysfs+"/trigger 2>/dev/null")
-	if err != nil {
+	out := readLEDFile(sysfs, "trigger")
+	if out == "" {
 		return true
 	}
-	for _, t := range strings.Fields(string(out)) {
+	for _, t := range strings.Fields(out) {
 		if strings.Trim(t, "[]") == trig {
 			return true
 		}
@@ -397,16 +410,16 @@ func sectionSet() map[string]bool {
 }
 
 func sysfsLEDsMissing(known map[string]bool) []string {
-	out, err := deadlineOutput("sh", "-c", "ls /sys/class/leds 2>/dev/null")
+	entries, err := os.ReadDir(ledSysfsDir)
 	if err != nil {
 		return nil
 	}
 	var missing []string
-	for _, name := range lines(string(out)) {
-		if known[name] {
+	for _, e := range entries {
+		if known[e.Name()] {
 			continue
 		}
-		missing = append(missing, name)
+		missing = append(missing, e.Name())
 	}
 	return missing
 }
@@ -459,13 +472,15 @@ func sysfsLEDExists(name string) bool {
 // existing sections plus the bare sysfs LEDs; a new rule is one UCI section,
 // the same shape `uci show system` already reads back.
 func AddLED(name, sysfs, trigger string) (*LEDEditProbe, error) {
+	ledsMu.Lock()
+	defer ledsMu.Unlock()
 	sysfs = strings.TrimSpace(sysfs)
 	if sysfs == "" {
 		return ProbeLEDEdit(), fmt.Errorf("a LED (sysfs) is required")
 	}
 	name = strings.TrimSpace(name)
 	if !validLEDLabel(name) {
-		return ProbeLEDEdit(), fmt.Errorf("the name can only have letters, digits, spaces and - _ . : ( )")
+		return ProbeLEDEdit(), fmt.Errorf("the name can only have letters, digits, spaces and - _ . : ( ) / #")
 	}
 	trig := strings.TrimSpace(trigger)
 	if trig == "" {
@@ -510,6 +525,8 @@ func AddLED(name, sysfs, trigger string) (*LEDEditProbe, error) {
 // section (blue:_1 on some boards) has nothing to delete: its existence is
 // hardware. Neither has any other section of the system config.
 func DeleteLED(section string) (*LEDEditProbe, error) {
+	ledsMu.Lock()
+	defer ledsMu.Unlock()
 	section = strings.TrimSpace(section)
 	if section == "" {
 		return ProbeLEDEdit(), fmt.Errorf("led section is required")

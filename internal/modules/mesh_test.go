@@ -1,6 +1,11 @@
 package modules
 
-import "testing"
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // The station dump is what the kernel prints: the parser is the only thing
 // standing between that text and the node table, so it gets a fixture.
@@ -72,5 +77,46 @@ func TestMeshOpsRejectsBadInput(t *testing.T) {
 		if _, err := meshOps(c); err == nil {
 			t.Errorf("want error for %+v", c)
 		}
+	}
+}
+
+// The name of the interface reaches iw as one argument, as iw printed it.
+func TestProbeMeshPassesTheInterfaceNameAsIs(t *testing.T) {
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"uci": "#!/bin/sh\necho wireless.radio0=wifi-device\n",
+		"iw": `#!/bin/sh
+case "$1 $2" in
+"phy phy0") echo ' * mesh point' ;;
+"dev ") printf 'phy#0\n\tInterface mesh$HOME\n\t\ttype mesh point\n\t\tmesh id home\n' ;;
+'dev mesh$HOME') [ "$3 $4 $#" = "station dump 4" ] && echo 'Station aa:bb:cc:00:11:22 (on mesh)' ;;
+esac
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	old := firewallEnabled
+	firewallEnabled = func() bool { return true }
+	t.Cleanup(func() { firewallEnabled = old })
+	SetUciExecForTest(t, func(args ...string) ([]byte, error) {
+		switch args[len(args)-1] {
+		case "network.wan":
+			return []byte("interface\n"), nil
+		case "wireless.radio0.phy":
+			return []byte("phy0\n"), nil
+		}
+		return nil, errors.New("Entry not found")
+	})
+
+	p := ProbeMesh()
+	if !p.Applicable || len(p.Interfaces) != 1 {
+		t.Fatalf("probe = %+v", p)
+	}
+	got := p.Interfaces[0]
+	if got.Ifname != "mesh$HOME" || got.MeshID != "home" || len(got.Links) != 1 || p.Nodes != 1 {
+		t.Errorf("interface = %+v, nodes = %d", got, p.Nodes)
 	}
 }

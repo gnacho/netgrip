@@ -37,9 +37,7 @@ func newLEDRouter(t *testing.T, show string, sysfs ...string) *ledRouter {
 	}
 	oldDir, oldOps, oldRun := ledSysfsDir, execOps, execRun
 	ledSysfsDir = dir
-	// The inventory also lists the LEDs and ports of the machine through sh.
-	// Nothing here reads that part, and a desktop has LEDs of its own, so
-	// there is no sh to find while these tests run.
+	// Nothing in the LED code may need a program, so there is none to find.
 	t.Setenv("PATH", t.TempDir())
 	// Like executor.Apply: stop at the first op that fails. A reload that
 	// rides in the batch fails after the commit before it went through.
@@ -462,41 +460,6 @@ func TestLEDWritersRefuseWhenNoSectionNameIsFree(t *testing.T) {
 	}
 }
 
-// The one switch for every light could only go one way: on it wrote default=0
-// on every LED, off it wrote nothing and still answered "applied", so the
-// lights went dark with nothing to bring them back (#1629). Until there is,
-// the switch is refused in both positions and nothing is written, not even
-// the patches that came with it. The mobile app sends only the switch.
-func TestSetLEDsRefusesTheAllLightsSwitch(t *testing.T) {
-	zero := "0"
-	for _, tc := range []struct {
-		name    string
-		off     bool
-		patches []LEDPatch
-	}{
-		{"off", true, nil},
-		{"on", false, nil},
-		{"off with a patch", true, []LEDPatch{{Section: "led_wan_port_link", Default: &zero}}},
-		{"on with a patch", false, []LEDPatch{{Section: "led_wan_port_link", Default: &zero}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ops := ledFixture(t, systemUCI, "blue:status")
-			_, rolledBack, err := SetLEDs(tc.patches, &tc.off)
-			if err == nil {
-				t.Errorf("off=%v answered as applied", tc.off)
-			} else if !strings.Contains(err.Error(), "not available yet") {
-				t.Errorf("the error has to say the switch is not there yet, got %q", err)
-			}
-			if rolledBack {
-				t.Error("nothing was written, so nothing was rolled back")
-			}
-			if len(*ops) != 0 {
-				t.Errorf("off=%v wrote %+v", tc.off, *ops)
-			}
-		})
-	}
-}
-
 // ledWriters is one ordinary call to each of the three writers, for the
 // behaviour they share. The bool is what SetLEDs says about rolling back.
 var ledWriters = []struct {
@@ -646,7 +609,7 @@ func TestLEDWritersAcceptOnlyPlainValues(t *testing.T) {
 		{"edit dev", []string{""}, func(v string) error { return edit(LEDPatch{Section: "led_wan_port_link", Dev: &v}) }},
 		{"edit mode", []string{"", "a b"}, func(v string) error { return edit(LEDPatch{Section: "led_wan_port_link", Mode: &v}) }},
 		{"edit default", nil, func(v string) error { return edit(LEDPatch{Section: "led_wan_port_link", Default: &v}) }},
-		{"add name", []string{"", "a b", ".."}, func(v string) error { _, err := AddLED(v, "blue:status", "none"); return err }},
+		{"add name", []string{"", "a b", "..", "../x", "a/b", "/"}, func(v string) error { _, err := AddLED(v, "blue:status", "none"); return err }},
 		{"add sysfs", nil, func(v string) error { _, err := AddLED("Status", v, "none"); return err }},
 		{"add trigger", []string{""}, func(v string) error { _, err := AddLED("Status", "blue:status", v); return err }},
 		{"delete section", nil, func(v string) error { _, err := DeleteLED(v); return err }},
@@ -742,7 +705,7 @@ func TestLEDWritersAcceptOrdinaryValues(t *testing.T) {
 		}
 		want(t, *ops, section+".mode", written)
 	}
-	for _, name := range []string{"Status", "WAN (green)", "Luz salón 2", "lan-1_port.link"} {
+	for _, name := range []string{"Status", "WAN (green)", "Luz salón 2", "lan-1_port.link", "WAN/LAN", "LED #1"} {
 		ops := ledFixture(t, systemUCI, "blue:status")
 		if _, err := AddLED(name, "blue:status", "none"); err != nil {
 			t.Errorf("name %q: %v", name, err)

@@ -33,6 +33,9 @@ type DeviceLED struct {
 type LEDProbe struct {
 	Applicable bool        `json:"applicable"`
 	LEDs       []DeviceLED `json:"leds"`
+	// AllOff says the lights were turned off with the switch for all of them.
+	// It comes from the saved state: a lit LED can read 0 between two blinks.
+	AllOff bool `json:"all_off"`
 }
 
 // parseSystemLEDs reads the `uci show system` output and builds the LED list.
@@ -114,8 +117,8 @@ func parseSystemLEDs(out string) []DeviceLED {
 func ProbeLEDs() *LEDProbe {
 	out, ok := uciShowCached("system")
 	if !ok {
-		return &LEDProbe{Applicable: false, LEDs: []DeviceLED{}}
+		return &LEDProbe{Applicable: false, LEDs: []DeviceLED{}, AllOff: ledsAllOff()}
 	}
 	leds := parseSystemLEDs(out)
-	return &LEDProbe{Applicable: len(leds) > 0, LEDs: leds}
+	return &LEDProbe{Applicable: len(leds) > 0, LEDs: leds, AllOff: ledsAllOff()}
 }
