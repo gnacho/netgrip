@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1024,23 +1025,58 @@ func buildWGClientConfig(c wgClientConfig) string {
 	b.WriteString("PersistentKeepalive = 25\n")
 	return b.String()
 }
+
+// wgIPv4Entry parses one entry of the interface's addresses or of a peer's
+// allowed_ips. netifd takes an address without a mask as a single host, so
+// that is how one comes back. IPv6 entries and text that does not parse
+// report false.
+func wgIPv4Entry(entry string) (netip.Prefix, bool) {
+	s, err := parseVPNOutAddress(strings.TrimSpace(entry))
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	p, err := netip.ParsePrefix(s)
+	return p, err == nil && p.Addr().Is4()
+}
+
+// nextWGAddress returns the first free host of the server's /24, with the
+// /32 a peer's allowed_ips takes. Taken are the interface's own addresses and
+// every host a peer names, with or without a mask: comparing only the peers'
+// literal entries handed out the server's address and the address of a peer
+// written without one (#1600). addresses is a list and may carry IPv6: the
+// range is that of its first IPv4 entry.
 func nextWGAddress(probe *WGProbe) string {
-	base := strings.Split(probe.Address, ".")
-	if len(base) != 4 {
+	used := map[netip.Addr]bool{}
+	var base netip.Addr
+	for _, a := range strings.Fields(probe.Address) {
+		p, ok := wgIPv4Entry(a)
+		if !ok {
+			continue
+		}
+		used[p.Addr()] = true
+		if !base.IsValid() {
+			base = p.Addr()
+		}
+	}
+	if !base.IsValid() {
 		return "10.66.0.2/32"
 	}
-	prefix := strings.Join(base[:3], ".")
-	used := map[string]bool{}
-	for _, p := range probe.Peers {
-		for _, ip := range p.AllowedIPs {
-			used[ip] = true
+	for _, peer := range probe.Peers {
+		for _, ip := range peer.AllowedIPs {
+			// A network such as 10.0.0.0/24 is a route to a site, not a
+			// host: it holds no address and does not use up the range.
+			if p, ok := wgIPv4Entry(ip); ok && (p.IsSingleIP() || p.Masked().Addr() != p.Addr()) {
+				used[p.Addr()] = true
+			}
 		}
 	}
+	host := base.As4()
 	for i := 2; i < 255; i++ {
-		candidate := fmt.Sprintf("%s.%d/32", prefix, i)
-		if !used[candidate] {
-			return candidate
+		host[3] = byte(i)
+		if candidate := netip.AddrFrom4(host); !used[candidate] {
+			return candidate.String() + "/32"
 		}
 	}
-	return prefix + ".254/32"
+	host[3] = 254
+	return netip.AddrFrom4(host).String() + "/32"
 }
