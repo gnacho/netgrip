@@ -2036,7 +2036,7 @@ export default {
     deleteClient: "클라이언트 해지",
     desc: "더 오래됐지만 거의 모든 기기와 앱이 지원합니다.",
     notInstalled: "이 펌웨어에는 OpenVPN이 설치되어 있지 않습니다",
-    noPki: "인증서가 없습니다. 한 번만 만들어 두면 다시 손댈 일이 없습니다.",
+    noPki: "인증서가 없습니다. 인증서에는 유효 기간이 있으며, 만료되기 전에 이 카드에서 미리 알려 드립니다.",
     noPkiSteps: "라우터에서 SSH로 만드십시오. openvpn-easy-rsa를 설치하고 easy-rsa 단계(init-pki, build-ca, 서버용 gen-req와 sign-req)를 실행한 뒤 이 화면으로 돌아오십시오.",
     caExpiry: "인증 기관의 유효 기간은 {{date}}까지입니다. 그 날짜가 지나면 서버와 모든 클라이언트에 새 인증서가 필요합니다.",
     serverExpiry: "서버 인증서의 유효 기간은 {{date}}까지입니다. 그 날짜가 지나면 SSH에서 easy-rsa로 다시 발급할 때까지 어떤 클라이언트도 연결할 수 없습니다.",

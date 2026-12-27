@@ -2055,7 +2055,7 @@ export default {
     deleteClient: "Revoca client",
     desc: "Più vecchia, ma la capiscono quasi tutti i dispositivi e le app.",
     notInstalled: "OpenVPN non è installato su questo firmware",
-    noPki: "Mancano i certificati. Creali una volta e non dovrai più toccarli.",
+    noPki: "Mancano i certificati. Hanno una scadenza, e questa scheda ti avviserà per tempo.",
     noPkiSteps: "Creali via SSH sul router: installa openvpn-easy-rsa ed esegui i passi di easy-rsa (init-pki, build-ca, gen-req e sign-req per il server). Poi torna a questa schermata.",
     caExpiry: "Autorità di certificazione valida fino al {{date}}. Dopo quella data il server e tutti i client hanno bisogno di certificati nuovi.",
     serverExpiry: "Certificato del server valido fino al {{date}}. Dopo quella data nessun client si connette finché non viene riemesso con easy-rsa via SSH.",

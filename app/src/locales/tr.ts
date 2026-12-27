@@ -2055,7 +2055,7 @@ export default {
     deleteClient: "İstemciyi iptal et",
     desc: "Daha eski, ama neredeyse her cihaz ve uygulama anlar.",
     notInstalled: "Bu aygıt yazılımında OpenVPN kurulu değil",
-    noPki: "Sertifikalar eksik. Bir kez oluşturun, bir daha dokunmanız gerekmez.",
+    noPki: "Sertifikalar eksik. Sertifikaların süresi dolar ve bu kart sizi önceden uyarır.",
     noPkiSteps: "Yönlendiricide SSH üzerinden oluşturun: openvpn-easy-rsa kurun ve easy-rsa adımlarını çalıştırın (init-pki, build-ca, sunucu için gen-req ve sign-req). Sonra bu ekrana dönün.",
     caExpiry: "Sertifika yetkilisi {{date}} tarihine kadar geçerli. Bu tarihten sonra sunucunun ve tüm istemcilerin yeni sertifikalara ihtiyacı olur.",
     serverExpiry: "Sunucu sertifikası {{date}} tarihine kadar geçerli. Bu tarihten sonra, SSH üzerinden easy-rsa ile yeniden düzenlenene kadar hiçbir istemci bağlanamaz.",

@@ -2036,7 +2036,7 @@ export default {
     deleteClient: "Cabut klien",
     desc: "Lebih tua, tetapi hampir semua perangkat dan aplikasi memahaminya.",
     notInstalled: "OpenVPN tidak terpasang di firmware ini",
-    noPki: "Sertifikat belum ada. Buat sekali dan Anda tidak perlu menyentuhnya lagi.",
+    noPki: "Sertifikat belum ada. Sertifikat punya masa berlaku, dan kartu ini akan memperingatkan Anda jauh sebelumnya.",
     noPkiSteps: "Buat lewat SSH di router: pasang openvpn-easy-rsa lalu jalankan langkah easy-rsa (init-pki, build-ca, gen-req, dan sign-req untuk server). Kemudian kembali ke layar ini.",
     caExpiry: "Otoritas sertifikat berlaku sampai {{date}}. Setelah tanggal itu, server dan semua klien memerlukan sertifikat baru.",
     serverExpiry: "Sertifikat server berlaku sampai {{date}}. Setelah tanggal itu tidak ada klien yang bisa tersambung sampai sertifikat diterbitkan ulang dengan easy-rsa lewat SSH.",

@@ -2036,7 +2036,7 @@ export default {
     deleteClient: "Thu hồi máy khách",
     desc: "Cũ hơn, nhưng hầu hết thiết bị và ứng dụng đều hiểu.",
     notInstalled: "Firmware này chưa cài OpenVPN",
-    noPki: "Thiếu chứng chỉ. Tạo một lần là không bao giờ phải đụng lại.",
+    noPki: "Thiếu chứng chỉ. Chứng chỉ có thời hạn, và thẻ này sẽ báo trước cho bạn.",
     noPkiSteps: "Tạo chúng qua SSH trên router: cài openvpn-easy-rsa và chạy các bước easy-rsa (init-pki, build-ca, gen-req và sign-req cho máy chủ). Sau đó quay lại màn hình này.",
     caExpiry: "Tổ chức cấp chứng chỉ (CA) có hiệu lực đến {{date}}. Sau ngày đó, máy chủ và mọi máy khách đều cần chứng chỉ mới.",
     serverExpiry: "Chứng chỉ máy chủ có hiệu lực đến {{date}}. Sau ngày đó không máy khách nào kết nối được cho đến khi cấp lại chứng chỉ bằng easy-rsa qua SSH.",

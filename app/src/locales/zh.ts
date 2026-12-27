@@ -2036,7 +2036,7 @@ export default {
     deleteClient: "吊销客户端",
     desc: "比较老，但几乎所有设备和应用都支持。",
     notInstalled: "这个固件没有安装 OpenVPN",
-    noPki: "缺少证书。创建一次之后就再也不用管它了。",
+    noPki: "缺少证书。证书会过期，此卡片会提前提醒你。",
     noPkiSteps: "通过 SSH 在路由器上创建：安装 openvpn-easy-rsa，然后执行 easy-rsa 的步骤（init-pki、build-ca，以及给服务器用的 gen-req 和 sign-req）。之后再回到这个页面。",
     caExpiry: "证书颁发机构有效期至 {{date}}。过了这个日期，服务器和所有客户端都需要新证书。",
     serverExpiry: "服务器证书有效期至 {{date}}。过了这个日期，在通过 SSH 用 easy-rsa 重新签发之前，任何客户端都无法连接。",

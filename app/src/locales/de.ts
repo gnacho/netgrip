@@ -2055,7 +2055,7 @@ export default {
     deleteClient: "Client widerrufen",
     desc: "Älter, aber fast jedes Gerät und jede App versteht es.",
     notInstalled: "OpenVPN ist in dieser Firmware nicht installiert",
-    noPki: "Die Zertifikate fehlen. Erstelle sie einmal, danach musst du sie nie wieder anfassen.",
+    noPki: "Die Zertifikate fehlen. Sie laufen irgendwann ab, und diese Karte warnt dich rechtzeitig.",
     noPkiSteps: "Erstelle sie per SSH auf dem Router: Installiere openvpn-easy-rsa und führe die easy-rsa-Schritte aus (init-pki, build-ca, gen-req und sign-req für den Server). Komm danach auf diesen Bildschirm zurück.",
     caExpiry: "Zertifizierungsstelle gültig bis {{date}}. Danach brauchen der Server und alle Clients neue Zertifikate.",
     serverExpiry: "Serverzertifikat gültig bis {{date}}. Danach verbindet sich kein Client mehr, bis es per SSH mit easy-rsa neu ausgestellt wird.",
