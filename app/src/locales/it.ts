@@ -3426,6 +3426,8 @@ export default {
     unzoned: "solo router",
     unzonedHint: "Salvata da una versione precedente senza zone: il firewall la applica solo al traffico inviato dal router stesso, non ai dispositivi della tua rete. Aprila e salvala per applicarla anche a loro.",
     unzonedWarning: "Questa regola è stata salvata senza zone: finora riguardava solo il traffico inviato dal router stesso. Salvandola verrà applicata ai dispositivi della tua rete.",
+    allowRouterOnlyHint: "Le regole che consentono riguardano solo il traffico inviato dal router stesso. Non aprono nulla verso i dispositivi della tua rete.",
+    allowRouterOnlyWarning: "Una regola che consente riguarda solo il traffico inviato dal router stesso. Per far entrare una connessione da Internet, usa un inoltro di porta.",
     zone: "zona",
     disabled: "Disattivata",
     from: "Origine",

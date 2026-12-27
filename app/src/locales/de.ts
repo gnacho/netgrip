@@ -3426,6 +3426,8 @@ export default {
     unzoned: "nur Router",
     unzonedHint: "Von einer früheren Version ohne Zonen gespeichert: Die Firewall wendet sie nur auf Verkehr an, den der Router selbst sendet, nicht auf die Geräte in deinem Netz. Öffne und speichere sie, damit sie für die Geräte gilt.",
     unzonedWarning: "Diese Regel wurde ohne Zonen gespeichert und galt bisher nur für Verkehr, den der Router selbst sendet. Mit dem Speichern gilt sie für die Geräte in deinem Netz.",
+    allowRouterOnlyHint: "Zulassen-Regeln gelten nur für Verkehr, den der Router selbst sendet. Sie öffnen nichts zu den Geräten in deinem Netz.",
+    allowRouterOnlyWarning: "Eine Zulassen-Regel gilt nur für Verkehr, den der Router selbst sendet. Um eine Verbindung aus dem Internet hereinzulassen, nutze eine Portweiterleitung.",
     zone: "Zone",
     disabled: "Deaktiviert",
     from: "Von",

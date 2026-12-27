@@ -908,12 +908,17 @@ export const demoApi: typeof api = {
   firewall: () => get(state.firewall),
   addFirewallRule: async (rule) => {
     const n = state.firewall.rules.filter((r) => r.managed).length + 1;
-    state.firewall.rules.push({ section: `netgrip_fw_${n}`, managed: true, enabled: true, editable: true, ...rule });
+    state.firewall.rules.push({ section: `netgrip_fw_${n}`, managed: true, enabled: true, editable: true, ...rule, unzoned: rule.target === "ACCEPT" });
     return write(state.firewall);
   },
   updateFirewallRule: async (section, rule) => {
     state.firewall.rules = state.firewall.rules.map((r) =>
-      r.section === section ? { ...r, ...rule, unzoned: false } : r);
+      r.section !== section ? r : {
+        ...r, ...rule,
+        // Como el backend: una regla propia sin zonas ajenas las lleva solo si bloquea.
+        unzoned: r.managed && !r.extra_options?.some((o) => o.name === "src" || o.name === "dest")
+          ? rule.target === "ACCEPT" : r.unzoned,
+      });
     return write(state.firewall);
   },
   deleteFirewallRule: async (section) => {

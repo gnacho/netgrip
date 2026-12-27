@@ -3394,6 +3394,8 @@ export default {
     unzoned: "chỉ router",
     unzonedHint: "Được một phiên bản trước lưu mà không có vùng, nên tường lửa chỉ áp dụng quy tắc cho lưu lượng do chính router gửi đi, không áp dụng cho các thiết bị trong mạng của bạn. Mở ra rồi lưu lại để áp dụng cho các thiết bị.",
     unzonedWarning: "Quy tắc này đã được lưu mà không có vùng, nên đến giờ chỉ ảnh hưởng đến lưu lượng do chính router gửi đi. Khi lưu, quy tắc sẽ áp dụng cho các thiết bị trong mạng của bạn.",
+    allowRouterOnlyHint: "Quy tắc cho phép chỉ áp dụng cho lưu lượng do chính router gửi đi. Chúng không mở gì tới các thiết bị trong mạng của bạn.",
+    allowRouterOnlyWarning: "Quy tắc cho phép chỉ áp dụng cho lưu lượng do chính router gửi đi. Để cho một kết nối từ Internet đi vào, hãy dùng chuyển tiếp cổng.",
     zone: "vùng",
     disabled: "Đã tắt",
     from: "Từ",

@@ -63,13 +63,34 @@ func applyRuleOps(t *testing.T, section string, have map[string]string, ops []ex
 	return got
 }
 
-// A rule created in the panel has to land in fw4's forward chain, which is
-// the one that sees the traffic of the devices on the network (#1698).
+// zoneOps lists the ops of a batch that write or delete a zone option, as
+// "set src=*" or "delete dest".
+func zoneOps(section string, ops []executor.Op) []string {
+	var out []string
+	for _, op := range ops {
+		for _, opt := range []string{"src", "dest"} {
+			if len(op.Args) == 0 || op.Args[0] != "firewall."+section+"."+opt {
+				continue
+			}
+			switch op.Kind {
+			case "uci_set":
+				out = append(out, "set "+opt+"="+op.Args[1])
+			case "uci_delete":
+				out = append(out, "delete "+opt)
+			}
+		}
+	}
+	return out
+}
+
+// A deny or reject rule created in the panel has to land in fw4's forward
+// chain, which is the one that sees the traffic of the devices on the
+// network (#1698).
 func TestTrafficRuleOpsMatchesForwardedTraffic(t *testing.T) {
 	cases := []FirewallRuleAdd{
 		{Name: "Block TV", SrcIP: "192.168.1.50", Target: "DROP"},
 		{Name: "No HTTPS", Proto: "tcp", DestPort: "443", Target: "REJECT"},
-		{Name: "Allow NAS", SrcIP: "192.168.1.0/24", DestIP: "192.168.2.9", Target: "ACCEPT"},
+		{Name: "Block all", Target: "DROP"},
 		{Name: "Night", SrcIP: "192.168.1.51", Target: "DROP", StartTime: "22:00", StopTime: "07:00", Weekdays: "Mon Tue"},
 	}
 	for _, rule := range cases {
@@ -81,8 +102,31 @@ func TestTrafficRuleOpsMatchesForwardedTraffic(t *testing.T) {
 	}
 }
 
-// Rules saved by earlier versions next to one written with zones, one whose
-// zones were changed elsewhere, and a rule created outside the panel.
+// An allow rule is written without zones, whatever its source. In the forward
+// chain it would be decided before the per-zone chains and accept traffic
+// that the zone policies refuse.
+func TestAllowRuleOpsNeverCarryZones(t *testing.T) {
+	cases := []FirewallRuleAdd{
+		{Name: "Any", Proto: "tcp", DestPort: "8080", Target: "ACCEPT"},
+		{Name: "One host", SrcIP: "192.168.1.50", Target: "ACCEPT"},
+		{Name: "LAN", SrcIP: "192.168.1.0/24", DestIP: "192.168.2.9", Target: "ACCEPT"},
+		{Name: "All IPv4", SrcIP: "0.0.0.0/0", Target: "ACCEPT"},
+		{Name: "All IPv6", SrcIP: "::/0", Target: "ACCEPT"},
+	}
+	for _, rule := range cases {
+		ops := trafficRuleOps("netgrip_fw_7", rule)
+		if got := zoneOps("netgrip_fw_7", ops); len(got) != 0 {
+			t.Errorf("%s: allow rule written with zones: %v", rule.Name, got)
+		}
+		if chain := fw4RuleChain(applyRuleOps(t, "netgrip_fw_7", nil, ops)); chain != "output" {
+			t.Errorf("%s: fw4 files the rule under chain %q, want output", rule.Name, chain)
+		}
+	}
+}
+
+// Rules saved by earlier versions next to the shapes the panel writes now,
+// rules whose zones were changed elsewhere, and rules created outside the
+// panel.
 const fwZonesFixture = `firewall.netgrip_fw_1=rule
 firewall.netgrip_fw_1.name='Block TV'
 firewall.netgrip_fw_1.src_ip='192.168.1.51'
@@ -105,11 +149,30 @@ firewall.netgrip_fw_4.src='*'
 firewall.netgrip_fw_4.proto='tcp'
 firewall.netgrip_fw_4.dest_port='22'
 firewall.netgrip_fw_4.target='REJECT'
+firewall.netgrip_fw_5=rule
+firewall.netgrip_fw_5.name='Router NTP'
+firewall.netgrip_fw_5.proto='udp'
+firewall.netgrip_fw_5.dest_port='123'
+firewall.netgrip_fw_5.target='ACCEPT'
+firewall.netgrip_fw_6=rule
+firewall.netgrip_fw_6.name='Opened by hand'
+firewall.netgrip_fw_6.src='*'
+firewall.netgrip_fw_6.dest='*'
+firewall.netgrip_fw_6.proto='tcp'
+firewall.netgrip_fw_6.dest_port='8080'
+firewall.netgrip_fw_6.target='ACCEPT'
 firewall.byhand=rule
-firewall.byhand.name='Router NTP out'
+firewall.byhand.name='Router DNS out'
 firewall.byhand.proto='udp'
-firewall.byhand.dest_port='123'
+firewall.byhand.dest_port='53'
 firewall.byhand.target='ACCEPT'
+firewall.byhand_any=rule
+firewall.byhand_any.name='No telnet'
+firewall.byhand_any.src='*'
+firewall.byhand_any.dest='*'
+firewall.byhand_any.proto='tcp'
+firewall.byhand_any.dest_port='23'
+firewall.byhand_any.target='DROP'
 `
 
 func fwZonesRules() []FWRule {
@@ -138,14 +201,21 @@ func TestProbeFlagsUnzonedManagedRules(t *testing.T) {
 	}{
 		// Saved without zones: flagged.
 		"netgrip_fw_1": {true, ""},
-		// The shape the panel writes: nothing to flag, and its own zones are
-		// not reported as conditions the editor does not know.
+		// The shape the panel writes for a deny rule: nothing to flag, and
+		// its own zones are not reported as conditions the editor does not
+		// know.
 		"netgrip_fw_2": {false, ""},
 		// Zones changed elsewhere stay visible, as on any other rule.
 		"netgrip_fw_3": {false, "dest=lan,src=guest"},
 		"netgrip_fw_4": {false, "src=*"},
+		// An allow rule has no zones, new or old: flagged too.
+		"netgrip_fw_5": {true, ""},
+		// The panel never gives zones to an allow rule, so these were set
+		// elsewhere and are shown like any other condition.
+		"netgrip_fw_6": {false, "dest=*,src=*"},
 		// Not created by the panel: never flagged, whatever it carries.
-		"byhand": {false, ""},
+		"byhand":     {false, ""},
+		"byhand_any": {false, "dest=*,src=*"},
 	}
 	if len(rules) != len(want) {
 		t.Fatalf("got %d rules, want %d", len(rules), len(want))
@@ -182,41 +252,67 @@ func fixtureZoneOptions(section string) map[string]string {
 	return opts
 }
 
-// Saving one of the panel's own rules that has no zones writes them, so the
-// rule starts to apply to forwarded traffic from that edit on. Every other
-// rule keeps the zones it has, or the lack of them.
-func TestUpdateWritesZonesOnlyOnUnzonedManagedRules(t *testing.T) {
+// What saving a rule from the editor does to its zones depends on what the
+// rule has and on the action it is saved with. A deny or reject rule of the
+// panel's own that has none gets them, which is what makes it apply to
+// forwarded traffic. Turning one of those into an allow rule takes them away
+// again. Every other rule keeps the zones it has, or the lack of them.
+func TestUpdateZoneTransitions(t *testing.T) {
 	cases := []struct {
+		note      string
 		section   string
 		edited    FirewallRuleAdd
 		wantChain string
+		wantZones string
 	}{
-		// No field changes: saving is enough.
-		{"netgrip_fw_1", FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.51", Target: "DROP"}, "forward"},
-		{"netgrip_fw_1", FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.52", Target: "REJECT"}, "forward"},
-		{"netgrip_fw_2", FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.61", Target: "DROP"}, "forward"},
-		{"netgrip_fw_3", FirewallRuleAdd{Name: "Guests to NAS", DestIP: "192.168.1.10", Target: "ACCEPT"}, "forward_guest"},
-		{"netgrip_fw_4", FirewallRuleAdd{Name: "Router SSH", Proto: "tcp", DestPort: "2222", Target: "REJECT"}, "input"},
-		{"byhand", FirewallRuleAdd{Name: "Router NTP out", Proto: "udp", DestPort: "123", Target: "DROP"}, "output"},
+		{"saved without zones, deny, no field changes", "netgrip_fw_1",
+			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.51", Target: "DROP"}, "forward", "set src=*,set dest=*"},
+		{"saved without zones, deny to reject", "netgrip_fw_1",
+			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.52", Target: "REJECT"}, "forward", "set src=*,set dest=*"},
+		{"saved without zones, deny to allow", "netgrip_fw_1",
+			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.51", Target: "ACCEPT"}, "output", ""},
+		{"allow stays allow", "netgrip_fw_5",
+			FirewallRuleAdd{Name: "Router NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "output", ""},
+		{"allow renamed", "netgrip_fw_5",
+			FirewallRuleAdd{Name: "NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "output", ""},
+		{"allow to deny", "netgrip_fw_5",
+			FirewallRuleAdd{Name: "Router NTP", Proto: "udp", DestPort: "123", Target: "DROP"}, "forward", "set src=*,set dest=*"},
+		{"panel zones, deny stays deny", "netgrip_fw_2",
+			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.61", Target: "DROP"}, "forward", ""},
+		{"panel zones, deny to reject", "netgrip_fw_2",
+			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.60", Target: "REJECT"}, "forward", ""},
+		{"panel zones, deny to allow", "netgrip_fw_2",
+			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.60", Target: "ACCEPT"}, "output", "delete src,delete dest"},
+		{"zones set elsewhere, allow", "netgrip_fw_3",
+			FirewallRuleAdd{Name: "Guests to NAS", DestIP: "192.168.1.10", Target: "ACCEPT"}, "forward_guest", ""},
+		{"zones set elsewhere, allow to deny", "netgrip_fw_3",
+			FirewallRuleAdd{Name: "Guests to NAS", DestIP: "192.168.1.9", Target: "DROP"}, "forward_guest", ""},
+		{"source zone only, reject", "netgrip_fw_4",
+			FirewallRuleAdd{Name: "Router SSH", Proto: "tcp", DestPort: "2222", Target: "REJECT"}, "input", ""},
+		{"source zone only, reject to allow", "netgrip_fw_4",
+			FirewallRuleAdd{Name: "Router SSH", Proto: "tcp", DestPort: "22", Target: "ACCEPT"}, "input", ""},
+		{"allow with zones set elsewhere", "netgrip_fw_6",
+			FirewallRuleAdd{Name: "Opened", Proto: "tcp", DestPort: "8080", Target: "ACCEPT"}, "forward", ""},
+		{"allow with zones set elsewhere, to deny", "netgrip_fw_6",
+			FirewallRuleAdd{Name: "Opened by hand", Proto: "tcp", DestPort: "8080", Target: "DROP"}, "forward", ""},
+		{"not the panel's, no zones, allow to deny", "byhand",
+			FirewallRuleAdd{Name: "Router DNS out", Proto: "udp", DestPort: "53", Target: "DROP"}, "output", ""},
+		{"not the panel's, any zones, deny to allow", "byhand_any",
+			FirewallRuleAdd{Name: "No telnet", Proto: "tcp", DestPort: "23", Target: "ACCEPT"}, "forward", ""},
+		{"not the panel's, any zones, deny to reject", "byhand_any",
+			FirewallRuleAdd{Name: "No telnet", Proto: "tcp", DestPort: "23", Target: "REJECT"}, "forward", ""},
 	}
 	for _, c := range cases {
 		ops, err := planFWRuleUpdate(fwZonesRules(), c.section, c.edited)
 		if err != nil {
-			t.Fatalf("%s: %v", c.section, err)
+			t.Fatalf("%s (%s): %v", c.section, c.note, err)
 		}
-		before := fixtureZoneOptions(c.section)
-		after := applyRuleOps(t, c.section, before, ops)
+		after := applyRuleOps(t, c.section, fixtureZoneOptions(c.section), ops)
 		if chain := fw4RuleChain(after); chain != c.wantChain {
-			t.Errorf("%s: after the edit fw4 files it under %q, want %q (ops=%+v)", c.section, chain, c.wantChain, ops)
+			t.Errorf("%s (%s): after the edit fw4 files it under %q, want %q", c.section, c.note, chain, c.wantChain)
 		}
-		if c.section == "netgrip_fw_1" {
-			continue
-		}
-		for _, opt := range []string{"src", "dest"} {
-			if after[opt] != before[opt] {
-				t.Errorf("%s: %s went from %q to %q, zones of this rule are not the editor's to change",
-					c.section, opt, before[opt], after[opt])
-			}
+		if got := strings.Join(zoneOps(c.section, ops), ","); got != c.wantZones {
+			t.Errorf("%s (%s): zone ops = %q, want %q", c.section, c.note, got, c.wantZones)
 		}
 	}
 }
