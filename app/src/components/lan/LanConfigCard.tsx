@@ -13,6 +13,7 @@ import {
 import { useActionCycle } from "../wifi/action";
 import { maskPrefix } from "../../lib/lanMask";
 import { LEASES, fmtLease } from "../../lib/dhcpLease";
+import { saveLan } from "../../lib/lanSave";
 
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -117,29 +118,19 @@ export function LanConfigCard({ cfg, ipv6, onChange, onIpv6Change, index = 0 }: 
   const ipChanged = ipaddr.trim() !== cfg.ipaddr;
 
   const save = () => {
-    void run(async () => {
-      let last: Awaited<ReturnType<typeof api.setLan>> | undefined;
-      if (lanDirty) {
-        last = await api.setLan({ ipaddr: ipaddr.trim(), netmask, confirm: ipChanged });
-        if (last.status !== "applied") return last;
-        // An IP change arms the revert timer; defer DHCP so it can be applied
-        // on the new address once the change is confirmed.
-        if (last.confirm) return last;
-      }
-      if (dhcpDirty) {
-        last = await api.setDhcp({
-          enabled: dhcpOn,
-          start: startN,
-          limit: endN - startN + 1,
-          lease_time: Number(lease),
-          gateway: cfg.dhcp.gateway ?? "",
-          dns1: dns1.trim(),
-          dns2: dns2.trim(),
-        });
-      }
-      if (!last) throw new Error("nothing to save");
-      return last;
-    }).then((res) => {
+    void run(() => saveLan(
+      api,
+      lanDirty ? { ipaddr: ipaddr.trim(), netmask, confirm: ipChanged } : undefined,
+      dhcpDirty ? {
+        enabled: dhcpOn,
+        start: startN,
+        limit: endN - startN + 1,
+        lease_time: Number(lease),
+        gateway: cfg.dhcp.gateway ?? "",
+        dns1: dns1.trim(),
+        dns2: dns2.trim(),
+      } : undefined,
+    )).then((res) => {
       if (!res || res.status !== "applied") return;
       if (res.confirm) {
         // La ventana la pinta la cinta global; aquí solo se le dice a qué

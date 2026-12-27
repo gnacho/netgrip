@@ -595,7 +595,7 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     }),
-  setLan: (opts: { ipaddr?: string; netmask?: string; ap_isolation?: boolean; confirm?: boolean }) =>
+  setLan: (opts: { ipaddr?: string; netmask?: string; ap_isolation?: boolean; confirm?: boolean; dhcp?: import("./types").DHCPConfig }) =>
     request<import("./types").ModuleResult<import("./types").LANConfig>>("/api/lan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
