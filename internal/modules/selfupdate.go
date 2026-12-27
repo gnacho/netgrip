@@ -383,6 +383,16 @@ func StartSelfUpdate(currentVersion string) error {
 		return fmt.Errorf("no update available")
 	}
 
+	// Take the turn in the same critical section that checks it: the look
+	// above is only an early exit, and other starts may have passed it too.
+	updateMu.Lock()
+	if updateStatus.Phase == "downloading" || updateStatus.Phase == "installing" {
+		updateMu.Unlock()
+		return fmt.Errorf("update already in progress")
+	}
+	updateStatus = SelfUpdateStatus{Phase: "downloading"}
+	updateMu.Unlock()
+
 	go runSelfUpdateF(selfUpdateTarget{
 		Version:      ck.Latest,
 		AssetURL:     ck.AssetURL,
