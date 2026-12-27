@@ -183,8 +183,9 @@ func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
 	if len(scores) == 0 {
 		return nil
 	}
+	span := blockSpanFor(rec.Band, width)
 	for i := range scores {
-		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel)
+		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel, span)
 	}
 	sortScores(scores)
 
@@ -239,14 +240,19 @@ func applyWifiChan(radio string, channel, width int, reason string) (*ubus.Wirel
 	if channel <= 0 {
 		return nil, false, fmt.Errorf("invalid channel: %d", channel)
 	}
-	if width != 20 && width != 40 && width != 80 && width != 160 {
+	if width != 20 && width != 40 && width != 80 && width != 160 && width != 320 {
 		return nil, false, fmt.Errorf("invalid width: %d", width)
 	}
 	prefix := "HE"
 	if r, err := radioFromStatus(radio); err == nil {
-		if m := regexp.MustCompile(`^(HE|VHT|HT)`).FindStringSubmatch(r.Htmode); m != nil {
+		if m := regexp.MustCompile(`^(EHT|HE|VHT|HT)`).FindStringSubmatch(r.Htmode); m != nil {
 			prefix = m[1]
 		}
+	}
+	// 320 MHz only exists in EHT: for any other radio it stays the invalid
+	// width it always was.
+	if width == 320 && prefix != "EHT" {
+		return nil, false, fmt.Errorf("invalid width: %d", width)
 	}
 	fromChannel, fromWidth := 0, 0
 	if before, err := radioFromStatus(radio); err == nil {

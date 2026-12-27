@@ -245,7 +245,7 @@ func fleetWifiSections(client *http.Client, base, ssid string) ([]string, error)
 	var probe struct {
 		Interfaces []fleetWifiIface `json:"interfaces"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&probe); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&probe); err != nil {
 		return nil, fmt.Errorf("wifi decode: %w", err)
 	}
 	var sections []string

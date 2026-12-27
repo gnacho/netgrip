@@ -147,6 +147,7 @@ func TestRelayRefusals(t *testing.T) {
 		"other certificate":   {relayCall{target: "/api/fleet/relay/ap/api/status", bearer: token, nodeToken: "n", pin: other}, 502, "node_certificate_mismatch"},
 		"login stays home":    {relayCall{method: "POST", target: "/api/fleet/relay/ap/api/login", bearer: token, nodeToken: "n"}, 403, ""},
 		"terminal stays home": {relayCall{target: "/api/fleet/relay/ap/api/terminal", bearer: token, nodeToken: "n"}, 403, ""},
+		"vpn stays home":      {relayCall{method: "POST", target: "/api/fleet/relay/ap/api/wireguard/peers", bearer: token, nodeToken: "n"}, 403, ""},
 		"no second hop":       {relayCall{target: "/api/fleet/relay/ap/api/fleet/relay/x/api/status", bearer: token, nodeToken: "n"}, 403, ""},
 		"no relayed hop":      {relayCall{target: "/api/fleet/relay/ap/api/relayed/api/status", bearer: token, nodeToken: "n"}, 403, ""},
 		"not the api":         {relayCall{target: "/api/fleet/relay/ap/index.html", bearer: token, nodeToken: "n"}, 403, ""},

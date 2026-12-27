@@ -133,6 +133,26 @@ func TestPoECrontabReplacesTheSchedule(t *testing.T) {
 	}
 }
 
+// Blank lines between entries are somebody's layout, and the cron card relies
+// on one to keep a leftover comment apart from the next task. Setting the
+// same schedule again must not pile them up either.
+func TestPoECrontabKeepsBlankLines(t *testing.T) {
+	sched := PoESchedule{Port: "lan1", OnTime: "07:00"}
+	entry := "# netgrip-netgrip-poe-on-lan1\n00 07 * * * /usr/sbin/netgrip poe lan1 on\n"
+	first := poeCrontab("\n0 4 * * * /usr/bin/a\n\n0 5 * * * /usr/bin/b\n\n", sched)
+	if want := "0 4 * * * /usr/bin/a\n\n0 5 * * * /usr/bin/b\n" + entry; first != want {
+		t.Errorf("got:\n%q\nwant:\n%q", first, want)
+	}
+	if again := poeCrontab(first, sched); again != first {
+		t.Errorf("the same schedule twice changed the crontab:\n%q\nwas:\n%q", again, first)
+	}
+	for _, empty := range []string{"", "\n", "\n\n"} {
+		if got := poeCrontab(empty, sched); got != entry {
+			t.Errorf("from %q got:\n%q\nwant:\n%q", empty, got, entry)
+		}
+	}
+}
+
 // UCI paths have three parts at most. The ones with four were refused by uci
 // and the panel answered "applied" without saving anything.
 func TestPortKeysAreValidUCIPaths(t *testing.T) {

@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -339,4 +341,85 @@ func TestNetifydStringCategoryStillParses(t *testing.T) {
 	if len(apps) != 1 || apps[0].Category != "streaming" {
 		t.Fatalf("expected the string category to survive, got %+v", apps)
 	}
+}
+
+// A bucket keeps a bounded number of labels however many host names the LAN
+// produces, and what it folds away still counts in the totals (#1599).
+func TestNetifydTimelineBucketLabelsAreCapped(t *testing.T) {
+	tbl := newNetifydTable(256, 4096)
+
+	const flows = 20000
+	for i := 0; i < flows; i++ {
+		digest := fmt.Sprintf("d%d", i)
+		tbl.setFlowHost(digest, fmt.Sprintf("h%d.example.org", i))
+		tbl.purgeFlow(digest, 10, 20, 30, 1)
+	}
+
+	// One entry more than the cap is the overflow entry itself.
+	for key, b := range tbl.buckets {
+		if len(b) > tbl.maxApps+1 {
+			t.Fatalf("bucket %d holds %d labels, want at most %d", key, len(b), tbl.maxApps+1)
+		}
+	}
+	want := NetifydBucket{Local: 10 * flows, Other: 20 * flows, Total: 30 * flows}
+	if got := tbl.Timeline().Totals; got != want {
+		t.Fatalf("totals = %+v, want %+v", got, want)
+	}
+}
+
+// What a full bucket folds away is not an application: it stays out of the
+// top list and out of the per-bucket series, and only shows in the totals
+// (#1599).
+func TestNetifydTimelineOverflowStaysOutOfTheTop(t *testing.T) {
+	tbl := newNetifydTable(3, 4096)
+	bucket := bucketNow()
+	for _, c := range []struct {
+		label string
+		bytes int64
+	}{{"a", 100}, {"b", 50}, {"c", 30}, {"d", 10}, {"e", 5}} {
+		tbl.creditLocked(c.label, bucket, c.bytes, 0, c.bytes, 1)
+	}
+
+	tl := tbl.Timeline()
+	if got := timelineTopNames(tl); got != "a,b,c" {
+		t.Fatalf("top = %q, want the three largest labels", got)
+	}
+	if len(tl.Buckets) != 1 || len(tl.Buckets[0].Apps) != 3 {
+		t.Fatalf("expected one bucket with the three top labels, got %+v", tl.Buckets)
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		if _, ok := tl.Buckets[0].Apps[name]; !ok {
+			t.Fatalf("bucket lost %q: %+v", name, tl.Buckets[0].Apps)
+		}
+	}
+	if tl.Totals.Total != 195 || tl.Totals.Local != 195 {
+		t.Fatalf("totals = %+v, want every byte counted (195)", tl.Totals)
+	}
+}
+
+// A large flow that shows up when the bucket is already full displaces the
+// smallest label instead of being folded away itself (#1599).
+func TestNetifydTimelineLateLargeLabelIsNotFolded(t *testing.T) {
+	tbl := newNetifydTable(3, 4096)
+	bucket := bucketNow()
+	tbl.creditLocked("a", bucket, 0, 100, 100, 1)
+	tbl.creditLocked("b", bucket, 0, 50, 50, 1)
+	tbl.creditLocked("c", bucket, 0, 30, 30, 1)
+	tbl.creditLocked("late", bucket, 0, 1000, 1000, 1)
+
+	tl := tbl.Timeline()
+	if got := timelineTopNames(tl); got != "late,a,b" {
+		t.Fatalf("top = %q, want the late download first and the smallest label gone", got)
+	}
+	if tl.Totals.Total != 1180 || tl.Totals.Other != 1180 {
+		t.Fatalf("totals = %+v, want every byte counted (1180)", tl.Totals)
+	}
+}
+
+func timelineTopNames(tl NetifydTimelineResponse) string {
+	names := make([]string, 0, len(tl.Top))
+	for _, a := range tl.Top {
+		names = append(names, a.Name)
+	}
+	return strings.Join(names, ",")
 }

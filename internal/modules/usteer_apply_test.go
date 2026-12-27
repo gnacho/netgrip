@@ -24,12 +24,12 @@ func TestUsteerSettingsValidate(t *testing.T) {
 		{"negative aggression", UsteerSettings{Aggressiveness: intPtr(-1)}, false},
 		{"roam scan", UsteerSettings{RoamScanSNR: intPtr(-65)}, true},
 		{"roam scan positive", UsteerSettings{RoamScanSNR: intPtr(10)}, false},
-		{"mac ok", UsteerSettings{MACList: &[]string{"b0:e9:fe:f4:8c:96,0"}}, true},
-		{"mac plain", UsteerSettings{MACList: &[]string{"b0:e9:fe:f4:8c:96"}}, true},
+		{"mac ok", UsteerSettings{MACList: &[]string{"00:00:5e:00:53:a1,0"}}, true},
+		{"mac plain", UsteerSettings{MACList: &[]string{"00:00:5e:00:53:a1"}}, true},
 		{"mac bad", UsteerSettings{MACList: &[]string{"nope"}}, false},
-		{"mac bad level", UsteerSettings{MACList: &[]string{"b0:e9:fe:f4:8c:96,9"}}, false},
+		{"mac bad level", UsteerSettings{MACList: &[]string{"00:00:5e:00:53:a1,9"}}, false},
 		{"ssid empty", UsteerSettings{SSIDList: &[]string{""}}, false},
-		{"ssid ok", UsteerSettings{SSIDList: &[]string{"temiscira", "invitados"}}, true},
+		{"ssid ok", UsteerSettings{SSIDList: &[]string{"HomeNet", "invitados"}}, true},
 	}
 	for _, c := range cases {
 		err := c.in.validate()
@@ -43,7 +43,7 @@ func TestUsteerSettingsValidate(t *testing.T) {
 }
 
 func TestUsteerConfigOpsOnlyTouchesWhatIsSet(t *testing.T) {
-	ops := usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &[]string{"temiscira"}})
+	ops := usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &[]string{"HomeNet"}})
 
 	kinds := []string{}
 	for _, op := range ops {
@@ -62,10 +62,10 @@ func TestUsteerConfigOpsOnlyTouchesWhatIsSet(t *testing.T) {
 }
 
 func TestUsteerConfigOpsLowercasesMACs(t *testing.T) {
-	ops := usteerConfigOps(UsteerSettings{MACList: &[]string{"B0:E9:FE:F4:8C:96,0"}})
+	ops := usteerConfigOps(UsteerSettings{MACList: &[]string{"00:00:5E:00:53:A1,0"}})
 	found := false
 	for _, op := range ops {
-		if op.Kind == "uci_add_list" && op.Args[1] == "b0:e9:fe:f4:8c:96,0" {
+		if op.Kind == "uci_add_list" && op.Args[1] == "00:00:5e:00:53:a1,0" {
 			found = true
 		}
 	}

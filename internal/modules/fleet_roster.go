@@ -191,7 +191,7 @@ func mintPeerFleetToken(node FleetNode) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, fleetReplyMaxBytes))
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("read-token HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
@@ -245,6 +245,8 @@ func ApplyFleetRoster(r FleetRoster) (FleetRosterApplied, error) {
 	if managedBy == "" {
 		return FleetRosterApplied{}, fmt.Errorf("managed_by is required")
 	}
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cur, err := LoadFleetConfig()
 	if err != nil {
 		return FleetRosterApplied{}, err
@@ -326,6 +328,27 @@ func SyncFleetRoster() error {
 	return err
 }
 
+// saveMintedFleetTokens stores the tokens a sync minted, by node id, on the
+// fleet as it is now: nodes may have been added, removed or moved while the
+// sync was talking to the members.
+func saveMintedFleetTokens(selfToken string, minted map[string]string) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return err
+	}
+	if selfToken != "" {
+		cfg.SelfToken = selfToken
+	}
+	for i := range cfg.Nodes {
+		if tok, ok := minted[cfg.Nodes[i].ID]; ok {
+			cfg.Nodes[i].FleetToken = tok
+		}
+	}
+	return SaveFleetConfig(cfg)
+}
+
 // syncFleetRoster returns the push result per member id. A member that
 // answers "managed by X" means the fleet moved to X while this node was
 // away: it is recorded and this node stops managing (FleetWritesAllowed)
@@ -341,14 +364,14 @@ func syncFleetRoster() (map[string]error, error) {
 	}
 	ownID, ownName := fleetOwnIDFn()
 	ownAddr := fleetOwnAddrFn()
-	changed := false
+	selfToken, minted := "", map[string]string{}
 	if !fleetSelfTokenValid(cfg.SelfToken) {
 		tok, err := MintFleetReadToken()
 		if err != nil {
 			return nil, fmt.Errorf("gateway fleet-read token: %w", err)
 		}
 		cfg.SelfToken = tok
-		changed = true
+		selfToken = tok
 	}
 	roster := []FleetRosterNode{{
 		ID: ownID, Name: ownName, Address: ownAddr, FleetToken: cfg.SelfToken, Gateway: true,
@@ -365,7 +388,7 @@ func syncFleetRoster() (map[string]error, error) {
 				log.Printf("fleet roster: could not mint read token on %s: %v", n.Name, err)
 			} else {
 				n.FleetToken = tok
-				changed = true
+				minted[n.ID] = tok
 			}
 		}
 		roster = append(roster, FleetRosterNode{
@@ -373,8 +396,8 @@ func syncFleetRoster() (map[string]error, error) {
 		})
 		targets = append(targets, *n)
 	}
-	if changed {
-		if err := SaveFleetConfig(cfg); err != nil {
+	if selfToken != "" || len(minted) > 0 {
+		if err := saveMintedFleetTokens(selfToken, minted); err != nil {
 			log.Printf("fleet roster: save gateway config: %v", err)
 		}
 	}
@@ -401,6 +424,8 @@ func syncFleetRoster() (map[string]error, error) {
 			log.Printf("fleet roster: push to %s: %v", n.Name, err)
 		}
 	}
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	after, err := LoadFleetConfig()
 	if err != nil {
 		return results, nil

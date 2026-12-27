@@ -70,6 +70,10 @@ func validDDNSSection(s string) bool {
 // unit tests).
 var ddnsSectionExists = uciSectionExists
 
+// ddnsUpdaterPath is a test seam for the ddns-scripts updater (not present
+// off the router).
+var ddnsUpdaterPath = "/usr/lib/ddns/dynamic_dns_updater.sh"
+
 // ddnsInstalled reports whether ddns-scripts is present.
 func ddnsInstalled() bool {
 	_, err := os.Stat("/etc/init.d/ddns")
@@ -174,13 +178,14 @@ func ForceDDNSUpdate(section string) (*DDNSProbe, error) {
 		return ProbeDDNS(), fmt.Errorf("ddns section %q not found", section)
 	}
 	_ = os.Remove("/tmp/run/ddns/" + section + ".update")
-	// Deliberately no deadline: this is fire-and-forget (Start + Release), so
-	// a CommandContext would kill the updater when its budget expired (#1046).
-	cmd := exec.Command("/usr/lib/ddns/dynamic_dns_updater.sh", "-S", section, "-v", "2")
+	// Deliberately no deadline: this is fire-and-forget, so a CommandContext
+	// would kill the updater when its budget expired (#1046). The child is
+	// still waited for, or it would stay a zombie once it exits.
+	cmd := exec.Command(ddnsUpdaterPath, "-S", section, "-v", "2")
 	if err := cmd.Start(); err != nil {
 		return ProbeDDNS(), fmt.Errorf("failed to start ddns updater: %w", err)
 	}
-	_ = cmd.Process.Release()
+	go func() { _ = cmd.Wait() }()
 	return ProbeDDNS(), nil
 }
 

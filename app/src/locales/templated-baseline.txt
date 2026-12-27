@@ -335,7 +335,6 @@ help.wifiMain.title
 help.wifiRadar.body
 help.wifiRadar.title
 help.wifiSchedule.body
-help.wifiSchedule.title
 help.wwan.body
 help.wwan.title
 
@@ -603,15 +602,13 @@ wg.routeHint.full
 wg.routeHint.lan
 wg.routeHint.split
 
-# wifi.${}  (28)
-wifi.activeCount_one
-wifi.activeCount_other
+# wifi.${}  (26)
+wifi.activeCount
 wifi.allOffOk
 wifi.allOnOk
 wifi.cancel
 wifi.chipMode
-wifi.clients_one
-wifi.clients_other
+wifi.clients
 wifi.down
 wifi.editBand
 wifi.editMain

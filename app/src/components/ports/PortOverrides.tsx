@@ -11,10 +11,10 @@ import { AdvancedDisclosure, Button } from "../ui";
  */
 
 /** Seccion colapsable con las bocas que se salen del ajuste global. */
-export function PortOverrides({ count, children }: { count: number; children: ReactNode }) {
+export function PortOverrides({ count, defaultOpen, children }: { count: number; defaultOpen?: boolean; children: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <AdvancedDisclosure label={t("ports.overrideTitle", { count })}>
+    <AdvancedDisclosure label={t("ports.overrideTitle", { count })} defaultOpen={defaultOpen}>
       <div className="flex flex-col gap-2 pt-1">
         {children}
       </div>

@@ -1,3 +1,4 @@
+import { noteServerDate } from "./lib/routerClock";
 import { selfUpdatePath } from "./lib/selfUpdatePath";
 import type { PublicIP, WANConfig } from "./types";
 
@@ -74,6 +75,7 @@ export function disableDemo() {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
+  noteServerDate(res.headers.get("Date"));
   if (res.status === 401) {
     // Sesión muerta en caliente (p.ej. el router reinició tras un
     // sysupgrade y las sesiones viven en memoria): avisar para volver al
@@ -676,6 +678,9 @@ const realApi = {
       body: JSON.stringify({ ip, hostname, remove }),
     }),
   ethports: () => request<{ ports: import("./types").EthPort[] }>("/api/ethports"),
+  /** `at` is router local time (YYYY-MM-DDTHH:MM); empty means now. */
+  clientRestrictions: (mac: string, at: string) =>
+    request<import("./types").ClientRestrictions>(`/api/clients/restrictions?${new URLSearchParams(at ? { mac, at } : { mac })}`),
   l2clients: () => request<import("./types").L2Probe>("/api/l2clients"),
   usteer: () => request<{ aps: import("./types").UsteerAP[] }>("/api/usteer"),
   guestwifi: () => request<import("./types").GuestProbe>("/api/guestwifi"),
@@ -945,6 +950,9 @@ const realApi = {
   /** Known kernel CVEs the running kernel is exposed to (#1042). The endpoint
    *  has answered correctly since #1117 and nothing asked it until #1426. */
   kernelCve: () => request<import("./types").KernelCVEProbe>("/api/kernel-cve"),
+  restrictions: () => request<import("./types").RestrictionsState>("/api/restrictions"),
+  resumeRestrictions: () =>
+    request<import("./types").RestrictionsState>("/api/restrictions/resume", { method: "POST" }),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
   clientLimitsInstall: () =>
     request<{ job: InstallJob }>("/api/client-limits/install", { method: "POST" }),
@@ -1528,11 +1536,11 @@ const realApi = {
     }),
   macAcl: () =>
     request<import("./types").MACACLProbe>("/api/mac-acl"),
-  setMacAcl: (port: string, mode: string, macs: string[]) =>
+  setMacAcl: (port: string, mode: string, macs: string[], acceptLockout = false) =>
     request<{ status: string }>("/api/mac-acl", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ port, mode, macs }),
+      body: JSON.stringify({ port, mode, macs, accept_lockout: acceptLockout }),
     }),
   netpulse: () =>
     request<import("./types").NetPulseState>("/api/netpulse"),

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -181,7 +182,13 @@ func dhcpOptionServers() (dns1, dns2, gw string) {
 	if err != nil {
 		return "", "", ""
 	}
-	for _, opt := range strings.Fields(string(out)) {
+	return parseDHCPOptionServers(strings.Fields(string(out)))
+}
+
+// parseDHCPOptionServers picks the gateway and the DNS servers the form shows
+// out of the dhcp_option values. Pure for testability.
+func parseDHCPOptionServers(values []string) (dns1, dns2, gw string) {
+	for _, opt := range values {
 		parts := strings.Split(opt, ",")
 		if len(parts) != 2 {
 			continue
@@ -292,7 +299,11 @@ func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
 		{Kind: "uci_set", Args: []string{"dhcp.lan.limit", strconv.Itoa(cfg.Limit)}},
 		{Kind: "uci_set", Args: []string{"dhcp.lan.leasetime", dhcpLeaseString(cfg.LeaseTime)}},
 	}
-	ops = append(ops, dhcpServerOptions(cfg)...)
+	optionOps, err := dhcpServerOptions(dhcpOptionValues(), cfg)
+	if err != nil {
+		return ProbeLAN(), false, err
+	}
+	ops = append(ops, optionOps...)
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}},
 		executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}},
@@ -318,26 +329,47 @@ func dhcpLeaseString(minutes int) string {
 	return fmt.Sprintf("%dm", minutes)
 }
 
-func dhcpServerOptions(cfg DHCPConfig) []executor.Op {
-	var otps []string
-	if cfg.Gateway != "" {
-		otps = append(otps, "3,"+cfg.Gateway)
-	}
-	if cfg.DNS1 != "" {
-		otps = append(otps, "6,"+cfg.DNS1)
-	}
-	if cfg.DNS2 != "" {
-		otps = append(otps, "6,"+cfg.DNS2)
-	}
+// dhcpServerOptions plans the dhcp_option changes for the gateway and DNS
+// servers in cfg. An option whose values are already the ones asked for is left
+// alone; when one changes, only its own `<code>,<value>` entries are replaced.
+// The list also holds options the form never shows, so it is never deleted.
+func dhcpServerOptions(current []string, cfg DHCPConfig) ([]executor.Op, error) {
+	// A scalar option holds several entries in one value, split like the form does.
+	dns1, dns2, gw := parseDHCPOptionServers(strings.Fields(strings.Join(current, " ")))
 	var ops []executor.Op
-	if len(otps) > 0 {
-		for _, o := range otps {
-			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", o}})
+	replace := func(code string, servers ...string) error {
+		var gone []string
+		for _, v := range current {
+			// uci del_list drops every copy of a value, so one op each.
+			if parts := strings.Split(v, ","); len(parts) == 2 && parts[0] == code && !slices.Contains(gone, v) {
+				gone = append(gone, v)
+				ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}})
+			}
 		}
-	} else {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"dhcp.lan.dhcp_option"}})
+		var added []string
+		for _, s := range servers {
+			if s == "" || slices.Contains(added, s) {
+				continue
+			}
+			if !isIPv4Literal(s) {
+				return fmt.Errorf("invalid gateway or DNS server %q (IPv4 address expected)", s)
+			}
+			added = append(added, s)
+			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", code + "," + s}})
+		}
+		return nil
 	}
-	return ops
+	if cfg.Gateway != gw {
+		if err := replace("3", cfg.Gateway); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.DNS1 != dns1 || cfg.DNS2 != dns2 {
+		if err := replace("6", cfg.DNS1, cfg.DNS2); err != nil {
+			return nil, err
+		}
+	}
+	return ops, nil
 }
 
 // SetReservation adds, edits or removes a static DHCP reservation.

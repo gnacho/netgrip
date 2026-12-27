@@ -220,6 +220,8 @@ func AuthorizeFleetNode(id, address, password string) error {
 }
 
 func restoreFleetNodeCredentials(prev FleetNode) {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return
@@ -247,6 +249,8 @@ type FleetLeaveResult struct {
 func LeaveFleet() (FleetLeaveResult, error) {
 	fleetHandoverMu.Lock()
 	defer fleetHandoverMu.Unlock()
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return FleetLeaveResult{}, err

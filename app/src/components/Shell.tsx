@@ -9,6 +9,7 @@ import { useMode } from "../hooks/useMode";
 import { useSelfUpdateCheck } from "../hooks/useSelfUpdateCheck";
 import { usePolling } from "../hooks/usePolling";
 import { AnnouncementBanner } from "./AnnouncementBanner";
+import { RestrictionsBanner } from "./RestrictionsBanner";
 import { Banner, Button, ConfirmDialog, Drawer, Pill, PrivacyToggle, SegmentedControl, ThemeToggle, ToastProvider } from "./ui";
 import { useTheme } from "../hooks/useTheme";
 import { Logo } from "./ui/illustrations";
@@ -754,6 +755,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
           )}
           {demoBanner}
           {updateBanner}
+          <RestrictionsBanner />
           <AnnouncementBanner />
           <ExternalChangesBanner />
           {activeHub

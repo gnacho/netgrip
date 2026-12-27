@@ -41,7 +41,7 @@ func TestOvpnRemoteEndpointPreference(t *testing.T) {
 }
 
 func TestValidPublicHostRe(t *testing.T) {
-	valid := []string{"casa.duckdns.org", "rentals.cloudless.club", "vpn.example.com", "203.0.113.4", "a", "host-1.example.net"}
+	valid := []string{"casa.duckdns.org", "rentals.example.com", "vpn.example.com", "203.0.113.4", "a", "host-1.example.net"}
 	for _, h := range valid {
 		if !validPublicHostRe.MatchString(h) {
 			t.Errorf("host %q should be valid", h)

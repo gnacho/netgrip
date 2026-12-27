@@ -2,6 +2,7 @@ package modules
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -371,12 +372,39 @@ func ProbeWwan() WwanProbe {
 // is where a new WAN interface has to be listed or it gets no NAT. Section
 // key, not the zone's display name: they usually match, but only the key is
 // usable in a uci_set.
-func wanZoneSection() string {
+// wanZoneForNewUplink is the gate both create paths go through: it returns the
+// zone a new uplink must join, or an error saying why there is none. Refusing
+// is the right answer in both cases, because an interface outside every zone
+// gets no NAT and no forwarding: the panel used to create it, bring it up and
+// report it as the working uplink while nothing behind the router could reach
+// the internet through it (#1568). The two reasons are kept apart because the
+// remedies are opposite: one is "try again", the other is "your firewall has
+// no wan zone".
+func wanZoneForNewUplink(what string) (string, error) {
+	zone, read := wanZoneSection()
+	if !read {
+		return "", fmt.Errorf("could not read the firewall configuration, so %s was not touched: the uplink would have had no NAT and the network behind the router would not reach the internet through it", what)
+	}
+	if zone == "" {
+		return "", fmt.Errorf("the firewall has no wan zone and no masquerading zone, so %s was not touched: without one the uplink would carry no NAT and the network behind the router would not reach the internet through it. Create a wan zone, or add it to a zone by hand", what)
+	}
+	return zone, nil
+}
+
+// wanZoneSection returns the zone to put a new uplink in, and whether the
+// firewall configuration could be read at all. Both used to collapse into an
+// empty string, and they are opposite cases: a router with no wan zone and no
+// masquerading one is not routing, which is rare, while `uci show firewall`
+// failing is a deadline away (uciExec goes through deadlineOutput) and says
+// nothing about whether the zone exists. Creating an uplink in no zone means
+// no NAT and no forwarding, so the LAN does not reach the internet through it
+// (#1568).
+func wanZoneSection() (string, bool) {
 	out, ok := uciShowCached("firewall")
 	if !ok {
-		return ""
+		return "", false
 	}
-	return wanZoneFrom(parseUCIShow(out, "firewall"))
+	return wanZoneFrom(parseUCIShow(out, "firewall")), true
 }
 
 // wanZoneFrom prefers the zone called wan. Any other zone that masquerades
@@ -422,6 +450,9 @@ func wwanFreeSection(interfaces []WwanInterface) (string, int) {
 
 // wwanCreateOps writes a DHCP interface for the device and puts it in the wan
 // zone. Metric 20 keeps a wired WAN ahead of the phone when both are up.
+// Kept tolerant of an empty zone on purpose: the callers refuse one now
+// (#1568), and the tests build these ops directly to show what each case
+// produces.
 func wwanCreateOps(ifname, section string, metric int, zoneSection string) []executor.Op {
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{"network." + section, "interface"}},
@@ -466,7 +497,10 @@ func CreateWwan(ifname string) (*WwanProbe, error) {
 		return &probe, fmt.Errorf("%s is already used by the %s interface", ifname, target.Section)
 	}
 	section, metric := wwanFreeSection(probe.Interfaces)
-	zone := wanZoneSection()
+	zone, err := wanZoneForNewUplink(ifname)
+	if err != nil {
+		return &probe, err
+	}
 	if err := executor.Apply(wwanCreateOps(ifname, section, metric, zone), nil); err != nil {
 		return &probe, err
 	}
@@ -499,7 +533,14 @@ func DeleteWwan(section string) (*WwanProbe, error) {
 	if !wwanManaged(section) {
 		return nil, fmt.Errorf("%s was not created by the panel", section)
 	}
-	if err := executor.Apply(wwanDeleteOps(section, wanZoneSection()), nil); err != nil {
+	// A failed read only costs a dead section name in the zone's network
+	// list, which fw4 ignores, and refusing to remove the interface would be
+	// the worse half of the trade.
+	zone, read := wanZoneSection()
+	if !read {
+		log.Printf("wwan: removing %s without reading the firewall: its name may stay in the zone's network list", section)
+	}
+	if err := executor.Apply(wwanDeleteOps(section, zone), nil); err != nil {
 		probe := ProbeWwan()
 		return &probe, err
 	}
@@ -761,7 +802,11 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		_ = executor.Restore("firewall", snapFirewall)
 		reloadNetworkStack()
 	}
-	if err := executor.Apply(modemCreateOps(req, proto, section, control, wanZoneSection()), nil); err != nil {
+	zone, err := wanZoneForNewUplink("the modem")
+	if err != nil {
+		return &probe, false, err
+	}
+	if err := executor.Apply(modemCreateOps(req, proto, section, control, zone), nil); err != nil {
 		restore()
 		return &probe, true, err
 	}

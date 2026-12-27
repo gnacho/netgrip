@@ -2,8 +2,9 @@ import { useCallback, useState } from "react";
 import { Eye, EyeOff, Moon, Rows2, Rows3, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { loadLanguage, type Lang } from "../../i18n";
+import { browserLang, isLang, LANGS } from "../../locales/langs";
 import { useTheme } from "../../hooks/useTheme";
-import { SegmentedControl } from "./SegmentedControl";
+import { Select } from "./Field";
 import { PRIVACY_KEY, attributeFor } from "../../lib/privacy";
 
 /**
@@ -112,13 +113,13 @@ export function PrivacyToggle({ className = "" }: { className?: string }) {
   );
 }
 
-type LangChoice = "auto" | "es" | "en";
+export type LangChoice = "auto" | Lang;
 const LANG_KEY = "netgrip:lang";
 
 function storedLang(): LangChoice {
   try {
     const v = localStorage.getItem(LANG_KEY);
-    if (v === "es" || v === "en") return v;
+    if (isLang(v)) return v;
   } catch { /* sin persistencia */ }
   return "auto";
 }
@@ -130,8 +131,7 @@ export function useLang() {
   const apply = useCallback((v: LangChoice) => {
     setChoice(v);
     try { localStorage.setItem(LANG_KEY, v); } catch { /* sin persistencia */ }
-    const target: Lang =
-      v === "auto" ? (navigator.language.startsWith("es") ? "es" : "en") : v;
+    const target: Lang = v === "auto" ? browserLang() : v;
     // The target bundle is only in the build as a lazy chunk (#1312), so it
     // has to arrive before the switch; changing first would repaint the whole
     // UI as raw keys for as long as the fetch takes.
@@ -141,21 +141,30 @@ export function useLang() {
   return { lang: choice, setLang: apply };
 }
 
+/**
+ * El idioma en la pantalla de entrada. Con dos idiomas eran dos botones y un
+ * "Auto"; con diez (#1576) no cabe un control segmentado, y menos en el movil,
+ * asi que es una lista. Cada idioma se escribe en el suyo, que es lo que busca
+ * quien no entiende el que esta puesto.
+ *
+ * El rotulo va en los dos idiomas de siempre a proposito: esto se lee ANTES de
+ * elegir idioma, asi que no puede depender del catalogo activo.
+ */
 export function LangToggle({ className = "" }: { className?: string }) {
   const { lang, setLang } = useLang();
   return (
-    <div className={className}>
-      <SegmentedControl<LangChoice>
-        size="sm"
-        ariaLabel="Idioma / Language"
-        options={[
-          { value: "auto", label: "Auto" },
-          { value: "es", label: "ES" },
-          { value: "en", label: "EN" },
-        ]}
-        value={lang}
-        onChange={setLang}
-      />
-    </div>
+    <Select
+      className={className}
+      aria-label="Idioma / Language"
+      value={lang}
+      onChange={(e) => setLang(e.target.value as LangChoice)}
+    >
+      <option value="auto">Auto</option>
+      {LANGS.map((l) => (
+        <option key={l.code} value={l.code}>
+          {l.name}
+        </option>
+      ))}
+    </Select>
   );
 }

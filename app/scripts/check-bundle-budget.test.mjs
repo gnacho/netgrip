@@ -66,7 +66,7 @@ test("fmtKB renders one decimal place", () => {
   assert.equal(fmtKB(0), "0.0");
 });
 
-test("heaviestLocaleChunk charges for the larger language, never both", () => {
+test("heaviestLocaleChunk charges for the heaviest language, never several", () => {
   const dir = mkdtempSync(join(tmpdir(), "bundle-budget-locales-"));
   try {
     mkdirSync(join(dir, "assets"), { recursive: true });
@@ -78,6 +78,25 @@ test("heaviestLocaleChunk charges for the larger language, never both", () => {
     const found = heaviestLocaleChunk(dir);
     assert.equal(found.ref, "/assets/es-AAA111.js");
     assert.equal(found.size, 70000);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("heaviestLocaleChunk sees the languages added in #1576, not just es and en", () => {
+  // The regression this guards: the filter used to spell out `(es|en)`, so a
+  // Russian bundle - the heaviest of the ten, Cyrillic gzips worse - would
+  // have been invisible to the budget while being the one some visitors pay.
+  const dir = mkdtempSync(join(tmpdir(), "bundle-budget-ten-"));
+  try {
+    mkdirSync(join(dir, "assets"), { recursive: true });
+    writeFileSync(join(dir, "assets", "en-AAA111.js.gz"), Buffer.alloc(64000));
+    writeFileSync(join(dir, "assets", "ru-BBB222.js.gz"), Buffer.alloc(78000));
+    writeFileSync(join(dir, "assets", "ja-CCC333.js.gz"), Buffer.alloc(71000));
+
+    const found = heaviestLocaleChunk(dir);
+    assert.equal(found.ref, "/assets/ru-BBB222.js");
+    assert.equal(found.size, 78000);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

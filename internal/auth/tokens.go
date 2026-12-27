@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -52,6 +53,11 @@ type Token struct {
 // as root, the test suite does not.
 var tokensPath = "/etc/netgrip.tokens"
 
+// tokensMu serializes the load-modify-save cycles of the registry (#1598).
+// Lookups do not take it: saveTokens renames, so they read a whole file. It
+// is a leaf lock: nothing else is locked while it is held.
+var tokensMu sync.Mutex
+
 var tokenName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)
 
 // TokensPath is where the token registry lives. Empty means the default.
@@ -89,6 +95,8 @@ func LoadTokens() ([]Token, error) {
 	return list, nil
 }
 
+// saveTokens replaces the registry. The caller holds tokensMu, which also
+// guards the fixed temp name.
 func saveTokens(list []Token) error {
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	data, err := json.MarshalIndent(list, "", "  ")
@@ -111,6 +119,8 @@ func AddToken(name string, role Role) (string, error) {
 	if !role.RoleValid() {
 		return "", errors.New("role must be owner or viewer")
 	}
+	tokensMu.Lock()
+	defer tokensMu.Unlock()
 	list, err := LoadTokens()
 	if err != nil {
 		return "", err
@@ -176,6 +186,8 @@ func ListTokens() ([]Token, error) {
 // DeleteToken removes the named token. Deleting an absent name is not an
 // error: the result the caller cares about is "that token no longer works".
 func DeleteToken(name string) error {
+	tokensMu.Lock()
+	defer tokensMu.Unlock()
 	list, err := LoadTokens()
 	if err != nil {
 		return err

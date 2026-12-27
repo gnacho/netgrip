@@ -53,7 +53,7 @@ function baseline() {
 
 if (process.env.UPDATE_BASELINE === "1") {
   const header = [
-    "# Claves de es.ts/en.ts que ningun fuente del panel lee, detectadas por",
+    "# Claves de los catalogos que ningun fuente del panel lee, detectadas por",
     "# unreferenced.test.mjs (#1353). La lista esta congelada: no puede crecer",
     "# y no puede quedarse rancia. Al retirar una de estas cadenas de los dos",
     "# idiomas hay que quitar tambien su linea de aqui.",
@@ -95,7 +95,7 @@ test("no translated string has lost its last reader", () => {
     added,
     [],
     `nadie lee ya ${added.length} cadena(s): ${added.join(", ")}.\n` +
-      "Quita la clave de es.ts y en.ts, o pintala donde haga falta. Si de " +
+      "Quita la clave de todos los catalogos, o pintala donde haga falta. Si de " +
       "verdad hay que conservarla, añadela a unreferenced-baseline.txt con el " +
       "motivo en el commit.",
   );

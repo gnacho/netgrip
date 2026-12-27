@@ -27,12 +27,14 @@
 //   KernelCVEProbe           GET /api/kernel-cve
 //   RemoteTunnelProbe        GET /api/remote-tunnel
 //   ClientLimitsProbe        GET /api/client-limits
+//   RestrictionsState        GET /api/restrictions
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
 //   DNSConfig                GET /api/dns
 //   AdGuardCredentials       GET /api/dns/adguard/credentials
-//   MACACLProbe              GET /api/macacl
+//   MACACLProbe              GET /api/mac-acl
+//   ClientRestrictions       GET /api/clients/restrictions
 //   WifiUI                   GET /api/wifi
 //   ProcessesProbe           GET /api/processes
 //   StartupProbe             GET /api/startup
@@ -318,6 +320,31 @@ export interface ClientLimitsProbe {
   limits: ClientLimit[];
 }
 
+export interface ClientRestriction {
+  type: "manual_block" | "parental" | "wifi_schedule" | "quota" | "client_limit" | "port_limit";
+  effect: "block" | "slow";
+  status: "active" | "unknown" | "suspended";
+  reason?: "read_error" | "clock" | "usage" | "no_wan" | "offload" | "address" | "port" | "network";
+  until?: string;
+  paused?: boolean;
+  down_kbps?: number;
+  up_kbps?: number;
+  port?: string;
+  network?: string;
+  bands?: string[];
+  page: "clients" | "parental" | "wifi" | "ports";
+}
+
+/** GET /api/clients/restrictions */
+export interface ClientRestrictions {
+  mac: string;
+  at: string;
+  now: boolean;
+  clock_ok: boolean;
+  suspended: boolean;
+  restrictions: ClientRestriction[];
+}
+
 export interface CoolingDevice {
   name: string;
   state: number;
@@ -529,11 +556,12 @@ export interface LEDEditProbe {
 
 export interface MACACLPort {
   port: string;
-  mode: string;
+  mode: "off" | "allow" | "deny";
   macs: string[];
+  pending: boolean;
 }
 
-/** GET /api/macacl */
+/** GET /api/mac-acl */
 export interface MACACLProbe {
   applicable: boolean;
   ports: MACACLPort[];
@@ -730,6 +758,19 @@ export interface RepeaterUplink {
   linked: boolean;
   failed: boolean;
   random_mac: boolean;
+}
+
+export interface RestrictionItem {
+  kind: "parental" | "quota" | "client_limit" | "port_rate" | "mac_acl" | "client_block" | "state";
+  target: string;
+  status: "lifted" | "restored" | "kept" | "failed";
+  detail?: string;
+}
+
+/** GET /api/restrictions */
+export interface RestrictionsState {
+  suspended: boolean;
+  items?: RestrictionItem[];
 }
 
 export interface SerialModem {

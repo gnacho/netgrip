@@ -15,8 +15,8 @@ usteer.@usteer[0].network='lan'
 usteer.@usteer[0].syslog='1'
 usteer.@usteer[0].local_mode='0'
 usteer.@usteer[0].aggressiveness='2'
-usteer.@usteer[0].ssid_list='temiscira' 'invitados'
-usteer.@usteer[0].aggressiveness_mac_list='b0:e9:fe:f4:8c:96' 'e4:65:b8:ca:40:84'
+usteer.@usteer[0].ssid_list='HomeNet' 'invitados'
+usteer.@usteer[0].aggressiveness_mac_list='00:00:5e:00:53:a1' '00:00:5e:00:53:b2'
 `
 
 const testWirelessShow = `wireless.radio0=wifi-device
@@ -28,7 +28,7 @@ wireless.radio1.random_bssid='1'
 wireless.default_radio0=wifi-iface
 wireless.default_radio0.device='radio0'
 wireless.default_radio0.mode='ap'
-wireless.default_radio0.ssid='temiscira'
+wireless.default_radio0.ssid='HomeNet'
 wireless.default_radio0.network='lan'
 wireless.default_radio0.encryption='sae-mixed'
 wireless.default_radio0.ieee80211k='1'
@@ -38,7 +38,7 @@ wireless.default_radio0.mobility_domain='2025'
 wireless.default_radio1=wifi-iface
 wireless.default_radio1.device='radio1'
 wireless.default_radio1.mode='ap'
-wireless.default_radio1.ssid='temiscira'
+wireless.default_radio1.ssid='HomeNet'
 wireless.default_radio1.network='lan'
 wireless.default_radio1.ieee80211k='1'
 wireless.default_radio1.ieee80211v='0'
@@ -127,9 +127,9 @@ func hasCode(issues []UsteerFleetIssue, code string) bool {
 }
 
 func TestEvaluateFlagsMobilityDomainMismatch(t *testing.T) {
-	local := profileFor("temiscira", "2025", true, true, true)
+	local := profileFor("HomeNet", "2025", true, true, true)
 	local.RemoteHosts = []string{"192.168.1.2"}
-	peer := profileFor("temiscira", "9999", true, true, true)
+	peer := profileFor("HomeNet", "9999", true, true, true)
 	peer.RemoteHosts = []string{"192.168.1.1"}
 
 	nodes := []UsteerFleetNode{
@@ -148,7 +148,7 @@ func TestEvaluateFlagsMobilityDomainMismatch(t *testing.T) {
 func TestEvaluateFlagsSteeringFlags(t *testing.T) {
 	nodes := []UsteerFleetNode{
 		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true,
-			Profile: profileFor("temiscira", "2025", true, false, true)},
+			Profile: profileFor("HomeNet", "2025", true, false, true)},
 	}
 	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
 	if !hasCode(issues, "steering-disabled") {
@@ -157,15 +157,15 @@ func TestEvaluateFlagsSteeringFlags(t *testing.T) {
 }
 
 func TestEvaluateFlagsNodeNotSeen(t *testing.T) {
-	local := profileFor("temiscira", "2025", true, true, true)
+	local := profileFor("HomeNet", "2025", true, true, true)
 	local.RemoteHosts = []string{"192.168.1.2"}
-	peer := profileFor("temiscira", "2025", true, true, true)
+	peer := profileFor("HomeNet", "2025", true, true, true)
 	peer.RemoteHosts = []string{"192.168.1.1"}
 
 	nodes := []UsteerFleetNode{
 		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: local},
 		{ID: "n2", Name: "rt2", Address: "192.168.1.2", Reachable: true, Profile: peer},
-		{ID: "n3", Name: "rt3", Address: "192.168.1.3", Reachable: true, Profile: profileFor("temiscira", "2025", true, true, true)},
+		{ID: "n3", Name: "rt3", Address: "192.168.1.3", Reachable: true, Profile: profileFor("HomeNet", "2025", true, true, true)},
 	}
 	issues := evaluateUsteerFleet(nodes, "192.168.1.1")
 	if !hasCode(issues, "not-seen") {
@@ -183,7 +183,7 @@ func TestEvaluateFlagsNodeNotSeen(t *testing.T) {
 }
 
 func TestEvaluateSkipsUnreachablePeers(t *testing.T) {
-	local := profileFor("temiscira", "2025", true, true, true)
+	local := profileFor("HomeNet", "2025", true, true, true)
 	local.RemoteHosts = []string{}
 	nodes := []UsteerFleetNode{
 		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: local},
@@ -199,7 +199,7 @@ func TestEvaluateSkipsUnreachablePeers(t *testing.T) {
 }
 
 func TestEvaluateFlagsStoppedUsteer(t *testing.T) {
-	p := profileFor("temiscira", "2025", true, true, true)
+	p := profileFor("HomeNet", "2025", true, true, true)
 	p.Running = false
 	nodes := []UsteerFleetNode{
 		{ID: "local", Name: "ax9000", Address: "192.168.1.1", Local: true, Reachable: true, Profile: p},
@@ -277,14 +277,14 @@ func TestUsteerDrift(t *testing.T) {
 		BandSteeringMinSNR:  -55,
 		RoamScanSNR:         -65,
 		SignalDiffThreshold: 8,
-		SSIDList:            []string{"temiscira", "invitados"},
+		SSIDList:            []string{"HomeNet", "invitados"},
 	}
 	same := &UsteerProfile{
 		Aggressiveness:      2,
 		BandSteeringMinSNR:  -55,
 		RoamScanSNR:         -65,
 		SignalDiffThreshold: 8,
-		SSIDList:            []string{"invitados", "temiscira"},
+		SSIDList:            []string{"invitados", "HomeNet"},
 	}
 	if got := usteerDrift(ref, same); len(got) != 0 {
 		t.Fatalf("same setup should not drift (list order is not a change): %v", got)
@@ -293,7 +293,7 @@ func TestUsteerDrift(t *testing.T) {
 	other := *same
 	other.RoamScanSNR = -75
 	other.Aggressiveness = 1
-	other.SSIDList = []string{"temiscira"}
+	other.SSIDList = []string{"HomeNet"}
 	got := usteerDrift(ref, &other)
 	want := []string{"aggressiveness", "roam_scan_snr", "ssid_list"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {

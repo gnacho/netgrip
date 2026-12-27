@@ -255,7 +255,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/upnp/rule", s.requireAuth(s.handleUpnpRuleAdd))
 	s.mux.HandleFunc("DELETE /api/upnp/rule", s.requireAuth(s.handleUpnpRuleDelete))
 	s.mux.HandleFunc("GET /api/sqm", s.requireAuth(s.handleSQMGet))
-	s.mux.HandleFunc("POST /api/sqm", s.requireAuth(s.handleSQMSet))
+	s.mux.HandleFunc("POST /api/sqm", s.requireAuth(s.oneApplyAtATime(s.handleSQMSet)))
 	s.mux.HandleFunc("POST /api/sqm/test", s.requireAuth(s.handleBufferbloatTest))
 	s.mux.HandleFunc("GET /api/sqm/history", s.requireAuth(s.handleBufferbloatHistory))
 	s.mux.HandleFunc("GET /api/openvpn", s.requireAuth(s.handleOVPNGet))
@@ -291,6 +291,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/mode", s.requireAuth(s.oneApplyAtATime(s.handleModeSet)))
 	// Same change, answered at once: a mode swap restarts the network, and a
 	// held POST dies with it (#819). Additive, discovered via async_apply.
+	// Not wrapped in oneApplyAtATime: the answer goes out before the work is
+	// done, so the job takes the gate itself (#1597).
 	s.mux.HandleFunc("POST /api/mode/apply", s.requireAuth(s.handleModeApplySet))
 	s.mux.HandleFunc("GET /api/mode/apply", s.requireAuth(s.handleModeApplyGet))
 	s.mux.HandleFunc("GET /api/access", s.requireAuth(s.handleAccessGet))
@@ -360,11 +362,12 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/topology", s.requireAuth(s.handleTopologyGet))
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
 	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
-	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.handleUsteerSetConfig))
+	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.oneApplyAtATime(s.handleUsteerSetConfig)))
 	s.mux.HandleFunc("POST /api/usteer/start", s.requireAuth(s.handleUsteerStart))
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
 	s.mux.HandleFunc("GET /api/clients/blocked", s.requireAuth(s.handleClientsBlocked))
+	s.mux.HandleFunc("GET /api/clients/restrictions", s.requireAuth(s.handleClientRestrictions))
 	s.mux.HandleFunc("GET /api/clients/meta", s.requireAuth(s.handleClientMeta))
 	s.mux.HandleFunc("POST /api/clients/meta", s.requireAuth(s.handleSetClientMeta))
 	s.mux.HandleFunc("POST /api/clients/reserve", s.requireAuth(s.handleClientReserve))
@@ -373,6 +376,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/parental", s.requireAuth(s.handleParentalGet))
 	s.mux.HandleFunc("POST /api/parental", s.requireAuth(s.handleParentalSet))
 	s.mux.HandleFunc("DELETE /api/parental", s.requireAuth(s.handleParentalDelete))
+	s.mux.HandleFunc("GET /api/restrictions", s.requireAuth(s.handleRestrictionsGet))
+	s.mux.HandleFunc("POST /api/restrictions/resume", s.requireAuth(s.handleRestrictionsResume))
 	s.mux.HandleFunc("GET /api/config/snapshots", s.requireAuth(s.handleSnapshotsList))
 	// Per-change history with undo (#1223): what the panel changed, and the
 	// state to put back. Undo goes through the same confirm window.
@@ -393,7 +398,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ports/block", s.requireAuth(s.handlePortBlock))
 	s.mux.HandleFunc("GET /api/ports/roles", s.requireAuth(s.handlePortRolesGet))
 	s.mux.HandleFunc("POST /api/ports/role", s.requireAuth(s.oneApplyAtATime(s.handlePortRoleSet)))
-	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.handlePortMACSet))
+	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.oneApplyAtATime(s.handlePortMACSet)))
 	s.mux.HandleFunc("GET /api/vlans", s.requireAuth(s.handleVLANsGet))
 	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsSet)))
 	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsDelete)))
@@ -3614,6 +3619,19 @@ func (s *Server) handleClientsBlocked(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, payload)
 }
 
+// handleClientRestrictions answers what restricts one client now, or at the
+// router local time in ?at= (#1685). Not cached: it is asked by hand, for one
+// client and one moment.
+func (s *Server) handleClientRestrictions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	res, err := modules.ProbeClientRestrictions(q.Get("mac"), q.Get("at"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, res)
+}
+
 func (s *Server) handleClientMeta(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.GetClientMeta())
 }
@@ -3720,6 +3738,19 @@ func (s *Server) handleParentalDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, res)
+}
+
+func (s *Server) handleRestrictionsGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeRestrictions())
+}
+
+// handleRestrictionsResume undoes `netgrip unlock` (#1684). What could not be
+// put back travels in the items, with the rest already applied.
+func (s *Server) handleRestrictionsResume(w http.ResponseWriter, _ *http.Request) {
+	items := modules.ResumeRestrictions()
+	state := modules.ProbeRestrictions()
+	state.Items = items
+	writeJSON(w, state)
 }
 
 // writeModuleResult is the shared response shape for write modules:
@@ -5707,11 +5738,26 @@ func (s *Server) handleMACACLSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
+	req.ClientIP = clientIPFromRequest(r)
 	if err := modules.SetMACACL(req); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, macACLStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, map[string]string{"status": "applied"})
+}
+
+// macACLStatus tells a list that cannot be saved from one the panel has to
+// ask about, which it then sends again with accept_lockout.
+func macACLStatus(err error) int {
+	var input *modules.MACACLInputError
+	var lockout *modules.MACACLLockoutError
+	switch {
+	case errors.As(err, &input):
+		return http.StatusBadRequest
+	case errors.As(err, &lockout):
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
 }
 
 // netPulseState is the shared GET/POST response shape. The agent token is

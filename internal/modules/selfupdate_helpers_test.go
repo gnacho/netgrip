@@ -231,11 +231,11 @@ func TestBootSyncHelpersOnRouter(t *testing.T) {
 // embedded copies must stay byte-identical to the scripts the apk/ipk
 // package ships.
 func TestEmbeddedHelpersMatchPackaged(t *testing.T) {
-	packaged := map[string]string{
-		"netgrip-heal-register": "../../deploy/openwrt/netgrip/files/usr/libexec/netgrip-heal-register",
-		"netgrip-restore-rules": "../../deploy/openwrt/netgrip/files/netgrip-restore-rules",
-	}
-	for name, path := range packaged {
+	for path, name := range map[string]string{
+		"../../deploy/openwrt/netgrip/files/usr/libexec/netgrip-heal-register": "netgrip-heal-register",
+		"../../deploy/openwrt/netgrip/files/netgrip-restore-rules":             "netgrip-restore-rules",
+		"../../deploy/feed-packages/netgrip/files/netgrip-restore-rules":       "netgrip-restore-rules",
+	} {
 		onDisk, err := os.ReadFile(path)
 		if err != nil {
 			t.Skipf("packaged %s not reachable from test dir: %v", name, err)

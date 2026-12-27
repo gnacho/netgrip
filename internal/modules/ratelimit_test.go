@@ -1,6 +1,9 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -161,6 +164,118 @@ func TestEgressRootReplaceableFrom(t *testing.T) {
 	}
 }
 
+// What `tc qdisc show dev <port>` prints for the roots a port can have. The
+// factory roots and our tbf are the router outputs above; the fq_codel root
+// is from a single-queue NIC on iproute2 7.4. The foreign hierarchies were
+// not captured from a device: they follow the format tc prints for each.
+const qdiscClsact = "qdisc clsact ffff: parent ffff:fff1 \n"
+
+var egressRootCases = []struct {
+	name  string
+	show  string
+	fails bool
+	// tbfRoot: the root qdisc is a tbf, which is how this module tells its
+	// own egress limit (the add branch replaces any root tbf too).
+	tbfRoot bool
+}{
+	{name: "our tbf", show: qdiscTbf, tbfRoot: true},
+	{name: "our tbf next to the clsact of the ingress limit", show: qdiscTbf + qdiscClsact, tbfRoot: true},
+	// Not told apart from ours: same kind at the root. Adding a limit would
+	// replace it as well.
+	{name: "someone else's tbf at the root", show: "qdisc tbf 8001: root refcnt 2 rate 5Mbit burst 10Kb lat 50ms \n", tbfRoot: true},
+	{name: "htb root with a tbf leaf", show: qdiscForeignWithTbfChild},
+	{name: "hfsc root with a tbf leaf", show: "qdisc hfsc 1: root refcnt 2 default 0x10 \n" +
+		"qdisc tbf 10: parent 1:10 rate 10Mbit burst 32Kb lat 100ms \n"},
+	{name: "prio root with a tbf leaf", show: "qdisc prio 1: root refcnt 2 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1\n" +
+		"qdisc tbf 30: parent 1:3 rate 1Mbit burst 32Kb lat 400ms \n"},
+	{name: "mq root with a tbf on one queue", show: "qdisc mq 1: root \n" +
+		"qdisc tbf 10: parent 1:1 rate 10Mbit burst 32Kb lat 100ms \n" +
+		"qdisc fq_codel 0: parent 1:2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 \n"},
+	{name: "cake root", show: "qdisc cake 8001: root refcnt 2 bandwidth 100Mbit diffserv3 triple-isolate nonat nowash no-ack-filter split-gso rtt 100ms raw overhead 0 \n"},
+	{name: "factory mq with its fq_codel queues", show: qdiscMq},
+	{name: "factory noqueue", show: qdiscNoqueue},
+	{name: "factory noqueue with our clsact", show: qdiscNoqueue + qdiscClsact},
+	{name: "default fq_codel root", show: "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 \n"},
+	{name: "tc prints nothing", show: ""},
+	{name: "tc fails", fails: true},
+}
+
+// fakeTcShow puts a tc on PATH that answers `tc qdisc show dev lan3` with the
+// given text, or fails the way tc does for a device it cannot read, and
+// returns the calls it received.
+func fakeTcShow(t *testing.T, show string, fails bool) func() []string {
+	t.Helper()
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	out := filepath.Join(dir, "show")
+	if err := os.WriteFile(out, []byte(show), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answer := "exec /bin/cat '" + out + "'"
+	if fails {
+		answer = `echo 'Cannot find device "lan3"' >&2; exit 1`
+	}
+	script := "#!/bin/sh\n" +
+		"echo \"$*\" >> '" + calls + "'\n" +
+		"[ \"$*\" = 'qdisc show dev lan3' ] || exit 0\n" +
+		answer + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "tc"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return func() []string {
+		data, err := os.ReadFile(calls)
+		if err != nil {
+			return nil
+		}
+		return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
+}
+
+// Egress at 0% deletes the root only when the root is the tbf. A tbf anywhere
+// in the output used to be enough, so someone else's hierarchy with a tbf
+// leaf lost its root.
+func TestClearEgressRateOnlyDeletesARootTbf(t *testing.T) {
+	for _, c := range egressRootCases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := fakeTcShow(t, c.show, c.fails)
+			clearEgressRate("lan3")
+
+			got := calls()
+			want := []string{"qdisc show dev lan3"}
+			if c.tbfRoot {
+				want = append(want, "qdisc del dev lan3 root")
+			}
+			deleted := slices.Contains(got, "qdisc del dev lan3 root")
+			t.Logf("root=%q replaceable=%v deletes_root=%v", rootQdiscKind(c.show), egressRootReplaceableFrom(c.show), deleted)
+			if !slices.Equal(got, want) {
+				t.Fatalf("tc calls = %q, want %q", got, want)
+			}
+			// Never a root that adding a limit would have refused to replace.
+			if deleted && !egressRootReplaceableFrom(c.show) {
+				t.Fatalf("deleted a root that is not replaceable:\n%s", c.show)
+			}
+		})
+	}
+}
+
+// The egress limit shows as active only while the root is the tbf.
+func TestRatePortActiveEgressLooksAtTheRoot(t *testing.T) {
+	for _, c := range egressRootCases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := fakeTcShow(t, c.show, c.fails)
+			got := ratePortActive("lan3", ratePortConfig{egress: 50})
+			t.Logf("root=%q active=%v", rootQdiscKind(c.show), got)
+			if got != c.tbfRoot {
+				t.Fatalf("ratePortActive = %v, want %v for:\n%s", got, c.tbfRoot, c.show)
+			}
+			if want := []string{"qdisc show dev lan3"}; !slices.Equal(calls(), want) {
+				t.Fatalf("tc calls = %q, want %q", calls(), want)
+			}
+		})
+	}
+}
+
 func TestKeepPhysicalEthPortsLeavesTheWiFiApsOut(t *testing.T) {
 	orig := physicalEthPort
 	defer func() { physicalEthPort = orig }()
@@ -188,8 +303,8 @@ func TestHWOffloadedFlowsFrom(t *testing.T) {
 	// Lineas reales de /proc/net/nf_conntrack del AX9000. El kernel marca
 	// [HW_OFFLOAD] o [OFFLOAD], nunca las dos: nf_conntrack_standalone.c
 	// mira IPS_HW_OFFLOAD_BIT primero y el otro va en el else.
-	swOffloaded := "ipv4     2 tcp      6 src=192.168.1.81 dst=213.32.24.173 sport=33900 dport=22222 packets=79245 bytes=5826110 src=213.32.24.173 dst=79.112.84.186 sport=22222 dport=33900 packets=135965 bytes=202822101 [OFFLOAD] mark=0 zone=0 use=3\n"
-	plain := "ipv4     2 tcp      6 97 TIME_WAIT src=192.168.1.81 dst=213.32.24.173 sport=48874 dport=22222 packets=29510 bytes=43527578 src=213.32.24.173 dst=79.112.84.186 sport=22222 dport=48874 packets=16089 bytes=899425 [ASSURED] mark=0 zone=0 use=2\n"
+	swOffloaded := "ipv4     2 tcp      6 src=192.168.1.81 dst=203.0.113.10 sport=33900 dport=22222 packets=79245 bytes=5826110 src=203.0.113.10 dst=198.51.100.20 sport=22222 dport=33900 packets=135965 bytes=202822101 [OFFLOAD] mark=0 zone=0 use=3\n"
+	plain := "ipv4     2 tcp      6 97 TIME_WAIT src=192.168.1.81 dst=203.0.113.10 sport=48874 dport=22222 packets=29510 bytes=43527578 src=203.0.113.10 dst=198.51.100.20 sport=22222 dport=48874 packets=16089 bytes=899425 [ASSURED] mark=0 zone=0 use=2\n"
 	hwOffloaded := strings.Replace(swOffloaded, "[OFFLOAD]", "[HW_OFFLOAD]", 1)
 
 	cases := []struct {

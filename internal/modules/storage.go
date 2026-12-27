@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -210,6 +211,84 @@ func sambaSectionName(path string) string {
 	return "netgrip_" + name
 }
 
+// sambaShare is one folder with the section and the share name it gets.
+type sambaShare struct {
+	section, name, path string
+}
+
+// sambaSavedShares reads the shares in the config: the ones of this panel, and
+// the names taken by the ones made by hand.
+func sambaSavedShares() (own []sambaShare, foreign []string) {
+	saved := parseUCIShow(uciShowPkg("samba4"), "samba4")
+	for _, sec := range sambaNetgripSections() {
+		own = append(own, sambaShare{section: sec, name: saved[sec].Option("name"), path: saved[sec].Option("path")})
+	}
+	for sec, s := range saved {
+		if s.Type == "sambashare" && !strings.HasPrefix(sec, "netgrip_") {
+			foreign = append(foreign, s.Option("name"))
+		}
+	}
+	return own, foreign
+}
+
+// sambaShares names every folder of the list. A folder that is already shared
+// keeps its section and name: the page reorders the list, and these shares are
+// writable, so a name must not move to another disk. A new folder gets its last
+// path element, or that with _2, _3... when the section or the name is in use:
+// two folders can end up in the same section (/mnt/sda1/Media and
+// /mnt/sdb1/Media, but also My.Docs and my_docs), and the last one used to win.
+// The suffix skips the names other new folders have by themselves. SMB ignores
+// case in share names.
+func sambaShares(paths []string, own []sambaShare, foreign []string) []sambaShare {
+	sections, names := map[string]bool{}, map[string]bool{}
+	kept := map[string]sambaShare{}
+	for _, s := range own {
+		// A name edited by hand can be missing, repeated or one that the
+		// executor rejects; that folder is named again. The quote is asked
+		// for apart: `uci show` hands it over escaped, not as it is stored.
+		key := strings.ToLower(s.name)
+		unusable := s.name == "" || strings.Contains(s.name, "'") ||
+			executor.Validate(executor.Op{Kind: "uci_set", Args: []string{"samba4." + s.section + ".name", s.name}}) != nil
+		if _, dup := kept[s.path]; dup || names[key] || unusable || !slices.Contains(paths, s.path) {
+			continue
+		}
+		kept[s.path] = s
+		sections[s.section], names[key] = true, true
+	}
+	for _, name := range foreign {
+		names[strings.ToLower(name)] = true
+	}
+	plain := map[string]bool{}
+	for _, p := range paths {
+		if _, ok := kept[p]; !ok {
+			plain[sambaSectionName(p)] = true
+		}
+	}
+	seen := map[string]bool{}
+	var shares []sambaShare
+	for _, p := range paths {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		if s, ok := kept[p]; ok {
+			shares = append(shares, s)
+			continue
+		}
+		base := p[strings.LastIndex(p, "/")+1:]
+		name, sec := base, sambaSectionName(base)
+		for n := 2; sections[sec] || names[strings.ToLower(name)]; n++ {
+			candidate := fmt.Sprintf("%s_%d", base, n)
+			if s := sambaSectionName(candidate); !plain[s] {
+				name, sec = candidate, s
+			}
+		}
+		sections[sec], names[strings.ToLower(name)] = true, true
+		shares = append(shares, sambaShare{section: sec, name: name, path: p})
+	}
+	return shares
+}
+
 // storageServicePackages maps the services the page manages to the package
 // that provides them.
 var storageServicePackages = map[string][]string{
@@ -314,62 +393,75 @@ func SetStoragePaths(name string, paths []string) (StorageProbe, error) {
 		}
 	}
 
-	old := storageServicePaths(name)
-	ops, rollback := storagePathsOps(name, paths, old)
-	if err := executor.Apply(ops, rollback); err != nil {
-		return ProbeStorage(), err
+	err := applyStoragePaths(name, paths)
+	return ProbeStorage(), err
+}
+
+// storageSettle is how long a service gets to come back after the restart; a
+// var so the tests do not wait.
+var storageSettle = 2 * time.Second
+
+// applyStoragePaths writes the folder list and restarts the service. If either
+// fails, or the service does not come back, the previous config is restored.
+func applyStoragePaths(name string, paths []string) error {
+	snap, err := executor.Snapshot(name)
+	if err != nil {
+		return fmt.Errorf("snapshot %s: %w", name, err)
+	}
+	restore := func() error {
+		err := executor.Restore(name, snap)
+		_ = execRun(executor.Op{Kind: "initd", Args: []string{name, "restart"}})
+		return err
+	}
+
+	if err := execOps(storagePathsOps(name, paths), nil); err != nil {
+		if rbErr := restore(); rbErr != nil {
+			return fmt.Errorf("%w; rollback incomplete: %w", err, rbErr)
+		}
+		return err
 	}
 	InvalidateKey("storage")
 
 	// minidlna no arranca si una carpeta no existe: si no volvió, se restaura.
-	time.Sleep(2 * time.Second)
+	time.Sleep(storageSettle)
 	if !probeStorageService(name).Running {
-		_ = executor.Apply(rollback, nil)
-		return ProbeStorage(), fmt.Errorf("%s did not come back with those folders; previous ones restored", name)
+		if err := restore(); err != nil {
+			return fmt.Errorf("%s did not come back with those folders; rollback incomplete: %w", name, err)
+		}
+		return fmt.Errorf("%s did not come back with those folders; previous ones restored", name)
 	}
-	return ProbeStorage(), nil
+	return nil
 }
 
-// storagePathsOps builds the ops and their inverse for the folder list.
-func storagePathsOps(name string, paths, old []string) (ops, rollback []executor.Op) {
+// storagePathsOps builds the ops for the folder list.
+func storagePathsOps(name string, paths []string) []executor.Op {
 	if name == "samba4" {
-		ops = sambaShareOps(paths, true)
-		rollback = sambaShareOps(old, false)
-		return ops, rollback
+		return sambaShareOps(paths)
 	}
-	ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}})
-	rollback = append(rollback, executor.Op{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}})
+	ops := []executor.Op{{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}}}
 	for _, p := range paths {
 		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", p}})
 	}
-	for _, p := range old {
-		rollback = append(rollback, executor.Op{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", p}})
-	}
-	for _, set := range []*[]executor.Op{&ops, &rollback} {
-		*set = append(*set,
-			executor.Op{Kind: "uci_commit", Args: []string{"minidlna"}},
-			executor.Op{Kind: "initd", Args: []string{"minidlna", "restart"}},
-		)
-	}
-	return ops, rollback
+	return append(ops,
+		executor.Op{Kind: "uci_commit", Args: []string{"minidlna"}},
+		executor.Op{Kind: "initd", Args: []string{"minidlna", "restart"}},
+	)
 }
 
 // sambaShareOps recreates the NetGrip shares for the given folders. Shares
 // are guest (no password) and writable: the panel has no Samba user base.
-func sambaShareOps(paths []string, dropExisting bool) []executor.Op {
+func sambaShareOps(paths []string) []executor.Op {
 	var ops []executor.Op
-	if dropExisting {
-		for _, sec := range sambaNetgripSections() {
-			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + sec}})
-		}
+	own, foreign := sambaSavedShares()
+	for _, share := range own {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + share.section}})
 	}
-	for _, p := range paths {
-		sec := "samba4." + sambaSectionName(p)
-		base := p[strings.LastIndex(p, "/")+1:]
+	for _, share := range sambaShares(paths, own, foreign) {
+		sec := "samba4." + share.section
 		ops = append(ops,
 			executor.Op{Kind: "uci_set", Args: []string{sec, "sambashare"}},
-			executor.Op{Kind: "uci_set", Args: []string{sec + ".name", base}},
-			executor.Op{Kind: "uci_set", Args: []string{sec + ".path", p}},
+			executor.Op{Kind: "uci_set", Args: []string{sec + ".name", share.name}},
+			executor.Op{Kind: "uci_set", Args: []string{sec + ".path", share.path}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".browseable", "yes"}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".guest_ok", "yes"}},
 			executor.Op{Kind: "uci_set", Args: []string{sec + ".read_only", "no"}},

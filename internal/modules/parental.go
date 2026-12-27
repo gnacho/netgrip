@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -160,6 +161,27 @@ var routerLocalNow = func() (time.Time, bool) {
 	return time.Date(nums[0], time.Month(nums[1]), nums[2], nums[3], nums[4], 0, 0, time.Local), true
 }
 
+// clockSkip is how a scheduler tick refuses to act on a clock it could not
+// read: the time routerLocalNow hands back then is the process clock, UTC on
+// OpenWrt, and taking it for local time moves every decision by the zone
+// offset (#1611). The tick comes round again in seconds, so the log gets one
+// line per run of failures and not one per tick.
+type clockSkip struct{ logged bool }
+
+// skip reports whether the tick must return, given the flag routerLocalNow
+// returned. Not safe for concurrent use: each scheduler owns one.
+func (c *clockSkip) skip(ok bool, scheduler string) bool {
+	if ok {
+		c.logged = false
+		return false
+	}
+	if !c.logged {
+		c.logged = true
+		log.Printf("netgrip: %s scheduler: the router clock could not be read, skipping ticks until it can", scheduler)
+	}
+	return true
+}
+
 func loadParentalRules() map[string]ParentalRule {
 	out := map[string]ParentalRule{}
 	if data, err := os.ReadFile(parentalPath); err == nil {
@@ -217,6 +239,8 @@ func SetParentalRule(req ParentalRule) (ParentalProbe, error) {
 	if err := validParentalRule(&req); err != nil {
 		return ProbeParental(), err
 	}
+	release, _ := beginRestriction()
+	defer release()
 	rules := loadParentalRules()
 	rules[req.MAC] = req
 	if err := saveParentalRules(rules); err != nil {
@@ -234,6 +258,8 @@ func RemoveParentalRule(mac string) (ParentalProbe, error) {
 	if mac == "" {
 		return ProbeParental(), fmt.Errorf("invalid mac")
 	}
+	release, _ := beginRestriction()
+	defer release()
 	rules := loadParentalRules()
 	delete(rules, mac)
 	if err := saveParentalRules(rules); err != nil {
@@ -372,24 +398,16 @@ func applyParentalWifi(mac string, blocked bool) error {
 	return nil
 }
 
-// parentalCableSetOps is the firewall REJECT rule for one parental block.
-// src is every zone so clients on the guest network are blocked too (#1289).
+// parentalCableSetOps are the firewall rules for one parental block.
 func parentalCableSetOps(mac string) []executor.Op {
-	base := "firewall.netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
-	return []executor.Op{
-		executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-parental-" + mac}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".src", "*"}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
-	}
+	return wiredRejectSetOps("netgrip_parental_"+strings.ReplaceAll(mac, ":", ""), "netgrip-parental-"+mac, mac)
 }
 
-// applyParentalCable adds or removes a parental firewall REJECT rule, mirroring
+// applyParentalCable adds or removes the parental firewall REJECT rules, mirroring
 // setCableBlocked but under the netgrip_parental_ prefix so manual and parental
 // cable blocks never clobber each other.
 func applyParentalCable(mac string, blocked bool) error {
-	if !executor.ServiceEnabled("firewall") {
+	if !serviceEnabledFn("firewall") {
 		return fmt.Errorf("blocking wired clients needs the firewall (gateway)")
 	}
 	snap, err := executor.Snapshot("firewall")
@@ -401,18 +419,17 @@ func applyParentalCable(mac string, blocked bool) error {
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
-	base := "firewall." + section
 	var ops []executor.Op
 	if blocked {
 		ops = append(ops, parentalCableSetOps(mac)...)
-	} else if uciSectionExists(base) {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base}})
+	} else {
+		ops = append(ops, wiredRejectDeleteOps(section)...)
 	}
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
 		executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
 	)
-	if err := executor.Apply(ops, nil); err != nil {
+	if err := execOps(ops, nil); err != nil {
 		rollback()
 		return err
 	}
@@ -428,6 +445,18 @@ var parentalMu sync.Mutex
 // sections (owned by prefix); wifi blocks share the macfilter deny list and are
 // guarded by the applied-ledger so a manual block is never removed.
 func reconcileParental(mac string, desired bool) {
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		return
+	}
+	_ = reconcileParentalNow(mac, desired)
+}
+
+// reconcileParentalNow is reconcileParental without the suspension check, for
+// the resume, which runs it with the marker still in place.
+func reconcileParentalNow(mac string, desired bool) error {
+	var errs []error
 	parentalMu.Lock()
 	defer parentalMu.Unlock()
 	ledger := loadParentalLedger()
@@ -438,24 +467,27 @@ func reconcileParental(mac string, desired bool) {
 			if !blockedEverywhere(denied[mac], avail) {
 				if err := applyParentalWifi(mac, true); err != nil {
 					log.Printf("netgrip: parental wifi block %s: %v", mac, err)
+					errs = append(errs, err)
 				} else {
 					ledger[mac] = true
 					_ = saveParentalLedger(ledger)
 				}
 			}
 		}
-		if typ != "wifi" && executor.ServiceEnabled("firewall") {
+		if typ != "wifi" && serviceEnabledFn("firewall") {
 			if !cableParentalSet()[mac] {
 				if err := applyParentalCable(mac, true); err != nil {
 					log.Printf("netgrip: parental cable block %s: %v", mac, err)
+					errs = append(errs, err)
 				}
 			}
 		}
-		return
+		return errors.Join(errs...)
 	}
 	if ledger[mac] {
 		if err := applyParentalWifi(mac, false); err != nil {
 			log.Printf("netgrip: parental wifi unblock %s: %v", mac, err)
+			errs = append(errs, err)
 		} else {
 			delete(ledger, mac)
 			_ = saveParentalLedger(ledger)
@@ -464,8 +496,10 @@ func reconcileParental(mac string, desired bool) {
 	if cableParentalSet()[mac] {
 		if err := applyParentalCable(mac, false); err != nil {
 			log.Printf("netgrip: parental cable unblock %s: %v", mac, err)
+			errs = append(errs, err)
 		}
 	}
+	return errors.Join(errs...)
 }
 
 var parentalStartOnce sync.Once

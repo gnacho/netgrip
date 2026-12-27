@@ -251,6 +251,7 @@ cat > "$PKG_DIR/CONTROL/prerm" << 'PRERM'
 #!/bin/sh
 /etc/init.d/netgrip stop 2>/dev/null || true
 /etc/init.d/netgrip disable 2>/dev/null || true
+/etc/init.d/netgrip-parental disable 2>/dev/null || true
 exit 0
 PRERM
 chmod 755 "$PKG_DIR/CONTROL/prerm"

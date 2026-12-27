@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import es from "../locales/es.ts";
-import en from "../locales/en.ts";
+import { catalogs } from "../locales/shared.mjs";
+
+const trees = await catalogs();
 import { filesUnder, isDeclared, repoRoot } from "../locales/shared.mjs";
 import { parseLastResult } from "./selfupdateResult.ts";
 
@@ -59,7 +60,7 @@ test("every state the scheduler writes resolves to a string", () => {
   const missing = [];
   for (const [value, where] of backendResults()) {
     const parsed = parseLastResult(value);
-    const absent = [["es", es], ["en", en]]
+    const absent = trees
       .filter(([, tree]) => !isDeclared(tree, parsed.key))
       .map(([lang]) => lang);
     if (absent.length) missing.push(`${where} ${JSON.stringify(value)} -> ${parsed.key} (falta en ${absent.join(" y ")})`);

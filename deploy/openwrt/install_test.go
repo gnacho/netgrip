@@ -684,3 +684,112 @@ esac
 		t.Errorf("UCI config still present after removal")
 	}
 }
+
+// removeAgentWithCrontab runs the installer over a fake standalone agent,
+// accepting its removal, and returns the root it ran on. cron is the content
+// of root's crontab; nil means the router has no crontab at all.
+func removeAgentWithCrontab(t *testing.T, cron *string, tools map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	bin := t.TempDir()
+	standaloneAgentFixture(t, root)
+	cronPath := filepath.Join(root, "etc/crontabs/root")
+	if cron == nil {
+		if err := os.Remove(cronPath); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.WriteFile(cronPath, []byte(*cron), 0600); err != nil {
+		t.Fatal(err)
+	}
+	installerBaseTools(t, bin, tools)
+	installerAgentTools(t, bin, filepath.Join(root, "apk.log"))
+
+	cmd := exec.Command("sh", "../../install.sh")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin",
+		"TEST_SHA="+sha256Hex("package"), "NETGRIP_VERSION=v0.91.0",
+		"NETGRIP_ASSET_BASE=https://example.test/release",
+		"NETGRIP_REMOVE_AGENT=1", "NETGRIP_AGENT_ROOT="+root)
+	out, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+		t.Fatalf("expected to reach apk add, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "standalone NetPulse agent removed") {
+		t.Fatalf("installer did not report the removal:\n%s", out)
+	}
+	return root
+}
+
+// crontabsDir lists what is left next to root's crontab: a working file
+// forgotten in that directory is a defect of its own.
+func crontabsDir(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(root, "etc/crontabs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestInstallerCleansTheCrontabWhenRemovingTheAgent(t *testing.T) {
+	const watchdog = "*/5 * * * * /usr/sbin/netpulse-watchdog\n"
+	const others = "# m h dom mon dow command\n0 4 * * * echo keep\n\n30 3 * * 0 echo weekly\n"
+	cases := []struct {
+		name string
+		cron string
+		want string
+	}{
+		// The watchdog binary is deleted a few lines above: a crontab that
+		// only had its line must not keep calling it.
+		{"the watchdog is the only line", watchdog, ""},
+		{"the other lines are kept in order",
+			"# m h dom mon dow command\n0 4 * * * echo keep\n" + watchdog + "\n30 3 * * 0 echo weekly\n", others},
+		{"two watchdog lines",
+			watchdog + "0 4 * * * echo keep\n*/5 * * * * /usr/sbin/netpulse-watchdog >/dev/null 2>&1\n", "0 4 * * * echo keep\n"},
+		{"no watchdog line", others, others},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := removeAgentWithCrontab(t, &tc.cron, nil)
+			got, err := os.ReadFile(filepath.Join(root, "etc/crontabs/root"))
+			if err != nil {
+				t.Fatalf("crontab is gone: %v", err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("crontab after the removal:\n got %q\nwant %q", got, tc.want)
+			}
+			if left := crontabsDir(t, root); len(left) != 1 {
+				t.Errorf("stray file left in the crontabs directory: %q", left)
+			}
+		})
+	}
+
+	t.Run("no crontab", func(t *testing.T) {
+		root := removeAgentWithCrontab(t, nil, nil)
+		if left := crontabsDir(t, root); len(left) != 0 {
+			t.Errorf("a router without a crontab ended up with one: %q", left)
+		}
+	})
+}
+
+// A filter that fails has produced nothing usable: its empty output must not
+// be taken for "no line survives" and replace a crontab that has other jobs.
+func TestInstallerKeepsTheCrontabWhenItCannotBeFiltered(t *testing.T) {
+	hit := filepath.Join(t.TempDir(), "hit")
+	fail := "echo hit >> " + hit + "; exit 2 "
+	cron := "0 4 * * * echo keep\n*/5 * * * * /usr/sbin/netpulse-watchdog\n"
+	root := removeAgentWithCrontab(t, &cron, map[string]string{
+		"grep": "case \"$1\" in -v) " + fail + ";; esac\nexec /usr/bin/grep \"$@\"\n",
+		"sed":  "case \"$*\" in *netpulse-watchdog*) " + fail + ";; esac\nexec /usr/bin/sed \"$@\"\n",
+	})
+	if _, err := os.Stat(hit); err != nil {
+		t.Fatalf("the failing filter never ran, so this test checks nothing: %v", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "etc/crontabs/root"))
+	if string(got) != cron {
+		t.Errorf("a failed filter still replaced the crontab:\n got %q\nwant %q", got, cron)
+	}
+}

@@ -110,7 +110,7 @@ usteer.
 </p>
 
 **And more:** advanced traffic analysis by application (netifyd) with a 24 h
-timeline, and an ES/EN interface that switches in one click. That is still not the whole
+timeline, and an interface in fifteen languages that switches in one click. That is still not the whole
 list: **[the website shows every feature](https://netgrip.cloudless.club)**,
 each one with its screenshots at full size.
 
@@ -355,11 +355,28 @@ On OpenWrt 24.10 (`opkg`):
 opkg remove netgrip
 ```
 
-The package's `prerm` stops and disables the service, and the package files (binary, init script, rc.d link) are removed. Your configuration under `/etc/netgrip/` and the lines the package added to `/etc/sysupgrade.conf` survive removal; for a clean uninstall, remove them too:
+Removing the package stops the panel, disables the two services the install enabled (`netgrip` and `netgrip-parental`) and deletes the package files: binary and init scripts. This stays on the router:
+
+- `/etc/netgrip/`, with your configuration and history.
+- `/etc/config/netgrip`, if it was changed.
+- The lines the package added to `/etc/sysupgrade.conf`.
+- The firewall files the panel writes under `/etc/nftables.d/`: `90-netgrip-wireguard-inside.nft` with the WireGuard server and `91-netgrip-vpnout-inbound.nft` with the outgoing VPN. The firewall keeps including them on every reload.
+- The `inet netgrip` nftables table with the parental schedules, which keeps filtering until the next reboot.
+
+To remove them too:
 
 ```sh
 rm -rf /etc/netgrip
+rm -f /etc/config/netgrip
 sed -i '/netgrip/d' /etc/sysupgrade.conf
+
+# Rules of the WireGuard server and the outgoing VPN
+rm -f /etc/nftables.d/90-netgrip-wireguard-inside.nft
+rm -f /etc/nftables.d/91-netgrip-vpnout-inbound.nft
+fw4 reload
+
+# Parental schedules (an error here means the table is already gone)
+nft delete table inet netgrip
 ```
 
 ## The Android app
@@ -419,6 +436,24 @@ password does not revoke tokens. Deleting one is immediate. See
 `netgrip doctor` answers what this router supports and what is missing, and
 `netgrip doctor --report` prints one paste-ready line for
 [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
+
+### Locked out by a restriction
+
+If a parental rule, a quota, a speed limit, a MAC access list or a client block
+made in NetGrip leaves you without access to the panel, open an SSH session:
+
+```sh
+netgrip unlock   # suspend every client restriction and list what was lifted
+netgrip resume   # put them back as they are configured
+```
+
+`unlock` works with the panel stopped, survives a reboot and keeps the saved
+configuration. While it lasts, the panel shows a notice with a button to
+resume, and a restriction you save is stored but not applied. It leaves alone
+SQM, the firewall, VPN, guest isolation, Wi-Fi schedules and anything NetGrip
+did not create. Wi-Fi blocks made before this command existed carry no record of
+who made them: `unlock` lists them as `kept`, and you unblock those from the
+panel or LuCI.
 
 ## What's next
 

@@ -23,8 +23,9 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import es from "./es.ts";
-import en from "./en.ts";
-import { keyReaders, leafKeys, localesDir, variants } from "./shared.mjs";
+import { catalogs, keyReaders, leafKeys, localesDir, pluralBases, variants } from "./shared.mjs";
+
+const trees = await catalogs();
 
 const baselinePath = join(localesDir, "templated-baseline.txt");
 
@@ -37,11 +38,29 @@ function keptAliveBy(key) {
   return reader && reader !== "literal" ? reader : null;
 }
 
+const families = pluralBases(es);
+
+/** La familia de plural de una clave, o la clave misma si no lo es. */
+function familyBase(key) {
+  const at = key.lastIndexOf("_");
+  if (at === -1) return key;
+  const base = key.slice(0, at);
+  return families.has(base) ? base : key;
+}
+
 /** Las claves vivas solo por plantilla, agrupadas por la plantilla que las
  *  salva. Sobre es.ts, que es el idioma de referencia de parity. */
 function templatedKeys() {
   const groups = new Map();
-  for (const key of leafKeys(es)) {
+  const seen = new Set();
+  for (const leaf of leafKeys(es)) {
+    // Las familias de plural entran por su base, no por sus formas: desde
+    // #1576 cada idioma declara las que pide su gramatica, y el chino no tiene
+    // `_one` ni el ruso `_other`. Congelar `wifi.clients_one` seria exigir a
+    // nueve idiomas la forma que necesita el ingles.
+    const key = familyBase(leaf);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const affix = keptAliveBy(key);
     if (!affix) continue;
     if (!groups.has(affix)) groups.set(affix, []);
@@ -84,12 +103,12 @@ test("the scan still reads the panel", () => {
   assert.ok(groups.size >= 10, `solo ${groups.size} familias con claves propias`);
 });
 
-test("every templated string is still there, in both languages", () => {
+test("every templated string is still there, in every language", () => {
   // El agujero: la clave esta en la lista porque alguien la pinta, pero el
   // panel no la escribe en ningun sitio, asi que esto es lo unico que la ata.
   const gone = [];
   for (const key of baseline()) {
-    for (const [lang, tree] of [["es", es], ["en", en]]) {
+    for (const [lang, tree] of trees) {
       if (!variants(tree, key).length) gone.push(`${lang} ${key}`);
     }
   }

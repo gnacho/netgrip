@@ -386,6 +386,8 @@ func ConfirmFleetClaim(code string) error {
 		fleetClaimCur = nil
 		return ErrFleetAlreadyManager
 	}
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -443,6 +445,8 @@ func importFleetHandover(p fleetHandoverPayload) (FleetHandoverResult, error) {
 	if strings.TrimSpace(p.From.ID) == "" || strings.TrimSpace(p.From.Address) == "" {
 		return FleetHandoverResult{}, fmt.Errorf("handover without the old manager's id and address")
 	}
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return FleetHandoverResult{}, err

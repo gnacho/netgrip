@@ -232,10 +232,10 @@ func TestFetchUsteerPeerReadsRoleFromMode(t *testing.T) {
 }
 
 func TestEvaluateSkipsSwitchInRoamingChecks(t *testing.T) {
-	local := profileFor("domatix", "2025", true, true, true)
+	local := profileFor("OfficeNet", "2025", true, true, true)
 	local.Role = "router"
 	local.RemoteHosts = []string{"192.168.8.2"}
-	ap := profileFor("domatix", "2025", true, true, true)
+	ap := profileFor("OfficeNet", "2025", true, true, true)
 	ap.Role = "ap"
 	ap.RemoteHosts = []string{"192.168.8.1"}
 	sw := &UsteerProfile{Role: "switch", Installed: false, RemoteHosts: []string{}}
@@ -265,7 +265,7 @@ func TestFleetRoamingCheckIgnoresSwitchOnlyFleet(t *testing.T) {
 
 func TestUnreachableDetailSuggestsMovedAddress(t *testing.T) {
 	nodes := []UsteerFleetNode{
-		{ID: "local", Name: "gw", Local: true, Reachable: true, Profile: profileFor("domatix", "2025", true, true, true)},
+		{ID: "local", Name: "gw", Local: true, Reachable: true, Profile: profileFor("OfficeNet", "2025", true, true, true)},
 		{
 			ID: "n2", Name: "rt2", Address: "192.168.8.2:8090", Reachable: false,
 			Problem: fleetProblemAddressChanged, SuggestedAddress: "https://192.168.8.2",

@@ -1,11 +1,15 @@
 package modules
 
-import "testing"
+import (
+	"reflect"
+	"testing"
 
-// #720: la lista de carpetas se escribe como media_dir y su inversa las deja
-// como estaban.
+	"github.com/gnacho/netgrip/internal/executor"
+)
+
+// #720: la lista de carpetas se escribe como media_dir.
 func TestStoragePathsOps(t *testing.T) {
-	ops, rollback := storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"}, []string{"/mnt"})
+	ops := storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"})
 
 	adds := 0
 	for _, op := range ops {
@@ -23,17 +27,22 @@ func TestStoragePathsOps(t *testing.T) {
 	if last.Kind != "initd" || last.Args[0] != "minidlna" || last.Args[1] != "restart" {
 		t.Errorf("last op should restart minidlna, got %+v", last)
 	}
-	if rollback[len(rollback)-1].Kind != "initd" {
-		t.Errorf("rollback should restart too, got %+v", rollback[len(rollback)-1])
+}
+
+// minidlna has no names to keep: the list is replaced as it comes, whatever
+// was saved before.
+func TestStoragePathsOpsMinidlnaIgnoresSaved(t *testing.T) {
+	fakeStorageUCI(t, "minidlna", "minidlna.config=minidlna\nminidlna.config.media_dir='/mnt/b/Media'\n")
+	got := storagePathsOps("minidlna", []string{"/mnt/a/Media", "/mnt/b/Media"})
+	want := []executor.Op{
+		{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}},
+		{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", "/mnt/a/Media"}},
+		{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", "/mnt/b/Media"}},
+		{Kind: "uci_commit", Args: []string{"minidlna"}},
+		{Kind: "initd", Args: []string{"minidlna", "restart"}},
 	}
-	oldAdds := 0
-	for _, op := range rollback {
-		if op.Kind == "uci_add_list" && op.Args[1] == "/mnt" {
-			oldAdds++
-		}
-	}
-	if oldAdds != 1 {
-		t.Errorf("rollback should restore /mnt, got %d", oldAdds)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ops = %v\nwant  %v", got, want)
 	}
 }
 
@@ -52,10 +61,9 @@ func TestSetStoragePathsValidation(t *testing.T) {
 	}
 }
 
-// Samba: una sección sambashare por carpeta, invitada y escribible, y la
-// inversa las quita.
+// Samba: una sección sambashare por carpeta, invitada y escribible.
 func TestSambaShareOps(t *testing.T) {
-	ops := sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"}, true)
+	ops := sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"})
 	sets := map[string]string{}
 	for _, op := range ops {
 		if op.Kind == "uci_set" {

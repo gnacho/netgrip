@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import type { PhysPort, SFPInfo } from "../../types";
 import { Button, Input, Pill, Toggle } from "../ui";
+import { mtuToApply } from "../../lib/physPort";
 
 /**
  * "Configuración física" de la banda de detalle de boca (#485): negociación,
@@ -34,7 +35,8 @@ export function PhysConfigSection({ phys, busy, onChanged }: {
   // lo normaliza a []; esto es la red de seguridad del lado cliente.
   const modes = phys.supported ?? [];
   const currentMode = `${phys.speed_mbps}/${phys.duplex}`;
-  const mtuDirty = draftMtu !== undefined && parseInt(draftMtu, 10) !== phys.mtu;
+  const mtuNext = mtuToApply(draftMtu, phys.mtu);
+  const mtuDirty = mtuNext !== undefined;
 
   return (
     <div className="mt-3 border-t border-border/60 pt-3">
@@ -79,7 +81,7 @@ export function PhysConfigSection({ phys, busy, onChanged }: {
                 type="number"
                 value={draftMtu ?? String(phys.mtu)}
                 onChange={(e) => setDraftMtu(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && mtuDirty && void apply({ mtu: parseInt(draftMtu ?? "", 10) })}
+                onKeyDown={(e) => e.key === "Enter" && mtuDirty && void apply({ mtu: mtuNext })}
                 aria-label={`MTU ${phys.name}`}
                 className="!h-7 w-20 text-caption"
               />
@@ -87,7 +89,7 @@ export function PhysConfigSection({ phys, busy, onChanged }: {
                 size="sm"
                 disabled={!mtuDirty}
                 loading={busy}
-                onClick={() => void apply({ mtu: parseInt(draftMtu ?? "", 10) })}
+                onClick={() => void apply({ mtu: mtuNext })}
               >
                 {t("stp.apply")}
               </Button>

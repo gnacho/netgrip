@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -298,37 +299,72 @@ func SetHosts(ip, hostname string, remove bool) (*DNSConfig, bool, error) {
 	if !dnsApplicable() {
 		return ProbeDNS(), false, fmt.Errorf("hosts only apply on the gateway (dnsmasq)")
 	}
-	if !reIPv4.MatchString(ip) || !reHostname.MatchString(hostname) {
-		return ProbeDNS(), false, fmt.Errorf("invalid ip/hostname")
-	}
-	path := hostsPath()
-	snap := readHostsRaw(path)
-	rollback := func() { writeHostsRaw(path, snap) }
-
-	entries := parseHostsFile(path)
-	var newEntries []HostEntry
-	found := false
-	for _, e := range entries {
-		if strings.EqualFold(e.Hostname, hostname) {
-			if remove {
-				found = true
-				continue
-			}
-			newEntries = append(newEntries, HostEntry{IP: ip, Hostname: hostname})
-			found = true
-			continue
-		}
-		newEntries = append(newEntries, e)
-	}
-	if !found && !remove {
-		newEntries = append(newEntries, HostEntry{IP: ip, Hostname: hostname})
-	}
-	if err := writeHostsRaw(path, hostEntriesRaw(newEntries)); err != nil {
-		rollback()
-		return ProbeDNS(), true, err
+	if rolledBack, err := setHostsFile(hostsPath(), ip, hostname, remove); err != nil {
+		return ProbeDNS(), rolledBack, err
 	}
 	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	return ProbeDNS(), false, nil
+}
+
+// setHostsFile applies one hosts change to the file at path. It reports
+// whether a failed write was rolled back.
+func setHostsFile(path, ip, hostname string, remove bool) (bool, error) {
+	if !reIPv4.MatchString(ip) || !reHostname.MatchString(hostname) {
+		return false, fmt.Errorf("invalid ip/hostname")
+	}
+	snap := readHostsRaw(path)
+	rollback := func() { writeHostsRaw(path, snap) }
+
+	if err := writeHostsRaw(path, editHostsRaw(snap, ip, hostname, remove)); err != nil {
+		rollback()
+		return true, err
+	}
+	return false, nil
+}
+
+// editHostsRaw applies one hosts change to the raw file and returns the new
+// content. It edits by line, so whatever the change does not touch comes
+// back byte for byte: comments, blank lines, extra names, spacing and line
+// endings.
+//
+// An entry is a line, and its key is the first name on it, the one
+// parseHostsFile lists, compared without case. Setting an entry that exists
+// swaps the address on its line and keeps the rest of it. A name with no
+// line of its own is appended as a new line, even when its address already
+// has one or the name is an extra name elsewhere. Removing an entry drops
+// its whole line. A last line with no newline gets one before an append.
+//
+// The address to set is always IPv4, so a line of that name with any other
+// kind of address is not the entry: it stays, and its extra names with it.
+func editHostsRaw(raw, ip, hostname string, remove bool) string {
+	var b strings.Builder
+	found := false
+	for _, line := range strings.SplitAfter(raw, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !strings.EqualFold(fields[1], hostname) ||
+			(!remove && !reIPv4.MatchString(fields[0])) {
+			b.WriteString(line)
+			continue
+		}
+		found = true
+		if remove {
+			continue
+		}
+		lead := len(line) - len(strings.TrimLeftFunc(line, unicode.IsSpace))
+		b.WriteString(line[:lead] + ip + line[lead+len(fields[0]):])
+	}
+	if found || remove {
+		return b.String()
+	}
+	nl := "\n"
+	if strings.Contains(raw, "\r\n") {
+		nl = "\r\n"
+	}
+	if raw != "" && !strings.HasSuffix(raw, "\n") {
+		b.WriteString(nl)
+	}
+	b.WriteString(ip + " " + hostname + nl)
+	return b.String()
 }
 
 func readHostsRaw(path string) string {
@@ -341,12 +377,4 @@ func readHostsRaw(path string) string {
 
 func writeHostsRaw(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0644)
-}
-
-func hostEntriesRaw(entries []HostEntry) string {
-	var b strings.Builder
-	for _, e := range entries {
-		fmt.Fprintf(&b, "%s %s\n", e.IP, e.Hostname)
-	}
-	return b.String()
 }

@@ -141,3 +141,64 @@ export function leafKeys(obj, prefix = "") {
       : [`${prefix}${key}`],
   );
 }
+
+/** Los idiomas del panel, leidos de la unica lista que hay (#1576). Las
+ *  pruebas no pueden llevar su propia copia: una lista que se queda corta es
+ *  justo el fallo que la lista unica evita. */
+export async function langCodes() {
+  return (await import("./langs.ts")).LANG_CODES;
+}
+
+/** Los catalogos de todos los idiomas: [codigo, arbol]. Node les quita los
+ *  tipos al importarlos, asi que la prueba lee los mismos objetos que la app. */
+export async function catalogs() {
+  const codes = await langCodes();
+  return Promise.all(codes.map(async (code) => [code, (await import(`./${code}.ts`)).default]));
+}
+
+/** Los ficheros de catalogo que hay en el directorio: todo .ts menos la propia
+ *  lista de idiomas, que no es un catalogo. */
+export function catalogFiles() {
+  return readdirSync(localesDir)
+    .filter((f) => f.endsWith(".ts") && f !== "langs.ts")
+    .map((f) => f.slice(0, -3))
+    .sort();
+}
+
+/** Las familias de plural de un arbol: devices_one y devices_other dan
+ *  { "wifi.devices": Set{one, other} }. */
+export function pluralBases(tree) {
+  const bases = new Map();
+  for (const key of leafKeys(tree)) {
+    const at = key.lastIndexOf("_");
+    if (at === -1) continue;
+    const form = key.slice(at + 1);
+    if (!PLURAL_SUFFIXES.includes(`_${form}`)) continue;
+    const base = key.slice(0, at);
+    if (!bases.has(base)) bases.set(base, new Set());
+    bases.get(base).add(form);
+  }
+  return bases;
+}
+
+/** Las categorias de plural que la gramatica de un idioma necesita, medidas
+ *  sobre 0..200 enteros.
+ *
+ *  Es lo que i18next puede llegar a pedir en este panel: lo que se cuenta aqui
+ *  son clientes, puertos, MAC, reglas y vecinos. "many" en espanol es el millon
+ *  ("un millon de cambios") y no hay pantalla que llegue ahi, asi que exigir esa
+ *  forma serian 41 cadenas sin lector. En ruso, en cambio, las tres formas
+ *  (one/few/many) salen con 1, 2 y 5, asi que se exigen las tres. */
+export function requiredPluralCategories(lang) {
+  const rules = new Intl.PluralRules(lang);
+  const out = new Set();
+  for (let n = 0; n <= 200; n++) out.add(rules.select(n));
+  return out;
+}
+
+/** Los `{{placeholders}}` de una cadena, ordenados y con repeticiones: lo que
+ *  tiene que sobrevivir a una traduccion. */
+export function placeholders(value) {
+  if (typeof value !== "string") return [];
+  return [...value.matchAll(/\{\{([^}]+)\}\}/g)].map((m) => m[1].trim()).sort();
+}

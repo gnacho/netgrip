@@ -76,21 +76,36 @@ var applyGateWait = 20 * time.Second
 // could expire while their click sits in a queue.
 func (s *Server) oneApplyAtATime(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.applyGate == nil { // a Server built without New, as some tests do
-			next(w, r)
+		if !s.takeApplyGate(w, r) {
 			return
 		}
-		select {
-		case s.applyGate <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		case <-time.After(applyGateWait):
-			writeError(w, http.StatusConflict,
-				"another change is being applied, try again in a moment")
-			return
-		}
-		defer func() { <-s.applyGate }()
+		defer s.releaseApplyGate()
 		next(w, r)
+	}
+}
+
+// takeApplyGate waits for the gate and answers the caller when it cannot be
+// had. Only for a handler whose work outlives its answer, which has to hold
+// the gate past its own return; the rest go through oneApplyAtATime.
+func (s *Server) takeApplyGate(w http.ResponseWriter, r *http.Request) bool {
+	if s.applyGate == nil { // a Server built without New, as some tests do
+		return true
+	}
+	select {
+	case s.applyGate <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+		return false
+	case <-time.After(applyGateWait):
+		writeError(w, http.StatusConflict,
+			"another change is being applied, try again in a moment")
+		return false
+	}
+}
+
+func (s *Server) releaseApplyGate() {
+	if s.applyGate != nil {
+		<-s.applyGate
 	}
 }
 
@@ -123,12 +138,17 @@ func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []stri
 // getting there is what confirms it.
 func (s *Server) armConfirmReachable(snapshots map[string]string, reloads []string, timeout time.Duration, reachAt string) (string, time.Time) {
 	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
+	// The marker goes first: a request reaching the new address confirms the
+	// change and removes the marker, so it must not be able to do that before
+	// there is one, or the watchdog would revert a confirmed change (#1597).
+	// If it cannot be written, reachAt is published all the same: the window
+	// still works, it just does not survive a restart.
+	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	s.confirmMu.Lock()
 	if s.confirm != nil && s.confirm.id == id {
 		s.confirm.reachAt = reachAt
 	}
 	s.confirmMu.Unlock()
-	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	if reachAt == "" {
 		return id, expires
 	}
@@ -469,6 +489,11 @@ func revertSnapshots(snapshots map[string]string, reloads []string) error {
 		if err := executor.Run(reloadFor(n)); err != nil {
 			errs = append(errs, fmt.Errorf("reload %s: %w", n, err))
 		}
+	}
+	// An older firewall or wireless config brings its client blocks with it.
+	modules.EnforceSuspension()
+	if _, ok := snapshots["network"]; ok {
+		modules.SyncMACACL() // the ports of the bridge may be others again
 	}
 	return errors.Join(errs...)
 }
