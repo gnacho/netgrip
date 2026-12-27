@@ -130,7 +130,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     icon: Languages,
     title: "The panel speaks ten languages",
     body: "German, French, Italian, European Portuguese, Russian, Chinese, Japanese and Korean, on top of English and Spanish. Every string, not just the menus: the help texts, the wizard and the warnings too. Dates and numbers follow the language you pick, and only that language is downloaded, so ten of them cost the same to load as two did. The switcher is in System and on the login screen.",
-    pr: 1577,
+    pr: 1630,
     Demo: TenLanguagesDemo,
   },
   {
