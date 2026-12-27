@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -430,8 +429,17 @@ func sysfsLEDExists(name string) bool {
 	if !validLEDName(name) {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(ledSysfsDir, name))
-	return err == nil
+	// Looked up in the listing, so the name never becomes part of a path.
+	entries, err := os.ReadDir(ledSysfsDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name() == name {
+			return true
+		}
+	}
+	return false
 }
 
 // AddLED creates a system.led section for a physical LED (a sysfs name) and
