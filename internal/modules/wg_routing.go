@@ -3,6 +3,7 @@ package modules
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -171,6 +172,16 @@ func wgTunnelAddress(allowed []string) string {
 			return a
 		}
 	}
+	// Written by hand or by LuCI without the /32, or with the mask of the
+	// tunnel: it still names the one address the client holds.
+	for _, a := range allowed {
+		if p, ok := wgHostEntry(a); ok && !p.Addr().IsUnspecified() {
+			return netip.PrefixFrom(p.Addr(), 32).String()
+		}
+		if ip, err := netip.ParseAddr(strings.TrimSpace(a)); err == nil && ip.Is6() && !ip.IsUnspecified() {
+			return netip.PrefixFrom(ip, 128).String()
+		}
+	}
 	return ""
 }
 
@@ -231,7 +242,10 @@ func SetWGPeerRouting(pubkey, mode string, networks []string) (*WGProbe, bool, e
 				others.Peers = append(others.Peers, p)
 			}
 		}
-		address = nextWGAddress(&others)
+		var err error
+		if address, err = nextWGAddress(&others); err != nil {
+			return probe, false, err
+		}
 	}
 	ips := []string{address}
 

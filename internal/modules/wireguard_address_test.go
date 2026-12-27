@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -10,7 +11,7 @@ type wgAddressCase struct {
 	name    string
 	address string     // the interface's addresses, the way `uci get` prints the list
 	peers   [][]string // the allowed_ips of each peer
-	want    string
+	want    string     // "" when no address is left
 }
 
 // wgHosts is one peer per address from prefix.from to prefix.to, each with
@@ -31,7 +32,11 @@ func runWGAddressCases(t *testing.T, cases []wgAddressCase) {
 			for i, allowed := range c.peers {
 				probe.Peers = append(probe.Peers, WGPeer{Section: fmt.Sprintf("wgpeer%d", i), AllowedIPs: allowed})
 			}
-			if got := nextWGAddress(probe); got != c.want {
+			got, err := nextWGAddress(probe)
+			if err != nil && c.want != "" || err == nil && c.want == "" {
+				t.Fatalf("nextWGAddress: %q, %v", got, err)
+			}
+			if got != c.want {
 				t.Errorf("nextWGAddress = %q, want %q", got, c.want)
 			}
 		})
@@ -101,20 +106,6 @@ func TestNextWGAddressKeepsItsAnswers(t *testing.T) {
 			peers:   [][]string{{"0.0.0.0/0", "::/0"}},
 			want:    "10.0.0.2/32",
 		},
-		// Not an error: with nothing left it still answers .254, as it always
-		// did. Whether it should refuse instead is a separate question.
-		{
-			name:    "the range is used up",
-			address: "10.66.0.1/24",
-			peers:   wgHosts("10.66.0", 2, 254),
-			want:    "10.66.0.254/32",
-		},
-		{
-			name:    "the range is used up and .254 is the server",
-			address: "10.66.0.254/24",
-			peers:   wgHosts("10.66.0", 2, 253),
-			want:    "10.66.0.254/32",
-		},
 	})
 }
 
@@ -161,6 +152,48 @@ func TestNextWGAddressReadsTheAddressList(t *testing.T) {
 		{name: "IPv6 before the server at .1", address: "fd00:66::1/64 10.66.0.1/24", want: "10.66.0.2/32"},
 		{name: "two networks, neither of them the default", address: "192.168.90.1/24 10.20.0.1/24", want: "192.168.90.2/32"},
 	})
+}
+
+// The range is the network of the tunnel, and one that is used up is an error:
+// it answered .254, which another peer already held (#1672).
+func TestNextWGAddressFollowsTheMask(t *testing.T) {
+	runWGAddressCases(t, []wgAddressCase{
+		{name: "used up", address: "10.66.0.1/24", peers: wgHosts("10.66.0", 2, 254)},
+		{name: "used up with the server at .254", address: "10.66.0.254/24", peers: wgHosts("10.66.0", 2, 253)},
+		{name: "a /25 in the upper half", address: "10.66.0.129/25", want: "10.66.0.130/32"},
+		{name: "a /29 stops before its broadcast", address: "10.66.0.1/29", peers: wgHosts("10.66.0", 2, 6)},
+		{name: "a /30 with the server at .2", address: "10.66.0.2/30", want: "10.66.0.1/32"},
+		{name: "a /31", address: "10.66.0.0/31", want: "10.66.0.1/32"},
+		{name: "a /23 goes on after its first /24", address: "10.66.0.1/23", peers: wgHosts("10.66.0", 2, 254), want: "10.66.1.2/32"},
+		{name: "a /23 starts in the /24 of the server", address: "10.66.1.1/23", want: "10.66.1.2/32"},
+		{name: "a /23 comes back to its first /24", address: "10.66.1.1/23", peers: wgHosts("10.66.1", 2, 254), want: "10.66.0.2/32"},
+	})
+}
+
+// With no address left nothing is written.
+func TestAddWGPeerRefusesWhenTheRangeIsFull(t *testing.T) {
+	config := "network.wg0=interface\nnetwork.wg0.proto='wireguard'\nnetwork.wg0.listen_port='51820'\n" +
+		"network.wg0.addresses='10.66.0.1/30'\n" + wgFakePeer("@wireguard_wg0[0]", "wg0", 'L', "10.66.0.2/32") +
+		wgFakePeer("@wireguard_wg0[1]", "wg0", 'O', "0.0.0.0/0")
+	read := fakeWGRouter(t, config)
+	if _, rolledBack, err := AddWGPeer("phone", wgFakeKey('N'), nil, false); !errors.Is(err, errWGRangeFull) || rolledBack {
+		t.Errorf("AddWGPeer: err=%v rolledBack=%v", err, rolledBack)
+	}
+	if _, rolledBack, err := SetWGPeerRouting(wgFakeKey('O'), wgRouteFull, nil); !errors.Is(err, errWGRangeFull) || rolledBack {
+		t.Errorf("SetWGPeerRouting: err=%v rolledBack=%v", err, rolledBack)
+	}
+	if read() != config {
+		t.Errorf("the config changed:\n%s", read())
+	}
+}
+
+// wg0 must not list the peers of wg01.
+func TestWGPeersOfAnInterfaceWithALongerName(t *testing.T) {
+	fakeWGRouter(t, wgFakeServer+wgFakePeer("@wireguard_wg0[0]", "wg0", 'A', "10.66.0.2/32")+
+		wgFakePeer("@wireguard_wg01[0]", "wg01", 'B', "10.77.0.2/32"))
+	if peers := wgPeers(); len(peers) != 1 || peers[0].PublicKey != wgFakeKey('A') {
+		t.Errorf("peers of wg0: %+v", peers)
+	}
 }
 
 // The same through the real add path: a server at .2, with an IPv6 address
@@ -244,6 +277,8 @@ func TestSetWGPeerRoutingKeepsABareAddress(t *testing.T) {
 		{name: "alone", target: "10.66.0.2", want: "10.66.0.2/32"},
 		{name: "before another bare peer", target: "10.66.0.2", other: "10.66.0.3", want: "10.66.0.2/32"},
 		{name: "after a peer with its /32", target: "10.66.0.3", other: "10.66.0.2/32", want: "10.66.0.3/32"},
+		{name: "bare and not the first free one", target: "10.66.0.7", want: "10.66.0.7/32"},
+		{name: "written with the network mask, further on", target: "10.66.0.7/24", want: "10.66.0.7/32"},
 		{name: "written with the network mask", target: "10.66.0.2/24", want: "10.66.0.2/32"},
 		{name: "after another bare peer", target: "10.66.0.3", other: "10.66.0.2", want: "10.66.0.3/32"},
 	})

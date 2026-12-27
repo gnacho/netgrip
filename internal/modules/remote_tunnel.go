@@ -237,12 +237,18 @@ func writePrivate(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	os.Remove(tmp) // an old one would keep its own mode and owner
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// A name of its own: with a fixed one, two saves at once wrote to the same
+	// file. CreateTemp makes it 0600.
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer os.Remove(tmp.Name()) // nothing to remove once renamed
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // StartRemoteTunnel gives the tunnel the panel's door and brings it up if it

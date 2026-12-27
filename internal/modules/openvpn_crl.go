@@ -23,7 +23,9 @@ const (
 var ovpnCRLFailedAt time.Time
 
 // ovpnCRLNeedsRenewal says whether the CRL is expired, close to it, or not
-// valid yet. Anything that does not parse is left alone.
+// valid yet. One that cannot be read counts too: OpenVPN refuses every client
+// with it, and the new one is built from the index of the CA, which keeps the
+// revocations. Without a readable CA nothing is done.
 //
 // The clock is only trusted inside the validity of the CA. A router without
 // an RTC boots with an old date, and a CRL issued at a date before the CA
@@ -31,18 +33,21 @@ var ovpnCRLFailedAt time.Time
 // as long as the CA always outlives it. A CRL dated in the future is what a
 // clock running ahead leaves behind, and OpenVPN rejects it too.
 func ovpnCRLNeedsRenewal(crlPEM, caPEM []byte, now time.Time) bool {
-	crlBlock, _ := pem.Decode(crlPEM)
 	caBlock, _ := pem.Decode(caPEM)
-	if crlBlock == nil || caBlock == nil {
-		return false
-	}
-	crl, err := x509.ParseRevocationList(crlBlock.Bytes)
-	if err != nil {
+	if caBlock == nil {
 		return false
 	}
 	ca, err := x509.ParseCertificate(caBlock.Bytes)
 	if err != nil || now.Before(ca.NotBefore) || now.After(ca.NotAfter) {
 		return false
+	}
+	crlBlock, _ := pem.Decode(crlPEM)
+	if crlBlock == nil {
+		return true
+	}
+	crl, err := x509.ParseRevocationList(crlBlock.Bytes)
+	if err != nil {
+		return true
 	}
 	return now.Before(crl.ThisUpdate) || crl.NextUpdate.Sub(now) < ovpnCRLMinLeft
 }

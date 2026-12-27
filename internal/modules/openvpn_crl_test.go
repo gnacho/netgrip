@@ -125,9 +125,10 @@ func TestOVPNCRLNeedsRenewal(t *testing.T) {
 		{"clock at the epoch", halfYear, ca.pem, time.Unix(0, 0), false},
 		{"clock after the CA", halfYear, ca.pem, created.Add(3651 * day), false},
 		{"issued by a clock running ahead", fromTheFuture, ca.pem, created.Add(30 * day), true},
-		{"corrupt crl", []byte("-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n"), ca.pem, created, false},
-		{"not a pem", []byte("garbage"), ca.pem, created, false},
-		{"empty crl", nil, ca.pem, created, false},
+		{"corrupt crl", []byte("-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n"), ca.pem, created, true},
+		{"not a pem", []byte("garbage"), ca.pem, created, true},
+		{"not a pem, clock before the CA", []byte("garbage"), ca.pem, created.Add(-900 * day), false},
+		{"empty crl", nil, ca.pem, created, true},
 		{"corrupt ca", halfYear, []byte("garbage"), created, false},
 	} {
 		if got := ovpnCRLNeedsRenewal(tc.crl, tc.ca, tc.now); got != tc.want {
