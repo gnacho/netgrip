@@ -222,6 +222,28 @@ func TestAddedCronTaskDoesNotInheritALeftoverDescription(t *testing.T) {
 	}
 }
 
+// A task is one line. With a line break inside, the rest lands on a line of
+// its own that the panel would not recognise as part of the task.
+func TestAddCronTaskRefusesALineBreak(t *testing.T) {
+	const before = cronSystemLine + "\n"
+	for name, task := range map[string][2]string{
+		"newline in the command":         {"0 4 * * *", "/bin/true\n* * * * * /bin/false"},
+		"carriage return in the command": {"0 4 * * *", "/bin/true\r/bin/false"},
+		"newline in the schedule":        {"0 4 *\n* *", "/bin/true"},
+		"newline after the schedule":     {"0 4 * * *\n", "/bin/true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cronFixture(t, true, before)
+			if _, err := AddCronTask(task[0], task[1], ""); err == nil {
+				t.Errorf("schedule %q command %q was accepted", task[0], task[1])
+			}
+			if got := readCrontab(t); got != before {
+				t.Errorf("the crontab changed: %q", got)
+			}
+		})
+	}
+}
+
 // A PoE schedule rewrites the same crontab. The blank line that keeps the
 // leftover comment apart has to survive it.
 func TestPoEScheduleDoesNotHandALeftoverDescriptionToTheNextTask(t *testing.T) {

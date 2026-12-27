@@ -166,6 +166,11 @@ func AddCronTask(schedule, command, description string) (CronProbe, error) {
 	if command == "" {
 		return ProbeCron(), fmt.Errorf("a command is required")
 	}
+	// A task is one line of the crontab. The rest of a broken one would be a
+	// line of its own, which the panel could not remove with the task.
+	if strings.ContainsAny(schedule+command, "\r\n") {
+		return ProbeCron(), fmt.Errorf("the schedule and the command must be a single line")
+	}
 	if !hasCron() {
 		return ProbeCron(), fmt.Errorf("this router has no cron")
 	}
