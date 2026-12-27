@@ -173,8 +173,8 @@ func saveQuotaState(state map[string]*quotaStateEntry) error {
 
 // leasedIPv4 maps each MAC to its leased address and each address to its MAC.
 // A MAC can hold several leases (another client id): the one that expires last
-// is the one renewed last, and on a tie the saved address stays.
-func leasedIPv4(leases []ubus.Lease, quotas map[string]Quota) (byMAC, byIP map[string]string) {
+// is the one renewed last, and on a tie the address in saved stays.
+func leasedIPv4(leases []ubus.Lease, saved map[string]string) (byMAC, byIP map[string]string) {
 	byMAC, byIP = map[string]string{}, map[string]string{}
 	expires := map[string]int64{}
 	for _, l := range leases {
@@ -187,7 +187,7 @@ func leasedIPv4(leases []ubus.Lease, quotas map[string]Quota) (byMAC, byIP map[s
 		if exp == 0 {
 			exp = math.MaxInt64 // never expires
 		}
-		if exp > expires[mac] || (exp == expires[mac] && l.IP == quotas[mac].IP) {
+		if exp > expires[mac] || (exp == expires[mac] && l.IP == saved[mac]) {
 			byMAC[mac], expires[mac] = l.IP, exp
 		}
 	}
@@ -202,7 +202,11 @@ func placeQuotas(quotas map[string]Quota, state map[string]*quotaStateEntry) map
 	if err != nil {
 		log.Printf("netgrip: quota addresses: %v", err)
 	}
-	byMAC, byIP := leasedIPv4(leases, quotas)
+	saved := make(map[string]string, len(quotas))
+	for mac, q := range quotas {
+		saved[mac] = q.IP
+	}
+	byMAC, byIP := leasedIPv4(leases, saved)
 	placed := make(map[string]Quota, len(quotas))
 	for mac, q := range quotas {
 		if ip := byMAC[mac]; ip != "" {
@@ -614,16 +618,17 @@ var (
 	quotaClock     clockSkip
 )
 
-// StartQuotaScheduler runs the enforcement loop every 60 seconds; the first
+// StartQuotaScheduler runs the enforcement loop of the quotas, and moves the
+// speed limits to the current addresses, every 60 seconds; the first
 // tick runs immediately so state is correct after a reboot.
 func StartQuotaScheduler() {
 	quotaStartOnce.Do(func() {
 		log.Printf("netgrip: quota scheduler started")
 		go func() {
-			quotaTick()
 			for {
-				time.Sleep(60 * time.Second)
 				quotaTick()
+				clientLimitsTick()
+				time.Sleep(60 * time.Second)
 			}
 		}()
 	})

@@ -126,7 +126,7 @@ export function ClientLimitsCard({ index = 0 }: { index?: number }) {
             <li key={l.mac || l.ip} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 first:pt-0">
               {/* The figures go below a name that would end up too narrow (#1761). */}
               <span className="min-w-[9rem] flex-1">
-                <span className="block truncate text-small">{l.name || l.ip}</span>
+                <span className="block truncate text-small">{l.name || l.ip || l.mac}</span>
                 <span className="block truncate font-mono text-caption text-muted">{l.mac || l.ip}</span>
               </span>
               <span className="flex max-w-full flex-wrap items-center gap-2">

@@ -358,6 +358,7 @@ func TestSuspendedPathsApplyNothing(t *testing.T) {
 	}{
 		"parental tick": {run: func() error { parentalTick(); return nil }},
 		"quota tick":    {run: func() error { quotaTick(); return nil }},
+		"limits tick":   {run: func() error { clientLimitsTick(); return nil }},
 		"quota at boot": {run: func() error { ApplyQuotaAtBoot(); return nil }},
 		"limits at boot": {run: func() error {
 			ApplyClientLimitsAtBoot()
