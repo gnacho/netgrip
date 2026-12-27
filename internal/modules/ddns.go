@@ -180,7 +180,9 @@ func ForceDDNSUpdate(section string) (*DDNSProbe, error) {
 	if err := cmd.Start(); err != nil {
 		return ProbeDDNS(), fmt.Errorf("failed to start ddns updater: %w", err)
 	}
-	_ = cmd.Process.Release()
+	// Reap the child in the background so it does not stay a zombie until the
+	// panel restarts. The caller does not wait for it.
+	go func() { _ = cmd.Wait() }()
 	return ProbeDDNS(), nil
 }
 

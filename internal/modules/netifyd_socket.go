@@ -21,6 +21,13 @@ const (
 	defaultMaxDomains      = 200
 	timelineBucketDuration = 5 * time.Minute
 	maxTimelineBuckets     = 288 // 24h at 5-minute buckets
+	// maxTimelineLabels caps the labels kept per bucket. Labels can be host
+	// names nDPI never recognised, so without a cap one bucket grows with
+	// every name the LAN talks to.
+	maxTimelineLabels = 128
+	// timelineOtherLabel collects the bytes of the smallest labels once a
+	// bucket is full. It is kept out of the top list.
+	timelineOtherLabel = "Other"
 )
 
 // NetifydBucket holds aggregated bytes for one application in one time bucket.
@@ -117,6 +124,8 @@ type netifydAppTable struct {
 	maxFlows   int
 	maxBuckets int
 	maxDomains int
+	// maxBucketLabels caps the labels per timeline bucket (see creditLocked).
+	maxBucketLabels int
 }
 
 func newNetifydTable(maxApps, maxFlows int) *netifydAppTable {
@@ -127,15 +136,16 @@ func newNetifydTable(maxApps, maxFlows int) *netifydAppTable {
 		maxFlows = defaultMaxFlows
 	}
 	return &netifydAppTable{
-		apps:       make(map[string]*NetifydApp),
-		cats:       make(map[string]string),
-		flows:      make(map[string]*netifydFlow),
-		buckets:    make(map[int64]map[string]*NetifydBucket),
-		domains:    make(map[string]*NetifydDomain),
-		maxApps:    maxApps,
-		maxFlows:   maxFlows,
-		maxBuckets: maxTimelineBuckets,
-		maxDomains: defaultMaxDomains,
+		apps:            make(map[string]*NetifydApp),
+		cats:            make(map[string]string),
+		flows:           make(map[string]*netifydFlow),
+		buckets:         make(map[int64]map[string]*NetifydBucket),
+		domains:         make(map[string]*NetifydDomain),
+		maxApps:         maxApps,
+		maxFlows:        maxFlows,
+		maxBuckets:      maxTimelineBuckets,
+		maxDomains:      defaultMaxDomains,
+		maxBucketLabels: maxTimelineLabels,
 	}
 }
 
@@ -213,10 +223,50 @@ func (t *netifydAppTable) creditLocked(label string, bucket, local, other, total
 	entry.Local += local
 	entry.Other += other
 	entry.Total += total
+	if !ok {
+		t.capBucketLabelsLocked(b)
+	}
 
 	if len(t.buckets) > t.maxBuckets {
 		t.evictOldestBucket()
 	}
+}
+
+// capBucketLabelsLocked keeps one bucket within maxBucketLabels named labels by
+// folding the smallest one, by total bytes, into timelineOtherLabel. The bytes
+// stay in the bucket, so totals remain exact. Ties go to the lower name so the
+// result does not depend on map order.
+func (t *netifydAppTable) capBucketLabelsLocked(b map[string]*NetifydBucket) {
+	named := len(b)
+	if _, ok := b[timelineOtherLabel]; ok {
+		named--
+	}
+	if named <= t.maxBucketLabels {
+		return
+	}
+	var victim string
+	var victimEntry *NetifydBucket
+	for name, entry := range b {
+		if name == timelineOtherLabel {
+			continue
+		}
+		if victimEntry == nil || entry.Total < victimEntry.Total ||
+			(entry.Total == victimEntry.Total && name < victim) {
+			victim, victimEntry = name, entry
+		}
+	}
+	if victimEntry == nil {
+		return
+	}
+	other, ok := b[timelineOtherLabel]
+	if !ok {
+		other = &NetifydBucket{}
+		b[timelineOtherLabel] = other
+	}
+	other.Local += victimEntry.Local
+	other.Other += victimEntry.Other
+	other.Total += victimEntry.Total
+	delete(b, victim)
 }
 
 // countFlowLocked counts the flow once under label, moving the count if the
@@ -417,6 +467,9 @@ func (t *netifydAppTable) Timeline() NetifydTimelineResponse {
 
 	top := make([]NetifydApp, 0, len(appTotals))
 	for name, entry := range appTotals {
+		if name == timelineOtherLabel {
+			continue
+		}
 		category := ""
 		if app, ok := t.apps[name]; ok {
 			category = app.Category
@@ -454,7 +507,7 @@ func (t *netifydAppTable) Timeline() NetifydTimelineResponse {
 	for _, k := range bucketKeys {
 		apps := make(map[string]NetifydBucket)
 		for name, entry := range t.buckets[k] {
-			if topSet[name] {
+			if topSet[name] || name == timelineOtherLabel {
 				apps[name] = *entry
 			}
 		}

@@ -167,6 +167,47 @@ func TestNetifydTableTimeline(t *testing.T) {
 	}
 }
 
+// A full bucket folds its smallest label into "Other": totals stay exact and
+// "Other" never shows in the top list.
+func TestNetifydTimelineBucketCapMovesSmallestToOther(t *testing.T) {
+	tbl := newNetifydTable(256, 4096)
+	tbl.maxBucketLabels = 2
+	bucket := bucketNow()
+
+	tbl.mu.Lock()
+	tbl.creditLocked("A", bucket, 0, 0, 100, 1)
+	tbl.creditLocked("B", bucket, 0, 0, 50, 1)
+	// Third label: C (10) is the smallest and must fold into Other.
+	tbl.creditLocked("C", bucket, 0, 0, 10, 1)
+	tbl.mu.Unlock()
+
+	tl := tbl.Timeline()
+	if tl.Totals.Total != 160 {
+		t.Fatalf("totals total = %d, want 160", tl.Totals.Total)
+	}
+	for _, a := range tl.Top {
+		if a.Name == timelineOtherLabel {
+			t.Fatalf("Other must not appear in top: %+v", tl.Top)
+		}
+	}
+	if len(tl.Top) != 2 || tl.Top[0].Name != "A" || tl.Top[1].Name != "B" {
+		t.Fatalf("top = %+v, want [A B]", tl.Top)
+	}
+	if len(tl.Buckets) != 1 {
+		t.Fatalf("buckets = %d, want 1", len(tl.Buckets))
+	}
+	apps := tl.Buckets[0].Apps
+	if _, ok := apps["C"]; ok {
+		t.Fatalf("C should have been folded, bucket apps = %+v", apps)
+	}
+	if apps[timelineOtherLabel].Total != 10 {
+		t.Fatalf("Other total = %d, want 10", apps[timelineOtherLabel].Total)
+	}
+	if apps["A"].Total != 100 || apps["B"].Total != 50 {
+		t.Fatalf("A/B = %d/%d, want 100/50", apps["A"].Total, apps["B"].Total)
+	}
+}
+
 func TestNetifydTableTimelineEviction(t *testing.T) {
 	tbl := newNetifydTable(256, 4096)
 	tbl.maxBuckets = 2
