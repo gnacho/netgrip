@@ -262,7 +262,7 @@ func ratePortActive(port string, cfg ratePortConfig) bool {
 		active = strings.Contains(show, "police") && strings.Contains(show, "pref "+strconv.Itoa(prioRateIngress))
 	}
 	if cfg.egress > 0 {
-		active = active || strings.Contains(tcQdiscShow(port), "qdisc tbf")
+		active = active || rootQdiscKind(tcQdiscShow(port)) == "tbf"
 	}
 	return active
 }
@@ -340,9 +340,7 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 	// Salida: tbf como cola raiz. Solo tocamos la raiz si la cola actual
 	// es noqueue o un tbf nuestro: una cola ajena no se pisa.
 	if egressPct == 0 {
-		if strings.Contains(tcQdiscShow(port), "qdisc tbf") {
-			_, _ = tcRun("qdisc", "del", "dev", port, "root")
-		}
+		clearEgressRate(port)
 	} else {
 		if !egressRootReplaceable(port) {
 			return fmt.Errorf("root qdisc on %s is not replaceable (not noqueue/tbf)", port)
@@ -363,6 +361,16 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 		saveRateConfig(port, ingressPct, egressPct)
 	}
 	return nil
+}
+
+// clearEgressRate removes the egress limit, which is our tbf and always the
+// ROOT qdisc. It asks about the root, like the branch that adds the limit: a
+// tbf anywhere in the output used to be enough, and a hierarchy that is not
+// ours (an htb with a tbf leaf) lost its root here.
+func clearEgressRate(port string) {
+	if rootQdiscKind(tcQdiscShow(port)) == "tbf" {
+		_, _ = tcRun("qdisc", "del", "dev", port, "root")
+	}
 }
 
 // rootQdiscKind devuelve la clase de la cola RAIZ a partir de la salida de
