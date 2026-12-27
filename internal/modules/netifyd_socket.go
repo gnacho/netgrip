@@ -23,6 +23,12 @@ const (
 	maxTimelineBuckets     = 288 // 24h at 5-minute buckets
 )
 
+// timelineOtherLabel is the "Other" entry of a timeline bucket: what the
+// bucket folded away once it was full. No flow can be credited to an empty
+// label, so it never collides with an application or a host name. It counts
+// in the totals and stays out of the top list.
+const timelineOtherLabel = ""
+
 // NetifydBucket holds aggregated bytes for one application in one time bucket.
 type NetifydBucket struct {
 	Local int64 `json:"local"`
@@ -213,6 +219,9 @@ func (t *netifydAppTable) creditLocked(label string, bucket, local, other, total
 	entry.Local += local
 	entry.Other += other
 	entry.Total += total
+	if !ok {
+		t.evictSmallestLabel(b)
+	}
 
 	if len(t.buckets) > t.maxBuckets {
 		t.evictOldestBucket()
@@ -404,6 +413,9 @@ func (t *netifydAppTable) Timeline() NetifydTimelineResponse {
 			totals.Local += entry.Local
 			totals.Other += entry.Other
 			totals.Total += entry.Total
+			if name == timelineOtherLabel {
+				continue
+			}
 			agg, ok := appTotals[name]
 			if !ok {
 				agg = &NetifydBucket{}
@@ -493,6 +505,45 @@ func (t *netifydAppTable) evictSmallestApp() {
 	if victim != "" {
 		delete(t.apps, victim)
 	}
+}
+
+// evictSmallestLabel keeps a timeline bucket at maxApps labels: the label is
+// the flow's host name when nDPI cannot name the application, so the LAN
+// decides how many there are (#1599). The smallest entry is folded into the
+// "Other" entry rather than dropped, so the totals stay exact, and it runs
+// after the new label got its bytes, so a large flow that starts late in the
+// bucket displaces a small one instead of being folded itself.
+func (t *netifydAppTable) evictSmallestLabel(b map[string]*NetifydBucket) {
+	labels := len(b)
+	if _, ok := b[timelineOtherLabel]; ok {
+		labels--
+	}
+	if labels <= t.maxApps {
+		return
+	}
+	var victim string
+	var minBytes int64
+	for name, entry := range b {
+		if name == timelineOtherLabel {
+			continue
+		}
+		if victim == "" || entry.Total < minBytes {
+			minBytes = entry.Total
+			victim = name
+		}
+	}
+	if victim == "" {
+		return
+	}
+	rest, ok := b[timelineOtherLabel]
+	if !ok {
+		rest = &NetifydBucket{}
+		b[timelineOtherLabel] = rest
+	}
+	rest.Local += b[victim].Local
+	rest.Other += b[victim].Other
+	rest.Total += b[victim].Total
+	delete(b, victim)
 }
 
 // netifydSocketClient reads netifyd flow events from a UNIX socket and feeds a
