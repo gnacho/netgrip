@@ -178,7 +178,7 @@ func TestDHCPServerOptionsRejectsBadValues(t *testing.T) {
 	for _, cfg := range []DHCPConfig{
 		{Gateway: "router.lan"},
 		{DNS1: "1.1.1.1,8.8.8.8"},
-		{DNS1: "1.1.1.1", DNS2: "2606:4700::1111"},
+		{DNS1: "1.1.1.1", DNS2: "2001:db8::53"},
 		{DNS1: "1.1.1.300"},
 		{DNS1: " 1.1.1.1"},
 	} {

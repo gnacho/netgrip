@@ -27,9 +27,9 @@ func TestOvpnRemoteEndpointPreference(t *testing.T) {
 		explicit, host, wan, lan string
 		want                     string
 	}{
-		{"explicit wins", "vpn.example.com", "ddns.example.org", "79.1.2.3", "192.168.1.1", "vpn.example.com"},
-		{"public host beats wan", "", "ddns.example.org", "79.1.2.3", "192.168.1.1", "ddns.example.org"},
-		{"wan beats lan", "", "", "79.1.2.3", "192.168.1.1", "79.1.2.3"},
+		{"explicit wins", "vpn.example.com", "ddns.example.org", "203.0.113.45", "192.168.1.1", "vpn.example.com"},
+		{"public host beats wan", "", "ddns.example.org", "203.0.113.45", "192.168.1.1", "ddns.example.org"},
+		{"wan beats lan", "", "", "203.0.113.45", "192.168.1.1", "203.0.113.45"},
 		{"lan fallback", "", "", "", "192.168.1.1", "192.168.1.1"},
 		{"all empty", "", "", "", "", ""},
 	}

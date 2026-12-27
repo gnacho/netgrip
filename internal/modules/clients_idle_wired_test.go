@@ -25,7 +25,7 @@ func idleWiredListing(t *testing.T, fdb map[string][]string) map[string]Client {
 		"192.168.1.50     0x1         0x2         aa:00:00:00:00:02     *        br-lan\n" +
 		"192.168.1.84     0x1         0x0         aa:00:00:00:00:04     *        br-lan\n" +
 		"192.168.2.10     0x1         0x2         aa:00:00:00:00:05     *        br-guest\n" +
-		"79.112.84.1      0x1         0x2         aa:00:00:00:00:06     *        wan\n" +
+		"203.0.113.1      0x1         0x2         aa:00:00:00:00:06     *        wan\n" +
 		"192.168.1.100    0x1         0x2         aa:00:00:00:00:07     *        br-lan\n" // idle, static address
 	leaseFile := filepath.Join(dir, "dhcp.leases")
 	arpFile := filepath.Join(dir, "arp")

@@ -115,7 +115,7 @@ const busyboxNslookup = `Server:    127.0.0.1
 Address 1: 127.0.0.1 localhost
 
 Name:      example.com
-Address 1: 93.184.216.34
+Address 1: 192.0.2.34
 `
 
 const bindNslookup = `Server:		127.0.0.53
@@ -123,9 +123,9 @@ Address:	127.0.0.53#53
 
 Non-authoritative answer:
 Name:	example.com
-Address: 93.184.216.34
+Address: 192.0.2.34
 Name:	example.com
-Address: 2606:2800:220:1:248:1893:25c8:1946
+Address: 2001:db8:220:1:20:30:40a8:1034
 `
 
 func TestParseNslookupBusybox(t *testing.T) {
@@ -133,7 +133,7 @@ func TestParseNslookupBusybox(t *testing.T) {
 	if len(answers) != 1 {
 		t.Fatalf("answers = %+v, want 1", answers)
 	}
-	if answers[0].Value != "93.184.216.34" {
+	if answers[0].Value != "192.0.2.34" {
 		t.Fatalf("answer value = %q", answers[0].Value)
 	}
 }
@@ -154,8 +154,8 @@ func TestParseNslookupBind(t *testing.T) {
 const digOutput = `
 ; <<>> DiG 9.18 <<>> +noall +answer example.com
 ;; global options: +cmd
-example.com.		3600	IN	A	93.184.216.34
-example.com.		3600	IN	AAAA	2606:2800:220:1:248:1893:25c8:1946
+example.com.		3600	IN	A	192.0.2.34
+example.com.		3600	IN	AAAA	2001:db8:220:1:20:30:40a8:1034
 `
 
 func TestParseDig(t *testing.T) {
@@ -163,7 +163,7 @@ func TestParseDig(t *testing.T) {
 	if len(answers) != 2 {
 		t.Fatalf("answers = %+v, want 2", answers)
 	}
-	if answers[0].Type != "A" || answers[0].Value != "93.184.216.34" || answers[0].TTL != 3600 {
+	if answers[0].Type != "A" || answers[0].Value != "192.0.2.34" || answers[0].TTL != 3600 {
 		t.Fatalf("answer 0 = %+v", answers[0])
 	}
 }

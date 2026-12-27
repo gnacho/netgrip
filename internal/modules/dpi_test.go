@@ -38,7 +38,7 @@ func TestProbeDPIFromEmptyReaderKeepsProtocolsEmpty(t *testing.T) {
 
 func TestProbeDPIFromCountsEveryFlowOnce(t *testing.T) {
 	table := strings.Join([]string{
-		"ipv4     2 tcp      6 431999 ESTABLISHED src=192.168.1.10 dst=142.250.1.1 sport=50100 dport=443 src=142.250.1.1 dst=192.168.1.10 sport=443 dport=50100 [ASSURED] mark=0 use=1 bytes=1000",
+		"ipv4     2 tcp      6 431999 ESTABLISHED src=192.168.1.10 dst=198.51.100.1 sport=50100 dport=443 src=198.51.100.1 dst=192.168.1.10 sport=443 dport=50100 [ASSURED] mark=0 use=1 bytes=1000",
 		"ipv4     2 udp     17 29 src=192.168.1.10 dst=8.8.8.8 sport=40000 dport=53 src=8.8.8.8 dst=192.168.1.10 sport=53 dport=40000 mark=0 use=1 bytes=200",
 	}, "\n")
 

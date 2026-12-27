@@ -68,7 +68,7 @@ func TestAssessExposure(t *testing.T) {
 		},
 		{
 			name: "public but the internet sees another address: the report does not name a cause",
-			wan:  "203.0.113.45", public: "194.25.0.7",
+			wan:  "203.0.113.45", public: "198.51.100.7",
 			kind: ExposurePublic, mismatch: true, ddnsUselss: true,
 		},
 		{

@@ -10,7 +10,8 @@ import (
 
 // reportFixture is the real `/etc/init.d/banip report` output from the
 // banIP 1.5.x README (trimmed: two feed sets with wrapped element lists,
-// the header counters and the footer).
+// the header counters and the footer; the listed feed addresses are from the
+// documentation ranges).
 const reportFixture = `:::
 ::: banIP Set Statistics
 :::
@@ -30,9 +31,9 @@ const reportFixture = `:::
     allowlist.v4         | 1            | ON: 0                 | ON: 0                 | -                     |
     allowlist.v4MAC      | 1            | -                     | ON: 177               | -                     | 65:34:31:1f:a5:b1
     blocklist.v4         | 2            | ON: 3                 | ON: 0                 | -                     |
-    cinsscore.v4         | 11498        | ON: 444               | -                     | -                     | 3.92.139.143, 5.39.61.11
-                         |              |                       |                       |                       | 8, 8.137.54.171
-    country.v4           | 36432        | ON: 221               | -                     | -                     | 15.236.0.0, 24.56.0.0
+    cinsscore.v4         | 11498        | ON: 444               | -                     | -                     | 192.0.2.210, 203.0.113.1
+                         |              |                       |                       |                       | 8, 198.51.100.7
+    country.v4           | 36432        | ON: 221               | -                     | -                     | 192.0.2.0, 198.51.100.0
     country.v6           | 23665        | ON: 0                 | -                     | -                     |
     doh.v4               | 1727         | -                     | ON: 2233              | tcp, udp: 53, 80, 443 | 8.8.8.8
     doh.v6               | 1217         | -                     | ON: 0                 | tcp, udp: 53, 80, 443 |
@@ -248,7 +249,7 @@ func TestValidBanipEntry(t *testing.T) {
 		}
 	}
 	invalid := []string{
-		"", "hello world", "1.2.3.4/33", "10.0.0.0/8; rm -rf /", "-", "#comment",
+		"", "hello world", "192.0.2.4/33", "10.0.0.0/8; rm -rf /", "-", "#comment",
 		"192.168.1.1 192.168.1.2", "not_a_domain", "a b c",
 	}
 	for _, e := range invalid {

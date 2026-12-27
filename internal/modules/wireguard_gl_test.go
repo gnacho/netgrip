@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Real `uci show network` shape captured on the Flint2 (GL 4.9.1-op25):
+// Shaped like `uci show network` on a GL.iNet router:
 // a GL wgserver interface plus a standard wg0 that must be ignored.
 const wgGLNetworkFixture = `network.lan=interface
 network.lan.device='br-lan'
@@ -22,7 +22,7 @@ network.wg0.listen_port='51820'
 network.wg0.addresses='10.66.0.1/24'
 `
 
-// Real `uci show wireguard_server` shape captured on the same Flint2:
+// Shaped like `uci show wireguard_server` on a GL.iNet router:
 // one servers section plus peers (renamed count, one deprecated peer added
 // to cover the GL soft-delete filter). Private keys sit next to the public
 // ones and must never reach the API.
