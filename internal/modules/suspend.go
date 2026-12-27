@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -680,21 +679,11 @@ func restoreCableBlocks(lifted *liftedBlocks) []RestrictionItem {
 
 // liftNftTable deletes one of our tables. No table, or no nft, is nothing to do.
 func liftNftTable(kind, family, table string) []RestrictionItem {
-	if _, err := exec.LookPath("nft"); err != nil {
+	found, err := dropNftTable(family, table)
+	if !found && err == nil {
 		return nil
 	}
-	target := "nft table " + family + " " + table
-	if out, err := deadlineCombined(deadlineAction, "nft", "list", "table", family, table); err != nil {
-		if strings.Contains(string(out), "No such file or directory") {
-			return nil
-		}
-		return []RestrictionItem{item(kind, target, "", fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out))))}
-	}
-	out, err := deadlineCombined(deadlineAction, "nft", "delete", "table", family, table)
-	if err != nil {
-		err = fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return []RestrictionItem{item(kind, target, "lifted", err)}
+	return []RestrictionItem{item(kind, "nft table "+family+" "+table, "lifted", err)}
 }
 
 func liftParental() []RestrictionItem {
@@ -760,15 +749,24 @@ func restoreQuota() []RestrictionItem {
 }
 
 func liftMACACL() []RestrictionItem {
-	return liftNftTable("mac_acl", "bridge", "netgrip_acl")
+	// The bridge table is the one of the versions before #1687.
+	return append(liftNftTable("mac_acl", "netdev", macACLTable), liftNftTable("mac_acl", "bridge", macACLTable)...)
 }
 
 func restoreMACACL() []RestrictionItem {
+	macACLMu.Lock()
+	defer macACLMu.Unlock()
 	acls := loadMACACLs()
-	if len(acls) == 0 {
+	n := 0
+	for _, e := range acls {
+		if !e.pending() {
+			n++
+		}
+	}
+	if n == 0 {
 		return nil
 	}
-	return []RestrictionItem{item("mac_acl", strconv.Itoa(len(acls))+" ports", "restored", applyMACACLRulesFn(acls))}
+	return []RestrictionItem{item("mac_acl", strconv.Itoa(n)+" ports", "restored", applyMACACLRulesFn(acls))}
 }
 
 // --- tc: per-client limits and per-port rates ---

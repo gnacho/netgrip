@@ -492,6 +492,9 @@ func revertSnapshots(snapshots map[string]string, reloads []string) error {
 	}
 	// An older firewall or wireless config brings its client blocks with it.
 	modules.EnforceSuspension()
+	if _, ok := snapshots["network"]; ok {
+		modules.SyncMACACL() // the ports of the bridge may be others again
+	}
 	return errors.Join(errs...)
 }
 

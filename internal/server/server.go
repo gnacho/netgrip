@@ -5738,11 +5738,26 @@ func (s *Server) handleMACACLSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
+	req.ClientIP = clientIPFromRequest(r)
 	if err := modules.SetMACACL(req); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, macACLStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, map[string]string{"status": "applied"})
+}
+
+// macACLStatus tells a list that cannot be saved from one the panel has to
+// ask about, which it then sends again with accept_lockout.
+func macACLStatus(err error) int {
+	var input *modules.MACACLInputError
+	var lockout *modules.MACACLLockoutError
+	switch {
+	case errors.As(err, &input):
+		return http.StatusBadRequest
+	case errors.As(err, &lockout):
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
 }
 
 // netPulseState is the shared GET/POST response shape. The agent token is

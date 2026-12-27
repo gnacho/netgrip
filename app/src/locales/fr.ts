@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "Listes MAC par port",
-      body: "N'autorise (ou ne bloque) que des appareils précis sur un port. Pour les ports exposés, par exemple dans un garage.",
+      body: "N'autorise (ou ne bloque) que des appareils précis sur un port. Pour les ports exposés, par exemple dans un garage. Sur les routeurs avec switch matériel, le trafic entre deux ports LAN peut ne pas atteindre le processeur, et ce filtre ne le voit pas.",
     },
     mirror: {
       title: "Miroir de ports",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "Listes MAC par port",
     macAclCount: "{{count}} MAC",
     macAclEdit: "Modifier",
+    macAclPending: "Non appliquée",
+    macAclPendingBody: "Cette liste d'autorisation date d'une version où les listes ne fonctionnaient pas : elle ne bloque personne. Une fois confirmée, seuls ses appareils passeront par ce port.",
+    macAclConfirm: "Confirmer et appliquer",
+    macAclLockoutTitle: "Vous risquez de perdre l'accès",
+    macAclLockoutBody: "Cette liste bloque l'appareil que vous utilisez. S'il est relié à {{port}}, il perdra le réseau et ce panneau. Pour annuler, passez par un autre port ou le Wi-Fi, ou lancez netgrip unlock en SSH.",
+    macAclLockoutConfirm: "Bloquer quand même",
   },
   alerts: {
     dismiss: "Masquer cette alerte",

@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "Per-port MAC lists",
-      body: "Only lets (or blocks) specific devices on a port. For exposed ports, e.g. in a garage.",
+      body: "Only lets (or blocks) specific devices on a port. For exposed ports, e.g. in a garage. On routers with a hardware switch, traffic between two LAN ports may not reach the CPU, and this filter does not see it.",
     },
     mirror: {
       title: "Port mirroring",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "Per-port MAC lists",
     macAclCount: "{{count}} MACs",
     macAclEdit: "Edit",
+    macAclPending: "Not applied",
+    macAclPendingBody: "This allow list was saved when the lists did not work yet, so it blocks nobody. Once you confirm it, only its devices will get through this port.",
+    macAclConfirm: "Confirm and apply",
+    macAclLockoutTitle: "You may lose access",
+    macAclLockoutBody: "This list blocks the device you are using. If it is connected to {{port}}, it will lose the network and this panel. To undo it, use another port or Wi-Fi, or run netgrip unlock over SSH.",
+    macAclLockoutConfirm: "Block it anyway",
   },
   alerts: {
     dismiss: "Dismiss this alert",

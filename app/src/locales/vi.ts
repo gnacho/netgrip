@@ -1145,7 +1145,7 @@ export default {
     },
     macacl: {
       title: "Danh sách MAC theo cổng",
-      body: "Chỉ cho phép (hoặc chặn) những thiết bị nhất định trên một cổng. Dành cho cổng dễ tiếp cận, ví dụ ở nhà xe.",
+      body: "Chỉ cho phép (hoặc chặn) những thiết bị nhất định trên một cổng. Dành cho cổng dễ tiếp cận, ví dụ ở nhà xe. Trên router có switch phần cứng, lưu lượng giữa hai cổng LAN có thể không đi qua CPU nên bộ lọc này không thấy.",
     },
     mirror: {
       title: "Sao chép cổng (port mirroring)",
@@ -3076,6 +3076,12 @@ export default {
     macAclTitle: "Danh sách MAC theo cổng",
     macAclCount: "{{count}} MAC",
     macAclEdit: "Sửa",
+    macAclPending: "Chưa áp dụng",
+    macAclPendingBody: "Danh sách cho phép này được lưu khi tính năng chưa hoạt động nên chưa chặn ai. Sau khi xác nhận, chỉ các thiết bị trong danh sách mới đi qua được cổng này.",
+    macAclConfirm: "Xác nhận và áp dụng",
+    macAclLockoutTitle: "Bạn có thể mất quyền truy cập",
+    macAclLockoutBody: "Danh sách này chặn thiết bị bạn đang dùng. Nếu thiết bị nối vào {{port}}, nó sẽ mất mạng và bảng điều khiển này. Để hoàn tác, hãy dùng cổng khác hoặc Wi-Fi, hoặc chạy netgrip unlock qua SSH.",
+    macAclLockoutConfirm: "Vẫn chặn",
   },
   alerts: {
     dismiss: "Bỏ qua cảnh báo này",

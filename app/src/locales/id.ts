@@ -1145,7 +1145,7 @@ export default {
     },
     macacl: {
       title: "Daftar MAC per port",
-      body: "Hanya mengizinkan (atau memblokir) perangkat tertentu di sebuah port. Untuk port yang terbuka, mis. di garasi.",
+      body: "Hanya mengizinkan (atau memblokir) perangkat tertentu di sebuah port. Untuk port yang terbuka, mis. di garasi. Pada router dengan switch perangkat keras, lalu lintas antara dua port LAN mungkin tidak sampai ke CPU sehingga tidak terlihat oleh filter ini.",
     },
     mirror: {
       title: "Pencerminan port",
@@ -3076,6 +3076,12 @@ export default {
     macAclTitle: "Daftar MAC per port",
     macAclCount: "{{count}} MAC",
     macAclEdit: "Ubah",
+    macAclPending: "Belum diterapkan",
+    macAclPendingBody: "Daftar izin ini disimpan saat fitur daftar belum berfungsi, jadi tidak memblokir siapa pun. Setelah dikonfirmasi, hanya perangkat di dalamnya yang bisa lewat port ini.",
+    macAclConfirm: "Konfirmasi dan terapkan",
+    macAclLockoutTitle: "Anda bisa kehilangan akses",
+    macAclLockoutBody: "Daftar ini memblokir perangkat yang sedang Anda pakai. Jika tersambung ke {{port}}, jaringan dan panel ini akan terputus. Untuk membatalkan, pakai port lain atau Wi-Fi, atau jalankan netgrip unlock lewat SSH.",
+    macAclLockoutConfirm: "Tetap blokir",
   },
   alerts: {
     dismiss: "Abaikan peringatan ini",

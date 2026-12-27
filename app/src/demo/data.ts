@@ -988,7 +988,16 @@ export const demoL2Clients: T.L2Probe = {
   ],
 };
 
-export const demoMacAcl: T.MACACLProbe = { applicable: false, ports: [] };
+// lan4 is an allow list saved before the lists were enforced (#1687).
+export const demoMacAcl: T.MACACLProbe = {
+  applicable: true,
+  ports: [
+    { port: "lan1", mode: "off", macs: [], pending: false },
+    { port: "lan2", mode: "deny", macs: ["00:0a:eb:12:34:56"], pending: false },
+    { port: "lan3", mode: "off", macs: [], pending: false },
+    { port: "lan4", mode: "allow", macs: ["00:04:3c:70:80:90", "b8:27:eb:aa:11:22"], pending: true },
+  ],
+};
 
 export const demoSelfUpdate: T.SelfUpdateCheck = {
   current: "0.1.2",

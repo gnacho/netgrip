@@ -1145,7 +1145,7 @@ export default {
     },
     macacl: {
       title: "按端口的 MAC 名单",
-      body: "只允许（或阻止）特定设备接入某个端口。适合暴露在外的端口，比如车库里的。",
+      body: "只允许（或阻止）特定设备接入某个端口。适合暴露在外的端口，比如车库里的。在带硬件交换芯片的路由器上，两个 LAN 端口之间的流量可能不经过 CPU，此过滤器看不到。",
     },
     mirror: {
       title: "端口镜像",
@@ -3076,6 +3076,12 @@ export default {
     macAclTitle: "各端口的 MAC 列表",
     macAclCount: "{{count}} 个 MAC",
     macAclEdit: "编辑",
+    macAclPending: "未应用",
+    macAclPendingBody: "这份允许名单是在名单功能尚未生效时保存的，所以目前不会阻止任何设备。确认后，只有名单中的设备能通过此端口。",
+    macAclConfirm: "确认并应用",
+    macAclLockoutTitle: "您可能会失去访问权限",
+    macAclLockoutBody: "这份名单会阻止您正在使用的设备。如果它连接在 {{port}} 上，将断开网络并无法访问本面板。要撤销，请改用其他端口或 Wi-Fi，或通过 SSH 运行 netgrip unlock。",
+    macAclLockoutConfirm: "仍然阻止",
   },
   alerts: {
     dismiss: "忽略此告警",

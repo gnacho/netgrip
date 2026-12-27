@@ -1145,7 +1145,7 @@ export default {
     },
     macacl: {
       title: "ポートごとの MAC リスト",
-      body: "特定の機器だけをポートで許可 (またはブロック) します。ガレージなど、むき出しのポート向けです。",
+      body: "特定の機器だけをポートで許可 (またはブロック) します。ガレージなど、むき出しのポート向けです。ハードウェアスイッチを備えたルーターでは、2 つの LAN ポート間の通信が CPU を通らないことがあり、このフィルターでは検出できません。",
     },
     mirror: {
       title: "ポートミラーリング",
@@ -3076,6 +3076,12 @@ export default {
     macAclTitle: "ポートごとのMACリスト",
     macAclCount: "{{count}} 件のMAC",
     macAclEdit: "編集",
+    macAclPending: "未適用",
+    macAclPendingBody: "この許可リストは、リスト機能がまだ動作していなかったときに保存されたため、何もブロックしていません。確認すると、このポートを通れるのはリストの機器だけになります。",
+    macAclConfirm: "確認して適用",
+    macAclLockoutTitle: "アクセスできなくなる可能性があります",
+    macAclLockoutBody: "このリストは、今お使いの機器をブロックします。{{port}} に接続している場合、ネットワークとこのパネルが使えなくなります。元に戻すには、別のポートか Wi-Fi を使うか、SSH で netgrip unlock を実行してください。",
+    macAclLockoutConfirm: "それでもブロック",
   },
   alerts: {
     dismiss: "この通知を閉じる",

@@ -1153,7 +1153,7 @@ export default {
     },
     macacl: {
       title: "Liste MAC per porta",
-      body: "Permette (o blocca) solo dispositivi precisi su una porta. Per porte esposte, per esempio in un garage.",
+      body: "Permette (o blocca) solo dispositivi precisi su una porta. Per porte esposte, per esempio in un garage. Nei router con switch hardware, il traffico tra due porte LAN può non arrivare alla CPU e questo filtro non lo vede.",
     },
     mirror: {
       title: "Mirroring delle porte",
@@ -3104,6 +3104,12 @@ export default {
     macAclTitle: "Liste MAC per porta",
     macAclCount: "{{count}} MAC",
     macAclEdit: "Modifica",
+    macAclPending: "Non applicata",
+    macAclPendingBody: "Questa lista di dispositivi consentiti è stata salvata quando le liste non funzionavano ancora, quindi non blocca nessuno. Dopo la conferma, da questa porta passeranno solo i suoi dispositivi.",
+    macAclConfirm: "Conferma e applica",
+    macAclLockoutTitle: "Potresti perdere l'accesso",
+    macAclLockoutBody: "Questa lista blocca il dispositivo che stai usando. Se è collegato a {{port}}, perderà la rete e questo pannello. Per annullare, usa un'altra porta o il Wi-Fi, oppure esegui netgrip unlock via SSH.",
+    macAclLockoutConfirm: "Blocca comunque",
   },
   alerts: {
     dismiss: "Ignora questo avviso",

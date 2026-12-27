@@ -1536,11 +1536,11 @@ const realApi = {
     }),
   macAcl: () =>
     request<import("./types").MACACLProbe>("/api/mac-acl"),
-  setMacAcl: (port: string, mode: string, macs: string[]) =>
+  setMacAcl: (port: string, mode: string, macs: string[], acceptLockout = false) =>
     request<{ status: string }>("/api/mac-acl", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ port, mode, macs }),
+      body: JSON.stringify({ port, mode, macs, accept_lockout: acceptLockout }),
     }),
   netpulse: () =>
     request<import("./types").NetPulseState>("/api/netpulse"),

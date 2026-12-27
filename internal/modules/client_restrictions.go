@@ -17,7 +17,7 @@ import (
 // What restricts one client at a given moment (#1685). The rules live in
 // six cards; this read walks all of them for one MAC and asks each module's
 // own decision function, so the answer cannot drift from what is enforced.
-// The per-port MAC lists are left out: they do not filter anything (#1687).
+// The per-port MAC lists are not covered yet: they filter only since #1687.
 //
 // Three rules shape it:
 //   - it never turns "could not tell" into "nothing": a source that fails to

@@ -1,9 +1,9 @@
 #!/bin/sh
 # netgrip helper - managed
 # /usr/libexec/netgrip-restore-rules
-# Reapplies MAC ACL (nftables), port isolation and learning (bridge port
-# sysfs), static FDB entries (via `netgrip -restore-fdb`), storm control,
-# port mirroring and per-port rate limits (the tc parts) after boot.
+# Reapplies MAC ACL (via `netgrip -restore-mac-acl`), port isolation and
+# learning (bridge port sysfs), static FDB entries (via `netgrip -restore-fdb`),
+# storm control, port mirroring and per-port rate limits (the tc parts) after boot.
 # Called from /etc/init.d/netgrip start_service via a post-start hook.
 
 MAC_ACL_JSON="/etc/netgrip/mac-acl.json"
@@ -17,58 +17,12 @@ CLIENT_LIMITS_CONF="/etc/netgrip/client-limits.json"
 # Written by `netgrip unlock`: client restrictions stay off until `netgrip resume`.
 SUSPENDED="/etc/netgrip/restrictions-suspended"
 
-# --- MAC ACL (nftables bridge) ---
-if [ -f "$MAC_ACL_JSON" ] && [ ! -e "$SUSPENDED" ]; then
-  # Delete stale table if present
-  nft delete table bridge netgrip_acl 2>/dev/null
-
-  # Parse JSON minimally with shell (jq not guaranteed on OpenWrt)
-  # Format: [{"port":"lan1","mode":"allow","macs":["aa:bb:cc:dd:ee:ff"]}, ...]
-  rules='table bridge netgrip_acl {'
-
-  # Extract each object between { and }
-  while IFS= read -r obj; do
-    port=$(echo "$obj" | sed -n 's/.*"port":"\([^"]*\)".*/\1/p')
-    mode=$(echo "$obj" | sed -n 's/.*"mode":"\([^"]*\)".*/\1/p')
-    macs=$(echo "$obj" | sed -n 's/.*"macs":\[\([^]]*\)\].*/\1/p' | tr -d '"')
-
-    [ -z "$port" ] || [ -z "$mode" ] || [ "$mode" = "off" ] || [ -z "$macs" ] && continue
-
-    chain="acl_$(echo "$port" | tr '.' '_')"
-    rules="$rules
-  chain $chain {"
-
-    # POSIX: busybox ash no soporta herestrings (<<< rompia el parseo de
-    # TODO el script, tambien en la seccion storm).
-    mac_list=$(echo "$macs" | tr ',' ' ')
-    for mac in $mac_list; do
-      mac=$(echo "$mac" | tr -d ' ' | tr '[:upper:]' '[:lower:]')
-      [ -z "$mac" ] && continue
-      if [ "$mode" = "allow" ]; then
-        rules="$rules
-    ether saddr $mac accept"
-      else
-        rules="$rules
-    ether saddr $mac drop"
-      fi
-    done
-
-    if [ "$mode" = "allow" ]; then
-      rules="$rules
-    drop"
-    fi
-
-    rules="$rules
-  }"
-  done <<EOF
-$(cat "$MAC_ACL_JSON" | tr -d '\n' | sed 's/},{/}\n{/g')
-EOF
-
-  rules="$rules
-}"
-
-  echo "$rules" | nft -f - 2>/dev/null
-  echo "[netgrip-restore] MAC ACL rules applied"
+# --- Per-port MAC lists (nftables, netdev ingress) ---
+# The binary builds the rules: it knows which lists still wait for the user to
+# confirm them and which ports exist (#1687). The daemon also applies this at
+# start.
+if [ -f "$MAC_ACL_JSON" ] && [ ! -e "$SUSPENDED" ] && [ -x /usr/sbin/netgrip ]; then
+  /usr/sbin/netgrip -restore-mac-acl && echo "[netgrip-restore] MAC ACL rules applied"
 fi
 
 # --- Port isolation (bridge port sysfs, #449) ---
