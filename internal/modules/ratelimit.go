@@ -99,7 +99,7 @@ func probeRateSupport() (ingress, egress bool) {
 	if !tcInstalled() {
 		return false, false
 	}
-	ports := limitablePorts()
+	ports := limitablePortsFn()
 	if len(ports) == 0 {
 		return false, false
 	}
@@ -127,7 +127,11 @@ func probeRateSupport() (ingress, egress bool) {
 	// ninguna, se reporta sin soporte en vez de responder desde otra boca.
 	for i := len(ports) - 1; i >= 0; i-- {
 		port := ports[i]
-		if !egressRootReplaceable(port) {
+		show := tcQdiscShow(port)
+		if ourEgressRoot(show) {
+			return ingress, true // ya hay un limite puesto: el kernel lo acepta
+		}
+		if !factoryRoot(show) {
 			continue
 		}
 		if _, err := tcRun("qdisc", "add", "dev", port, "root",
@@ -139,6 +143,9 @@ func probeRateSupport() (ingress, egress bool) {
 	}
 	return ingress, egress
 }
+
+// limitablePortsFn es la costura de los tests.
+var limitablePortsFn = limitablePorts
 
 // limitablePorts son las bocas del puente que este modulo puede limitar de
 // verdad: las fisicas ethernet. /sys/class/net/<bridge>/brif incluye los
@@ -263,7 +270,7 @@ func ratePortActive(port string, cfg ratePortConfig) bool {
 		active = strings.Contains(show, "police") && strings.Contains(show, "pref "+strconv.Itoa(prioRateIngress))
 	}
 	if cfg.egress > 0 {
-		active = active || rootQdiscKind(tcQdiscShow(port)) == "tbf"
+		active = active || ourEgressRoot(tcQdiscShow(port))
 	}
 	return active
 }
@@ -295,6 +302,13 @@ func SetRateLimit(req RateSetRequest) error {
 		}
 	}
 
+	// Todas o ninguna: una boca con una cola ajena no deja las anteriores ya
+	// cambiadas.
+	for _, port := range targets {
+		if err := egressRootFree(port, req.Egress); err != nil {
+			return err
+		}
+	}
 	for _, port := range targets {
 		if err := setRatePort(port, req.Ingress, req.Egress); err != nil {
 			return err
@@ -349,6 +363,11 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 
 // applyRatePort pone las reglas de una boca sin tocar rate.conf.
 func applyRatePort(port string, ingressPct, egressPct int) error {
+	// Antes de tocar nada: si la salida no se puede limitar, la entrada
+	// tampoco se cambia, que rate.conf no lo recogeria.
+	if err := egressRootFree(port, egressPct); err != nil {
+		return err
+	}
 	// Entrada: police en el gancho ingress (comparte clsact con storm y
 	// el espejo; cada funcion borra solo su prioridad).
 	if ingressPct == 0 {
@@ -364,14 +383,10 @@ func applyRatePort(port string, ingressPct, egressPct int) error {
 		}
 	}
 
-	// Salida: tbf como cola raiz. Solo tocamos la raiz si la cola actual
-	// es noqueue o un tbf nuestro: una cola ajena no se pisa.
+	// Salida: tbf como cola raiz.
 	if egressPct == 0 {
 		clearEgressRate(port)
 	} else {
-		if !egressRootReplaceable(port) {
-			return fmt.Errorf("root qdisc on %s is not replaceable (not noqueue/tbf)", port)
-		}
 		rate := ratePercentToKbps(linkSpeedMbps(port), egressPct)
 		_, _ = tcRun("qdisc", "del", "dev", port, "root")
 		if out, err := tcRun("qdisc", "add", "dev", port, "root",
@@ -383,56 +398,35 @@ func applyRatePort(port string, ingressPct, egressPct int) error {
 	return nil
 }
 
+// egressRootFree refuses an upload limit on a port whose root queue somebody
+// else set.
+func egressRootFree(port string, egressPct int) error {
+	if egressPct == 0 {
+		return nil
+	}
+	if show := tcQdiscShow(port); !egressRootReplaceableFrom(show) {
+		return foreignRootError(port, show)
+	}
+	return nil
+}
+
 // clearEgressRate removes the egress limit, which is our tbf and always the
-// ROOT qdisc. It asks about the root, like the branch that adds the limit: a
-// tbf anywhere in the output used to be enough, and a hierarchy that is not
-// ours (an htb with a tbf leaf) lost its root here.
+// ROOT qdisc. Any other tbf stays, at the root or below it.
 func clearEgressRate(port string) {
-	if rootQdiscKind(tcQdiscShow(port)) == "tbf" {
+	if ourEgressRoot(tcQdiscShow(port)) {
 		_, _ = tcRun("qdisc", "del", "dev", port, "root")
 	}
 }
 
-// rootQdiscKind devuelve la clase de la cola RAIZ a partir de la salida de
-// `tc qdisc show dev <port>`: la linea que lleva el token "root". El resto
-// son colas hijas (un fq_codel por cola en las bocas mq) o el clsact de los
-// filtros, y mirar la salida entera confunde: buscar "qdisc tbf" en todo el
-// texto daba por reemplazable una boca con cola raiz ajena que solo tuviera
-// un tbf colgando debajo.
-func rootQdiscKind(show string) string {
-	for _, line := range strings.Split(show, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 || fields[0] != "qdisc" {
-			continue
-		}
-		for _, f := range fields[2:] {
-			if f == "root" {
-				return fields[1]
-			}
-		}
-	}
-	return ""
-}
-
 // egressRootReplaceableFrom decide sobre la salida de tc ya leida, para
-// poder probarla sin router. Vale la cola de fabrica, que es noqueue en las
-// bocas de cola unica y mq en las multicola (ipq807x y cualquier chasis con
-// varias colas por puerto), y un tbf puesto antes por este modulo. Quitar
+// poder probarla sin router. Vale la cola de fabrica, sea cual sea su clase
+// (noqueue en las bocas de cola unica, mq en las multicola como ipq807x,
+// fq_codel en otras), y el limite puesto antes por este modulo. Quitar
 // nuestro tbf con `tc qdisc del dev <port> root` devuelve exactamente la que
 // habia, mq incluido con su fq_codel por cola: medido en 25.12.7. Una cola
-// ajena (htb, cake de un SQM) no se pisa.
+// ajena (htb, cake de un SQM, un tbf puesto a mano) no se pisa.
 func egressRootReplaceableFrom(show string) bool {
-	switch rootQdiscKind(show) {
-	case "noqueue", "mq", "tbf":
-		return true
-	}
-	return false
-}
-
-// egressRootReplaceable reporta si la cola raiz de la boca se puede
-// reemplazar con seguridad.
-func egressRootReplaceable(port string) bool {
-	return egressRootReplaceableFrom(tcQdiscShow(port))
+	return factoryRoot(show) || ourEgressRoot(show)
 }
 
 // ratePercentToKbps convierte un porcentaje del ancho de enlace a kbit/s

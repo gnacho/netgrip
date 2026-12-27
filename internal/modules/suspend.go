@@ -872,7 +872,9 @@ func restoreClientLimits() []RestrictionItem {
 	var err error
 	if !tcReady() {
 		err = errors.New("tc is not installed")
-	} else if failed := runClientLimitOps(lanBridgeFn(), limits); failed > 0 {
+	} else if ops, planErr := planClientLimits(lanBridgeFn(), limits, limits); planErr != nil {
+		err = planErr
+	} else if failed := runClientLimitOps(ops); failed > 0 {
 		err = fmt.Errorf("%d tc commands failed", failed)
 	}
 	return []RestrictionItem{item("client_limit", strconv.Itoa(len(limits))+" clients", "restored", err)}
@@ -908,7 +910,7 @@ func liftPortRates() []RestrictionItem {
 			found = true
 			err = tcDelete("filter", "del", "dev", port, "ingress", "prio", strconv.Itoa(prioRateIngress))
 		}
-		if cfg.egress > 0 && rootQdiscKind(string(show)) == "tbf" {
+		if cfg.egress > 0 && ourEgressRoot(string(show)) {
 			found = true
 			err = errors.Join(err, tcDelete("qdisc", "del", "dev", port, "root"))
 		}

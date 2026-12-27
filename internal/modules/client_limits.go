@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -136,10 +137,16 @@ func ProbeClientLimits() ClientLimitsProbe {
 		Limits:      []ClientLimit{},
 	}
 	p.OffloadBypasses = hardwareOffloadOn()
-	active := p.TcInstalled && !RestrictionsSuspended()
-	for _, l := range loadClientLimits() {
+	limits := loadClientLimits()
+	show := ""
+	if len(limits) > 0 && p.TcInstalled && !RestrictionsSuspended() {
+		show = tcQdiscShow(p.Bridge)
+	}
+	downOn, upOn := ourClientLimitRoot(show), strings.Contains(show, "qdisc ingress ffff:")
+	for _, l := range limits {
 		p.Limits = append(p.Limits, ClientLimit{
-			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: active,
+			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up,
+			Active: show != "" && (l.Down == 0 || downOn) && (l.Up == 0 || upOn),
 		})
 	}
 	return p
@@ -151,31 +158,88 @@ func hardwareOffloadOn() bool {
 	return defaultBool("firewall.@defaults[0].flow_offloading") && defaultBool("firewall.@defaults[0].flow_offloading_hw")
 }
 
-// clientLimitOps builds the tc commands for the whole set. Pure, so the
-// command shape is testable without a router.
-func clientLimitOps(bridge string, limits []clientLimit) []string {
-	// Down: a fresh htb root and one class per device, rebuilt from scratch on
-	// every apply so a removed device leaves no class behind.
-	ops := []string{
-		"qdisc del dev " + bridge + " root",
-		"qdisc del dev " + bridge + " ingress",
-	}
-	// Nothing to limit: the two deletes are the whole job. The root and its
-	// default class used to follow them anyway, which left a 1000 Mbit shaper
-	// on the bridge once the last limit was removed.
-	limited := false
+// countLimits returns how many devices are capped in each direction.
+func countLimits(limits []clientLimit) (downs, ups int) {
 	for _, l := range limits {
-		if l.IP != "" && (l.Down > 0 || l.Up > 0) {
-			limited = true
+		if l.IP == "" {
+			continue
+		}
+		if l.Down > 0 {
+			downs++
+		}
+		if l.Up > 0 {
+			ups++
 		}
 	}
-	if !limited {
-		return ops
+	return downs, ups
+}
+
+// planClientLimits reads what is on the bridge and returns the tc commands
+// that replace the caps in old with limits. Only what NetGrip put there is
+// removed; a queue or an ingress filter from somebody else (SQM, a script) is
+// an error when the new caps need its place.
+func planClientLimits(bridge string, old, limits []clientLimit) ([]string, error) {
+	downs, ups := countLimits(limits)
+	out, err := tcRun("qdisc", "show", "dev", bridge)
+	show := string(out)
+	if err != nil {
+		if downs+ups == 0 {
+			return nil, nil // no bridge to read: nothing of ours to remove
+		}
+		return nil, fmt.Errorf("read the traffic queues of %s: %w (%s)", bridge, err, strings.TrimSpace(show))
 	}
-	ops = append(ops,
-		"qdisc add dev "+bridge+" root handle 1: htb default 9999",
-		"class add dev "+bridge+" parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
-	)
+	var dels []string
+	if ourClientLimitRoot(show) {
+		dels = append(dels, "qdisc del dev "+bridge+" root")
+	} else if downs > 0 && !factoryRoot(show) {
+		return nil, foreignRootError(bridge, show)
+	}
+	if strings.Contains(show, "qdisc clsact ffff:") && ups > 0 {
+		return nil, foreignIngressError(bridge)
+	}
+	if strings.Contains(show, "qdisc ingress ffff:") {
+		filters, err := tcRun("filter", "show", "dev", bridge, "parent", "ffff:")
+		if err != nil {
+			return nil, fmt.Errorf("read the ingress filters of %s: %w (%s)", bridge, err, strings.TrimSpace(string(filters)))
+		}
+		prefs := tcPrefs(string(filters))
+		_, oldUps := countLimits(old)
+		var ours []string
+		for prio := prioClientUp; prio < prioClientUp+oldUps; prio++ {
+			if prefs[prio] {
+				ours = append(ours, "filter del dev "+bridge+" parent ffff: prio "+strconv.Itoa(prio))
+				delete(prefs, prio)
+			}
+		}
+		switch {
+		case len(prefs) == 0:
+			dels = append(dels, "qdisc del dev "+bridge+" ingress")
+		case ups > 0:
+			return nil, foreignIngressError(bridge)
+		default:
+			dels = append(dels, ours...)
+		}
+	}
+	return append(dels, clientLimitOps(bridge, limits)...), nil
+}
+
+func foreignIngressError(bridge string) error {
+	return fmt.Errorf("%s already has ingress filters that NetGrip did not set: remove them first", bridge)
+}
+
+// clientLimitOps builds the tc commands that add the whole set on a bridge
+// without caps. Pure, so the command shape is testable without a router.
+func clientLimitOps(bridge string, limits []clientLimit) []string {
+	var ops []string
+	downs, ups := countLimits(limits)
+	// Down: an htb root and one class per device. Without a download cap the
+	// root stays as it is, its default class would only be a 1000 Mbit shaper.
+	if downs > 0 {
+		ops = append(ops,
+			"qdisc add dev "+bridge+" root handle 1: htb default 9999",
+			"class add dev "+bridge+" parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
+		)
+	}
 	prio := 10
 	for _, l := range limits {
 		if l.Down > 0 && l.IP != "" {
@@ -191,15 +255,9 @@ func clientLimitOps(bridge string, limits []clientLimit) []string {
 			prio++
 		}
 	}
-	// Up: ingress police on the source IP, one filter per device. Any ingress
+	// Up: ingress police on the source IP, one filter per device. The ingress
 	// qdisc is added once; the filters identify each device.
-	hasUp := false
-	for _, l := range limits {
-		if l.Up > 0 && l.IP != "" {
-			hasUp = true
-		}
-	}
-	if hasUp {
+	if ups > 0 {
 		ops = append(ops, "qdisc add dev "+bridge+" handle ffff: ingress")
 	}
 	prio = prioClientUp
@@ -237,6 +295,14 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 	sort.Slice(clean, func(i, j int) bool { return clean[i].IP < clean[j].IP })
 	release, suspended := beginRestriction()
 	defer release()
+	// Before storing: a cap that cannot be put in place is refused.
+	var ops []string
+	if !suspended {
+		var err error
+		if ops, err = planClientLimits(lanBridgeFn(), loadClientLimits(), clean); err != nil {
+			return ProbeClientLimits(), false, err
+		}
+	}
 	// Stored first: a limit that is applied but lost on reboot would lie.
 	if err := saveClientLimits(clean); err != nil {
 		return ProbeClientLimits(), false, err
@@ -244,18 +310,17 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 	if suspended {
 		return ProbeClientLimits(), false, nil
 	}
-	failed := runClientLimitOps(LANBridge(), clean)
+	failed := runClientLimitOps(ops)
 	return ProbeClientLimits(), failed > 0, nil
 }
 
-// runClientLimitOps applies the set and returns how many commands failed.
-func runClientLimitOps(bridge string, limits []clientLimit) int {
+// runClientLimitOps runs the commands and returns how many failed.
+func runClientLimitOps(ops []string) int {
 	failed := 0
-	for _, op := range clientLimitOps(bridge, limits) {
+	for _, op := range ops {
 		args := strings.Fields(op)
-		// A "qdisc del" on a clean bridge fails with "not found"; that is the
-		// expected first run, not an error. The ingress qdisc may already
-		// exist from a previous apply, so "File exists" is fine too.
+		// Something else may have removed the queue in between, so a failed
+		// "qdisc del" does not count, nor does "File exists".
 		out, err := tcRun(args...)
 		if err == nil {
 			continue
@@ -297,7 +362,9 @@ func ApplyClientLimitsAtBoot() {
 	if len(limits) == 0 || RestrictionsSuspended() || !tcInstalled() || !hasUplink() {
 		return
 	}
-	_, _, _ = ApplyClientLimits(limits)
+	if _, _, err := ApplyClientLimits(limits); err != nil {
+		log.Printf("netgrip: client limits not applied: %v", err)
+	}
 }
 
 // migrateNftQoSLimits moves device limits from the removed nftables file to
