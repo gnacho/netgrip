@@ -83,6 +83,9 @@ func (s *Server) handleFleetRelay(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "the certificate pin is not a SHA-256", "node_pin_invalid")
 		return
 	}
+	if pin == "" {
+		pin = storedPin(node)
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme = "https"
@@ -173,10 +176,20 @@ func normalizePin(v string) (string, bool) {
 	return v, true
 }
 
+// storedPin is the certificate the manager remembers for the node (#1737), for
+// an app that sends none. A node saved with http:// has nothing to compare.
+func storedPin(node modules.FleetNode) string {
+	if strings.HasPrefix(strings.TrimSpace(node.Address), "http://") {
+		return ""
+	}
+	pin, _ := normalizePin(node.CertSHA256)
+	return pin
+}
+
 // relayTransport talks to the node over HTTPS. The node's certificate is
-// self-signed, as everywhere in the fleet; with a pin from the app it must be
-// exactly that one. Without it the relay trusts the LAN: the fingerprint the
-// manager stores (#1737) is for its own credential, not the app's.
+// self-signed, as everywhere in the fleet; with a pin, from the app or stored
+// by the manager, it must be exactly that one. Without any the relay trusts
+// the LAN.
 func relayTransport(pin string) http.RoundTripper {
 	return &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
