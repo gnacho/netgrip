@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -74,13 +77,13 @@ func SendTelegram(cfg TelegramConfig, text string, urgent bool) error {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return redactTelegramErr(err, cfg.BotToken)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return redactTelegramErr(err, cfg.BotToken)
 	}
 	defer resp.Body.Close()
 
@@ -90,10 +93,10 @@ func SendTelegram(cfg TelegramConfig, text string, urgent bool) error {
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return nil
 		}
-		return fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody))
+		return redactTelegramErr(fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody)), cfg.BotToken)
 	}
 	if !apiResp.OK {
-		return fmt.Errorf("telegram %d: %s", apiResp.ErrorCode, apiResp.Description)
+		return redactTelegramErr(fmt.Errorf("telegram %d: %s", apiResp.ErrorCode, apiResp.Description), cfg.BotToken)
 	}
 	return nil
 }
@@ -103,7 +106,7 @@ func ValidateTelegram(botToken, chatID string) (botName string, chatTitle string
 
 	resp, err := client.Get(fmt.Sprintf("https://api.telegram.org/bot%s/getMe", botToken))
 	if err != nil {
-		return "", "", fmt.Errorf("getMe: %w", err)
+		return "", "", fmt.Errorf("getMe: %w", redactTelegramErr(err, botToken))
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -121,7 +124,7 @@ func ValidateTelegram(botToken, chatID string) (botName string, chatTitle string
 		if desc == "" {
 			desc = "invalid token"
 		}
-		return "", "", fmt.Errorf("getMe: %s", desc)
+		return "", "", redactTelegramErr(fmt.Errorf("getMe: %s", desc), botToken)
 	}
 	botName = meResp.Result.Username
 	if botName == "" {
@@ -130,7 +133,7 @@ func ValidateTelegram(botToken, chatID string) (botName string, chatTitle string
 
 	resp2, err := client.Get(fmt.Sprintf("https://api.telegram.org/bot%s/getChat?chat_id=%s", botToken, chatID))
 	if err != nil {
-		return botName, "", fmt.Errorf("getChat: %w", err)
+		return botName, "", fmt.Errorf("getChat: %w", redactTelegramErr(err, botToken))
 	}
 	defer resp2.Body.Close()
 	body2, _ := io.ReadAll(io.LimitReader(resp2.Body, 4096))
@@ -148,13 +151,29 @@ func ValidateTelegram(botToken, chatID string) (botName string, chatTitle string
 		if desc == "" {
 			desc = "invalid chat ID"
 		}
-		return botName, "", fmt.Errorf("getChat: %s", desc)
+		return botName, "", redactTelegramErr(fmt.Errorf("getChat: %s", desc), botToken)
 	}
 	chatTitle = chatResp.Result.Title
 	if chatTitle == "" {
 		chatTitle = chatResp.Result.FirstName
 	}
 	return botName, chatTitle, nil
+}
+
+// redactTelegramErr drops the request URL from err: the Bot API carries the
+// token in the URL path and *url.Error prints the whole URL, so a plain
+// network failure would put the token in the log and in API responses. The
+// cause (timeout, DNS, connection refused) is kept. Any copy of the token
+// left in the text, such as a reply that echoes the path, is masked.
+func redactTelegramErr(err error, token string) error {
+	var ue *url.Error
+	for errors.As(err, &ue) && ue.Err != nil {
+		err = ue.Err
+	}
+	if token != "" && strings.Contains(err.Error(), token) {
+		return errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+	}
+	return err
 }
 
 func htmlEsc(s string) string {
