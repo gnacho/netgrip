@@ -166,18 +166,23 @@ func (s *Server) handleFleetHandover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.SelfPassword != "" {
+		// The same guard as the login, because it is the same password: the
+		// wait, one at a time, and the attempt counted (#1754). It used to
+		// count its failures without taking its turn, so requests sent
+		// together were all checked before any of them was recorded.
 		addr := clientAddr(r)
-		if wait := s.logins.retryAfter(addr); wait > 0 {
-			writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		check := s.logins.check(r.Context(), addr, func() (bool, error) {
+			return s.rpcd.ValidatePassword("root", req.SelfPassword)
+		})
+		if !check.Ran {
+			writeLoginThrottled(w, check.Wait)
 			return
 		}
-		ok, err := s.rpcd.ValidatePassword("root", req.SelfPassword)
-		if err != nil {
+		if check.Err != nil {
 			writeError(w, http.StatusBadGateway, "rpcd unreachable")
 			return
 		}
-		if !ok {
-			s.logins.failed(addr)
+		if !check.OK {
 			writeError(w, http.StatusBadRequest, "self_password is not this router's root password")
 			return
 		}

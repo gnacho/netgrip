@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Crown, KeyRound, Lock, TriangleAlert } from "lucide-react";
-import { api } from "../../api";
+import { api, RateLimitedError } from "../../api";
 import type { FleetClaim, FleetManagerRef, FleetNodeStatus } from "../../types";
 import { AdvancedDisclosure, Button, Card, ConfirmDialog, Field, Modal, Select, useToast } from "../ui";
 
@@ -145,7 +145,13 @@ export function FleetManagerCard({ index = 1, manager, self, canManage, nodes, s
       push({ tone: "ok", text: t("fleet.manager.handedOver", { name: res.manager.name || targetName }) });
       onChanged();
     } catch (e) {
-      push({ tone: "danger", text: t("fleet.manager.handoverError"), detail: errText(e) });
+      // The handover checks this router's root password, so it is throttled
+      // like the login (#1754). "rate limited" is what the error carries and
+      // it is neither a sentence nor translated.
+      const detail = e instanceof RateLimitedError
+        ? t("login.errorThrottled", { seconds: e.retryAfter })
+        : errText(e);
+      push({ tone: "danger", text: t("fleet.manager.handoverError"), detail });
     } finally {
       setBusy(false);
     }

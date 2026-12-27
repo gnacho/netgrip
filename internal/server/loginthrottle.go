@@ -118,6 +118,49 @@ func (t *loginThrottle) enter(ctx context.Context, addr string) (leave func(), o
 	}
 }
 
+// passwordCheck is what check answers. Ran false is the only outcome where
+// the password was not looked at: the address has to wait, and Wait says for
+// how long (zero when the queue of that address is full rather than blocked).
+// With Ran true, Wait is the wait the failure just earned, for the log.
+type passwordCheck struct {
+	Ran  bool
+	OK   bool
+	Wait time.Duration
+	Err  error
+}
+
+// check runs one password check for addr under the whole guard: the wait, one
+// at a time per address, the wait again once in - the attempts ahead may have
+// used the budget up - and the attempt counted either way.
+//
+// It exists because the panel checks the router's root password in three
+// places, and only the login did all of that. The password change form did
+// none of it, and the fleet handover counted its failures without taking its
+// turn, so two of them answered faster than the login does and one of them
+// answered forever (#1754).
+func (t *loginThrottle) check(ctx context.Context, addr string, password func() (bool, error)) passwordCheck {
+	if wait := t.retryAfter(addr); wait > 0 {
+		return passwordCheck{Wait: wait}
+	}
+	leave, ok := t.enter(ctx, addr)
+	if !ok {
+		return passwordCheck{}
+	}
+	defer leave()
+	if wait := t.retryAfter(addr); wait > 0 {
+		return passwordCheck{Wait: wait}
+	}
+	good, err := password()
+	if err != nil {
+		return passwordCheck{Ran: true, Err: err}
+	}
+	if !good {
+		return passwordCheck{Ran: true, Wait: t.failed(addr)}
+	}
+	t.succeeded(addr)
+	return passwordCheck{Ran: true, OK: true}
+}
+
 // failed records a rejected attempt and returns how long the address must
 // now wait before the next one.
 func (t *loginThrottle) failed(addr string) time.Duration {
