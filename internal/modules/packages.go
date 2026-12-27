@@ -97,6 +97,12 @@ func pkgInstalled(name string) bool {
 	return err == nil && strings.HasPrefix(string(out), name+" ")
 }
 
+// PackageInstalled is pkgInstalled for callers outside the package: `netgrip
+// doctor` asks the same question and has to get the same answer (#1593).
+func PackageInstalled(name string) bool {
+	return pkgInstalled(name)
+}
+
 func optionalPkgInstalled(entry OptionalPkg) bool {
 	for _, p := range entry.Packages {
 		if !pkgInstalled(p) {

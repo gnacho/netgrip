@@ -64,8 +64,9 @@ func installedSet() map[string]bool {
 				if name == "" {
 					continue
 				}
-				// "nginx-1.24.0-r1" -> nginx. The version begins at the first
-				// dash followed by a digit, which is where apk puts it.
+				// `apk info` prints bare names, so nothing is normally cut.
+				// pkgBaseName only strips a tail that ends in an -r<N>
+				// release ("nginx-1.24.0-r1" -> nginx).
 				out[pkgBaseName(name)] = true
 			}
 		}
@@ -81,13 +82,20 @@ func installedSet() map[string]bool {
 	return out
 }
 
-// pkgBaseName strips the version from an apk package id.
+// reApkVersioned matches an apk id that carries a version with a release:
+// "<name>-<version>-r<release>". The version starts with a digit and has no
+// dash of its own, so the name is everything before it. Not every version
+// has a release (luci-base-26.359.59429~796b9c6): such an id comes back
+// whole rather than risk cutting a real name that ends in a number.
+var reApkVersioned = regexp.MustCompile(`^(.+)-[0-9][^-]*-r[0-9]+$`)
+
+// pkgBaseName strips the version from an apk package id. An id without one
+// comes back whole: cutting at the first "-<digit>" ate part of real names
+// (libpcre2-16, kmod-nls-iso8859-1, kmod-8021q), with or without a version
+// behind them (#1593).
 func pkgBaseName(id string) string {
-	// The version begins at the first "-<digit>".
-	for i := 0; i < len(id)-1; i++ {
-		if id[i] == '-' && i+1 < len(id) && id[i+1] >= '0' && id[i+1] <= '9' {
-			return id[:i]
-		}
+	if m := reApkVersioned.FindStringSubmatch(id); m != nil {
+		return m[1]
 	}
 	return id
 }

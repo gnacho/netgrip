@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,6 +46,61 @@ func TestDoctorPackageCheckDoesNotPanicWithoutAPackageManager(t *testing.T) {
 	// On a dev machine there is neither apk nor opkg; the check must answer
 	// false, not fail the whole command.
 	_ = packageInstalled("definitely-not-a-package")
+}
+
+// opkg exits 0 from list-installed whether or not anything matched, so the
+// exit status says nothing: on 24.10 every optional package read as installed
+// and the "not installed" section never printed (#1593). The fake below keeps
+// that exit status and filters the way each case says.
+func TestDoctorPackageCheckReadsOpkgOutputNotItsExitStatus(t *testing.T) {
+	cases := []struct {
+		name string
+		// match is the shell pattern the fake compares each installed name
+		// against: opkg uses fnmatch, which is exact for a plain name; the
+		// prefix variant lists every name that starts with the argument.
+		match string
+	}{
+		{"exact match", `$2`},
+		{"prefix listing", `"$2"*`},
+	}
+	want := map[string]bool{
+		"curl":        true,
+		"nlbwmon":     true,
+		"owut":        false,
+		"etherwake":   false,
+		"qrencode":    false,
+		"sqm-scripts": false, // only sqm-scripts-extra is installed
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// PATH holds the fake opkg and nothing else: the opkg branch is
+			// chosen by the absence of apk, and a dev machine may have one.
+			bin := t.TempDir()
+			script := `#!/bin/sh
+[ "$1" = list-installed ] || exit 0
+while read -r name rest; do
+	case "$name" in
+		` + c.match + `) printf '%s %s\n' "$name" "$rest" ;;
+	esac
+done <<'EOF'
+curl - 8.12.1-1
+nlbwmon - 2024.02.21~c7616bcf-1
+sqm-scripts-extra - 1.6.0-1
+EOF
+exit 0
+`
+			if err := os.WriteFile(filepath.Join(bin, "opkg"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+
+			for pkg, installed := range want {
+				if got := packageInstalled(pkg); got != installed {
+					t.Errorf("packageInstalled(%q) = %v, want %v", pkg, got, installed)
+				}
+			}
+		})
+	}
 }
 
 // A missing package has to carry what it enables and the command for the
