@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Languages, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -98,7 +98,41 @@ function PrivacyDemo() {
   );
 }
 
+/** The language list cycling through its ten entries, each written in its own
+ *  language, which is the point: you pick yours without reading English. */
+function TenLanguagesDemo() {
+  const langs = ["English", "Deutsch", "Español", "Français", "Italiano", "Português", "Русский", "中文", "日本語", "한국어"];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between text-caption">
+        <span className="font-medium text-text">Language</span>
+        <span className="font-mono text-faint">10</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {langs.map((name, i) => (
+          <span
+            key={name}
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-caption text-muted"
+            style={{ animation: `whatsnew-langs 6s ${i * 0.45}s infinite` }}
+          >
+            {name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "ten-languages",
+    version: "0.93.0",
+    icon: Languages,
+    title: "The panel speaks ten languages",
+    body: "German, French, Italian, European Portuguese, Russian, Chinese, Japanese and Korean, on top of English and Spanish. Every string, not just the menus: the help texts, the wizard and the warnings too. Dates and numbers follow the language you pick, and only that language is downloaded, so ten of them cost the same to load as two did. The switcher is in System and on the login screen.",
+    pr: 1577,
+    Demo: TenLanguagesDemo,
+  },
   {
     id: "vlan-keeps-lan",
     version: "0.92.4",
