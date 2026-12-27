@@ -68,8 +68,9 @@ Record the host key while you know which device it is:
 
 - Conventional commits (`feat:`, `fix:`, `refactor:`...), one logical change
   per commit, subject in imperative mood, in English.
-- Code, comments and user-facing strings are in English and Spanish alike:
-  every new key in `app/src/locales/en.ts` needs its entry in `es.ts`.
+- Code and comments are in English; user-facing strings live in every
+  language: a new key in `app/src/locales/en.ts` needs its entry in the other
+  nine catalogs, and `npm run test` fails by name until it has them.
 - PRs target `main` and merge as squash.
 - Reproducible before/after beats a long description: if you measured
   something (CPU, latency, a failing check), include the number.
@@ -79,9 +80,36 @@ Record the host key while you know which device it is:
 
 ## Translations
 
-The UI is bilingual English/Spanish through the locale files in
-`app/src/locales/`. Add your language by copying either file and wiring it
-into the language switcher; keep keys identical across locales.
+The panel speaks ten languages: English, German, Spanish, French, Italian,
+Portuguese (European), Russian, Chinese, Japanese and Korean. Each one is a
+module in `app/src/locales/` and only the active one is downloaded, so there
+is no fallback to another language: a key missing from the catalog in use is
+rendered as the raw key, in front of a user.
+
+That is why the key sets are a gate and not a guideline. `npm run test` runs
+`src/locales/parity.test.mjs`, which fails with the exact key and language
+when a catalog drifts from `en.ts`, plus `plurals.test.mjs`, which asks each
+language for the plural forms its own grammar needs: three in Russian, two in
+the European ones, one in Chinese, Japanese and Korean. `Intl.PluralRules`
+decides that, not English.
+
+**Adding a string:** write it in `en.ts` and in the other nine. If you do not
+speak one of them, say so in the PR rather than leaving the key out; a
+machine-translated string that reads badly is fixable, a missing key is a
+visible bug.
+
+**Adding a language:** add it to `app/src/locales/langs.ts` (the one list
+there is: the type, the switchers, the pre-paint script and the bundle budget
+all read it), drop the catalog next to the others as `<code>.ts`, and add its
+static `import()` to the map in `app/src/i18n.ts`. The tests will tell you
+what is missing.
+
+Conventions that are not obvious from the files: `pt` is European
+Portuguese - "ecrã", "ficheiro", "telemóvel" - and formats as `pt-PT`.
+Register follows what each language expects in a device panel: informal in
+German, Italian and Portuguese, `vous` in French, lowercase `вы` in Russian,
+plain polite forms in Chinese, Japanese and Korean. Product names, protocol
+names, UCI paths and anything inside backticks stay in English.
 
 ## License
 

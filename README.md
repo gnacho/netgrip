@@ -110,7 +110,7 @@ usteer.
 </p>
 
 **And more:** advanced traffic analysis by application (netifyd) with a 24 h
-timeline, and an ES/EN interface that switches in one click. That is still not the whole
+timeline, and an interface in ten languages that switches in one click. That is still not the whole
 list: **[the website shows every feature](https://netgrip.cloudless.club)**,
 each one with its screenshots at full size.
 

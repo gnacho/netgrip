@@ -114,7 +114,7 @@ la malla de roaming dibujada como grafo radial vía usteer.
 </p>
 
 **Y más:** análisis de tráfico avanzado por aplicación (netifyd) con
-timeline de 24 h, e interfaz ES/EN que cambia en un clic. Y esto todavía no es
+timeline de 24 h, e interfaz en diez idiomas que cambia en un clic. Y esto todavía no es
 todo: **[en la web están todas las
 funcionalidades](https://netgrip.cloudless.club)**, cada una con sus
 capturas a tamaño real.
