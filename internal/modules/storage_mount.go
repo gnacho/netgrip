@@ -75,15 +75,20 @@ func blockInfoFor(device string) (uuid, fstype string, err error) {
 	return uuid, fstype, nil
 }
 
-// storageIocharsetFS lists the filesystems that take iocharset, by the type
-// `block info` reports (NTFS is "ntfs" there, whichever driver mounts it).
-// ext2/3/4, f2fs and btrfs reject it as an unknown parameter and the mount
-// fails, so a type missing here gets no such option: a filename charset left
-// at its default is better than a disk that never mounts.
+// storageIocharsetFS lists the filesystems mounted with iocharset=utf8, by
+// the type `block info` reports (NTFS is "ntfs" there, whichever driver
+// mounts it). All of them accept the option, and FAT, ISO 9660 and JFS need
+// it: their default charset is not UTF-8 and non-ASCII filenames come out
+// wrong without it. ext2/3/4, f2fs and btrfs reject it as an unknown
+// parameter and the mount fails, so a type missing here gets no such option:
+// a filename charset left at its default is better than a disk that never
+// mounts.
 var storageIocharsetFS = map[string]bool{
-	"vfat":  true,
-	"exfat": true,
-	"ntfs":  true,
+	"vfat":    true,
+	"exfat":   true,
+	"ntfs":    true,
+	"iso9660": true,
+	"jfs":     true,
 }
 
 // storageMountOptions decides the options for one filesystem type: the fstab

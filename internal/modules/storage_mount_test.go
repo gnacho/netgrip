@@ -71,9 +71,10 @@ func TestStorageMountOps(t *testing.T) {
 	}
 }
 
-// iocharset belongs to the FAT family and NTFS: ext2/3/4, f2fs and btrfs
-// reject it as an unknown parameter and the mount fails. The fstab entry and
-// the mount(2) data must agree on that for every type `block info` reports.
+// iocharset goes to the filesystems that accept it and were getting it
+// before (FAT, exFAT, NTFS, ISO 9660, JFS): ext2/3/4, f2fs and btrfs reject
+// it as an unknown parameter and the mount fails. The fstab entry and the
+// mount(2) data must agree on that for every type `block info` reports.
 func TestStorageMountOptionsPerFilesystem(t *testing.T) {
 	cases := []struct {
 		fstype    string
@@ -82,6 +83,8 @@ func TestStorageMountOptionsPerFilesystem(t *testing.T) {
 		{"vfat", true},
 		{"exfat", true},
 		{"ntfs", true},
+		{"iso9660", true},
+		{"jfs", true},
 		{"ext4", false},
 		{"ext3", false},
 		{"ext2", false},
