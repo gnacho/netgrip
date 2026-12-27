@@ -147,6 +147,15 @@ func SetParentalNftPathForTest(path string) func() {
 // enough to call on every scheduler tick: the common case is a string compare
 // and a return.
 func SyncParentalNft(rules []ParentalRule) error {
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		return nil
+	}
+	return syncParentalNft(rules)
+}
+
+func syncParentalNft(rules []ParentalRule) error {
 	content := RenderParentalNft(rules)
 	current, err := os.ReadFile(parentalNftPath)
 	if err == nil && string(current) == content {

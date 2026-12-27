@@ -242,6 +242,11 @@ export default {
     exit: "退出演示",
     realLogin: "登录真实的{{machine}}",
   },
+  restrictions: {
+    suspended: "客户端限制已暂停：家长控制、流量配额、限速、MAC 访问列表和手动屏蔽均未生效。",
+    resume: "恢复限制",
+    failed: "部分限制未能恢复：{{list}}",
+  },
   announcement: {
     link: "了解更多",
   },

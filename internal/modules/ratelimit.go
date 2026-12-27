@@ -19,7 +19,8 @@ import (
 // aceptan el tbf en los dos casos). Persistencia en /etc/netgrip/rate.conf; el hook
 // /usr/libexec/netgrip-restore-rules lo re-aplica en el arranque.
 
-const rateConfPath = "/etc/netgrip/rate.conf"
+// var so tests can point it at a temporary file.
+var rateConfPath = "/etc/netgrip/rate.conf"
 
 // ratePortConfig guarda los porcentajes configurados de una boca
 // (0 = sin limite en ese sentido).
@@ -277,6 +278,15 @@ func SetRateLimit(req RateSetRequest) error {
 		return err
 	}
 
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		for _, port := range targets {
+			saveRateConfig(port, req.Ingress, req.Egress)
+		}
+		return nil
+	}
+
 	// Aplicar con un limite exige tc; el 0 (revertir) solo borra de
 	// rate.conf y hace un best-effort de las reglas, igual que storm.
 	if req.Ingress > 0 || req.Egress > 0 {
@@ -294,8 +304,11 @@ func SetRateLimit(req RateSetRequest) error {
 }
 
 // rateTargets resuelve la lista de bocas destino (misma logica que storm).
+// ratePortsFn es la costura de los tests: sin router no hay puente.
+var ratePortsFn = bridgePorts
+
 func rateTargets(req RateSetRequest) ([]string, error) {
-	portMap := bridgePorts()
+	portMap := ratePortsFn()
 	if req.All {
 		ports := make([]string, 0, len(portMap))
 		for p := range portMap {
@@ -322,6 +335,20 @@ func rateTargets(req RateSetRequest) ([]string, error) {
 }
 
 func setRatePort(port string, ingressPct, egressPct int) error {
+	if err := applyRatePort(port, ingressPct, egressPct); err != nil {
+		return err
+	}
+	if ingressPct == 0 && egressPct == 0 {
+		removeRateConfig(port)
+		maybeDropClsact(port)
+	} else {
+		saveRateConfig(port, ingressPct, egressPct)
+	}
+	return nil
+}
+
+// applyRatePort pone las reglas de una boca sin tocar rate.conf.
+func applyRatePort(port string, ingressPct, egressPct int) error {
 	// Entrada: police en el gancho ingress (comparte clsact con storm y
 	// el espejo; cada funcion borra solo su prioridad).
 	if ingressPct == 0 {
@@ -352,13 +379,6 @@ func setRatePort(port string, ingressPct, egressPct int) error {
 			"burst", "32k", "latency", "100ms"); err != nil {
 			return fmt.Errorf("add egress rate limit on %s: %v (%s)", port, err, strings.TrimSpace(string(out)))
 		}
-	}
-
-	if ingressPct == 0 && egressPct == 0 {
-		removeRateConfig(port)
-		maybeDropClsact(port)
-	} else {
-		saveRateConfig(port, ingressPct, egressPct)
 	}
 	return nil
 }

@@ -242,6 +242,11 @@ export default {
     exit: "데모 종료",
     realLogin: "실제 {{machine}}에 로그인",
   },
+  restrictions: {
+    suspended: "클라이언트 제한이 일시 중단되었습니다. 자녀 보호, 데이터 할당량, 속도 제한, MAC 접근 목록, 수동 차단이 적용되지 않습니다.",
+    resume: "제한 다시 적용",
+    failed: "일부 제한을 복원하지 못했습니다: {{list}}",
+  },
   announcement: {
     link: "자세히 보기",
   },

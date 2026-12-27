@@ -14,9 +14,11 @@ STORM_CONF="/etc/netgrip/storm.conf"
 MIRROR_CONF="/etc/netgrip/mirror.conf"
 RATE_CONF="/etc/netgrip/rate.conf"
 CLIENT_LIMITS_CONF="/etc/netgrip/client-limits.json"
+# Written by `netgrip unlock`: client restrictions stay off until `netgrip resume`.
+SUSPENDED="/etc/netgrip/restrictions-suspended"
 
 # --- MAC ACL (nftables bridge) ---
-if [ -f "$MAC_ACL_JSON" ]; then
+if [ -f "$MAC_ACL_JSON" ] && [ ! -e "$SUSPENDED" ]; then
   # Delete stale table if present
   nft delete table bridge netgrip_acl 2>/dev/null
 
@@ -174,7 +176,7 @@ fi
 # --- Per-port rate limit (tc) ---
 # Format: one port per line, ingress,egress percent of link speed:
 #   lan20=10,25
-if [ -f "$RATE_CONF" ]; then
+if [ -f "$RATE_CONF" ] && [ ! -e "$SUSPENDED" ]; then
   while IFS='=' read -r port vals; do
     [ -z "$port" ] && continue
     ing=${vals%,*}
@@ -214,7 +216,7 @@ fi
 # class + filter on egress (destination IP); up is an ingress police filter
 # (source IP). The daemon also applies this at start; this is the second path,
 # for the boot where the binary comes up before the bridge exists.
-if [ -f "$CLIENT_LIMITS_CONF" ] && [ -x /usr/sbin/netgrip ]; then
+if [ -f "$CLIENT_LIMITS_CONF" ] && [ ! -e "$SUSPENDED" ] && [ -x /usr/sbin/netgrip ]; then
   /usr/sbin/netgrip -restore-client-limits && echo "[netgrip-restore] Per-client limits applied"
 fi
 

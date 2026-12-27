@@ -375,6 +375,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/parental", s.requireAuth(s.handleParentalGet))
 	s.mux.HandleFunc("POST /api/parental", s.requireAuth(s.handleParentalSet))
 	s.mux.HandleFunc("DELETE /api/parental", s.requireAuth(s.handleParentalDelete))
+	s.mux.HandleFunc("GET /api/restrictions", s.requireAuth(s.handleRestrictionsGet))
+	s.mux.HandleFunc("POST /api/restrictions/resume", s.requireAuth(s.handleRestrictionsResume))
 	s.mux.HandleFunc("GET /api/config/snapshots", s.requireAuth(s.handleSnapshotsList))
 	// Per-change history with undo (#1223): what the panel changed, and the
 	// state to put back. Undo goes through the same confirm window.
@@ -3722,6 +3724,19 @@ func (s *Server) handleParentalDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, res)
+}
+
+func (s *Server) handleRestrictionsGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.ProbeRestrictions())
+}
+
+// handleRestrictionsResume undoes `netgrip unlock` (#1684). What could not be
+// put back travels in the items, with the rest already applied.
+func (s *Server) handleRestrictionsResume(w http.ResponseWriter, _ *http.Request) {
+	items := modules.ResumeRestrictions()
+	state := modules.ProbeRestrictions()
+	state.Items = items
+	writeJSON(w, state)
 }
 
 // writeModuleResult is the shared response shape for write modules:

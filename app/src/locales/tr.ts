@@ -243,6 +243,11 @@ export default {
     exit: "Demodan çık",
     realLogin: "Gerçek bir {{machine}} için oturum açın",
   },
+  restrictions: {
+    suspended: "İstemci kısıtlamaları askıya alındı: ebeveyn denetimi, kotalar, hız sınırları, MAC erişim listeleri ve elle yapılan engellemeler uygulanmıyor.",
+    resume: "Kısıtlamaları sürdür",
+    failed: "Bazı kısıtlamalar geri getirilemedi: {{list}}",
+  },
   announcement: {
     link: "Daha fazla bilgi",
   },

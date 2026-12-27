@@ -63,6 +63,8 @@ func SetMACACL(req MACACLSetRequest) error {
 		return fmt.Errorf("mode must be off, allow or deny")
 	}
 
+	release, suspended := beginRestriction()
+	defer release()
 	previous := loadMACACLs()
 	acls := loadMACACLs()
 	acls = removeMACACL(acls, req.Port)
@@ -72,6 +74,9 @@ func SetMACACL(req MACACLSetRequest) error {
 
 	if err := saveMACACLs(acls); err != nil {
 		return err
+	}
+	if suspended {
+		return nil
 	}
 	if err := applyMACACLRulesFn(acls); err != nil {
 		// The file and the rules go back together: a saved ACL whose rules

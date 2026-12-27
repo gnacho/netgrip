@@ -30,6 +30,10 @@ func subcommand(args []string) (code int, handled bool) {
 		return doctorCommand(args[1:]), true
 	case "poe":
 		return poeCommand(args[1:]), true
+	case "unlock":
+		return restrictionsCommand("unlock", args[1:]), true
+	case "resume":
+		return restrictionsCommand("resume", args[1:]), true
 	case "verify-release":
 		return verifyReleaseCommand(args[1:]), true
 	case "version":
@@ -64,12 +68,52 @@ commands:
   token           manage API tokens
   pair            show a pairing link for the mobile app
   poe             turn the PoE power of a port on or off
+  unlock          suspend every client restriction NetGrip applies
+  resume          put back the restrictions unlock suspended
   verify-release  check a downloaded release against its signature
   version         print the version
   help            print this text
 
 netgrip -h lists the flags.
 `)
+}
+
+// Swapped by tests.
+var (
+	suspendRestrictions = modules.SuspendRestrictions
+	resumeRestrictions  = modules.ResumeRestrictions
+)
+
+// restrictionsCommand is unlock and resume (#1684). It works with the panel
+// running or stopped, lists what happened to each restriction, and exits with
+// 1 when any of them failed.
+func restrictionsCommand(name string, args []string) int {
+	if len(args) != 0 {
+		fmt.Fprintf(os.Stderr, "usage: netgrip %s\n", name)
+		return 2
+	}
+	run := suspendRestrictions
+	if name == "resume" {
+		run = resumeRestrictions
+	}
+	items := run()
+	for _, i := range items {
+		line := fmt.Sprintf("%-8s  %-12s  %s", i.Status, i.Kind, i.Target)
+		if i.Detail != "" {
+			line += ": " + i.Detail
+		}
+		fmt.Println(line)
+	}
+	if modules.RestrictionsFailed(items) {
+		fmt.Fprintf(os.Stderr, "netgrip %s: some items failed, run it again to retry them\n", name)
+		return 1
+	}
+	if name == "resume" {
+		fmt.Println("Client restrictions are back in force.")
+	} else {
+		fmt.Println("Client restrictions are suspended, also after a reboot. Run `netgrip resume` to put them back.")
+	}
+	return 0
 }
 
 // poeCommand switches one PoE port. The schedule runs it from cron, so it

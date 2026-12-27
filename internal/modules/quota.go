@@ -438,12 +438,17 @@ func SetQuota(q Quota) (*QuotaProbe, error) {
 	if !hasWan() {
 		return ProbeQuota(), fmt.Errorf("per-client quotas only apply to the gateway router")
 	}
+	release, suspended := beginRestriction()
+	defer release()
 	quotaMu.Lock()
 	defer quotaMu.Unlock()
 	quotas := loadQuotaConfig()
 	quotas[q.MAC] = q
 	if err := saveQuotaConfig(quotas); err != nil {
 		return ProbeQuota(), err
+	}
+	if suspended {
+		return ProbeQuota(), nil
 	}
 	state := loadQuotaState()
 	if err := rebuildQuotaTable(quotas, state); err != nil {
@@ -463,6 +468,8 @@ func RemoveQuota(mac string) (*QuotaProbe, error) {
 	if !hasWan() {
 		return ProbeQuota(), fmt.Errorf("per-client quotas only apply to the gateway router")
 	}
+	release, suspended := beginRestriction()
+	defer release()
 	quotaMu.Lock()
 	defer quotaMu.Unlock()
 	quotas := loadQuotaConfig()
@@ -475,6 +482,12 @@ func RemoveQuota(mac string) (*QuotaProbe, error) {
 	}
 	state := loadQuotaState()
 	delete(state, mac)
+	if suspended {
+		if err := saveQuotaState(state); err != nil {
+			return ProbeQuota(), err
+		}
+		return ProbeQuota(), nil
+	}
 	if err := rebuildQuotaTable(quotas, state); err != nil {
 		log.Printf("netgrip: quota apply: %v", err)
 		return ProbeQuota(), err
@@ -487,6 +500,11 @@ func RemoveQuota(mac string) (*QuotaProbe, error) {
 // baselines untouched so the first fold detects the post-reboot reset and only
 // adds the new traffic.
 func ApplyQuotaAtBoot() {
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		return
+	}
 	quotas := loadQuotaConfig()
 	if len(quotas) == 0 {
 		return
@@ -534,6 +552,11 @@ func quotaTick() {
 		}
 	}()
 	if !hasWan() {
+		return
+	}
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
 		return
 	}
 	quotaMu.Lock()

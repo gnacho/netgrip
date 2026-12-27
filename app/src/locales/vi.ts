@@ -242,6 +242,11 @@ export default {
     exit: "Thoát demo",
     realLogin: "Đăng nhập vào {{machine}} thật",
   },
+  restrictions: {
+    suspended: "Các hạn chế đối với thiết bị đang tạm ngưng: kiểm soát của phụ huynh, hạn mức dữ liệu, giới hạn tốc độ, danh sách truy cập theo MAC và các lệnh chặn thủ công không được áp dụng.",
+    resume: "Khôi phục hạn chế",
+    failed: "Không thể khôi phục một số hạn chế: {{list}}",
+  },
   announcement: {
     link: "Tìm hiểu thêm",
   },

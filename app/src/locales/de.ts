@@ -243,6 +243,11 @@ export default {
     exit: "Demo verlassen",
     realLogin: "An einem echten {{machine}} anmelden",
   },
+  restrictions: {
+    suspended: "Die Einschränkungen für Clients sind ausgesetzt: Kindersicherung, Datenkontingente, Geschwindigkeitslimits, MAC-Zugriffslisten und manuelle Sperren werden nicht angewendet.",
+    resume: "Einschränkungen wieder aktivieren",
+    failed: "Einige Einschränkungen konnten nicht wiederhergestellt werden: {{list}}",
+  },
   announcement: {
     link: "Mehr erfahren",
   },

@@ -490,6 +490,8 @@ func revertSnapshots(snapshots map[string]string, reloads []string) error {
 			errs = append(errs, fmt.Errorf("reload %s: %w", n, err))
 		}
 	}
+	// An older firewall or wireless config brings its client blocks with it.
+	modules.EnforceSuspension()
 	return errors.Join(errs...)
 }
 

@@ -1435,6 +1435,8 @@ export const demoApi: typeof api = {
     fix_release: "25.12.6",
     fix_kernel: "6.12.119",
   }),
+  restrictions: () => get({ suspended: false }),
+  resumeRestrictions: () => get({ suspended: false }),
   clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
   clientLimitsInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
   setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {

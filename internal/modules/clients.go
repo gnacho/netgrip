@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -85,7 +86,7 @@ func ListClients(requesterIP string) []Client {
 		}
 	}
 	reservations := dhcpReservations()
-	denied, availBands := blockedBands()
+	denied, availBands := configuredBlockedBands()
 	// Parental schedule (#304): which MACs are blocked now by a schedule/pause
 	// (distinct from the manual block), and the wifi MACs the scheduler owns in
 	// the shared macfilter deny list (to keep manual pills clean).
@@ -907,8 +908,10 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 	if !reMac.MatchString(mac) {
 		return nil, false, fmt.Errorf("invalid mac")
 	}
+	release, suspended := beginRestriction()
+	defer release()
 	if typ == "cable" {
-		return setCableBlocked(mac, blocked)
+		return setCableBlocked(mac, blocked, suspended)
 	}
 
 	snap, err := executor.Snapshot("wireless")
@@ -925,11 +928,16 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 	if err != nil {
 		return nil, false, err
 	}
+	if blocked && suspended {
+		return nil, false, saveSuspendedWifiBlock(mac, sections)
+	}
 	var ops []executor.Op
+	var added []string
 	for _, section := range sections {
 		base := "wireless." + section
 		if blocked {
-			if uciGet(base+".macfilter") != "deny" {
+			filtering := uciGet(base+".macfilter") == "deny"
+			if !filtering {
 				ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + ".macfilter", "deny"}})
 			}
 			present := false
@@ -941,6 +949,9 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 			if !present {
 				ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{base + ".maclist", mac}})
 			}
+			if !present || !filtering {
+				added = append(added, section)
+			}
 		} else {
 			for _, m := range strings.Fields(strings.ToLower(uciGet(base + ".maclist"))) {
 				if m == mac {
@@ -950,7 +961,17 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 		}
 	}
 	if len(ops) == 0 {
-		return nil, false, nil
+		if blocked {
+			return nil, false, nil
+		}
+		return nil, false, noteWifiBlock(mac, sections, false)
+	}
+	if blocked {
+		// Noted first: a block nobody can prove is ours could not be lifted by
+		// `netgrip unlock`.
+		if err := noteWifiBlock(mac, added, true); err != nil {
+			return nil, false, err
+		}
 	}
 	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"wireless"}})
 	// Use wifi reconf to apply MAC ACL changes without tearing down the
@@ -961,9 +982,15 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 	}
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()
+		if blocked {
+			err = errors.Join(err, noteWifiBlock(mac, added, false))
+		}
 		return nil, true, err
 	}
-	return nil, false, nil
+	if blocked {
+		return nil, false, nil
+	}
+	return nil, false, noteWifiBlock(mac, sections, false)
 }
 
 // wiredForwardSuffix marks the second rule of a wired block. The readers match
@@ -1010,10 +1037,13 @@ func cableBlockSetOps(mac string) []executor.Op {
 	return wiredRejectSetOps("netgrip_block_"+strings.ReplaceAll(mac, ":", ""), "netgrip-block-"+mac, mac)
 }
 
-func setCableBlocked(mac string, blocked bool) (*[]Client, bool, error) {
+func setCableBlocked(mac string, blocked, suspended bool) (*[]Client, bool, error) {
 	invalidateClients()
 	if !serviceEnabledFn("firewall") {
 		return nil, false, fmt.Errorf("blocking wired clients needs the firewall (gateway)")
+	}
+	if blocked && suspended {
+		return nil, false, saveSuspendedCableBlock(mac)
 	}
 	snap, err := executor.Snapshot("firewall")
 	if err != nil {
@@ -1109,7 +1139,7 @@ type BlockedClient struct {
 // does NOT require the device to be associated right now, so the
 // modal can unblock a client that got kicked off the radios.
 func BlockedClients() []BlockedClient {
-	denied, avail := blockedBands()
+	denied, avail := configuredBlockedBands()
 	// Parental wifi blocks share the macfilter deny list; exclude the MACs the
 	// scheduler owns so the manual block list only shows manual blocks (#304).
 	parentalApplied := loadParentalLedger()

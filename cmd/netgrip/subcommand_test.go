@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // captureStdout runs fn with stdout redirected and returns what it printed.
@@ -135,6 +137,42 @@ func TestSubcommandRefusesUnknownWords(t *testing.T) {
 		captureBoth(t, func() { code, handled = subcommand([]string{word}) })
 		if !handled || code != want {
 			t.Errorf("subcommand(%q) = %d, %v, want %d and handled", word, code, handled, want)
+		}
+	}
+}
+
+// unlock and resume list every item and fail when one of them did (#1684).
+func TestSubcommandUnlockAndResume(t *testing.T) {
+	oldSuspend, oldResume := suspendRestrictions, resumeRestrictions
+	t.Cleanup(func() { suspendRestrictions, resumeRestrictions = oldSuspend, oldResume })
+	ran := ""
+	var items []modules.RestrictionItem
+	suspendRestrictions = func() []modules.RestrictionItem { ran += "suspend "; return items }
+	resumeRestrictions = func() []modules.RestrictionItem { ran += "resume "; return items }
+
+	for _, tc := range []struct {
+		args   []string
+		status string
+		want   int
+		ran    string
+	}{
+		{[]string{"unlock"}, "lifted", 0, "suspend "},
+		{[]string{"unlock"}, "kept", 0, "suspend "},
+		{[]string{"unlock"}, "failed", 1, "suspend "},
+		{[]string{"resume"}, "restored", 0, "resume "},
+		{[]string{"resume"}, "failed", 1, "resume "},
+		{[]string{"unlock", "now"}, "lifted", 2, ""},
+	} {
+		ran = ""
+		items = []modules.RestrictionItem{{Kind: "quota", Target: "the table", Status: tc.status, Detail: "why"}}
+		var code int
+		var handled bool
+		out := captureStdout(t, func() { code, handled = subcommand(tc.args) })
+		if !handled || code != tc.want || ran != tc.ran {
+			t.Errorf("%q with a %s item: exit %d, handled %v, ran %q", tc.args, tc.status, code, handled, ran)
+		}
+		if tc.ran != "" && !strings.Contains(out, "the table: why") {
+			t.Errorf("%q did not list the item: %q", tc.args, out)
 		}
 	}
 }

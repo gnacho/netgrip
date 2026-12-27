@@ -242,6 +242,11 @@ export default {
     exit: "デモを終了",
     realLogin: "実際の{{machine}}にログイン",
   },
+  restrictions: {
+    suspended: "クライアントの制限は一時停止中です：ペアレンタルコントロール、通信量の上限、速度制限、MAC アクセスリスト、手動ブロックは適用されていません。",
+    resume: "制限を再開",
+    failed: "一部の制限を元に戻せませんでした：{{list}}",
+  },
   announcement: {
     link: "詳しく見る",
   },

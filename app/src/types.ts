@@ -86,6 +86,7 @@ export type {
   KernelCVEProbe,
   KernelCVEFinding,
   ClientLimitsProbe,
+  RestrictionsState,
   RemoteTunnelProbe,
   LEDEditProbe,
   PkgSearch,

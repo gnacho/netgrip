@@ -947,6 +947,9 @@ const realApi = {
   /** Known kernel CVEs the running kernel is exposed to (#1042). The endpoint
    *  has answered correctly since #1117 and nothing asked it until #1426. */
   kernelCve: () => request<import("./types").KernelCVEProbe>("/api/kernel-cve"),
+  restrictions: () => request<import("./types").RestrictionsState>("/api/restrictions"),
+  resumeRestrictions: () =>
+    request<import("./types").RestrictionsState>("/api/restrictions/resume", { method: "POST" }),
   clientLimits: () => request<import("./types").ClientLimitsProbe>("/api/client-limits"),
   clientLimitsInstall: () =>
     request<{ job: InstallJob }>("/api/client-limits/install", { method: "POST" }),
