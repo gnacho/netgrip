@@ -372,24 +372,16 @@ func applyParentalWifi(mac string, blocked bool) error {
 	return nil
 }
 
-// parentalCableSetOps is the firewall REJECT rule for one parental block.
-// src is every zone so clients on the guest network are blocked too (#1289).
+// parentalCableSetOps are the firewall rules for one parental block.
 func parentalCableSetOps(mac string) []executor.Op {
-	base := "firewall.netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
-	return []executor.Op{
-		executor.Op{Kind: "uci_set", Args: []string{base, "rule"}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".name", "netgrip-parental-" + mac}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".src", "*"}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".src_mac", mac}},
-		executor.Op{Kind: "uci_set", Args: []string{base + ".target", "REJECT"}},
-	}
+	return wiredRejectSetOps("netgrip_parental_"+strings.ReplaceAll(mac, ":", ""), "netgrip-parental-"+mac, mac)
 }
 
-// applyParentalCable adds or removes a parental firewall REJECT rule, mirroring
+// applyParentalCable adds or removes the parental firewall REJECT rules, mirroring
 // setCableBlocked but under the netgrip_parental_ prefix so manual and parental
 // cable blocks never clobber each other.
 func applyParentalCable(mac string, blocked bool) error {
-	if !executor.ServiceEnabled("firewall") {
+	if !serviceEnabledFn("firewall") {
 		return fmt.Errorf("blocking wired clients needs the firewall (gateway)")
 	}
 	snap, err := executor.Snapshot("firewall")
@@ -401,18 +393,17 @@ func applyParentalCable(mac string, blocked bool) error {
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
-	base := "firewall." + section
 	var ops []executor.Op
 	if blocked {
 		ops = append(ops, parentalCableSetOps(mac)...)
-	} else if uciSectionExists(base) {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{base}})
+	} else {
+		ops = append(ops, wiredRejectDeleteOps(section)...)
 	}
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
 		executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}},
 	)
-	if err := executor.Apply(ops, nil); err != nil {
+	if err := execOps(ops, nil); err != nil {
 		rollback()
 		return err
 	}
@@ -444,7 +435,7 @@ func reconcileParental(mac string, desired bool) {
 				}
 			}
 		}
-		if typ != "wifi" && executor.ServiceEnabled("firewall") {
+		if typ != "wifi" && serviceEnabledFn("firewall") {
 			if !cableParentalSet()[mac] {
 				if err := applyParentalCable(mac, true); err != nil {
 					log.Printf("netgrip: parental cable block %s: %v", mac, err)
