@@ -274,6 +274,66 @@ func TestStartSelfUpdateUsesValidCacheWithoutRecheck(t *testing.T) {
 	}
 }
 
+// Starts that arrive together must launch one download, not one each onto the
+// same temporary file. With an empty cache every start goes through the release
+// check, so the API holds its answer until all of them are past the first look
+// at the phase: the overlap is certain, not a matter of timing.
+func TestStartSelfUpdateSimultaneousStartsLaunchOnce(t *testing.T) {
+	resetUpdateState(t)
+	t.Cleanup(func() { resetUpdateState(t) })
+
+	const starts = 8
+	var arrived atomic.Int32
+	allIn := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if arrived.Add(1) == starts {
+			close(allIn)
+		}
+		select {
+		case <-allIn:
+		case <-time.After(5 * time.Second):
+		}
+		_, _ = w.Write([]byte(releaseWithAsset))
+	}))
+	t.Cleanup(srv.Close)
+	origURL, origArch := githubAPIURL, apkPrintArch
+	githubAPIURL = srv.URL
+	apkPrintArch = func() string { return "" }
+	t.Cleanup(func() { githubAPIURL, apkPrintArch = origURL, origArch })
+
+	launched := make(chan struct{}, starts)
+	origRun := runSelfUpdateF
+	runSelfUpdateF = func(selfUpdateTarget, string) { launched <- struct{}{} }
+	t.Cleanup(func() { runSelfUpdateF = origRun })
+
+	errs := make(chan error, starts)
+	for i := 0; i < starts; i++ {
+		go func() { errs <- StartSelfUpdate("0.62.0") }()
+	}
+	accepted := 0
+	for i := 0; i < starts; i++ {
+		err := <-errs
+		if err == nil {
+			accepted++
+		} else if err.Error() != "update already in progress" {
+			t.Errorf("rejected start: err = %v, want update already in progress", err)
+		}
+	}
+	if n := arrived.Load(); n != starts {
+		t.Fatalf("%d of %d starts reached the release check: they did not overlap", n, starts)
+	}
+	// One launch per accepted start; wait for exactly those goroutines.
+	for i := 0; i < accepted; i++ {
+		<-launched
+	}
+	if accepted != 1 {
+		t.Fatalf("%d simultaneous starts launched %d downloads, want 1", starts, accepted)
+	}
+	if got := GetSelfUpdateStatus().Phase; got != "downloading" {
+		t.Fatalf("phase = %q once a start is accepted, want downloading", got)
+	}
+}
+
 // mkELF escribe una cabecera ELF mínima (solo los campos que lee
 // elfArchMatches: mag, EI_DATA y e_machine) con la endianness indicada.
 func mkELF(t *testing.T, machine uint16, eiData byte) string {
