@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -238,6 +239,8 @@ func SetParentalRule(req ParentalRule) (ParentalProbe, error) {
 	if err := validParentalRule(&req); err != nil {
 		return ProbeParental(), err
 	}
+	release, _ := beginRestriction()
+	defer release()
 	rules := loadParentalRules()
 	rules[req.MAC] = req
 	if err := saveParentalRules(rules); err != nil {
@@ -255,6 +258,8 @@ func RemoveParentalRule(mac string) (ParentalProbe, error) {
 	if mac == "" {
 		return ProbeParental(), fmt.Errorf("invalid mac")
 	}
+	release, _ := beginRestriction()
+	defer release()
 	rules := loadParentalRules()
 	delete(rules, mac)
 	if err := saveParentalRules(rules); err != nil {
@@ -440,6 +445,18 @@ var parentalMu sync.Mutex
 // sections (owned by prefix); wifi blocks share the macfilter deny list and are
 // guarded by the applied-ledger so a manual block is never removed.
 func reconcileParental(mac string, desired bool) {
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		return
+	}
+	_ = reconcileParentalNow(mac, desired)
+}
+
+// reconcileParentalNow is reconcileParental without the suspension check, for
+// the resume, which runs it with the marker still in place.
+func reconcileParentalNow(mac string, desired bool) error {
+	var errs []error
 	parentalMu.Lock()
 	defer parentalMu.Unlock()
 	ledger := loadParentalLedger()
@@ -450,6 +467,7 @@ func reconcileParental(mac string, desired bool) {
 			if !blockedEverywhere(denied[mac], avail) {
 				if err := applyParentalWifi(mac, true); err != nil {
 					log.Printf("netgrip: parental wifi block %s: %v", mac, err)
+					errs = append(errs, err)
 				} else {
 					ledger[mac] = true
 					_ = saveParentalLedger(ledger)
@@ -460,14 +478,16 @@ func reconcileParental(mac string, desired bool) {
 			if !cableParentalSet()[mac] {
 				if err := applyParentalCable(mac, true); err != nil {
 					log.Printf("netgrip: parental cable block %s: %v", mac, err)
+					errs = append(errs, err)
 				}
 			}
 		}
-		return
+		return errors.Join(errs...)
 	}
 	if ledger[mac] {
 		if err := applyParentalWifi(mac, false); err != nil {
 			log.Printf("netgrip: parental wifi unblock %s: %v", mac, err)
+			errs = append(errs, err)
 		} else {
 			delete(ledger, mac)
 			_ = saveParentalLedger(ledger)
@@ -476,8 +496,10 @@ func reconcileParental(mac string, desired bool) {
 	if cableParentalSet()[mac] {
 		if err := applyParentalCable(mac, false); err != nil {
 			log.Printf("netgrip: parental cable unblock %s: %v", mac, err)
+			errs = append(errs, err)
 		}
 	}
+	return errors.Join(errs...)
 }
 
 var parentalStartOnce sync.Once

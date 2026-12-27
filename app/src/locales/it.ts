@@ -243,6 +243,11 @@ export default {
     exit: "Esci dalla demo",
     realLogin: "Accedi al tuo {{machine}} reale",
   },
+  restrictions: {
+    suspended: "Le restrizioni dei client sono sospese: controllo parentale, quote, limiti di velocità, liste di accesso MAC e blocchi manuali non vengono applicati.",
+    resume: "Riattiva le restrizioni",
+    failed: "Non è stato possibile ripristinare alcune restrizioni: {{list}}",
+  },
   announcement: {
     link: "Scopri di più",
   },

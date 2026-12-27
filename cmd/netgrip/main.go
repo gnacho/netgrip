@@ -140,6 +140,9 @@ func main() {
 	// that path returns above, so the restore route is unchanged.
 	modules.ApplyClientLimitsAtBoot()
 	modules.ApplyQuotaAtBoot()
+	// After `netgrip unlock` neither of those applies anything, and whatever
+	// an older boot script brought back is lifted here (#1684).
+	modules.EnforceSuspension()
 	modules.CloseVPNOutAtBoot()
 
 	// A client at home can use the same WireGuard profile as outside (#1514).

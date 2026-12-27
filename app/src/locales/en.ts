@@ -243,6 +243,11 @@ export default {
     exit: "Exit demo",
     realLogin: "Sign in to a real {{machine}}",
   },
+  restrictions: {
+    suspended: "Client restrictions are suspended: parental controls, quotas, speed limits, MAC access lists and manual blocks are not being applied.",
+    resume: "Resume restrictions",
+    failed: "Some restrictions could not be put back: {{list}}",
+  },
   announcement: {
     link: "Learn more",
   },

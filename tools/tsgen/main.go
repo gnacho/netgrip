@@ -80,6 +80,7 @@ var registry = []entry{
 	{Value: modules.KernelCVEProbe{}, Endpoint: "GET /api/kernel-cve"},
 	{Value: modules.RemoteTunnelProbe{}, Endpoint: "GET /api/remote-tunnel"},
 	{Value: modules.ClientLimitsProbe{}, Endpoint: "GET /api/client-limits"},
+	{Value: modules.RestrictionsState{}, Endpoint: "GET /api/restrictions"},
 	{Value: modules.LEDEditProbe{}, Endpoint: "GET /api/leds/edit"},
 	{Value: modules.PkgSearch{}, Endpoint: "GET /api/packages/all"},
 	{Value: modules.StorageProbe{}, Endpoint: "GET /api/storage"},

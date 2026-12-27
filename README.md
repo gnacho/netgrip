@@ -437,6 +437,24 @@ password does not revoke tokens. Deleting one is immediate. See
 `netgrip doctor --report` prints one paste-ready line for
 [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 
+### Locked out by a restriction
+
+If a parental rule, a quota, a speed limit, a MAC access list or a client block
+made in NetGrip leaves you without access to the panel, open an SSH session:
+
+```sh
+netgrip unlock   # suspend every client restriction and list what was lifted
+netgrip resume   # put them back as they are configured
+```
+
+`unlock` works with the panel stopped, survives a reboot and keeps the saved
+configuration. While it lasts, the panel shows a notice with a button to
+resume, and a restriction you save is stored but not applied. It leaves alone
+SQM, the firewall, VPN, guest isolation, Wi-Fi schedules and anything NetGrip
+did not create. Wi-Fi blocks made before this command existed carry no record of
+who made them: `unlock` lists them as `kept`, and you unblock those from the
+panel or LuCI.
+
 ## What's next
 
 Done recently: login over the ubus socket, so the panel works on a router

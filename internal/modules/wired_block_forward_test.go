@@ -85,7 +85,19 @@ cur="$dir/$cfg"
 has() { awk -v k="$1" 'index($0, k "=") == 1 { f = 1 } END { exit !f }' "$cur"; }
 case $cmd in
 show|export) cat "$cur" ;;
-get) has "$key" || missing ;;
+get)
+	has "$key" || missing
+	awk -v k="$key" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); gsub(/\047/, "", v); print v }' "$cur" ;;
+add_list)
+	awk -v k="$key" -v v="${2#*=}" 'index($0, k "=") == 1 { print $0 " \047" v "\047"; f = 1; next } { print } END { if (!f) print k "=\047" v "\047" }' "$cur" > "$dir/tmp"
+	mv "$dir/tmp" "$dir/$cfg.staged" ;;
+del_list)
+	awk -v k="$key" -v v="${2#*=}" 'index($0, k "=") == 1 {
+		n = split(substr($0, length(k) + 2), a, " "); out = ""
+		for (i = 1; i <= n; i++) if (a[i] != "\047" v "\047") out = out (out == "" ? "" : " ") a[i]
+		if (out != "") print k "=" out
+		next } { print }' "$cur" > "$dir/tmp"
+	mv "$dir/tmp" "$dir/$cfg.staged" ;;
 set)
 	if [ -n "$fail" ]; then case $2 in *"$fail"*) echo 'uci: I/O error' >&2; exit 1 ;; esac; fi
 	line="$key='${2#*=}'"

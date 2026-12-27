@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,7 +37,11 @@ import (
 // shaping, so a capped TCP flow retransmitted into the ceiling. Devices with a
 // limit in the old file are migrated once on startup (see migrateNftQoSLimits).
 
-const clientLimitsPath = "/etc/netgrip/client-limits.json"
+// var so tests can point it at a temporary file.
+var clientLimitsPath = "/etc/netgrip/client-limits.json"
+
+// prioClientUp is the priority of the first upload policer; the next ones count up.
+const prioClientUp = 20
 
 // oldNftQoSFile is the file the removed nftables limiter wrote. It is read
 // once to migrate its devices to tc and then removed.
@@ -120,7 +125,7 @@ func loadClientLimits() []clientLimit {
 }
 
 func saveClientLimits(limits []clientLimit) error {
-	if err := os.MkdirAll("/etc/netgrip", 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(clientLimitsPath), 0o755); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(limits, "", "  ")
@@ -139,9 +144,10 @@ func ProbeClientLimits() ClientLimitsProbe {
 		Limits:      []ClientLimit{},
 	}
 	p.OffloadBypasses = hardwareOffloadOn()
+	active := p.TcInstalled && !RestrictionsSuspended()
 	for _, l := range loadClientLimits() {
 		p.Limits = append(p.Limits, ClientLimit{
-			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: p.TcInstalled,
+			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: active,
 		})
 	}
 	return p
@@ -204,7 +210,7 @@ func clientLimitOps(bridge string, limits []clientLimit) []string {
 	if hasUp {
 		ops = append(ops, "qdisc add dev "+bridge+" handle ffff: ingress")
 	}
-	prio = 20
+	prio = prioClientUp
 	for _, l := range limits {
 		if l.Up > 0 && l.IP != "" {
 			rate := strconv.Itoa(l.Up) + "mbit"
@@ -237,13 +243,23 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 		clean = append(clean, n)
 	}
 	sort.Slice(clean, func(i, j int) bool { return clean[i].IP < clean[j].IP })
+	release, suspended := beginRestriction()
+	defer release()
 	// Stored first: a limit that is applied but lost on reboot would lie.
 	if err := saveClientLimits(clean); err != nil {
 		return ProbeClientLimits(), false, err
 	}
-	bridge := LANBridge()
+	if suspended {
+		return ProbeClientLimits(), false, nil
+	}
+	failed := runClientLimitOps(LANBridge(), clean)
+	return ProbeClientLimits(), failed > 0, nil
+}
+
+// runClientLimitOps applies the set and returns how many commands failed.
+func runClientLimitOps(bridge string, limits []clientLimit) int {
 	failed := 0
-	for _, op := range clientLimitOps(bridge, clean) {
+	for _, op := range clientLimitOps(bridge, limits) {
 		args := strings.Fields(op)
 		// A "qdisc del" on a clean bridge fails with "not found"; that is the
 		// expected first run, not an error. The ingress qdisc may already
@@ -257,7 +273,7 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 		}
 		failed++
 	}
-	return ProbeClientLimits(), failed > 0, nil
+	return failed
 }
 
 // ClientLimitsEntry is the request row the handler decodes.
@@ -286,7 +302,7 @@ func ApplyClientLimitsAtBoot() {
 	// veria todavia.
 	migrateNftQoSLimits()
 	limits := loadClientLimits()
-	if len(limits) == 0 || !tcInstalled() || !hasUplink() {
+	if len(limits) == 0 || RestrictionsSuspended() || !tcInstalled() || !hasUplink() {
 		return
 	}
 	_, _, _ = ApplyClientLimits(limits)

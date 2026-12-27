@@ -27,6 +27,7 @@
 //   KernelCVEProbe           GET /api/kernel-cve
 //   RemoteTunnelProbe        GET /api/remote-tunnel
 //   ClientLimitsProbe        GET /api/client-limits
+//   RestrictionsState        GET /api/restrictions
 //   LEDEditProbe             GET /api/leds/edit
 //   PkgSearch                GET /api/packages/all
 //   StorageProbe             GET /api/storage
@@ -728,6 +729,19 @@ export interface RepeaterUplink {
   linked: boolean;
   failed: boolean;
   random_mac: boolean;
+}
+
+export interface RestrictionItem {
+  kind: "parental" | "quota" | "client_limit" | "port_rate" | "mac_acl" | "client_block" | "state";
+  target: string;
+  status: "lifted" | "restored" | "kept" | "failed";
+  detail?: string;
+}
+
+/** GET /api/restrictions */
+export interface RestrictionsState {
+  suspended: boolean;
+  items?: RestrictionItem[];
 }
 
 export interface SerialModem {

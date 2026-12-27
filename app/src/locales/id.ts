@@ -242,6 +242,11 @@ export default {
     exit: "Keluar dari demo",
     realLogin: "Masuk ke {{machine}} sungguhan",
   },
+  restrictions: {
+    suspended: "Pembatasan klien sedang ditangguhkan: kontrol orang tua, kuota, batas kecepatan, daftar akses MAC, dan pemblokiran manual tidak diterapkan.",
+    resume: "Lanjutkan pembatasan",
+    failed: "Beberapa pembatasan tidak dapat dipulihkan: {{list}}",
+  },
   announcement: {
     link: "Pelajari selengkapnya",
   },

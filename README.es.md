@@ -450,6 +450,25 @@ uno es inmediato. Detalle en [ADR-007](docs/ADR/007-device-tokens.md).
 `netgrip doctor --report` imprime una línea lista para pegar en
 [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 
+### Si una restricción te deja fuera
+
+Si una regla parental, una cuota, un límite de velocidad, una lista de acceso
+por MAC o un bloqueo de cliente hecho en NetGrip te deja sin acceso al panel,
+entra por SSH:
+
+```sh
+netgrip unlock   # suspende todas las restricciones de clientes y lista lo que ha quitado
+netgrip resume   # las repone tal como están configuradas
+```
+
+`unlock` funciona con el panel parado, aguanta un reinicio y conserva la
+configuración guardada. Mientras dura, el panel muestra un aviso con un botón
+para reanudar, y una restricción que guardes se queda guardada sin aplicarse.
+No toca el SQM, el firewall, la VPN, el aislamiento de invitados, los horarios
+del wifi ni nada que no haya creado NetGrip. Los bloqueos wifi anteriores a este
+comando no tienen registro de quién los hizo: `unlock` los lista como `kept` y
+se quitan desde el panel o LuCI.
+
 ## Qué viene
 
 Reciente: login por el socket de ubus, así que el panel funciona en un router
