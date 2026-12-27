@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,6 +71,41 @@ func TestRestoreRevertsBeforeImport(t *testing.T) {
 	got := strings.Join(calls(), "|")
 	if want := "revert network|import network|commit network"; got != want {
 		t.Fatalf("uci calls = %q, want %q", got, want)
+	}
+}
+
+// A Restore that could not drop the staged changes still imports and commits.
+// Its error has to say so in a way a caller can test, or a config that is
+// back gets reported as one that is not.
+func TestRestoreMarksStagedNotDropped(t *testing.T) {
+	calls := fakeUCILog(t, `case "$1" in revert) echo "uci: Entry not found" >&2; exit 1;; esac
+cat >/dev/null; exit 0
+`)
+	err := Restore("sqm", "config queue 'eth1'\n")
+	if got, want := strings.Join(calls(), "|"), "revert sqm|import sqm|commit sqm"; got != want {
+		t.Fatalf("uci calls = %q, want %q", got, want)
+	}
+	if !errors.Is(err, ErrStagedNotDropped) {
+		t.Fatalf("the config was restored: the error must wrap ErrStagedNotDropped, got %v", err)
+	}
+	if want := "restore sqm applied, but staged changes could not be dropped first: "; !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("error = %q, want it to start with %q", err, want)
+	}
+}
+
+// The mark is only for a restore that went through.
+func TestRestoreFailureIsNotMarkedAsRestored(t *testing.T) {
+	for _, failing := range []string{"import", "commit"} {
+		fakeUCILog(t, `case "$1" in revert|`+failing+`) echo "uci: I/O error" >&2; exit 1;; esac
+cat >/dev/null; exit 0
+`)
+		err := Restore("sqm", "config queue 'eth1'\n")
+		if err == nil {
+			t.Fatalf("a failing %s must be reported", failing)
+		}
+		if errors.Is(err, ErrStagedNotDropped) {
+			t.Fatalf("%s failed, so the config is not restored, got %v", failing, err)
+		}
 	}
 }
 

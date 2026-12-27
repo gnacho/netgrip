@@ -533,6 +533,11 @@ func Snapshot(config string) (string, error) {
 	return string(out), nil
 }
 
+// ErrStagedNotDropped marks a Restore that did put the config back but could
+// not drop its staged changes first, so a caller that reports each config can
+// tell it from a config that was not restored.
+var ErrStagedNotDropped = errors.New("staged changes could not be dropped first")
+
 // Restore imports a previously exported UCI config and commits it.
 // Note: `uci import <config>` reads from stdin and REPLACES the package
 // (merge only happens with the -m flag). The -f global option means
@@ -544,7 +549,8 @@ func Snapshot(config string) (string, error) {
 // is still staged for this config on top of the restored file. A rollback
 // after a batch that failed halfway would then re-apply the half that ran.
 // A revert failure is reported but does not stop the restore: putting the
-// committed file back is still the better outcome.
+// committed file back is still the better outcome. That error wraps
+// ErrStagedNotDropped, the only one Restore returns after restoring.
 func Restore(config, content string) error {
 	if !reUCIConfig.MatchString(config) {
 		return fmt.Errorf("invalid config name: %q", config)
@@ -557,7 +563,7 @@ func Restore(config, content string) error {
 		return err
 	}
 	if revertErr != nil {
-		return fmt.Errorf("restore %s applied, but staged changes could not be dropped first: %w", config, revertErr)
+		return fmt.Errorf("restore %s applied, but %w: %w", config, ErrStagedNotDropped, revertErr)
 	}
 	return nil
 }

@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -169,6 +171,15 @@ func DiffSnapshots(from, to string) ([]ConfigDiff, error) {
 	return diffs, nil
 }
 
+// RollbackSnapshot restores every config the snapshot holds and reloads the
+// services they feed.
+//
+// It never stops at the first failure: giving up after network and before
+// firewall leaves a mix no one asked for. Every config is attempted, the
+// reloads run when anything was restored, and whatever failed is returned by
+// name. A config the snapshot does not hold is skipped, not failed. The cause
+// of each failure goes to the log and stays out of the error, which the API
+// shows as it is: it can carry a path or the output of an init script.
 func RollbackSnapshot(id string) error {
 	InvalidateKey("drift")
 	if !isValidSnapshotID(id) {
@@ -176,27 +187,44 @@ func RollbackSnapshot(id string) error {
 	}
 	dir := filepath.Join(snapshotDir, id)
 	restored := 0
+	var errs []error
 	for _, cfg := range uciConfigs {
 		content, err := os.ReadFile(filepath.Join(dir, cfg+".uci"))
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err := executor.Restore(cfg, string(content)); err != nil {
+		if err == nil {
+			err = executor.Restore(cfg, string(content))
+		}
+		if errors.Is(err, executor.ErrStagedNotDropped) {
+			// The config is back: this is a note for the log, not a failure.
+			log.Printf("netgrip: rollback to snapshot %s: %v", id, err)
+			err = nil
+		}
+		if err != nil {
+			log.Printf("netgrip: rollback to snapshot %s: %s not restored: %v", id, cfg, err)
+			errs = append(errs, fmt.Errorf("%s was not restored", cfg))
 			continue
 		}
 		restored++
 	}
 	if restored == 0 {
-		return fmt.Errorf("no configs restored from snapshot %s", id)
+		return errors.Join(append([]error{fmt.Errorf("no configs restored from snapshot %s", id)}, errs...)...)
 	}
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+	reload := func(service, action string) {
+		if err := execRun(executor.Op{Kind: "initd", Args: []string{service, action}}); err != nil {
+			log.Printf("netgrip: rollback to snapshot %s: %v", id, err)
+			errs = append(errs, fmt.Errorf("%s %s failed after the restore", service, action))
+		}
+	}
+	reload("network", "reload")
 	if executor.ServiceEnabled("firewall") {
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		reload("firewall", "reload")
 	}
 	if executor.ServiceRunning("dnsmasq") {
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}})
+		reload("dnsmasq", "restart")
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func isValidSnapshotID(id string) bool {
