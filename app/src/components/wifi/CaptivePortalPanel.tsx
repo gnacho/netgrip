@@ -81,15 +81,13 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   }, done);
 
   // The field can still hold the code or page that was just saved, and the
-  // next save would put it back.
-  const removeCode = () => {
-    setAccessCode("");
-    return remove({ clear_access_code: true }, t("captiveportal.codeRemoved"));
+  // next save would put it back. After a failed removal it stays (#1846).
+  const removeCode = async () => {
+    if (await remove({ clear_access_code: true }, t("captiveportal.codeRemoved"))) setAccessCode("");
   };
 
-  const removePage = () => {
-    setCustomHtml("");
-    return remove({ clear_custom_html: true }, t("captiveportal.customRemoved"));
+  const removePage = async () => {
+    if (await remove({ clear_custom_html: true }, t("captiveportal.customRemoved"))) setCustomHtml("");
   };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
