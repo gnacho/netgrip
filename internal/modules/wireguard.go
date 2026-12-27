@@ -739,6 +739,26 @@ func disableWG(snapNetwork, snapFirewall string) (*WGProbe, bool, error) {
 	return ProbeWG(), rolledBack, err
 }
 
+// nextWGPeerSection returns the first wgpeerN that nothing in network uses.
+// It looks at the sections that exist instead of counting the peers: after a
+// removal the count is the name of a peer that is still there, and `uci set`
+// on an existing section rewrites it without failing (#1600). A section of
+// another interface or of another type holds its name just the same.
+func nextWGPeerSection(sections map[string]uciSection, peers []WGPeer) string {
+	taken := map[string]bool{}
+	for name := range sections {
+		taken[name] = true
+	}
+	for _, p := range peers {
+		taken[p.Section] = true
+	}
+	for n := 0; ; n++ {
+		if name := "wgpeer" + strconv.Itoa(n); !taken[name] {
+			return name
+		}
+	}
+}
+
 // AddWGPeer registers a peer. Admin peers can never be removed later.
 // Refused while the GL.iNet firmware manages WireGuard (its peers live in
 // its own config and are managed from its UI).
@@ -768,11 +788,15 @@ func addWGPeer(name, pubkey string, allowedIPs []string, admin bool, routing str
 	if len(allowedIPs) == 0 {
 		allowedIPs = []string{nextWGAddress(probe)}
 	}
+	show, err := uciShowNetwork()
+	if err != nil {
+		return probe, false, fmt.Errorf("read network config: %w", err)
+	}
+	section := nextWGPeerSection(parseUCIShow(show, "network"), probe.Peers)
 	snapNetwork, err := executor.Snapshot("network")
 	if err != nil {
 		return probe, false, err
 	}
-	section := "wgpeer" + strconv.Itoa(len(probe.Peers))
 	base := "network." + section
 	ops := []executor.Op{
 		{Kind: "uci_set", Args: []string{base, "wireguard_" + wgIface}},
