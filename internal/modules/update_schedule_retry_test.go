@@ -30,6 +30,13 @@ type updateSchedRig struct {
 	statePath string
 	tick      func()
 	setFail   func(bool)
+	// owut replaces the fake owut with an arbitrary script, for the checks
+	// that have to fail in a particular way (#1801). Only the firmware rig
+	// has one.
+	owut func(body string)
+	// removeOwut takes it off the PATH entirely, which is the case of a
+	// router where the package is simply not installed.
+	removeOwut func()
 }
 
 func (r *updateSchedRig) state() map[string]any {
@@ -136,6 +143,13 @@ esac
 			script("owut", "echo '"+out+"'\n")
 		}
 		r.setFail(true)
+		r.owut = func(body string) { script("owut", body) }
+		r.removeOwut = func() {
+			t.Helper()
+			if err := os.Remove(filepath.Join(bin, "owut")); err != nil {
+				t.Fatal(err)
+			}
+		}
 		r.tick = scheduledSysUpdateTick
 	}
 	return r

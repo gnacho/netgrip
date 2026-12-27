@@ -165,12 +165,42 @@ func saveSysUpdateState(st SysUpdateState) {
 	_ = os.Rename(tmp, sysUpdateStatePath)
 }
 
+// checkAnswered reports whether owut actually answered, which is not the same
+// question as whether it found an upgrade (#1801).
+//
+// CheckUpdate never returns nil, and a check that could not run comes back with
+// Available false and SameVersion true - SameVersion is set from an empty
+// VersionFrom - so the scheduler used to file "up-to-date" for a check that
+// knew nothing, and then waited the whole interval, a week by default. The
+// hourly retry, which already exists, never started.
+//
+// The signal is the absence of the version lines, NOT an error in the output.
+// owut prints Version-from and Version-to on every successful check, including
+// one that finds the same version on both sides, and it prints them after
+// reporting unrelated errors: on the router this was measured against, owut
+// exits 0 and reports a 404 on a package feed before listing both versions.
+// Treating any "ERROR:" as a failed check would file an error for a router that
+// is checking perfectly well.
+//
+// An upgrade in flight is answered by definition: CheckUpdate returns early
+// with the state of that upgrade and never runs owut, so its empty version
+// fields mean "not asked", not "no answer".
+func checkAnswered(c *UpdateCheck) bool {
+	if c.UpgradeStarted {
+		return true
+	}
+	if !c.OwutPresent {
+		return false
+	}
+	return c.VersionFrom != ""
+}
+
 // sysUpdateAction decides what to do with a check result. A firmware upgrade
 // reboots the router, so the scheduler only applies it when owut says it is
 // safe, or when the only blocker is packages that can be preserved with -r
 // (netgrip among them). Anything else is reported, never forced.
 func sysUpdateAction(c *UpdateCheck) (action string, withReinstall bool) {
-	if c == nil {
+	if c == nil || !checkAnswered(c) {
 		return "error", false
 	}
 	if !c.Available || c.SameVersion {
