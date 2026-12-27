@@ -222,7 +222,16 @@ func SetWGPeerRouting(pubkey, mode string, networks []string) (*WGProbe, bool, e
 	// address should be, so it gets a fresh one from the interface subnet.
 	address := wgTunnelAddress(target.AllowedIPs)
 	if address == "" {
-		address = nextWGAddress(probe)
+		// The peer's own entries do not count as taken: it may already hold
+		// the address, written without the /32 wgTunnelAddress looks for.
+		others := *probe
+		others.Peers = nil
+		for _, p := range probe.Peers {
+			if p.Section != target.Section {
+				others.Peers = append(others.Peers, p)
+			}
+		}
+		address = nextWGAddress(&others)
 	}
 	ips := []string{address}
 
