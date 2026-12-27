@@ -89,7 +89,9 @@ func parentalNftRules(r ParentalRule) []string {
 	default:
 		morning := nftDaySet(shiftDays(r.Days, 1))
 		return []string{
-			base + fmt.Sprintf("meta hour %q-%q ether saddr %s counter reject", r.Start, "23:59", mac),
+			// To the last second: "23:59" is 23:59:00 to nft, and the morning
+			// rule only takes over at 00:00:00.
+			base + fmt.Sprintf("meta hour %q-%q ether saddr %s counter reject", r.Start, "23:59:59", mac),
 			fmt.Sprintf("meta day { %s } meta hour %q-%q ether saddr %s counter reject", morning, "00:00", r.End, mac),
 		}
 	}
