@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,7 @@ var (
 	cpAuthScript = "/etc/netgrip/nds_auth.sh"
 	cpCodePath   = "/etc/netgrip/nds_code"
 	cpInitScript = "/etc/init.d/nodogsplash"
+	cpConfPath   = "/etc/config/nodogsplash"
 
 	cpProbe    = ProbeCaptivePortal
 	cpSnapshot = snapshotConfig
@@ -45,6 +47,26 @@ var (
 	cpRunning = func() bool { return executor.ServiceRunning("nodogsplash") }
 	// cpEnabled reports whether it starts at boot.
 	cpEnabled = func() bool { return executor.ServiceEnabled("nodogsplash") }
+	// cpAlive reports whether any portal process is left. The service manager
+	// forgets a stopped service at once, while its process can take seconds
+	// to leave.
+	cpAlive = func() bool {
+		out, _ := deadlineOutput("pidof", "nodogsplash")
+		return len(bytes.TrimSpace(out)) > 0
+	}
+	// cpReady reports whether the portal is working on dev. It answers
+	// ndsctl only once its firewall rules are in place.
+	cpReady = func(dev string) bool {
+		out, _ := deadlineOutput("ndsctl", "status")
+		return ndsManages(string(out), dev)
+	}
+	// cpBlocked reports whether the portal cannot add its firewall rules.
+	// iptables refuses to touch a chain with nft rules it cannot express,
+	// such as the ones Tailscale adds.
+	cpBlocked = func() bool {
+		out, err := deadlineCombined(deadlineProbe, "iptables", "-w", "5", "-t", "mangle", "-S", "PREROUTING")
+		return err != nil && strings.Contains(string(out), "incompatible")
+	}
 	// cpHealthPoll is the wait between two looks at the service after a save.
 	cpHealthPoll = time.Second
 )
@@ -202,19 +224,40 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 	restorePortal := func() error { return restoreService("nodogsplash", wasEnabled, wasRunning) }
 
 	if cfg.Enabled && !probe.Installed {
+		created, err := cpPrepareInstall()
+		if err != nil {
+			return probe, false, fmt.Errorf("prepare the nodogsplash install, nothing was changed: %w", err)
+		}
 		// Install before snapshotting so /etc/config/nodogsplash exists.
 		if err := execRun(executor.Op{Kind: "pkg_add", Args: []string{"nodogsplash"}}); err != nil {
 			// The package may be in, with its service started, and still
 			// answer with an error.
 			if cpInstalled() {
 				err = errors.Join(err, restorePortal())
+			} else if created {
+				_ = os.Remove(cpConfPath)
 			}
 			return probe, false, fmt.Errorf("install nodogsplash: %w", err)
+		}
+		if created {
+			// The package's own config, set aside next to ours.
+			for _, ext := range []string{".apk-new", "-opkg"} {
+				_ = os.Remove(cpConfPath + ext)
+			}
 		}
 		// Plan again: the package ships a section that has to be disabled.
 		if ops, err = captiveOps(cfg, probe.Interface); err != nil {
 			return probe, true, undone(err, restorePortal())
 		}
+	}
+
+	// Before stopping a portal that works: it could not start again.
+	if cfg.Enabled && cpBlocked() {
+		err := errors.New("the portal cannot add its firewall rules: another program, such as Tailscale, has rules in the mangle table that iptables cannot handle")
+		if !probe.Installed {
+			return cpProbe(), true, undone(err, restorePortal())
+		}
+		return probe, false, fmt.Errorf("%w; nothing was changed", err)
 	}
 
 	snap, snapOK := cpSnapshot("nodogsplash")
@@ -258,27 +301,33 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		err = undone(err, rollback())
 		return cpProbe(), true, err
 	}
+	if cfg.Enabled {
+		// The old process has to be gone before the new one starts. Both
+		// change the same firewall chains, and the old one would pass for
+		// the new one below.
+		if !cpWait(cpStopPolls, func() bool { return !cpAlive() }) {
+			err := undone(errors.New("the previous portal process did not stop"), rollback())
+			return cpProbe(), true, err
+		}
+		if err := execOps([]executor.Op{{Kind: "initd", Args: []string{"nodogsplash", "start"}}}, nil); err != nil {
+			err = undone(err, rollback())
+			return cpProbe(), true, err
+		}
+	}
 	// Turning the portal off keeps the code: without it, turning it on again
 	// would let everybody in (#1745).
 	if cfg.ClearAccessCode {
 		_ = os.Remove(cpCodePath)
 	}
 
-	ok := func() bool {
-		for range 15 {
-			p := cpProbe()
-			if cfg.Enabled {
-				if p.Active && p.Running {
-					return true
-				}
-			} else if !p.Running {
-				return true
-			}
-			time.Sleep(cpHealthPoll)
+	ok := cpWait(cpStartPolls, func() bool {
+		p := cpProbe()
+		if cfg.Enabled {
+			return p.Active && p.Running && cpReady(probe.Interface)
 		}
-		return false
-	}
-	if !ok() {
+		return !p.Running
+	})
+	if !ok {
 		err := undone(fmt.Errorf("healthcheck failed after apply (enabled=%v)", cfg.Enabled), rollback())
 		return cpProbe(), true, err
 	}
@@ -368,7 +417,56 @@ func validateCaptivePortal(cfg CaptivePortalConfig) error {
 	return nil
 }
 
+// How many looks at the service, cpHealthPoll apart, a stop and a start get.
+// The service manager kills a process that ignores the stop after 5 seconds.
+const (
+	cpStopPolls  = 15
+	cpStartPolls = 30
+)
+
+// cpWait polls done until it reports true or the polls run out.
+func cpWait(polls int, done func() bool) bool {
+	for i := range polls {
+		if i > 0 {
+			time.Sleep(cpHealthPoll)
+		}
+		if done() {
+			return true
+		}
+	}
+	return false
+}
+
+// ndsManages reads `ndsctl status`.
+func ndsManages(status, dev string) bool {
+	for line := range strings.Lines(status) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "Managed interface:"); ok {
+			return dev != "" && strings.TrimSpace(name) == dev
+		}
+	}
+	return false
+}
+
+// cpPrepareInstall makes sure the package has nothing to start. It starts its
+// service while it installs, and its own config puts the portal in front of
+// br-lan (#1803). The package manager keeps a config file that already exists.
+// created reports whether the file was not there.
+func cpPrepareInstall() (created bool, err error) {
+	if _, err := os.Stat(cpConfPath); errors.Is(err, os.ErrNotExist) {
+		return true, os.WriteFile(cpConfPath, []byte("config nodogsplash\n\toption enabled '0'\n"), 0o644)
+	}
+	var ops []executor.Op
+	for _, s := range nodogsplashSections() {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{s + ".enabled", "0"}})
+	}
+	if len(ops) == 0 {
+		return false, nil
+	}
+	return false, execOps(append(ops, executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}}), nil)
+}
+
 // captiveOps builds the UCI operations for the nodogsplash.netgrip section.
+// Turning the portal on leaves it stopped: SetCaptivePortal starts it.
 // On enable the section is recreated from scratch (idempotent, avoids list
 // drift) and any other section (the package ships an anonymous one bound to
 // br-lan) is disabled so nodogsplash never binds a non-guest interface.
@@ -438,7 +536,7 @@ func captiveOps(cfg CaptivePortalConfig, dev string) ([]executor.Op, error) {
 	ops = append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}},
 		executor.Op{Kind: "initd", Args: []string{"nodogsplash", "enable"}},
-		executor.Op{Kind: "initd", Args: []string{"nodogsplash", "start"}},
+		executor.Op{Kind: "initd", Args: []string{"nodogsplash", "stop"}},
 	)
 	return ops, nil
 }

@@ -31,6 +31,9 @@ type fakePortal struct {
 	off       bool // the saved section is disabled
 	hasCode   bool // the saved section asks for the access code
 	hasPage   bool // the saved section is flagged as a custom page
+	alive     bool // a process is left after the stop
+	broken    bool // the process runs without its firewall rules
+	blocked   bool // iptables cannot handle the mangle table
 }
 
 func (f *fakePortal) run(op executor.Op) error {
@@ -94,11 +97,13 @@ func newFakePortal(t *testing.T, running bool) *fakePortal {
 	oldProbe, oldSnapshot, oldRestore, oldRunning := cpProbe, cpSnapshot, cpRestore, cpRunning
 	oldPoll, oldEnabled := cpHealthPoll, cpEnabled
 	oldRoot, oldScript, oldCode := cpWebRoot, cpAuthScript, cpCodePath
+	oldAlive, oldReady, oldBlocked, oldConf := cpAlive, cpReady, cpBlocked, cpConfPath
 	t.Cleanup(func() {
 		execOps, execRun = oldOps, oldRun
 		cpProbe, cpSnapshot, cpRestore, cpRunning = oldProbe, oldSnapshot, oldRestore, oldRunning
 		cpWebRoot, cpAuthScript, cpCodePath = oldRoot, oldScript, oldCode
 		cpHealthPoll, cpEnabled = oldPoll, oldEnabled
+		cpAlive, cpReady, cpBlocked, cpConfPath = oldAlive, oldReady, oldBlocked, oldConf
 	})
 	execOps, execRun = f.apply, f.run
 	cpProbe = func() *CaptivePortalProbe {
@@ -113,8 +118,12 @@ func newFakePortal(t *testing.T, running bool) *fakePortal {
 	cpRunning = func() bool { return f.running }
 	cpEnabled = func() bool { return f.enabled }
 	cpHealthPoll = 0
+	cpAlive = func() bool { return f.alive }
+	cpReady = func(dev string) bool { return f.running && !f.broken && dev == "br-guest" }
+	cpBlocked = func() bool { return f.blocked }
 
 	dir := t.TempDir()
+	cpConfPath = filepath.Join(dir, "nodogsplash")
 	cpWebRoot = filepath.Join(dir, "htdocs")
 	cpAuthScript = filepath.Join(dir, "nds_auth.sh")
 	cpCodePath = filepath.Join(dir, "nds_code")
@@ -586,4 +595,119 @@ func TestCaptivePortalFailedInstallStopsWhatItStarted(t *testing.T) {
 		t.Fatal("the save was expected to fail")
 	}
 	f.assertUntouched(t, false)
+}
+
+// nodogsplash can run without its firewall rules, retrying until it gives up.
+// Guests get in without the page or the code meanwhile, so it is a failure.
+func TestCaptivePortalWithoutFirewallRulesIsAFailure(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.broken = true
+	_, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new", AccessCode: "new-code"})
+	if err == nil || !rolledBack {
+		t.Fatalf("rolledBack = %v, err = %v, want a rolled back failure", rolledBack, err)
+	}
+	f.assertUntouched(t, true)
+}
+
+// A process that is still leaving passed for the one that had to replace it.
+func TestCaptivePortalWaitsForTheOldProcess(t *testing.T) {
+	f := newFakePortal(t, true)
+	looks := 0
+	cpAlive = func() bool {
+		looks++
+		if f.running {
+			t.Error("started before the old process was gone")
+		}
+		return looks < 4
+	}
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if looks != 4 || !f.running {
+		t.Errorf("looks = %d, running = %v", looks, f.running)
+	}
+
+	f = newFakePortal(t, true)
+	f.alive = true
+	if _, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"}); err == nil || !rolledBack {
+		t.Errorf("rolledBack = %v, err = %v with a process that never leaves", rolledBack, err)
+	}
+	f.assertUntouched(t, true)
+}
+
+// Stopping a portal that could not start again would open the guest network.
+func TestCaptivePortalBlockedLeavesTheRunningOneAlone(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.blocked = true
+	_, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"})
+	if err == nil || rolledBack || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("rolledBack = %v, err = %v", rolledBack, err)
+	}
+	if len(f.ops) != 0 {
+		t.Errorf("ops ran: %v", f.ops)
+	}
+	f.assertUntouched(t, true)
+
+	// It can still be turned off.
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{}); err != nil {
+		t.Errorf("turning it off: %v", err)
+	}
+}
+
+// The package starts its service while it installs (#1803).
+func TestCaptivePortalInstallFindsNothingToStart(t *testing.T) {
+	for name, fails := range map[string]bool{"installed": false, "install fails": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakePortal(t, false)
+			f.installed = false
+			old := cpInitScript
+			cpInitScript = filepath.Join(t.TempDir(), "nodogsplash")
+			t.Cleanup(func() { cpInitScript = old })
+			inner, seen := execRun, ""
+			execRun = func(op executor.Op) error {
+				if op.Kind == "pkg_add" {
+					seen = readPortalFile(t, cpConfPath)
+					if fails {
+						return errors.New("no such package")
+					}
+					f.installed = true
+					if err := os.WriteFile(cpConfPath+".apk-new", nil, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return inner(op)
+			}
+			_, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"})
+			if (err != nil) != fails {
+				t.Fatalf("err = %v", err)
+			}
+			if !strings.Contains(seen, "option enabled '0'") {
+				t.Errorf("config during the install = %q", seen)
+			}
+			if _, err := os.Stat(cpConfPath + ".apk-new"); err == nil {
+				t.Error("the package's config was left next to ours")
+			}
+			if _, err := os.Stat(cpConfPath); fails && err == nil {
+				t.Error("the failed install left a config file behind")
+			}
+		})
+	}
+}
+
+func TestNdsManages(t *testing.T) {
+	const up = "NoDogSplash Status\n====\nUptime: 29s\nManaged interface: br-guest\nManaged IP range: 0.0.0.0/0\n"
+	for _, tc := range []struct {
+		status, dev string
+		want        bool
+	}{
+		{up, "br-guest", true},
+		{up, "br-lan", false},
+		{up, "", false},
+		{"ndsctl: nodogsplash probably not started (Error: No such file or directory)\n", "br-guest", false},
+		{"", "", false},
+	} {
+		if got := ndsManages(tc.status, tc.dev); got != tc.want {
+			t.Errorf("ndsManages(%q, %q) = %v", tc.status, tc.dev, got)
+		}
+	}
 }
