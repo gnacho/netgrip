@@ -87,7 +87,21 @@ func TestDHCPServerOptions(t *testing.T) {
 		{"a third server set by hand survives an unrelated save", []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
 			[]string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}},
 		{"repeated entries collapse when dns changes", []string{"3," + gw, "6,1.1.1.1", "6,9.9.9.9", ntp, "3," + gw, "6,1.1.1.1", "6,9.9.9.9"}, gw, "8.8.8.8", "9.9.9.9",
-			[]string{"3," + gw, ntp, "3," + gw, "6,8.8.8.8", "6,9.9.9.9"}},
+			[]string{ntp, "3," + gw, "6,8.8.8.8", "6,9.9.9.9"}},
+		{"identical entries collapse when nothing changes", []string{"3," + gw, "6,1.1.1.1", ntp, "3," + gw, dom, ntp}, gw, "1.1.1.1", "",
+			[]string{"6,1.1.1.1", "3," + gw, dom, ntp}},
+		{"identical foreign entries collapse too", []string{many, tag, many, tag}, "", "", "", []string{many, tag}},
+		// dnsmasq hands out the last one, .10 here: it has to stay last.
+		{"the last copy is the one that stays", []string{ntp, "42,192.168.1.11", ntp}, "", "", "",
+			[]string{"42,192.168.1.11", ntp}},
+		{"the first server stays first", []string{"6,1.1.1.1", "6,8.8.8.8", "6,1.1.1.1", ntp, "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
+			[]string{"6,1.1.1.1", "6,8.8.8.8", ntp, "6,9.9.9.9"}},
+		{"entries after the last copy keep their place", []string{"6,1.1.1.1", "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
+			[]string{"6,1.1.1.1", "6,9.9.9.9"}},
+		{"different values for one option stay", []string{ntp, "42,192.168.1.11", "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
+			[]string{ntp, "42,192.168.1.11", "6,1.1.1.1", "6,9.9.9.9"}},
+		{"a repeated value that cannot be written back is left alone", []string{"43,a;b", "43,a;b", ntp}, "", "", "",
+			[]string{"43,a;b", "43,a;b", ntp}},
 		{"repeated server collapses to one when the second is cleared", []string{"6,1.1.1.1", ntp, "6,1.1.1.1", "6,1.1.1.1"}, "", "1.1.1.1", "",
 			[]string{ntp, "6,1.1.1.1"}},
 		{"repeated gateway collapses when it changes", []string{"3," + gw, ntp, "3," + gw, "6,1.1.1.1"}, "192.168.1.254", "1.1.1.1", "",
@@ -137,4 +151,51 @@ func TestDHCPServerOptionsRejectsBadValues(t *testing.T) {
 			t.Errorf("%+v must be rejected, got ops %v", cfg, ops)
 		}
 	}
+}
+
+// Whatever the list, saving the values the form shows leaves one copy of each
+// entry and the same server at the end, the one dnsmasq hands out. The form
+// reads the same after it, except when one server was both first and last.
+func TestDHCPServerOptionsKeepWhatIsHandedOut(t *testing.T) {
+	values := []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9", "42,192.168.1.10"}
+	var check func(list []string)
+	check = func(list []string) {
+		if len(list) < 6 {
+			for _, v := range values {
+				check(append(slices.Clone(list), v))
+			}
+		}
+		dns1, dns2, gw := parseDHCPOptionServers(list)
+		ops, err := dhcpServerOptions(list, DHCPConfig{Gateway: gw, DNS1: dns1, DNS2: dns2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := applyDHCPOptionOps(t, list, ops)
+		for _, v := range values {
+			was, is := slices.Contains(list, v), 0
+			for _, g := range got {
+				if g == v {
+					is++
+				}
+			}
+			if (was && is != 1) || (!was && is != 0) {
+				t.Fatalf("%q became %q: %q is there %d times", list, got, v, is)
+			}
+		}
+		last := func(l []string) string {
+			for _, v := range slices.Backward(l) {
+				if isDHCPServerEntry(v) {
+					return v
+				}
+			}
+			return ""
+		}
+		if last(got) != last(list) {
+			t.Fatalf("%q became %q: another server is handed out", list, got)
+		}
+		if after1, after2, _ := parseDHCPOptionServers(got); dns1 != dns2 && (after1 != dns1 || after2 != dns2) {
+			t.Fatalf("%q became %q: the form showed %q %q and now %q %q", list, got, dns1, dns2, after1, after2)
+		}
+	}
+	check(nil)
 }

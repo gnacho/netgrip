@@ -3204,6 +3204,9 @@ type lanSetRequest struct {
 	Netmask     *string `json:"netmask,omitempty"`
 	ApIsolation *bool   `json:"ap_isolation,omitempty"`
 	Confirm     bool    `json:"confirm,omitempty"`
+	// Dhcp travels with the address so that both are applied, and undone,
+	// together (#1715). Without it the request leaves dhcp alone.
+	Dhcp *modules.DHCPConfig `json:"dhcp,omitempty"`
 }
 
 func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
@@ -3216,11 +3219,19 @@ func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
 		IpAddr      *string `json:"ipaddr,omitempty"`
 		Netmask     *string `json:"netmask,omitempty"`
 		ApIsolation *bool   `json:"ap_isolation,omitempty"`
-	}{req.IpAddr, req.Netmask, req.ApIsolation}
+
+		Dhcp *modules.DHCPConfig `json:"dhcp,omitempty"`
+	}{req.IpAddr, req.Netmask, req.ApIsolation, req.Dhcp}
 	// A LAN change (notably the panel's own IP) can cut the admin's session,
 	// so when confirm is requested we snapshot before applying and, on
 	// success, arm a revert timer that auto-restores unless the UI confirms.
-	snapshots, ok := s.snapshotOrFail(w, "network", "wireless")
+	configs, reloads := []string{"network", "wireless"}, []string{"network"}
+	if req.Dhcp != nil {
+		configs = append(configs, "dhcp")
+		// Undoing it later from the history snapshots what it reloads.
+		reloads = append(reloads, "dhcp")
+	}
+	snapshots, ok := s.snapshotOrFail(w, configs...)
 	if !ok {
 		return
 	}
@@ -3232,10 +3243,10 @@ func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
 	// (#1328).
 	if reachAt := movedAddress(req.IpAddr, r); reachAt != "" {
 		s.finishRiskyApplyReachable(w, probe, rolledBack, err, req.Confirm, snapshots,
-			[]string{"network"}, reachAt, addressConfirmTimeout)
+			reloads, reachAt, addressConfirmTimeout)
 		return
 	}
-	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, []string{"network"})
+	s.finishRiskyApply(w, probe, rolledBack, err, req.Confirm, snapshots, reloads)
 }
 
 // movedAddress is the address the panel just moved to, or "" when this change
