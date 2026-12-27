@@ -13,20 +13,24 @@ const snapshotInterval = 24 * time.Hour
 // StartSnapshotScheduler takes a snapshot at startup when the newest one is
 // older than snapshotInterval, then checks hourly. Until now copies were only
 // created by the wizard, the multi-WAN change and the NetPulse event, so a
-// router that was never reconfigured kept a stale (or no) copy.
+// router that was never reconfigured kept a stale (or no) copy. The same tick
+// keeps the OpenVPN CRL from expiring.
 func StartSnapshotScheduler() {
 	go func() {
-		if ensureSnapshot(time.Now()) {
-			log.Printf("netgrip: automatic config snapshot created")
-		}
+		hourlyMaintenance(time.Now())
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for now := range ticker.C {
-			if ensureSnapshot(now) {
-				log.Printf("netgrip: automatic config snapshot created")
-			}
+			hourlyMaintenance(now)
 		}
 	}()
+}
+
+func hourlyMaintenance(now time.Time) {
+	if ensureSnapshot(now) {
+		log.Printf("netgrip: automatic config snapshot created")
+	}
+	refreshOVPNCRL()
 }
 
 // ensureSnapshot creates a snapshot when there is none or the newest is old
