@@ -320,7 +320,7 @@ var parentalOvernightRules = []ParentalRule{
 // The scheduler reloads the table when the file it would write differs from
 // the one on disk. After an upgrade that is true once, for a router that has
 // an overnight rule: the first tick rewrites the file and reloads, and from
-// then on a tick is a string compare again.
+// then on a tick only checks that the table is there.
 func TestParentalTickReloadsOnceAfterUpgrade(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -353,7 +353,7 @@ func TestParentalTickReloadsOnceAfterUpgrade(t *testing.T) {
 			}
 
 			parentalTick()
-			var want []string
+			want := []string{"list table inet netgrip"}
 			if tc.reloads == 1 {
 				want = []string{"-c -f " + path + ".tmp", "delete table inet netgrip", "-f " + path}
 			}
@@ -375,8 +375,60 @@ func TestParentalTickReloadsOnceAfterUpgrade(t *testing.T) {
 			for i := 0; i < 5; i++ {
 				parentalTick()
 			}
-			if got := toolLog(dir, "nft"); len(got) != 0 {
-				t.Errorf("5 more ticks with the same rules ran nft %d times, want 0: %q", len(got), got)
+			for _, got := range toolLog(dir, "nft") {
+				if got != "list table inet netgrip" {
+					t.Errorf("a tick with the same rules ran nft %q", got)
+				}
+			}
+		})
+	}
+}
+
+// With the file already right the table still has to be loaded: a self-update
+// can replace the binary and not the init script that loads it.
+func TestSyncParentalNftLoadsAMissingTable(t *testing.T) {
+	windows := []ParentalRule{rule(panelMAC, []int{1}, "16:00", "20:00")}
+	paused := []ParentalRule{{MAC: panelMAC, Enabled: true, Paused: true, Days: []int{1}}}
+	const list = "list table inet netgrip"
+	for _, tc := range []struct {
+		name      string
+		rules     []ParentalRule
+		loaded    bool
+		suspended bool
+		fail      string
+		want      []string
+		after     bool
+	}{
+		{name: "missing", rules: windows, want: []string{list, "delete table inet netgrip", "-f FILE"}, after: true},
+		{name: "loaded", rules: windows, loaded: true, want: []string{list}, after: true},
+		{name: "nft does not answer", rules: windows, loaded: true, fail: "nft " + list, after: true},
+		{name: "no windows", rules: paused},
+		{name: "suspended", rules: windows, suspended: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newSuspendEnv(t)
+			writeToolFile(t, e.conf, "parental.nft", RenderParentalNft(tc.rules))
+			if !tc.loaded {
+				if err := os.Remove(filepath.Join(e.dir, "table.inet.netgrip")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.suspended {
+				writeToolFile(t, e.conf, "suspended", "")
+			}
+			if tc.fail != "" {
+				writeToolFile(t, e.dir, "fail", tc.fail+"\n")
+			}
+			e.clearLogs()
+			if err := SyncParentalNft(tc.rules); err != nil {
+				t.Fatal(err)
+			}
+			got := strings.ReplaceAll(strings.Join(toolLog(e.dir, "nft"), "\n"), parentalNftPath, "FILE")
+			if want := strings.Join(tc.want, "\n"); got != want {
+				t.Errorf("ran nft:\n%s\nwant:\n%s", got, want)
+			}
+			if e.has("inet.netgrip") != tc.after {
+				t.Errorf("table loaded = %v, want %v", !tc.after, tc.after)
 			}
 		})
 	}

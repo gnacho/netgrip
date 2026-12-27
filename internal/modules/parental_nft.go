@@ -143,9 +143,10 @@ func SetParentalNftPathForTest(path string) func() {
 	return func() { parentalNftPath = old }
 }
 
-// SyncParentalNft writes the snippet when it changed and loads it. It is cheap
-// enough to call on every scheduler tick: the common case is a string compare
-// and a return.
+// SyncParentalNft writes the snippet when it changed and loads it, and loads it
+// again when the table is gone. It is cheap enough to call on every scheduler
+// tick: the common case is a string compare, plus one nft read when there are
+// windows to enforce.
 func SyncParentalNft(rules []ParentalRule) error {
 	release, suspended := beginRestriction()
 	defer release()
@@ -159,12 +160,33 @@ func syncParentalNft(rules []ParentalRule) error {
 	content := RenderParentalNft(rules)
 	current, err := os.ReadFile(parentalNftPath)
 	if err == nil && string(current) == content {
-		return nil
+		if !hasParentalWindows(rules) || !parentalNftMissing() {
+			return nil
+		}
+		return loadParentalNft()
 	}
 	if err := applyParentalNft(content); err != nil {
 		return err
 	}
 	return nil
+}
+
+// hasParentalWindows: without a rendered window the table is empty, and an
+// empty table that is not loaded is nothing to repair.
+func hasParentalWindows(rules []ParentalRule) bool {
+	for _, r := range rules {
+		if len(parentalNftRules(r)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// parentalNftMissing reports that nft says the table is not there. Any other
+// failure, a firmware without nft included, is not an answer.
+func parentalNftMissing() bool {
+	out, err := deadlineCombined(deadlineProbe, "nft", "list", "table", "inet", parentalNftTable)
+	return err != nil && strings.Contains(string(out), "No such file or directory")
 }
 
 // applyParentalNft validates the script with `nft -c` first and only then
@@ -191,6 +213,11 @@ func applyParentalNft(content string) error {
 	if err := os.Rename(tmp, parentalNftPath); err != nil {
 		return err
 	}
+	return loadParentalNft()
+}
+
+// loadParentalNft loads the file on disk in place of the loaded table.
+func loadParentalNft() error {
 	// Loading a table that already exists fails ("File exists"), so the
 	// previous one goes first. Not an error when there is nothing to delete.
 	_, _ = deadlineOutput("nft", "delete", "table", "inet", parentalNftTable)

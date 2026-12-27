@@ -26,22 +26,83 @@ func TestParentalInitScriptParses(t *testing.T) {
 	}
 }
 
-func TestParentalInitScriptLoadsTheTableAndGivesUpCleanly(t *testing.T) {
-	body, err := os.ReadFile(filepath.Join("..", "..", "deploy", "openwrt", parentalInit))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(body)
-	for _, want := range []string{
-		`TABLE_FILE="/etc/netgrip/parental.nft"`,
-		"nft delete table inet",
-		`nft -f "$TABLE_FILE"`,
-		// The boot must not stop here: a missing nft or a table that will
-		// not load is a schedule that is not enforced, not a dead router.
-		"command -v nft >/dev/null 2>&1 || return 0",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("init script missing %q", want)
+// rcCommon is the part of OpenWrt's /etc/rc.common that decides which start
+// and stop run: the ones of the script, unless USE_PROCD is not empty.
+const rcCommon = `initscript=$1
+action=$2
+mark="/enabled/$(basename "$initscript")"
+start() { return 0; }
+stop() { return 0; }
+boot() { start; }
+restart() { stop; start; }
+enable() { : > "$mark"; }
+disable() { rm -f "$mark"; }
+. "$initscript"
+[ -n "$USE_PROCD" ] && {
+	start() { return 0; }
+	stop() { return 0; }
+}
+$action
+`
+
+// fakeNft keeps the loaded tables as files. While the panel is running (see
+// newFakeRouter) a deleted table comes back, as its scheduler would do.
+const fakeNft = `t=/tables
+case "$1 $2" in
+"list table") [ -e "$t/$3.$4" ] ;;
+"delete table") [ -s /running ] || rm "$t/$3.$4" 2>/dev/null ;;
+"-f -")
+	while read -r a b c d; do
+		case "$a $b" in
+		"table inet") : > "$t/$b.$c" ;;
+		"delete table") rm "$t/$c.$d" || exit 1 ;;
+		"broken file") exit 1 ;;
+		esac
+	done ;;
+"-f "*)
+	read -r a b c d < "$2"
+	[ "$a" = table ] && : > "$t/$b.$c" ;;
+*) exit 1 ;;
+esac
+`
+
+// Runs both copies of the script the way the router does.
+func TestParentalInitScriptLoadsAndUnloadsTheTable(t *testing.T) {
+	const good = "table inet netgrip {\n}\n"
+	for _, script := range []string{parentalInit, "../feed-packages/netgrip/files/netgrip-parental.init"} {
+		for _, tc := range []struct {
+			name, action, file string
+			loaded, suspended  bool
+			want               bool
+		}{
+			{name: "boot", action: "boot", file: good, want: true},
+			{name: "start", action: "start", file: good, want: true},
+			{name: "start over a loaded table", action: "start", file: good, loaded: true, want: true},
+			{name: "restart", action: "restart", file: good, loaded: true, want: true},
+			{name: "stop", action: "stop", file: good, loaded: true},
+			{name: "start without a file", action: "start"},
+			{name: "boot while suspended", action: "boot", file: good, suspended: true},
+			// The boot must not stop here: a table that will not load is a
+			// schedule that is not enforced, not a dead router.
+			{name: "file that does not load", action: "boot", file: "broken file\n"},
+		} {
+			t.Run(filepath.Base(script)+"/"+tc.name, func(t *testing.T) {
+				r := newFakeRouter(t)
+				r.install(script, "netgrip-parental")
+				if tc.file != "" {
+					r.write("etc/netgrip/parental.nft", tc.file)
+				}
+				if tc.loaded {
+					r.write("tables/inet.netgrip", "")
+				}
+				if tc.suspended {
+					r.write("etc/netgrip/restrictions-suspended", "")
+				}
+				r.run("/etc/init.d/netgrip-parental "+tc.action, "0")
+				if got := r.has("tables/inet.netgrip"); got != tc.want {
+					t.Errorf("table loaded = %v, want %v", got, tc.want)
+				}
+			})
 		}
 	}
 }

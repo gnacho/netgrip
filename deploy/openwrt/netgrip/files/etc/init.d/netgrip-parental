@@ -16,17 +16,18 @@
 START=21
 STOP=89
 
-USE_PROCD=0
-
 TABLE_FILE="/etc/netgrip/parental.nft"
 TABLE="netgrip"
+# Written by `netgrip unlock`: client restrictions stay off until `netgrip resume`.
+SUSPENDED="/etc/netgrip/restrictions-suspended"
 
 start() {
 	command -v nft >/dev/null 2>&1 || return 0
 	[ -f "$TABLE_FILE" ] || return 0
-	# A table that already exists cannot be defined again; drop it first.
-	nft delete table inet "$TABLE" 2>/dev/null
-	if nft -f "$TABLE_FILE" 2>/dev/null; then
+	[ ! -e "$SUSPENDED" ] || return 0
+	# A table that already exists cannot be defined again, so it goes in the
+	# same transaction: declared first, or deleting a missing one would fail.
+	if { echo "table inet $TABLE"; echo "delete table inet $TABLE"; cat "$TABLE_FILE"; } | nft -f - 2>/dev/null; then
 		echo "netgrip-parental: schedules loaded"
 	else
 		# A failure here must not block the boot: the worst case is the
