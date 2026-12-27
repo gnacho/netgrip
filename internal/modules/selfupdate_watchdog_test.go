@@ -153,6 +153,7 @@ func TestWatchdogScriptValuesAreInert(t *testing.T) {
 		"single quote":         "1.2.3'; touch " + touched + "; '",
 		"double quote":         `1.2.3"; touch ` + touched + `; "`,
 		"variable and escape":  `1.2.3$HOME\\n\$x`,
+		"another slot's token": "__VERSION__$(touch " + touched + ")__PREV____LOG__",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_ = os.Remove(touched)

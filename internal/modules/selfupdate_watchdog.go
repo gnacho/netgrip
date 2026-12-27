@@ -112,25 +112,29 @@ func clearRollbackArmed() {
 }
 
 // buildWatchdogScript renders the one-shot script. Substitution is by
-// token and ReplaceAll on purpose, not fmt.Sprintf: the script's own text
-// carries percent signs (the date format) that a format string would eat.
+// token on purpose, not fmt.Sprintf: the script's own text carries percent
+// signs (the date format) that a format string would eat. All the tokens
+// are replaced in one pass, so a value that happens to contain the name of
+// another slot is not filled in turn.
 // The three inputs are our own paths and a release tag; the tag comes from
 // release metadata, so every value goes through q.
 func buildWatchdogScript(currentBin, prev, version string) (string, error) {
 	if strings.TrimSpace(currentBin) == "" || strings.TrimSpace(prev) == "" {
 		return "", fmt.Errorf("watchdog needs both the panel binary and the rescue copy, got %q and %q", currentBin, prev)
 	}
-	out := strings.ReplaceAll(watchdogScript, "__BIN__", q(currentBin))
-	out = strings.ReplaceAll(out, "__PREV__", q(prev))
-	out = strings.ReplaceAll(out, "__VERSION__", q(version))
-	out = strings.ReplaceAll(out, "__DELAY__", fmt.Sprintf("%d", int(watchdogDelay.Seconds())))
-	// The marker paths come from the package vars, not from the script
-	// text: the same script body runs on the router (/tmp) and in the gate
-	// tests (temporary directories).
-	out = strings.ReplaceAll(out, "__MARKER__", q(rollbackArmedPath))
-	out = strings.ReplaceAll(out, "__DONE__", q(rollbackDonePath))
-	out = strings.ReplaceAll(out, "__LOG__", q(rollbackLogPath))
-	return out, nil
+	r := strings.NewReplacer(
+		"__BIN__", q(currentBin),
+		"__PREV__", q(prev),
+		"__VERSION__", q(version),
+		"__DELAY__", fmt.Sprintf("%d", int(watchdogDelay.Seconds())),
+		// The marker paths come from the package vars, not from the script
+		// text: the same script body runs on the router (/tmp) and in the
+		// gate tests (temporary directories).
+		"__MARKER__", q(rollbackArmedPath),
+		"__DONE__", q(rollbackDonePath),
+		"__LOG__", q(rollbackLogPath),
+	)
+	return r.Replace(watchdogScript), nil
 }
 
 // q quotes a value for an assignment in the script. Single quotes, so the
