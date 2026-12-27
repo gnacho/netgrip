@@ -2,6 +2,7 @@ package modules
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -685,7 +686,7 @@ func TestSetLEDsBoundsTheDelays(t *testing.T) {
 	for _, tc := range []struct {
 		ms int
 		ok bool
-	}{{-1, false}, {0, true}, {500, true}, {ledMaxDelayMs, true}, {ledMaxDelayMs + 1, false}, {1 << 40, false}} {
+	}{{-1, false}, {0, true}, {500, true}, {ledMaxDelayMs, true}, {ledMaxDelayMs + 1, false}, {math.MaxInt32, false}} {
 		for _, key := range []string{"delayon", "delayoff"} {
 			ops := ledFixture(t, systemUCI)
 			patch := LEDPatch{Section: "led_wan_port_link"}

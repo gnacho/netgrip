@@ -394,6 +394,7 @@ func enrollNetPulse(p netpulsePaths, server, pairingToken string) error {
 				Token:         pr.Token,
 				ServerFP:      pr.ServerFP,
 				Interval:      old.Interval,
+				ScanInterval:  old.ScanInterval,
 				WanTarget:     old.WanTarget,
 				GwTarget:      old.GwTarget,
 				Enabled:       true,

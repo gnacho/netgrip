@@ -476,7 +476,9 @@ func validateRadioEdit(edit RadioEdit) error {
 		}
 	}
 	if edit.Htmode != "" {
-		re := regexp.MustCompile(`^((HE|VHT|HT)(20|40|80|160)|EHT(20|40|80|160|320))$`)
+		// The last three are what an 802.11n radio may already have: the
+		// dialog sends the mode back with every save.
+		re := regexp.MustCompile(`^((HE|VHT|HT)(20|40|80|160)|EHT(20|40|80|160|320)|HT40[+-]|NOHT)$`)
 		if !re.MatchString(edit.Htmode) {
 			return fmt.Errorf("unknown htmode: %q", edit.Htmode)
 		}
