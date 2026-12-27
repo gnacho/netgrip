@@ -139,6 +139,48 @@ func TestBuildWatchdogScriptKeepsPercentSigns(t *testing.T) {
 	}
 }
 
+// The values the script receives are data. Whatever they look like, sh must
+// read back the same text and run nothing: the assignments are executed for
+// real, up to the first sleep, and the variables printed afterwards.
+func TestWatchdogScriptValuesAreInert(t *testing.T) {
+	watchdogEnv(t)
+	touched := filepath.Join(t.TempDir(), "touched")
+
+	for name, value := range map[string]string{
+		"plain":                "v1.2.4",
+		"command substitution": "1.2.3$(touch " + touched + ")",
+		"backticks":            "1.2.3`touch " + touched + "`",
+		"single quote":         "1.2.3'; touch " + touched + "; '",
+		"double quote":         `1.2.3"; touch ` + touched + `; "`,
+		"variable and escape":  `1.2.3$HOME\\n\$x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_ = os.Remove(touched)
+			bin, prev := "/usr/bin/"+value, "/tmp/"+value
+			rendered, err := buildWatchdogScript(bin, prev, value)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			assignments, _, found := strings.Cut(rendered, "\nsleep ")
+			if !found {
+				t.Fatal("the script no longer sleeps after its assignments: adjust the cut")
+			}
+			show := "\nprintf '%s\\n' \"$BIN\" \"$PREV\" \"$VERSION\" \"$MARKER\" \"$DONE\" \"$LOG\"\n"
+			out, err := exec.Command("sh", "-c", assignments+show).CombinedOutput()
+			if err != nil {
+				t.Errorf("assignments failed: %v\n%s", err, out)
+			}
+			if _, err := os.Stat(touched); !os.IsNotExist(err) {
+				t.Error("a value was executed by the shell")
+			}
+			want := strings.Join([]string{bin, prev, value, rollbackArmedPath, rollbackDonePath, rollbackLogPath}, "\n") + "\n"
+			if string(out) != want {
+				t.Errorf("sh read back\n%swant\n%s", out, want)
+			}
+		})
+	}
+}
+
 // THE GATE, run for real: the script, executed by sh on this host, against
 // a closed port, must restore the rescue copy over the panel binary, write
 // the done marker and consume the armed one. This is the behaviour the

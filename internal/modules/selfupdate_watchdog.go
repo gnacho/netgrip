@@ -114,7 +114,8 @@ func clearRollbackArmed() {
 // buildWatchdogScript renders the one-shot script. Substitution is by
 // token and ReplaceAll on purpose, not fmt.Sprintf: the script's own text
 // carries percent signs (the date format) that a format string would eat.
-// The three inputs are our own paths and a release tag, none user-supplied.
+// The three inputs are our own paths and a release tag; the tag comes from
+// release metadata, so every value goes through q.
 func buildWatchdogScript(currentBin, prev, version string) (string, error) {
 	if strings.TrimSpace(currentBin) == "" || strings.TrimSpace(prev) == "" {
 		return "", fmt.Errorf("watchdog needs both the panel binary and the rescue copy, got %q and %q", currentBin, prev)
@@ -132,8 +133,9 @@ func buildWatchdogScript(currentBin, prev, version string) (string, error) {
 	return out, nil
 }
 
-// q quotes a value for a double-quoted slot in the script.
-func q(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
+// q quotes a value for an assignment in the script. Single quotes, so the
+// shell reads it back literally and expands nothing inside it.
+func q(s string) string { return shellQuote(s) }
 
 // watchdogScript is POSIX sh on purpose: busybox ash on the router, and the
 // same text runs on a host for the gate test. Delays and the check target
