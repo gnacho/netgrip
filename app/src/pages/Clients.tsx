@@ -382,14 +382,26 @@ export function ClientsPage() {
     }
   };
 
-  const saveEdit = async (mac: string, name: string, deviceType: string, reserved: boolean, ip: string) => {
+  /**
+   * `reservation` is what the form says about the fixed address, and leaving it
+   * out means "do not touch it" - which is what "Remove type" needs (#1805).
+   * It used to pass the form's reservation fields like "Save" does, so clearing
+   * the box or editing the address and then pressing "Remove type" applied that
+   * too, and an incomplete address was sent by a button that, unlike "Save",
+   * has no reason to check it.
+   */
+  const saveEdit = async (
+    mac: string, name: string, deviceType: string,
+    reservation?: { reserved: boolean; ip: string },
+  ) => {
     setBusyMac(mac); setActionError(undefined);
     try {
       if (name !== "" || deviceType !== editTarget?.device_type) {
         await api.setClientMeta(mac, name, deviceType);
       }
-      if (editTarget?.reservable && reservationChanged(editTarget, reserved, ip)) {
-        await api.reserveClient(mac, ip, reserved);
+      if (reservation && editTarget?.reservable
+        && reservationChanged(editTarget, reservation.reserved, reservation.ip)) {
+        await api.reserveClient(mac, reservation.ip, reservation.reserved);
       }
       setEditTarget(undefined);
       await load();
@@ -1298,7 +1310,10 @@ function BlockBandModal({ client, bands, busy, onApply, onClose }: {
 function EditClientModal({ client, busy, onSave, onClose }: {
   client?: Client;
   busy: boolean;
-  onSave: (mac: string, name: string, deviceType: string, reserved: boolean, ip: string) => void;
+  onSave: (
+    mac: string, name: string, deviceType: string,
+    reservation?: { reserved: boolean; ip: string },
+  ) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1322,14 +1337,17 @@ function EditClientModal({ client, busy, onSave, onClose }: {
     <Modal open onClose={onClose} title={t("clients.editTitle")}
       footer={
         <>
+          {/* No reservation argument on "Remove type": it clears the device
+              type and nothing else, so an unsaved address in the form stays
+              unsaved and does not have to be valid for it to work (#1805). */}
           {client.device_type && (
-            <Button variant="ghost" onClick={() => onSave(client.mac, "", "", reserved, ip)} loading={busy}>
+            <Button variant="ghost" onClick={() => onSave(client.mac, "", "")} loading={busy}>
               {t("clients.resetMeta")}
             </Button>
           )}
           <span className="flex-1" />
           <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button onClick={() => onSave(client.mac, name.trim(), deviceType, reserved, ip.trim())} loading={busy} disabled={!ipValid}>
+          <Button onClick={() => onSave(client.mac, name.trim(), deviceType, { reserved, ip: ip.trim() })} loading={busy} disabled={!ipValid}>
             {t("clients.save")}
           </Button>
         </>

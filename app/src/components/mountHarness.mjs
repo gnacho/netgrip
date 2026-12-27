@@ -53,6 +53,14 @@ document.defaultView = globalThis.window = {
   document,
   location: { hostname: "router.lan", port: "", protocol: "http:", search: "", origin: "http://router.lan" },
   HTMLIFrameElement: class {},
+  // Nothing matches, which is the desktop layout: useMediaQuery asks for
+  // .matches on mount and then subscribes, so both have to be here or the page
+  // throws before it renders anything.
+  matchMedia: (media) => ({
+    media, matches: false, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    dispatchEvent: () => false,
+  }),
   addEventListener() {},
   removeEventListener() {},
   // Looked up on every call, so the component runs on the mocked clock.
