@@ -7,9 +7,13 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 // Per-client speed limit. One device on the LAN, capped in both directions,
@@ -346,9 +350,17 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 		}
 		clean = append(clean, n)
 	}
-	sort.Slice(clean, func(i, j int) bool { return clean[i].IP < clean[j].IP })
 	release, suspended := beginRestriction()
 	defer release()
+	clientLimitsMu.Lock()
+	defer clientLimitsMu.Unlock()
+	return applyPlacedLimits(placeClientLimits(clean), suspended)
+}
+
+// applyPlacedLimits stores and applies limits that already have the current
+// addresses. The caller holds clientLimitsMu and the restrictions lock.
+func applyPlacedLimits(clean []clientLimit, suspended bool) (ClientLimitsProbe, bool, error) {
+	sort.Slice(clean, func(i, j int) bool { return clean[i].IP < clean[j].IP })
 	// Before storing: a cap that cannot be put in place is refused.
 	var ops []string
 	if !suspended {
@@ -366,6 +378,79 @@ func ApplyClientLimits(limits []clientLimit) (ClientLimitsProbe, bool, error) {
 	}
 	failed := runClientLimitOps(ops)
 	return ProbeClientLimits(), failed > 0, nil
+}
+
+var (
+	// clientLimitsMu keeps the tick from writing back a list that a save from
+	// the panel has just replaced. Taken after the restrictions lock.
+	clientLimitsMu sync.Mutex
+	// clientLimitsTickErr is the last failure logged, not to repeat it every
+	// minute. Only the tick uses it.
+	clientLimitsTickErr string
+)
+
+// placeClientLimits returns the limits with the address each device has now
+// (#1782). With no lease the stored address stays, a reboot empties them,
+// unless another device has it: then the address is empty and the limit waits
+// for its device to come back. A limit without a MAC belongs to its address.
+func placeClientLimits(limits []clientLimit) []clientLimit {
+	leases, err := ubus.ReadLeases(leasesFilePath)
+	if err != nil {
+		return limits // no DHCP server here, or nothing leased yet
+	}
+	saved := make(map[string]string, len(limits))
+	for _, l := range limits {
+		saved[normalizeMac(l.MAC)] = l.IP
+	}
+	byMAC, byIP := leasedIPv4(leases, saved)
+	placed := slices.Clone(limits)
+	for i, l := range placed {
+		mac := normalizeMac(l.MAC)
+		if mac == "" {
+			continue
+		}
+		if ip := byMAC[mac]; ip != "" {
+			placed[i].IP = ip
+		} else if byIP[l.IP] != "" {
+			placed[i].IP = ""
+		}
+	}
+	return placed
+}
+
+// clientLimitsTick moves the limits to the current addresses. tc is left alone
+// when none changed.
+func clientLimitsTick() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("netgrip: client limits recovered: %v", r)
+		}
+	}()
+	if len(loadClientLimits()) == 0 || !tcReady() || !hasUplink() {
+		return
+	}
+	release, suspended := beginRestriction()
+	defer release()
+	if suspended {
+		return
+	}
+	clientLimitsMu.Lock()
+	defer clientLimitsMu.Unlock()
+	limits := loadClientLimits()
+	placed := placeClientLimits(limits)
+	if slices.Equal(placed, limits) {
+		return
+	}
+	msg := ""
+	if _, failed, err := applyPlacedLimits(placed, false); err != nil {
+		msg = err.Error() // nothing stored: the next tick tries again
+	} else if failed {
+		msg = "tc refused part of them"
+	}
+	if msg != "" && msg != clientLimitsTickErr {
+		log.Printf("netgrip: client limits not moved to the current addresses: %s", msg)
+	}
+	clientLimitsTickErr = msg
 }
 
 // runClientLimitOps runs the commands and returns how many failed.
