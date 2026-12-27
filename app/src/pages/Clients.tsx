@@ -829,8 +829,9 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
       if (down <= 0 && up <= 0) { await removeLimit(); return; }
       // The API replaces the whole set, so keep every other device and swap
       // this one in. Keyed by MAC when known, else by IP.
+      // One without an address is waiting for its device (#1782).
       const others = (limits?.limits ?? [])
-        .filter((l) => l.mac !== client.mac && l.ip !== client.ip)
+        .filter((l) => l.mac !== client.mac && (!l.ip || l.ip !== client.ip))
         .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
       const res = await api.setClientLimits([...others, { mac: client.mac, ip: client.ip, down, up, name: client.name }]);
       if (res.state) onUpdateLimits(res.state);
@@ -848,7 +849,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
     setError("");
     try {
       const others = (limits?.limits ?? [])
-        .filter((l) => l.mac !== client.mac && l.ip !== client.ip)
+        .filter((l) => l.mac !== client.mac && (!l.ip || l.ip !== client.ip))
         .map((l) => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name }));
       const res = await api.setClientLimits(others);
       if (res.state) onUpdateLimits(res.state);
