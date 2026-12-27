@@ -126,6 +126,61 @@ for (const lang of Object.keys(AGREEING)) {
   });
 }
 
+/**
+ * La otra mitad del mismo problema (#1819): el valor llega SIEMPRE en
+ * nominativo, sin declinar, asi que una posicion oblicua da la forma que no es.
+ * Es independiente del genero - en aleman el genitivo falla con los cuatro
+ * sustantivos, no solo con el neutro - y por eso necesita su propia lista: `des`
+ * esta en la de arriba como forma SEGURA, porque para el genero lo es.
+ *
+ *   de  "IP-Adresse des {{machine}}" -> "des Router", y el genitivo fuerte
+ *       exige -(e)s: des Routers, des Access Points, des Switches, des Gerätes.
+ *   ru  ninguna preposicion rige nominativo, asi que cualquiera pegada al
+ *       marcador da una forma incorrecta para algun sustantivo.
+ *
+ * El dativo aleman NO entra: "vom {{machine}}", "am {{machine}}", "zum
+ * {{machine}}" no piden sufijo y valen para los cuatro. Es la salida que usan
+ * las cuatro cadenas de lan.* desde #1819.
+ */
+const GOVERNS_CASE = {
+  // Genitivo. Las preposiciones de genitivo van con el determinante, pero se
+  // listan igual por si alguien escribe "wegen {{machine}}" sin el.
+  de: /^(des|eines|dieses|jedes|welches|wegen|trotz|während|innerhalb|außerhalb)$/i,
+  // Todas las preposiciones rusas rigen algo que no es el nominativo.
+  ru: /^(на|в|во|к|ко|с|со|у|от|ото|для|из|изо|по|о|об|обо|при|над|под|за|до|через|про|без|между|перед|около|вместо|кроме)$/iu,
+};
+
+for (const lang of Object.keys(GOVERNS_CASE)) {
+  test(`${lang}: nothing governs a case {{machine}} cannot carry`, () => {
+    const tree = trees.get(lang);
+    const governs = GOVERNS_CASE[lang];
+    const found = [];
+    for (const key of leafKeys(tree)) {
+      const text = value(tree, key);
+      if (typeof text !== "string" || !text.includes("{{machine}}")) continue;
+      for (const m of text.matchAll(MACHINE)) {
+        const pre = before(text, m.index);
+        if (governs.test(pre)) { found.push(`${key}: ${pre} ⟨machine⟩`); break; }
+      }
+    }
+    assert.deepEqual(
+      found,
+      [],
+      `{{machine}} is interpolated in the nominative and these put it where another ` +
+        `case is required (#1819), so the noun comes out undeclined:\n  ${found.join("\n  ")}`,
+    );
+  });
+}
+
+// Lo que ninguna de las dos reglas alcanza, dicho aqui y no descubierto por el
+// siguiente que lea el fichero: el acusativo ruso SIN preposicion, el que rige
+// un verbo transitivo. "Защитите {{machine}}" es correcto con роутер y
+// коммутатор, porque en los inanimados masculinos el acusativo es igual al
+// nominativo, y es incorrecto con "точка доступа", que pide "точку доступа".
+// Reconocer esa posicion exige saber que el verbo anterior es transitivo, y eso
+// no se hace con una expresion regular. Las cuatro que habia se arreglaron a
+// mano en #1819 sacando el sustantivo de la posicion de objeto.
+
 // El control. Sin esto el fichero aprueba el dia que alguien rompa el recorte de
 // la palabra pegada, que es justo como paso el fallo original: comprobando la
 // forma y no el contenido.
@@ -143,5 +198,23 @@ test("the detector recognises an agreeing word next to the placeholder", () => {
   // Lo que NO debe disparar: dativo aleman, que vale para masculino y neutro.
   for (const safe of ["dem", "zum", "einem", "eines", "diesem", "kein", "ein"]) {
     assert.equal(AGREEING.de.test(safe), false, `"${safe}" es syncretic m/n y no debe marcarse`);
+  }
+});
+
+// Las dos listas alemanas se contradicen a proposito y es facil "arreglar" esa
+// contradiccion por error, que es como se dejaria de ver el bug de #1819.
+test("the German genitive is safe for gender and wrong for case, at the same time", () => {
+  for (const gen of ["des", "eines", "dieses"]) {
+    assert.equal(AGREEING.de.test(gen), false, `"${gen}" no distingue m/n: marcarlo prohibiria aleman correcto`);
+    assert.ok(GOVERNS_CASE.de.test(gen), `"${gen}" pide -(e)s en el sustantivo, que el valor no trae`);
+  }
+  // Y el dativo es la salida: ni una cosa ni la otra.
+  for (const dat of ["vom", "am", "zum", "dem", "beim"]) {
+    assert.equal(AGREEING.de.test(dat), false, `"${dat}" es dativo, no marca genero`);
+    assert.equal(GOVERNS_CASE.de.test(dat), false, `"${dat}" no exige sufijo: es la forma a la que migrar`);
+  }
+  // En ruso no hay nada que salvar: ninguna preposicion rige nominativo.
+  for (const prep of ["на", "в", "у", "для", "без"]) {
+    assert.ok(GOVERNS_CASE.ru.test(prep), `"${prep}" rige un caso oblicuo`);
   }
 });
