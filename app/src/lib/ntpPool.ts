@@ -5,6 +5,7 @@
  * empresas: el router no tiene por qué hablar con un tercero con nombre
  * comercial para saber la hora.
  */
+import type { TimeProbe } from "../types";
 
 /** Zonas cuyo país ya conocemos, con su pool de país de ntp.org. */
 const COUNTRY_POOLS: Record<string, string> = {
@@ -61,4 +62,14 @@ export function ntpPoolForZone(zone: string): string {
     default:
       return "";
   }
+}
+
+/**
+ * Lo que trae el campo NTP al editar: el servidor guardado o, si no hay, el
+ * pool de la zona. Con el NTP apagado no se propone nada, porque guardar un
+ * servidor lo enciende (#1780).
+ */
+export function ntpDraft(probe: Pick<TimeProbe, "ntp_server" | "ntp_enabled"> | undefined, zone: string): string {
+  if (!probe) return "";
+  return probe.ntp_server || (probe.ntp_enabled ? ntpPoolForZone(zone) : "");
 }

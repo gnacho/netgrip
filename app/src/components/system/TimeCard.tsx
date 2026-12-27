@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Clock, Pencil, Search } from "lucide-react";
 import { api } from "../../api";
 import type { TimeProbe } from "../../types";
-import { ntpPoolForZone } from "../../lib/ntpPool";
+import { ntpDraft, ntpPoolForZone } from "../../lib/ntpPool";
 import { ActionBanner, Button, Card, Field, Input, KeyValue, Pill, SkeletonRows } from "../ui";
 import { useActionCycle } from "../wifi/action";
 
@@ -30,7 +30,7 @@ export function TimeCard({ index = 0 }: { index?: number }) {
     api.time().then((p) => {
       setProbe(p);
       setZone(p.zone);
-      setNtp(p.ntp_server || ntpPoolForZone(p.zone));
+      setNtp(ntpDraft(p, p.zone));
     }).catch(() => {});
   }, []);
 
@@ -46,7 +46,7 @@ export function TimeCard({ index = 0 }: { index?: number }) {
   const resetDraft = () => {
     const savedZone = probe?.zone ?? "";
     setZone(savedZone);
-    setNtp(probe?.ntp_server || ntpPoolForZone(savedZone));
+    setNtp(ntpDraft(probe, savedZone));
     setNtpTouched(false);
     setQuery("");
   };
@@ -68,7 +68,7 @@ export function TimeCard({ index = 0 }: { index?: number }) {
       if (e.key !== "Escape") return;
       const savedZone = probe?.zone ?? "";
       setZone(savedZone);
-      setNtp(probe?.ntp_server || ntpPoolForZone(savedZone));
+      setNtp(ntpDraft(probe, savedZone));
       setNtpTouched(false);
       setQuery("");
       clear();
@@ -80,7 +80,7 @@ export function TimeCard({ index = 0 }: { index?: number }) {
 
   const pickZone = (id: string) => {
     setZone(id);
-    if (!ntpTouched) setNtp(probe?.ntp_server || ntpPoolForZone(id));
+    if (!ntpTouched) setNtp(ntpDraft(probe, id));
   };
 
   const save = () => {
