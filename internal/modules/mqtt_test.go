@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/gonzalop/mq"
 )
@@ -231,6 +234,55 @@ func TestMQTTRetainedSwitchStillApplies(t *testing.T) {
 	}
 	if strings.Join(retained, ",") != strings.Join(live, ",") {
 		t.Fatalf("retained switch ran %v, live ran %v: must match", retained, live)
+	}
+}
+
+// mqttLiveLoops counts the connection loops (runMQTT goroutines) still alive.
+func mqttLiveLoops() int {
+	buf := make([]byte, 8<<20)
+	return strings.Count(string(buf[:runtime.Stack(buf, true)]), "modules.runMQTT(")
+}
+
+// mqttWaitLoops polls the live loop count until done accepts it or 5s pass,
+// and returns the last count. It has to poll: a goroutine that has not been
+// scheduled yet does not show its runMQTT frame.
+func mqttWaitLoops(done func(int) bool) int {
+	n := mqttLiveLoops()
+	for deadline := time.Now().Add(5 * time.Second); !done(n) && time.Now().Before(deadline); n = mqttLiveLoops() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return n
+}
+
+// Two saves arriving together must not leave a connection loop that nothing
+// can stop: it would share the client id with the next one and the broker
+// would keep disconnecting one for the other (#1590).
+func TestApplyMQTTConcurrentLeavesNoOrphanLoop(t *testing.T) {
+	old := mqttEnvFile
+	defer func() { mqttEnvFile = old }()
+	mqttEnvFile = filepath.Join(t.TempDir(), "mqtt.env")
+	// Port 1 refuses at once, so every loop sits in its retry backoff.
+	if err := writeMQTTEnv(mqttEnvFile, MQTTConfig{Enabled: true, Host: "127.0.0.1", Port: 1, Interval: 30}); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 300; round++ {
+		var wg sync.WaitGroup
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				applyMQTT()
+			}()
+		}
+		wg.Wait()
+	}
+	if mqttWaitLoops(func(n int) bool { return n > 0 }) == 0 {
+		t.Fatal("no loop running before StopMQTT: the test would prove nothing")
+	}
+	StopMQTT()
+	// A cancelled loop leaves its backoff at once; an orphan never does.
+	if left := mqttWaitLoops(func(n int) bool { return n == 0 }); left > 0 {
+		t.Fatalf("%d MQTT loops still alive after StopMQTT, want 0", left)
 	}
 }
 

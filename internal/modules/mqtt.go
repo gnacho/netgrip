@@ -24,9 +24,10 @@ import (
 	"github.com/gonzalop/mq"
 )
 
-const (
-	mqttEnvFile = "/etc/netgrip/mqtt.env"
+// mqttEnvFile is a variable so the tests can point it at a temp file.
+var mqttEnvFile = "/etc/netgrip/mqtt.env"
 
+const (
 	mqttDefaultPort     = 1883
 	mqttDefaultTLSPort  = 8883
 	mqttDefaultInterval = 60 // seconds between state publishes
@@ -66,6 +67,7 @@ type MQTTInfo struct {
 }
 
 var (
+	mqttApplyMu    sync.Mutex
 	mqttMu         sync.Mutex
 	mqttBaseCtx    context.Context
 	mqttBaseCancel context.CancelFunc
@@ -235,7 +237,14 @@ func MQTTInfoNow() MQTTInfo {
 
 // applyMQTT reads the config and (re)starts the connection loop. Always call
 // it after changing the config: it cancels the running loop first.
+//
+// mqttApplyMu serialises the whole call. Without it two calls could each
+// cancel the old loop and then both start one, and the cancel func stored
+// first was overwritten: a loop nothing could stop. It is a separate lock,
+// always taken before mqttMu, so mqttMu is never held while reading the file.
 func applyMQTT() {
+	mqttApplyMu.Lock()
+	defer mqttApplyMu.Unlock()
 	mqttMu.Lock()
 	if mqttCancel != nil {
 		mqttCancel()
