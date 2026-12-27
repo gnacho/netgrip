@@ -1,7 +1,10 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,15 +67,10 @@ func TestClientLimitOps(t *testing.T) {
 	}
 }
 
-// With nothing to limit the bridge must end up with no qdisc of ours: the two
-// deletes and nothing else. The htb root and its 1000 Mbit default class used
-// to follow them even for an empty set, so removing the last limit left a
-// 1 Gbit shaper on the bridge until the next reboot.
+// With nothing to limit nothing is added. The htb root and its 1000 Mbit
+// default class used to come even for an empty set, so removing the last limit
+// left a 1 Gbit shaper on the bridge until the next reboot.
 func TestClientLimitOpsNothingToLimit(t *testing.T) {
-	want := []string{
-		"qdisc del dev br-lan root",
-		"qdisc del dev br-lan ingress",
-	}
 	cases := []struct {
 		name   string
 		limits []clientLimit
@@ -84,8 +82,8 @@ func TestClientLimitOpsNothingToLimit(t *testing.T) {
 		{"only rows without a direction", []clientLimit{{IP: "192.168.1.50"}}},
 	}
 	for _, c := range cases {
-		if got := clientLimitOps("br-lan", c.limits); !slices.Equal(got, want) {
-			t.Errorf("%s: ops =\n%s\nwant only the two deletes:\n%s", c.name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		if got := clientLimitOps("br-lan", c.limits); len(got) != 0 {
+			t.Errorf("%s: ops =\n%s\nwant none", c.name, strings.Join(got, "\n"))
 		}
 	}
 }
@@ -95,8 +93,6 @@ func TestClientLimitOpsNothingToLimit(t *testing.T) {
 func TestClientLimitOpsOneLimitLiteral(t *testing.T) {
 	got := clientLimitOps("br-lan", []clientLimit{{MAC: "aa:bb:cc:dd:ee:01", IP: "192.168.1.50", Down: 10, Up: 2}})
 	want := []string{
-		"qdisc del dev br-lan root",
-		"qdisc del dev br-lan ingress",
 		"qdisc add dev br-lan root handle 1: htb default 9999",
 		"class add dev br-lan parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
 		"class add dev br-lan parent 1: classid 1:10 htb rate 10mbit ceil 10mbit",
@@ -161,68 +157,179 @@ func (k *bridgeTc) run(op string) (string, bool) {
 	return "", true
 }
 
-// apply runs a set the way ApplyClientLimits does and counts what it would
-// count as failed: a failed "qdisc del" and a "File exists" are expected.
-func (k *bridgeTc) apply(limits []clientLimit) (ops []string, failed []string) {
-	ops = clientLimitOps("br-lan", limits)
-	for _, op := range ops {
-		out, ok := k.run(op)
-		if ok || strings.HasPrefix(op, "qdisc del") || strings.Contains(out, "File exists") {
-			continue
-		}
-		failed = append(failed, op+": "+out)
+// show is what `tc qdisc show` prints for the bridge.
+func (k *bridgeTc) show() string {
+	s := "qdisc noqueue 0: root refcnt 2 \n"
+	if k.root {
+		s = "qdisc htb 1: root refcnt 2 r2q 10 default 0x9999 direct_packets_stat 0 direct_qlen 1000\n"
 	}
-	return ops, failed
+	if k.ingress {
+		s += "qdisc ingress ffff: parent ffff:fff1 ---------------- \n"
+	}
+	return s
 }
 
-// Removing the last limit leaves the bridge clean, and the next limit still
-// applies: every set brings its own root, so nothing relied on the leftover.
-func TestClientLimitOpsRemoveLastThenAddFirst(t *testing.T) {
-	deletes := []string{
-		"qdisc del dev br-lan root",
-		"qdisc del dev br-lan ingress",
+// fakeBridgeTc puts a tc on PATH that prints show for `qdisc show` and filters
+// for `filter show`.
+func fakeBridgeTc(t *testing.T, show, filters string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range map[string]string{"show": show, "filters": filters} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
+	script := `#!/bin/sh
+case "$1 $2" in
+"qdisc show") exec /bin/cat '` + dir + `/show' ;;
+"filter show") exec /bin/cat '` + dir + `/filters' ;;
+esac
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "tc"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+// Every set goes from what the bridge has to the new caps, and removing the
+// last one leaves it clean.
+func TestPlanClientLimitsOverOurOwn(t *testing.T) {
 	k := &bridgeTc{}
+	var old []clientLimit
+	for _, step := range []struct {
+		name          string
+		limits        []clientLimit
+		root, ingress bool
+	}{
+		{"clean bridge, nothing to limit", nil, false, false},
+		{"both directions", []clientLimit{{IP: "192.168.1.50", Down: 10, Up: 2}}, true, true},
+		{"the same again", []clientLimit{{IP: "192.168.1.50", Down: 10, Up: 2}}, true, true},
+		{"nothing left", []clientLimit{}, false, false},
+		{"download only", []clientLimit{{IP: "192.168.1.20", Down: 5}}, true, false},
+		{"upload only takes the root away", []clientLimit{{IP: "192.168.1.20", Up: 5}}, false, true},
+		{"two uploads", []clientLimit{{IP: "192.168.1.20", Up: 5}, {IP: "192.168.1.21", Up: 5}}, false, true},
+		{"one upload", []clientLimit{{IP: "192.168.1.21", Up: 5}}, false, true},
+		{"nothing again", nil, false, false},
+	} {
+		filters := ""
+		for i := range old {
+			if old[i].Up > 0 {
+				filters += "filter protocol ip pref " + strconv.Itoa(prioClientUp+i) + " u32 chain 0 \n"
+			}
+		}
+		fakeBridgeTc(t, k.show(), filters)
+		ops, err := planClientLimits("br-lan", old, step.limits)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		for _, op := range ops {
+			if out, ok := k.run(op); !ok {
+				t.Fatalf("%s: %q fails: %s", step.name, op, out)
+			}
+		}
+		if k.root != step.root || k.ingress != step.ingress {
+			t.Fatalf("%s: root = %v, ingress = %v after %q", step.name, k.root, k.ingress, ops)
+		}
+		old = step.limits
+	}
+}
 
-	// A clean bridge with nothing to limit: both deletes fail, as they do on
-	// a router that never had a limit, and neither counts.
-	ops, failed := k.apply(nil)
-	if !slices.Equal(ops, deletes) || len(failed) != 0 {
-		t.Fatalf("clean bridge, nothing to limit: ops = %q, failed = %q", ops, failed)
+// What somebody else put on the bridge is never removed: caps that need its
+// place are refused, the rest go around it.
+func TestPlanClientLimitsLeavesOthersAlone(t *testing.T) {
+	const (
+		factory = "qdisc noqueue 0: root refcnt 2 \n"
+		cake    = "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit diffserv3 \n"
+		htb     = "qdisc htb 1: root refcnt 2 r2q 10 default 0x10 direct_packets_stat 0 direct_qlen 1000\n"
+		ours    = "qdisc htb 1: root refcnt 2 r2q 10 default 0x9999 direct_packets_stat 0 direct_qlen 1000\n"
+		ingress = "qdisc ingress ffff: parent ffff:fff1 ---------------- \n"
+		clsact  = "qdisc clsact ffff: parent ffff:fff1 \n"
+		sqm     = "filter protocol all pref 10 u32 chain 0 \n"
+		up      = "filter protocol ip pref 20 u32 chain 0 \n"
+	)
+	down1 := []clientLimit{{IP: "192.168.1.50", Down: 10}}
+	up1 := []clientLimit{{IP: "192.168.1.50", Up: 2}}
+	addRoot := "qdisc add dev br-lan root handle 1: htb default 9999"
+	addIngress := "qdisc add dev br-lan handle ffff: ingress"
+	for _, tc := range []struct {
+		name          string
+		show, filters string
+		old, limits   []clientLimit
+		wantErr       string
+		dels          []string
+		first         string // first command after the deletes
+	}{
+		{"cake root, download cap", cake, "", nil, down1, "cake 8005:", nil, ""},
+		{"htb of somebody else, download cap", htb, "", nil, down1, "htb 1:", nil, ""},
+		{"cake root, upload cap", cake, "", nil, up1, "", nil, addIngress},
+		{"cake root, last cap removed", cake, "", down1, nil, "", nil, ""},
+		{"fq_codel of the kernel, download cap", "qdisc fq_codel 0: root refcnt 2 limit 10240p \n", "", nil, down1, "", nil, addRoot},
+		{"foreign ingress filter, upload cap", factory + ingress, sqm, nil, up1, "ingress filters", nil, ""},
+		{"foreign ingress filter next to ours, upload cap", factory + ingress, sqm + up, up1, up1, "ingress filters", nil, ""},
+		{"foreign ingress filter, download cap", factory + ingress, sqm, nil, down1, "", nil, addRoot},
+		{"foreign ingress filter next to ours, cap removed", factory + ingress, sqm + up, up1, nil, "",
+			[]string{"filter del dev br-lan parent ffff: prio 20"}, ""},
+		{"a filter with our priority and no cap of ours", factory + ingress, up, nil, up1, "ingress filters", nil, ""},
+		{"clsact, upload cap", factory + clsact, "", nil, up1, "ingress filters", nil, ""},
+		{"clsact, download cap", factory + clsact, "", nil, down1, "", nil, addRoot},
+		{"one of our two filters is gone already", factory + ingress, sqm + up, append(up1, up1...), nil, "",
+			[]string{"filter del dev br-lan parent ffff: prio 20"}, ""},
+		{"empty ingress", factory + ingress, "", nil, up1, "", []string{"qdisc del dev br-lan ingress"}, addIngress},
+		{"ours", ours + ingress, up, append(down1, up1...), down1, "",
+			[]string{"qdisc del dev br-lan root", "qdisc del dev br-lan ingress"}, addRoot},
+		{"no root to read", "", "", nil, down1, "cannot read", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeBridgeTc(t, tc.show, tc.filters)
+			ops, err := planClientLimits("br-lan", tc.old, tc.limits)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || len(ops) != 0 {
+					t.Fatalf("ops = %q, err = %v, want an error with %q", ops, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := len(tc.dels)
+			if len(ops) < n || !slices.Equal(ops[:n], tc.dels) {
+				t.Fatalf("ops = %q, want them to start with %q", ops, tc.dels)
+			}
+			if rest := ops[n:]; (tc.first == "" && len(rest) != 0) || (tc.first != "" && (len(rest) == 0 || rest[0] != tc.first)) {
+				t.Fatalf("after the deletes: %q, want %q first", rest, tc.first)
+			}
+		})
 	}
+}
 
-	if _, failed := k.apply([]clientLimit{{IP: "192.168.1.50", Down: 10, Up: 2}}); len(failed) != 0 {
-		t.Fatalf("first limit: failed = %q", failed)
+// tc cannot read the bridge: a cap is refused, removing the last one is not.
+func TestPlanClientLimitsUnreadableBridge(t *testing.T) {
+	fakeTcShow(t, "", true)
+	if _, err := planClientLimits("lan3", nil, []clientLimit{{IP: "192.168.1.50", Up: 2}}); err == nil {
+		t.Fatal("a cap on a bridge tc cannot read must fail")
 	}
-	if !k.root || !k.ingress {
-		t.Fatalf("first limit: root = %v, ingress = %v, want both in place", k.root, k.ingress)
+	if ops, err := planClientLimits("lan3", nil, nil); err != nil || len(ops) != 0 {
+		t.Fatalf("ops = %q, err = %v, want nothing to do", ops, err)
 	}
+}
 
-	ops, failed = k.apply([]clientLimit{})
-	if !slices.Equal(ops, deletes) || len(failed) != 0 {
-		t.Fatalf("removing the last limit: ops = %q, failed = %q", ops, failed)
+// A refused cap is not stored, and the ones already there stay.
+func TestApplyClientLimitsRefusedKeepsTheStoredOnes(t *testing.T) {
+	e := newSuspendEnv(t)
+	before := e.saved()
+	mustWrite(t, filepath.Join(e.dir, "tc.br-lan"), "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit\n")
+	_, _, err := ApplyClientLimits([]clientLimit{{IP: "192.168.1.77", Down: 3}})
+	if err == nil || !strings.Contains(err.Error(), "cake 8005:") {
+		t.Fatalf("err = %v, want the queue in the way", err)
 	}
-	if k.root || k.ingress {
-		t.Fatalf("removing the last limit left root = %v, ingress = %v on the bridge", k.root, k.ingress)
+	if after := e.saved(); after != before {
+		t.Fatalf("stored caps changed:\n%s\nto\n%s", before, after)
 	}
-
-	ops, failed = k.apply([]clientLimit{{IP: "192.168.1.20", Down: 5}})
-	want := []string{
-		"qdisc del dev br-lan root",
-		"qdisc del dev br-lan ingress",
-		"qdisc add dev br-lan root handle 1: htb default 9999",
-		"class add dev br-lan parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
-		"class add dev br-lan parent 1: classid 1:10 htb rate 5mbit ceil 5mbit",
-		"filter add dev br-lan parent 1: protocol ip prio 10 u32 match ip dst 192.168.1.20/32 flowid 1:10",
-	}
-	if !slices.Equal(ops, want) {
-		t.Fatalf("first limit after removing the last: ops =\n%s\nwant:\n%s", strings.Join(ops, "\n"), strings.Join(want, "\n"))
-	}
-	if len(failed) != 0 {
-		t.Fatalf("first limit after removing the last: failed = %q", failed)
-	}
-	if !k.root || !k.classes["1:10"] || k.ingress {
-		t.Fatalf("first limit after removing the last: root = %v, classes = %v, ingress = %v", k.root, k.classes, k.ingress)
+	for _, l := range ProbeClientLimits().Limits {
+		if l.Down > 0 && l.Active {
+			t.Errorf("%s reads as active with somebody else's queue on the bridge", l.IP)
+		}
 	}
 }
 
@@ -231,6 +338,9 @@ func TestClientLimitOpsRemoveLastThenAddFirst(t *testing.T) {
 func TestClientLimitOpsUpOnly(t *testing.T) {
 	ops := clientLimitOps("br-lan", []clientLimit{{IP: "192.168.1.50", Up: 2}})
 	joined := strings.Join(ops, "\n")
+	if strings.Contains(joined, "root") {
+		t.Fatalf("up-only limits must not touch the root:\n%s", joined)
+	}
 	for _, w := range []string{
 		"qdisc add dev br-lan handle ffff: ingress",
 		"filter add dev br-lan parent ffff: protocol ip prio 20 u32 match ip src 192.168.1.50/32 police rate 2mbit burst 131072 drop",
@@ -272,6 +382,46 @@ func TestClientLimitOpsMixedRows(t *testing.T) {
 			if !strings.Contains(joined, w) {
 				t.Errorf("%s: missing %q in ops:\n%s", name, w, joined)
 			}
+		}
+	}
+}
+
+// The upload filters on the bridge are told from foreign ones by the stored
+// caps, so they are read before the new ones are written.
+func TestApplyClientLimitsReplacesTheStoredUploads(t *testing.T) {
+	e := newSuspendEnv(t)
+	e.clearLogs()
+	if _, _, err := ApplyClientLimits([]clientLimit{{IP: "192.168.1.77", Up: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(e.changes(), "\n"); !strings.Contains(got, "qdisc del dev br-lan ingress") {
+		t.Fatalf("the old upload caps were not removed:\n%s", got)
+	}
+}
+
+// A cap reads as active only with its half on the bridge.
+func TestProbeClientLimitsActive(t *testing.T) {
+	root, ingress, _ := strings.Cut(tcBridgeOurs, "\n")
+	for _, tc := range []struct {
+		name, show string
+		want       []bool // both, down, up
+	}{
+		{"both", tcBridgeOurs, []bool{true, true, true}},
+		{"root only", root + "\n", []bool{false, true, false}},
+		{"ingress only", qdiscNoqueue + ingress, []bool{false, false, true}},
+		{"nothing", qdiscNoqueue, []bool{false, false, false}},
+	} {
+		e := newSuspendEnv(t)
+		writeToolFile(t, e.conf, "client-limits.json", `[{"ip":"192.168.1.50","down":10,"up":5},{"ip":"192.168.1.51","down":10},{"ip":"192.168.1.52","up":5}]`)
+		for _, dev := range []string{"br-lan", LANBridge()} {
+			writeToolFile(t, e.dir, "tc."+dev, tc.show)
+		}
+		var got []bool
+		for _, l := range ProbeClientLimits().Limits {
+			got = append(got, l.Active)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: active = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

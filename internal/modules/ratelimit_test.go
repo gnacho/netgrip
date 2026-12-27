@@ -1,7 +1,10 @@
 package modules
 
 import (
+	"errors"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,46 +124,65 @@ const (
 		"qdisc tbf 20: parent 1:10 rate 10Mbit burst 32Kb lat 100ms \n"
 )
 
-func TestRootQdiscKind(t *testing.T) {
-	cases := []struct {
-		name string
-		show string
-		want string
-	}{
-		{"multicola de fabrica", qdiscMq, "mq"},
-		{"cola unica de fabrica", qdiscNoqueue, "noqueue"},
-		{"tbf nuestro", qdiscTbf, "tbf"},
-		{"raiz ajena con tbf debajo", qdiscForeignWithTbfChild, "htb"},
-		{"solo el clsact de los filtros", "qdisc clsact ffff: parent ffff:fff1 \n", ""},
-		{"tc no respondio", "", ""},
-	}
-	for _, c := range cases {
-		if got := rootQdiscKind(c.show); got != c.want {
-			t.Errorf("%s: rootQdiscKind = %q, se esperaba %q", c.name, got, c.want)
+func TestEgressRootReplaceableFrom(t *testing.T) {
+	for _, c := range egressRootCases {
+		if got := egressRootReplaceableFrom(c.show); got != (c.ours || c.factory) {
+			t.Errorf("%s: egressRootReplaceableFrom = %v", c.name, got)
+		}
+		if got := ourEgressRoot(c.show); got != c.ours {
+			t.Errorf("%s: ourEgressRoot = %v", c.name, got)
 		}
 	}
 }
 
-func TestEgressRootReplaceableFrom(t *testing.T) {
-	cases := []struct {
-		name string
-		show string
-		want bool
-	}{
-		// La raiz de fabrica en ipq807x. Antes se rechazaba y el limite de
-		// salida era imposible en toda la plataforma (#1561).
-		{"multicola de fabrica", qdiscMq, true},
-		{"cola unica de fabrica", qdiscNoqueue, true},
-		{"tbf nuestro, se re-aplica", qdiscTbf, true},
-		// Un SQM del usuario no se pisa ni aunque tenga un tbf debajo.
-		{"raiz ajena con tbf debajo", qdiscForeignWithTbfChild, false},
-		{"cake de un SQM", "qdisc cake 8001: root refcnt 2 bandwidth 100Mbit \n", false},
-		{"tc no respondio", "", false},
+// netgrip-restore-rules decides the same at boot, with awk.
+func TestRestoreScriptAgreesOnReplaceableRoots(t *testing.T) {
+	awk, err := exec.LookPath("awk")
+	if err != nil {
+		t.Skip("no awk")
 	}
-	for _, c := range cases {
-		if got := egressRootReplaceableFrom(c.show); got != c.want {
-			t.Errorf("%s: egressRootReplaceableFrom = %v, se esperaba %v", c.name, got, c.want)
+	script, err := os.ReadFile("selfupdate_helpers/netgrip-restore-rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(script), "\negress_root_replaceable() {\n")
+	body, _, ok2 := strings.Cut(rest, "\n}\n")
+	if !ok || !ok2 {
+		t.Fatal("egress_root_replaceable not found in the script")
+	}
+	for _, c := range egressRootCases {
+		t.Run(c.name, func(t *testing.T) {
+			fakeTcShow(t, c.show, c.fails)
+			fn := "awk() { '" + awk + "' \"$@\"; }\nf() {\n" + body + "\n}\nf lan3"
+			err := exec.Command("/bin/sh", "-c", fn).Run()
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				t.Fatal(err)
+			}
+			if got := err == nil; got != (c.ours || c.factory) {
+				t.Fatalf("the script says %v for:\n%s", got, c.show)
+			}
+		})
+	}
+}
+
+// A port with somebody else's queue refuses the upload limit before anything
+// changes, the ingress side and the other ports included.
+func TestSetRateLimitForeignRootChangesNothing(t *testing.T) {
+	e := newSuspendEnv(t)
+	mustWrite(t, filepath.Join(e.dir, "tc.lan3"), "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit\n")
+	before := loadRateConfigs()
+	err := SetRateLimit(RateSetRequest{All: true, Ingress: 10, Egress: 10})
+	if err == nil || !strings.Contains(err.Error(), "lan3") || !strings.Contains(err.Error(), "cake 8005:") {
+		t.Fatalf("err = %v, want the port and the queue in the way", err)
+	}
+	for _, op := range toolLog(e.dir, "tc") {
+		if !strings.Contains(op, " show ") {
+			t.Errorf("changed before refusing: tc %s", op)
 		}
+	}
+	if !maps.Equal(before, loadRateConfigs()) {
+		t.Errorf("rate.conf changed: %v", loadRateConfigs())
 	}
 }
 
@@ -171,18 +193,26 @@ func TestEgressRootReplaceableFrom(t *testing.T) {
 const qdiscClsact = "qdisc clsact ffff: parent ffff:fff1 \n"
 
 var egressRootCases = []struct {
-	name  string
-	show  string
-	fails bool
-	// tbfRoot: the root qdisc is a tbf, which is how this module tells its
-	// own egress limit (the add branch replaces any root tbf too).
-	tbfRoot bool
+	name    string
+	show    string
+	fails   bool
+	ours    bool // the limit this module adds
+	factory bool // what the kernel puts there by itself
 }{
-	{name: "our tbf", show: qdiscTbf, tbfRoot: true},
-	{name: "our tbf next to the clsact of the ingress limit", show: qdiscTbf + qdiscClsact, tbfRoot: true},
-	// Not told apart from ours: same kind at the root. Adding a limit would
-	// replace it as well.
-	{name: "someone else's tbf at the root", show: "qdisc tbf 8001: root refcnt 2 rate 5Mbit burst 10Kb lat 50ms \n", tbfRoot: true},
+	{name: "our tbf", show: qdiscTbf, ours: true},
+	{name: "our tbf next to the clsact of the ingress limit", show: qdiscTbf + qdiscClsact, ours: true},
+	{name: "our tbf at 9.9 Gbit/s", show: "qdisc tbf 1: root refcnt 2 rate 9900Mbit burst 32709b lat 100ms \n", ours: true},
+	{name: "our tbf as an older tc prints it", show: "qdisc tbf 1: root refcnt 2 rate 30000Kbit burst 32Kb/8 mpu 0b lat 100.0ms \n", ours: true},
+	{name: "someone else's tbf at the root", show: "qdisc tbf 8001: root refcnt 2 rate 5Mbit burst 32Kb lat 100ms \n"},
+	{name: "someone else's tbf with our handle", show: "qdisc tbf 1: root refcnt 2 rate 1Mbit burst 4Kb lat 400ms \n"},
+	{name: "someone else's tbf with our handle and latency", show: "qdisc tbf 1: root refcnt 2 rate 1Mbit burst 4Kb lat 100ms \n"},
+	{name: "someone else's tbf with our handle and burst", show: "qdisc tbf 1: root refcnt 2 rate 1Mbit burst 32Kb lat 400ms \n"},
+	{name: "factory mq with a cake set on one queue", show: "qdisc mq 0: root \n" +
+		"qdisc cake 8002: parent :2 bandwidth 100Mbit \n" +
+		"qdisc fq_codel 0: parent :1 limit 10240p flows 1024 quantum 1514 \n"},
+	{name: "fq_codel set by hand", show: "qdisc fq_codel 8002: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms \n"},
+	{name: "noqueue set by hand", show: "qdisc noqueue 8003: root refcnt 2 \n", factory: true},
+	{name: "only the clsact", show: qdiscClsact},
 	{name: "htb root with a tbf leaf", show: qdiscForeignWithTbfChild},
 	{name: "hfsc root with a tbf leaf", show: "qdisc hfsc 1: root refcnt 2 default 0x10 \n" +
 		"qdisc tbf 10: parent 1:10 rate 10Mbit burst 32Kb lat 100ms \n"},
@@ -192,10 +222,10 @@ var egressRootCases = []struct {
 		"qdisc tbf 10: parent 1:1 rate 10Mbit burst 32Kb lat 100ms \n" +
 		"qdisc fq_codel 0: parent 1:2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 \n"},
 	{name: "cake root", show: "qdisc cake 8001: root refcnt 2 bandwidth 100Mbit diffserv3 triple-isolate nonat nowash no-ack-filter split-gso rtt 100ms raw overhead 0 \n"},
-	{name: "factory mq with its fq_codel queues", show: qdiscMq},
-	{name: "factory noqueue", show: qdiscNoqueue},
-	{name: "factory noqueue with our clsact", show: qdiscNoqueue + qdiscClsact},
-	{name: "default fq_codel root", show: "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 \n"},
+	{name: "factory mq with its fq_codel queues", show: qdiscMq, factory: true},
+	{name: "factory noqueue", show: qdiscNoqueue, factory: true},
+	{name: "factory noqueue with our clsact", show: qdiscNoqueue + qdiscClsact, factory: true},
+	{name: "default fq_codel root", show: "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 \n", factory: true},
 	{name: "tc prints nothing", show: ""},
 	{name: "tc fails", fails: true},
 }
@@ -232,10 +262,8 @@ func fakeTcShow(t *testing.T, show string, fails bool) func() []string {
 	}
 }
 
-// Egress at 0% deletes the root only when the root is the tbf. A tbf anywhere
-// in the output used to be enough, so someone else's hierarchy with a tbf
-// leaf lost its root.
-func TestClearEgressRateOnlyDeletesARootTbf(t *testing.T) {
+// Egress at 0% deletes the root only when it is our limit.
+func TestClearEgressRateOnlyDeletesOurs(t *testing.T) {
 	for _, c := range egressRootCases {
 		t.Run(c.name, func(t *testing.T) {
 			calls := fakeTcShow(t, c.show, c.fails)
@@ -243,11 +271,10 @@ func TestClearEgressRateOnlyDeletesARootTbf(t *testing.T) {
 
 			got := calls()
 			want := []string{"qdisc show dev lan3"}
-			if c.tbfRoot {
+			if c.ours {
 				want = append(want, "qdisc del dev lan3 root")
 			}
 			deleted := slices.Contains(got, "qdisc del dev lan3 root")
-			t.Logf("root=%q replaceable=%v deletes_root=%v", rootQdiscKind(c.show), egressRootReplaceableFrom(c.show), deleted)
 			if !slices.Equal(got, want) {
 				t.Fatalf("tc calls = %q, want %q", got, want)
 			}
@@ -259,15 +286,14 @@ func TestClearEgressRateOnlyDeletesARootTbf(t *testing.T) {
 	}
 }
 
-// The egress limit shows as active only while the root is the tbf.
+// The egress limit shows as active only while the root is ours.
 func TestRatePortActiveEgressLooksAtTheRoot(t *testing.T) {
 	for _, c := range egressRootCases {
 		t.Run(c.name, func(t *testing.T) {
 			calls := fakeTcShow(t, c.show, c.fails)
 			got := ratePortActive("lan3", ratePortConfig{egress: 50})
-			t.Logf("root=%q active=%v", rootQdiscKind(c.show), got)
-			if got != c.tbfRoot {
-				t.Fatalf("ratePortActive = %v, want %v for:\n%s", got, c.tbfRoot, c.show)
+			if got != c.ours {
+				t.Fatalf("ratePortActive = %v, want %v for:\n%s", got, c.ours, c.show)
 			}
 			if want := []string{"qdisc show dev lan3"}; !slices.Equal(calls(), want) {
 				t.Fatalf("tc calls = %q, want %q", calls(), want)
@@ -334,5 +360,78 @@ func TestHWOffloadedFlowsFromReadsPastAVeryLongLine(t *testing.T) {
 	table := long + "ipv4 2 tcp 6 src=10.0.0.2 dst=10.0.0.3 [HW_OFFLOAD] mark=0\n"
 	if !hwOffloadedFlowsFrom(strings.NewReader(table)) {
 		t.Fatal("una linea larga antes no debe ocultar la marca de hardware")
+	}
+}
+
+// Resuming the restrictions applies the stored limits port by port: a port
+// with somebody else's queue keeps its ingress side as it was too.
+func TestApplyRatePortForeignRootChangesNothing(t *testing.T) {
+	e := newSuspendEnv(t)
+	writeToolFile(t, e.dir, "tc.lan3", "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit\n")
+	e.clearLogs()
+	if err := applyRatePort("lan3", 10, 10); err == nil || !strings.Contains(err.Error(), "cake 8005:") {
+		t.Fatalf("err = %v, want the queue in the way", err)
+	}
+	if got := e.changes(); len(got) != 0 {
+		t.Fatalf("changed before refusing: %q", got)
+	}
+}
+
+// The support probe never tries its queue over one that is already set. Our
+// own limit on a port proves the kernel takes it.
+func TestProbeRateSupportEgress(t *testing.T) {
+	const foreign = "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit\n"
+	for _, tc := range []struct {
+		name, lan1, lan3 string
+		want             bool
+		probed           string
+	}{
+		{"our limit on the last port", qdiscNoqueue, tcPortOurs, true, ""},
+		{"factory queue", qdiscNoqueue, qdiscMq, true, "lan3"},
+		{"foreign queue on the last port", qdiscNoqueue, foreign, true, "lan1"},
+		{"only foreign queues", foreign, foreign, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newSuspendEnv(t)
+			setForTest(t, &limitablePortsFn, func() []string { return []string{"lan1", "lan3"} })
+			writeToolFile(t, e.dir, "tc.lan1", tc.lan1)
+			writeToolFile(t, e.dir, "tc.lan3", tc.lan3)
+			e.clearLogs()
+			if _, egress := probeRateSupport(); egress != tc.want {
+				t.Errorf("egress = %v, want %v", egress, tc.want)
+			}
+			probed := ""
+			for _, c := range e.changes() {
+				if f := strings.Fields(c); len(f) > 5 && f[5] == "root" {
+					probed = f[4]
+				}
+			}
+			if probed != tc.probed {
+				t.Errorf("tried a root on %q, want %q", probed, tc.probed)
+			}
+		})
+	}
+}
+
+// The boot script leaves a port with somebody else's queue as it is.
+func TestRestoreScriptForeignRootStays(t *testing.T) {
+	script, err := os.ReadFile("selfupdate_helpers/netgrip-restore-rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newSuspendEnv(t)
+	writeToolFile(t, e.conf, "client-limits.json", "[]")
+	writeToolFile(t, e.conf, "rate.conf", "lan1=0,20\nlan3=10,20\n")
+	writeToolFile(t, e.dir, "tc.lan3", "qdisc cake 8005: root refcnt 2 bandwidth 100Mbit\n")
+	e.clearLogs()
+	body := strings.ReplaceAll(string(script), "/etc/netgrip/", e.conf+"/")
+	body = strings.ReplaceAll(body, "/usr/sbin/netgrip", filepath.Join(e.dir, "no-binary"))
+	out, _ := exec.Command("sh", "-c", body).CombinedOutput()
+	tc := strings.Join(e.changes(), "\n")
+	if strings.Contains(tc, "dev lan3 root") || !strings.Contains(tc, "dev lan3 ingress prio 20") {
+		t.Errorf("lan3 must only get its ingress limit:\n%s\n%s", tc, out)
+	}
+	if !strings.Contains(tc, "qdisc add dev lan1 root handle 1:") {
+		t.Errorf("lan1 must get its limit:\n%s\n%s", tc, out)
 	}
 }
