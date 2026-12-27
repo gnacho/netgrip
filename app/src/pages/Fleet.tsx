@@ -367,7 +367,7 @@ export function FleetPage() {
                   <Icon size={16} className="text-accent shrink-0" aria-hidden="true" />
                   <div className="min-w-0">
                     <p className="text-small font-medium truncate max-w-[180px]">{peer.name}</p>
-                    <p className="text-caption text-muted">{peer.address}:{peer.port} · v{peer.version}</p>
+                    <p className="text-caption text-muted"><span className="pii">{peer.address}:{peer.port}</span> · v{peer.version}</p>
                   </div>
                   <Button size="sm" icon={Plus} onClick={() => setToAdopt(peer)}>
                     {t("fleet.adopt")}
