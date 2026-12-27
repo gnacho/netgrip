@@ -132,6 +132,48 @@ func TestRelayWithoutAPinAcceptsTheNodeCertificate(t *testing.T) {
 	}
 }
 
+func TestRelayWithoutAPinUsesTheStoredCertificate(t *testing.T) {
+	door, token, node, pin := relayFixture(t)
+	other := strings.Repeat("AB:", 31) + "AB"
+	cfg, err := modules.LoadFleetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := cfg.Nodes[0].Address
+	for _, tc := range []struct {
+		name, address, stored, sent string
+		code                        int
+	}{
+		{"stored certificate", address, strings.ToUpper(pin), "", http.StatusOK},
+		{"another certificate", address, other, "", http.StatusBadGateway},
+		{"the app knows better", address, other, pin, http.StatusOK},
+		{"http address", "http://" + address, other, "", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node.mu.Lock()
+			node.got = nil
+			node.mu.Unlock()
+			cfg.Nodes[0].Address, cfg.Nodes[0].CertSHA256 = tc.address, tc.stored
+			if err := modules.SaveFleetConfig(cfg); err != nil {
+				t.Fatal(err)
+			}
+			w := relayCall{target: "/api/fleet/relay/ap/api/status", bearer: token, nodeToken: "ngt_node", pin: tc.sent}.do(door)
+			if w.Code != tc.code {
+				t.Fatalf("relay = %d %s, want %d", w.Code, w.Body.String(), tc.code)
+			}
+			if tc.code == http.StatusOK {
+				return
+			}
+			if p := problemOf(w); p != "node_certificate_mismatch" {
+				t.Errorf("problem = %q", p)
+			}
+			if node.got != nil {
+				t.Error("the app's token reached a node with another certificate")
+			}
+		})
+	}
+}
+
 func TestRelayRefusals(t *testing.T) {
 	door, token, node, _ := relayFixture(t)
 	other := strings.Repeat("ab", 32)
