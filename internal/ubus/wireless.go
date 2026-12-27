@@ -12,6 +12,7 @@ import (
 type WirelessInterface struct {
 	Ifname     string           `json:"ifname"`
 	SSID       string           `json:"ssid"`
+	Networks   []string         `json:"networks,omitempty"` // UCI networks the AP is attached to
 	Encryption string           `json:"encryption"`
 	Disabled   bool             `json:"disabled"`
 	Hidden     bool             `json:"hidden"`
@@ -62,10 +63,11 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 			Ifname  string `json:"ifname"`
 			Section string `json:"section"`
 			Config  struct {
-				Mode       string `json:"mode"`
-				SSID       string `json:"ssid"`
-				Encryption string `json:"encryption"`
-				Disabled   bool   `json:"disabled"`
+				Mode       string   `json:"mode"`
+				SSID       string   `json:"ssid"`
+				Network    []string `json:"network"`
+				Encryption string   `json:"encryption"`
+				Disabled   bool     `json:"disabled"`
 			} `json:"config"`
 		} `json:"interfaces"`
 	}
@@ -102,6 +104,7 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 			radio.Interfaces = append(radio.Interfaces, WirelessInterface{
 				Ifname:     iface.Ifname,
 				SSID:       iface.Config.SSID,
+				Networks:   iface.Config.Network,
 				Encryption: iface.Config.Encryption,
 				Disabled:   iface.Config.Disabled,
 				Hidden:     hiddenBySection[iface.Section],

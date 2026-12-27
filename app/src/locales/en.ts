@@ -1470,7 +1470,7 @@ export default {
   clients: {
     edit: "Edit",
     title: "Clients",
-    search: "Search by name, IP or MAC",
+    search: "Search by name, IP, MAC or network",
     filtersLabel: "Filter devices",
     filterAll: "All",
     filterWifi: "Wi-Fi",

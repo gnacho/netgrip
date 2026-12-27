@@ -416,6 +416,8 @@ export function ClientsPage() {
             </button>
             <span className="flex flex-wrap items-center gap-1.5">
               {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
+              {/* The main LAN is the norm; only the others are worth a pill. */}
+              {c.network && c.network !== "lan" && <Pill tone="accent">{c.network}</Pill>}
               <BlockedPill c={c} />
               <ParentalPill c={c} />
               <QuotaPill c={c} />
@@ -515,8 +517,8 @@ export function ClientsPage() {
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card index={0} title={t("clients.title")} icon={Cable} iconTone="teal"
-        action={<div className="flex items-center gap-1">
-          <div className="relative hidden w-[22rem] shrink-0 sm:block">
+        action={<div className="flex w-full items-center gap-1 sm:w-auto">
+          <div className="relative w-full shrink-0 sm:w-[22rem]">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)}
               placeholder={t("clients.search")} className="pl-8" aria-label={t("clients.search")} />
@@ -824,6 +826,9 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
           <div className="min-w-0 flex-1">
             <p className="truncate text-h2 leading-tight">{client.name || client.mac}</p>
             <p className="font-mono pii text-caption text-muted">{client.mac}</p>
+            {client.ssid && (
+              <p className="truncate text-caption text-muted">{[client.network, client.ssid].filter(Boolean).join(" · ")}</p>
+            )}
           </div>
           <BlockedPill c={client} />
         </div>

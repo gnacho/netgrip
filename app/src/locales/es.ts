@@ -1468,7 +1468,7 @@ export default {
   },
   clients: {
     title: "Clientes",
-    search: "Buscar por nombre, IP o MAC",
+    search: "Buscar por nombre, IP, MAC o red",
     filtersLabel: "Filtrar dispositivos",
     filterAll: "Todos",
     filterWifi: "Wi-Fi",

@@ -7,6 +7,8 @@ export interface SearchableClient {
   mac: string;
   ip?: string;
   device_type?: string;
+  ssid?: string;
+  network?: string;
 }
 
 /** Hex digits of a MAC or of a query, with the separators (":", "-", "."),
@@ -24,8 +26,8 @@ function looksLikeIPv4(q: string): boolean {
 }
 
 /**
- * Whether a client matches the search box. Name, IP and device type match as
- * substrings, as before. The MAC also matches with or without separators and
+ * Whether a client matches the search box. Name, IP, device type, network and
+ * SSID match as substrings, as before. The MAC also matches with or without separators and
  * in any case, because an address copied from a CLI log or another panel
  * usually comes as "e4aee4e56976" or "E4-AE-E4-E5-69-76".
  *
@@ -40,6 +42,8 @@ export function clientMatchesQuery(c: SearchableClient, query: string, typeLabel
   if ((c.device_type ?? "").includes(q)) return true;
   if (typeLabel && typeLabel.toLowerCase().includes(q)) return true;
   if (c.mac.toLowerCase().includes(q)) return true;
+  if ((c.network ?? "").toLowerCase().includes(q)) return true;
+  if ((c.ssid ?? "").toLowerCase().includes(q)) return true;
   if (looksLikeIPv4(q)) return false;
   const digits = macDigits(q);
   return digits !== "" && macDigits(c.mac).includes(digits);
