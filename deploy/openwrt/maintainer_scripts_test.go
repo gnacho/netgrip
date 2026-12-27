@@ -1,6 +1,7 @@
 package openwrt
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +13,9 @@ import (
 // The postinst and prerm exist twice: package.sh writes the ones of the .ipk
 // and the Makefile the ones the SDK puts in the .apk. The prerm forgot one of
 // the two services the postinst enables (#1615), so these tests run both
-// copies against init scripts that only record whether they are enabled.
+// copies against a fake root: the real netgrip-parental, stubs that only record
+// whether they are enabled for the other two, and an nft that keeps its tables
+// as files.
 
 // maintainerScripts returns the postinst and prerm of each packaging path, as
 // the router runs them.
@@ -43,8 +46,8 @@ func maintainerScripts(t *testing.T) map[string]map[string]string {
 	return out
 }
 
-// fakeRouter is a root with the two init scripts. Enabling one leaves a file
-// in enabled/, disabling it removes the file.
+// fakeRouter is a root with the three init scripts of the package. Enabling
+// one leaves a file in enabled/, disabling it removes the file.
 type fakeRouter struct {
 	t    *testing.T
 	root string
@@ -53,38 +56,82 @@ type fakeRouter struct {
 func newFakeRouter(t *testing.T) fakeRouter {
 	t.Helper()
 	r := fakeRouter{t: t, root: t.TempDir()}
-	for _, dir := range []string{"etc/init.d", "etc/config", "enabled"} {
+	for _, dir := range []string{"etc/init.d", "etc/config", "etc/netgrip", "enabled", "tables", "bin"} {
 		if err := os.MkdirAll(filepath.Join(r.root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"netgrip", "netgrip-parental"} {
-		mark := `"` + filepath.Join(r.root, "enabled", name) + `"`
-		stubBinary(t, filepath.Join(r.root, "etc/init.d"), name,
-			`case "$1" in enable) : > `+mark+` ;; disable) rm -f `+mark+` ;; esac`+"\n")
+	r.write("etc/rc.common", rcCommon)
+	r.install(parentalInit, "netgrip-parental")
+	// The panel is still there for two checks after its stop.
+	for name, stop := range map[string]string{"netgrip": "echo 12 > /running", "webdav": ":"} {
+		stubBinary(t, filepath.Join(r.root, "etc/init.d"), name, r.rooted(
+			`case "$1" in enable) : > /enabled/`+name+` ;; disable) rm -f /enabled/`+name+` ;; stop) `+stop+` ;; esac`+"\n"))
 	}
+	bin := filepath.Join(r.root, "bin")
+	stubBinary(t, bin, "nft", r.rooted(fakeNft))
+	stubBinary(t, bin, "pidof", r.rooted(`[ -s /running ] || exit 1
+read -r n < /running
+n=${n#?}
+if [ -n "$n" ]; then echo "$n" > /running; else : > /running; fi
+`))
+	stubBinary(t, bin, "sleep", "")
 	return r
+}
+
+// rooted moves the absolute paths of a script under the fake root.
+func (r fakeRouter) rooted(script string) string {
+	var pairs []string
+	for _, path := range []string{"/etc/", "/usr/", "/enabled/", "/tables", "/running"} {
+		pairs = append(pairs, path, r.root+path)
+	}
+	return strings.NewReplacer(pairs...).Replace(script)
+}
+
+func (r fakeRouter) write(name, body string) {
+	r.t.Helper()
+	if err := os.WriteFile(filepath.Join(r.root, name), []byte(r.rooted(body)), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r fakeRouter) install(file, name string) {
+	r.t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.write("etc/init.d/"+name, string(raw))
+}
+
+func (r fakeRouter) has(name string) bool {
+	_, err := os.Stat(filepath.Join(r.root, name))
+	return err == nil
+}
+
+func (r fakeRouter) list(dir string) []string {
+	r.t.Helper()
+	entries, err := os.ReadDir(filepath.Join(r.root, dir))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
 }
 
 // run executes a script with its absolute paths moved under the fake root and
 // returns the services that are enabled afterwards.
 func (r fakeRouter) run(script, pkgUpgrade string) []string {
 	r.t.Helper()
-	script = strings.NewReplacer("/etc/", r.root+"/etc/", "/usr/", r.root+"/usr/").Replace(script)
-	cmd := exec.Command("sh", "-c", script)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "PKG_UPGRADE=" + pkgUpgrade}
+	cmd := exec.Command("sh", "-c", r.rooted(script))
+	cmd.Env = []string{"PATH=" + filepath.Join(r.root, "bin") + ":" + os.Getenv("PATH"), "PKG_UPGRADE=" + pkgUpgrade}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		r.t.Fatalf("script failed: %v\n%s", err, out)
 	}
-	entries, err := os.ReadDir(filepath.Join(r.root, "enabled"))
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	var enabled []string
-	for _, e := range entries {
-		enabled = append(enabled, e.Name())
-	}
-	return enabled
+	return r.list("enabled")
 }
 
 var packagedServices = []string{"netgrip", "netgrip-parental"}
@@ -115,5 +162,72 @@ func TestUpgradeLeavesEveryServiceEnabled(t *testing.T) {
 				t.Errorf("enabled after the upgrade: %v, want %v", got, packagedServices)
 			}
 		})
+	}
+}
+
+// loadedRouter has the package installed and in use: a parental window, a
+// quota, a MAC access list and WebDAV, next to a table that is not ours.
+func loadedRouter(t *testing.T, postinst string) fakeRouter {
+	t.Helper()
+	r := newFakeRouter(t)
+	r.write("etc/netgrip/parental.nft", "table inet netgrip {\n}\n")
+	r.run(postinst, "0")
+	r.run("/etc/init.d/webdav enable", "0")
+	for _, table := range loadedTables {
+		r.write("tables/"+table, "")
+	}
+	return r
+}
+
+var loadedTables = []string{"bridge.netgrip_acl", "inet.fw4", "inet.netgrip", "inet.netgrip_quota"}
+
+func TestRemovalUnloadsTheTablesAndDisablesWebDAV(t *testing.T) {
+	for name, scripts := range maintainerScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			r := loadedRouter(t, scripts["postinst"])
+			if got := r.run(scripts["prerm"], "0"); len(got) != 0 {
+				t.Errorf("still enabled after the removal: %v", got)
+			}
+			if got := r.list("tables"); !slices.Equal(got, []string{"inet.fw4"}) {
+				t.Errorf("tables after the removal: %v, want only inet.fw4", got)
+			}
+		})
+	}
+}
+
+func TestUpgradeKeepsTheTablesAndWebDAV(t *testing.T) {
+	for name, scripts := range maintainerScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			r := loadedRouter(t, scripts["postinst"])
+			r.run(scripts["prerm"], "1")
+			if got := r.list("tables"); !slices.Equal(got, loadedTables) {
+				t.Errorf("tables while the package is replaced: %v, want %v", got, loadedTables)
+			}
+			want := append(slices.Clone(packagedServices), "webdav")
+			if got := r.run(scripts["postinst"], "1"); !slices.Equal(got, want) {
+				t.Errorf("enabled after the upgrade: %v, want %v", got, want)
+			}
+			if got := r.list("tables"); !slices.Equal(got, loadedTables) {
+				t.Errorf("tables after the upgrade: %v, want %v", got, loadedTables)
+			}
+		})
+	}
+}
+
+func TestInstallLoadsTheParentalTableUnlessSuspended(t *testing.T) {
+	for name, scripts := range maintainerScripts(t) {
+		for _, suspended := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/suspended=%v", name, suspended), func(t *testing.T) {
+				r := newFakeRouter(t)
+				r.write("etc/netgrip/parental.nft", "table inet netgrip {\n}\n")
+				if suspended {
+					r.write("etc/netgrip/restrictions-suspended", "")
+				}
+				r.run(scripts["postinst"], "0")
+				if got := r.has("tables/inet.netgrip"); got == suspended {
+					t.Errorf("parental table loaded = %v", got)
+				}
+			})
+		}
 	}
 }

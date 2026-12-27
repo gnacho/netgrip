@@ -355,13 +355,13 @@ On OpenWrt 24.10 (`opkg`):
 opkg remove netgrip
 ```
 
-Removing the package stops the panel, disables the two services the install enabled (`netgrip` and `netgrip-parental`) and deletes the package files: binary and init scripts. This stays on the router:
+Removing the package stops the panel and its WebDAV server, disables their services, unloads the nftables tables with the parental schedules, the quotas and the MAC access lists, and deletes the package files: binary and init scripts. This stays on the router:
 
 - `/etc/netgrip/`, with your configuration and history.
 - `/etc/config/netgrip`, if it was changed.
 - The lines the package added to `/etc/sysupgrade.conf`.
 - The firewall files the panel writes under `/etc/nftables.d/`: `90-netgrip-wireguard-inside.nft` with the WireGuard server and `91-netgrip-vpnout-inbound.nft` with the outgoing VPN. The firewall keeps including them on every reload.
-- The `inet netgrip` nftables table with the parental schedules, which keeps filtering until the next reboot.
+- The PoE schedule lines in `/etc/crontabs/root`, which call the binary that is gone.
 
 To remove them too:
 
@@ -375,8 +375,9 @@ rm -f /etc/nftables.d/90-netgrip-wireguard-inside.nft
 rm -f /etc/nftables.d/91-netgrip-vpnout-inbound.nft
 fw4 reload
 
-# Parental schedules (an error here means the table is already gone)
-nft delete table inet netgrip
+# PoE schedules
+sed -i '/^# netgrip-netgrip-poe-/d; / \/usr\/sbin\/netgrip poe /d' /etc/crontabs/root
+/etc/init.d/cron restart
 ```
 
 ## The Android app

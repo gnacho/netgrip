@@ -236,6 +236,8 @@ if [ -f /etc/netpulse-agent.env ] || [ -f /usr/sbin/netpulse-agent ] || [ -f /et
 fi
 /etc/init.d/netgrip enable 2>/dev/null || true
 /etc/init.d/netgrip-parental enable 2>/dev/null || true
+# An upgrade leaves the parental table loaded; load it only when it is missing.
+nft list table inet netgrip >/dev/null 2>&1 || /etc/init.d/netgrip-parental start 2>/dev/null || true
 /etc/init.d/netgrip restart 2>/dev/null || true
 # Survive sysupgrades: the apk registry does not survive, but the
 # preserved files do, so procd starts the panel on first boot.
@@ -252,6 +254,20 @@ cat > "$PKG_DIR/CONTROL/prerm" << 'PRERM'
 /etc/init.d/netgrip stop 2>/dev/null || true
 /etc/init.d/netgrip disable 2>/dev/null || true
 /etc/init.d/netgrip-parental disable 2>/dev/null || true
+# opkg runs this on upgrade too, with PKG_UPGRADE=1. The rules stay loaded and
+# webdav stays enabled then: the postinst does not enable it again.
+if [ "$PKG_UPGRADE" != "1" ]; then
+  # The panel loads its tables again while it runs, so wait for it to exit.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pidof netgrip >/dev/null 2>&1 || break
+    sleep 1
+  done
+  /etc/init.d/netgrip-parental stop 2>/dev/null || true
+  nft delete table inet netgrip_quota 2>/dev/null || true
+  nft delete table bridge netgrip_acl 2>/dev/null || true
+  /etc/init.d/webdav stop 2>/dev/null || true
+  /etc/init.d/webdav disable 2>/dev/null || true
+fi
 exit 0
 PRERM
 chmod 755 "$PKG_DIR/CONTROL/prerm"
