@@ -205,6 +205,10 @@ func InstallPackageAny(name string) error {
 	if pkgDenied(name) {
 		return fmt.Errorf("this package is part of the base system and cannot be installed from here")
 	}
+	if err := takePackageTurn(); err != nil {
+		return err
+	}
+	defer releasePackageTurn()
 	if err := executor.Run(executor.Op{Kind: "pkg_add", Args: []string{name}}); err != nil {
 		return err
 	}
@@ -220,5 +224,9 @@ func RemovePackageAny(name string) error {
 	if pkgDenied(name) {
 		return fmt.Errorf("this package is part of the base system and cannot be removed from here")
 	}
+	if err := takePackageTurn(); err != nil {
+		return err
+	}
+	defer releasePackageTurn()
 	return executor.Run(executor.Op{Kind: "pkg_del", Args: []string{name}})
 }

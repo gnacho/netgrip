@@ -439,11 +439,14 @@ func disableSampleFRPC() {
 // StartRemoteTunnelInstall installs xfrpc when the feeds carry one recent
 // enough, and frpc otherwise.
 func StartRemoteTunnelInstall() (InstallProgress, error) {
+	if err := PackagesBusy(); err != nil {
+		return InstallProgress{}, err
+	}
 	if xfrpcRecent(feedVersion(remoteTunnelLightPackage)) {
-		return StartInstallPackages([]string{remoteTunnelLightPackage}), nil
+		return StartInstallPackages([]string{remoteTunnelLightPackage})
 	}
 	if !availablePackages([]string{remoteTunnelPackage})[remoteTunnelPackage] {
 		return InstallProgress{}, fmt.Errorf("%s is not available in this firmware's feeds", remoteTunnelPackage)
 	}
-	return StartInstallPackages([]string{remoteTunnelPackage}), nil
+	return StartInstallPackages([]string{remoteTunnelPackage})
 }

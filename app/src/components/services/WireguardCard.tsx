@@ -285,7 +285,9 @@ export function WireguardCard({ probe, onChange, index = 0 }: {
     try {
       await api.wizardPackages(["wireguard"]);
       onChange(await api.wireguard());
-    } catch { /* el probe refresca el estado */ }
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
     setInstalling(false);
   };
 

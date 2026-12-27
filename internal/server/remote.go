@@ -261,7 +261,7 @@ func (s *Server) handleRemoteTunnelDelete(w http.ResponseWriter, _ *http.Request
 func (s *Server) handleRemoteTunnelInstall(w http.ResponseWriter, _ *http.Request) {
 	job, err := modules.StartRemoteTunnelInstall()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writePackageError(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"job": job})

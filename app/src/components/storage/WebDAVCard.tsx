@@ -4,7 +4,7 @@ import { Copy, Globe, KeyRound } from "lucide-react";
 import { api, type InstallJob } from "../../api";
 import type { WebDAVProbe } from "../../types";
 import {
-  ActionBanner, Button, Card, Field, IconTile, Input, Modal, Pill, SkeletonRows, Toggle,
+  ActionBanner, Button, Card, Field, IconTile, Input, Modal, Pill, SkeletonRows, Toggle, useToast,
 } from "../ui";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 import { useActionCycle } from "../wifi/action";
@@ -24,6 +24,7 @@ export function WebDAVCard({ probe, mounts, onChanged, index = 2 }: {
   index?: number;
 }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const { phase, detail, busy, run, clear } = useActionCycle();
   const { begin, running: installing, job } = useInstallJob();
   const [open, setOpen] = useState(false);
@@ -48,11 +49,15 @@ export function WebDAVCard({ probe, mounts, onChanged, index = 2 }: {
     setPaths((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
   const install = async () => {
-    const res = await begin(async () => {
-      const r = await api.installStorageService("webdav");
-      return { job: r.job ?? ({ phase: "done", total: 0, done: 0 } as InstallJob) };
-    });
-    if (res.phase === "done") onChanged();
+    try {
+      const res = await begin(async () => {
+        const r = await api.installStorageService("webdav");
+        return { job: r.job ?? ({ phase: "done", total: 0, done: 0 } as InstallJob) };
+      });
+      if (res.phase === "done") onChanged();
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
   };
 
   const save = () => {

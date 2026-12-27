@@ -2444,6 +2444,16 @@ func (s *Server) handlePackagesAll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, modules.SearchPackages(r.URL.Query().Get("q")))
 }
 
+// writePackageError answers 409 when another package operation has the turn,
+// and 400 to anything else.
+func writePackageError(w http.ResponseWriter, err error) {
+	status := http.StatusBadRequest
+	if errors.Is(err, modules.ErrPackagesBusy) {
+		status = http.StatusConflict
+	}
+	writeError(w, status, err.Error())
+}
+
 func (s *Server) handlePackagesAllInstall(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
@@ -2453,7 +2463,7 @@ func (s *Server) handlePackagesAllInstall(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := modules.InstallPackageAny(body.Name); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writePackageError(w, err)
 		return
 	}
 	writeJSON(w, modules.SearchPackages(body.Name))
@@ -2468,7 +2478,7 @@ func (s *Server) handlePackagesAllRemove(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := modules.RemovePackageAny(body.Name); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writePackageError(w, err)
 		return
 	}
 	writeJSON(w, modules.SearchPackages(body.Name))
@@ -2513,13 +2523,21 @@ func (s *Server) handleWizardSetupPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
+	if err := modules.PackagesBusy(); err != nil {
+		writePackageError(w, err)
+		return
+	}
 	mode := modules.SetupMode(req.Mode)
 	if err := modules.WizardSetupChoice(mode); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	pkgs := modules.SetupPackagesForMode(mode, req.Groups)
-	job := modules.StartInstallPackages(pkgs)
+	job, err := modules.StartInstallPackages(pkgs)
+	if err != nil {
+		writePackageError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{"job": job})
 }
 
@@ -2529,12 +2547,20 @@ func (s *Server) handleWizardPackages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
+	if err := modules.PackagesBusy(); err != nil {
+		writePackageError(w, err)
+		return
+	}
 	pkgs, err := modules.ResolveOptionalPackageIDs(req.IDs)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	job := modules.StartInstallPackages(pkgs)
+	job, err := modules.StartInstallPackages(pkgs)
+	if err != nil {
+		writePackageError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{"job": job})
 }
 
@@ -2560,6 +2586,10 @@ func (s *Server) handlePackagesRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removed, err := modules.RemoveOptionalPackages(req.IDs)
+	if errors.Is(err, modules.ErrPackagesBusy) {
+		writePackageError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{
 		"status":   "ok",
 		"removed":  removed,
@@ -2576,7 +2606,7 @@ func (s *Server) handlePackageUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	pkgs, err := modules.UpgradePackage(req.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writePackageError(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"upgradable": pkgs})
@@ -5635,7 +5665,7 @@ func (s *Server) handleRateGet(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleClientLimitsInstall(w http.ResponseWriter, _ *http.Request) {
 	job, err := modules.StartShapingInstall()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writePackageError(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"job": job})
@@ -5800,6 +5830,10 @@ func (s *Server) handleStorageInstall(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
+	if err := modules.PackagesBusy(); err != nil {
+		writePackageError(w, err)
+		return
+	}
 	pkgs, err := modules.StorageServicePackages(req.Name)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -5809,7 +5843,11 @@ func (s *Server) handleStorageInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"status": "installed"})
 		return
 	}
-	job := modules.StartInstallPackages(pkgs)
+	job, err := modules.StartInstallPackages(pkgs)
+	if err != nil {
+		writePackageError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{"job": job})
 }
 

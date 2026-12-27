@@ -5,7 +5,7 @@ import { api } from "../api";
 import type { StorageDevice, StorageProbe, StorageService } from "../types";
 import {
   ActionBanner, Banner, Button, Card, ConfirmDialog, EmptyState, Field, Gauge, HelpTip,
-  IconTile, KeyValue, Modal, Pill, Skeleton, SkeletonRows, Toggle,
+  IconTile, KeyValue, Modal, Pill, Skeleton, SkeletonRows, Toggle, useToast,
 } from "../components/ui";
 import { IlluDisk } from "../components/ui/illustrations";
 import { InstallProgress, useInstallJob } from "../components/wizard/common";
@@ -25,6 +25,7 @@ function serviceKey(name: string): "samba" | "minidlna" | "nfs" | undefined {
 
 export function StoragePage() {
   const { t } = useTranslation();
+  const { push } = useToast();
   const [probe, setProbe] = useState<StorageProbe>();
   const [error, setError] = useState(false);
 
@@ -48,6 +49,8 @@ export function StoragePage() {
   const installDriver = async () => {
     try {
       await begin(() => api.wizardPackages(["usbstorage"]));
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     } finally {
       refresh();
     }
@@ -299,6 +302,7 @@ function DiskCard({ disk: d, index, onChanged }: { disk: StorageDevice; index: n
 
 function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged: () => void; mounts: string[] }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const { phase, detail, busy, run, clear } = useActionCycle();
   const { begin, running: installing, job } = useInstallJob();
   const [doneText, setDoneText] = useState<string>();
@@ -337,8 +341,8 @@ function ServiceRow({ svc, onChanged, mounts }: { svc: StorageService; onChanged
         setDoneText(t("storage.svcInstalled", { name: label }));
         onChanged();
       }
-    } catch {
-      /* el progreso del job muestra el fallo */
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
     }
   };
 

@@ -483,11 +483,14 @@ var ShapingPackages = []string{"tc-tiny", "kmod-sched-core", "kmod-sched-act-pol
 // job the optional-package flows use. Availability is checked first so the
 // answer is a reason instead of a half-installed router.
 func StartShapingInstall() (InstallProgress, error) {
+	if err := PackagesBusy(); err != nil {
+		return InstallProgress{}, err
+	}
 	avail := availablePackages(ShapingPackages)
 	for _, p := range ShapingPackages {
 		if !avail[p] {
 			return InstallProgress{}, fmt.Errorf("%s is not available in this firmware's feeds", p)
 		}
 	}
-	return StartInstallPackages(ShapingPackages), nil
+	return StartInstallPackages(ShapingPackages)
 }
