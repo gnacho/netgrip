@@ -255,6 +255,24 @@ func revokeFleetManagerToken(node FleetNode) {
 	}
 }
 
+// dropFleetManagerTokens deletes the tokens that fleet managers created on
+// this node. Only for a node that leaves: after a change of manager the old
+// one needs its token to be told who manages now.
+func dropFleetManagerTokens() error {
+	tokens, err := auth.ListTokens()
+	if err != nil {
+		return err
+	}
+	for _, tok := range tokens {
+		if strings.HasPrefix(tok.Name, fleetManagerTokenPrefix) {
+			if err := auth.DeleteToken(tok.Name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func deletePeerToken(client *http.Client, base, name string) bool {
 	req, err := http.NewRequest(http.MethodDelete, base+"/api/tokens/"+url.PathEscape(name), nil)
 	if err != nil {
