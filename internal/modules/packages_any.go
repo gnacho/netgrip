@@ -64,9 +64,9 @@ func installedSet() map[string]bool {
 				if name == "" {
 					continue
 				}
-				// `apk info` prints bare names. Only a full version tail is
-				// cut ("nginx-1.24.0-r1" -> nginx), so a verbose listing
-				// would map to the same names.
+				// `apk info` prints bare names, so nothing is normally cut.
+				// pkgBaseName only strips a tail that ends in an -r<N>
+				// release ("nginx-1.24.0-r1" -> nginx).
 				out[pkgBaseName(name)] = true
 			}
 		}
@@ -82,9 +82,11 @@ func installedSet() map[string]bool {
 	return out
 }
 
-// reApkVersioned matches an apk id that carries a version, the way apk
-// prints one: "<name>-<version>-r<release>". The version starts with a digit
-// and has no dash of its own, so the name is everything before it.
+// reApkVersioned matches an apk id that carries a version with a release:
+// "<name>-<version>-r<release>". The version starts with a digit and has no
+// dash of its own, so the name is everything before it. Not every version
+// has a release (luci-base-26.359.59429~796b9c6): such an id comes back
+// whole rather than risk cutting a real name that ends in a number.
 var reApkVersioned = regexp.MustCompile(`^(.+)-[0-9][^-]*-r[0-9]+$`)
 
 // pkgBaseName strips the version from an apk package id. An id without one
