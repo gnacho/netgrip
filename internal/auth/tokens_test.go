@@ -1,9 +1,14 @@
 package auth
 
 import (
+	"crypto/rand"
+	"fmt"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func tokensAt(t *testing.T) string {
@@ -135,5 +140,141 @@ func TestPairLinkCarriesTheFingerprintOnlyOverHTTPS(t *testing.T) {
 		if strings.Contains(link, "&f=") {
 			t.Fatalf("link %q carries a fingerprint", link)
 		}
+	}
+}
+
+// A pairing and a revocation arriving together both have to stick (#1598):
+// each one rewrites the whole registry from what it read.
+func TestConcurrentAddAndDeleteBothStick(t *testing.T) {
+	path := tokensAt(t)
+	const rounds = 100
+	lost, revived, failed := 0, 0, 0
+	for i := 0; i < rounds; i++ {
+		oldName, newName := fmt.Sprintf("old-%d", i), fmt.Sprintf("new-%d", i)
+		revoked, err := AddToken(oldName, RoleOwner)
+		if err != nil {
+			t.Fatalf("AddToken: %v", err)
+		}
+		var (
+			wg             sync.WaitGroup
+			created        string
+			addErr, delErr error
+		)
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			created, addErr = AddToken(newName, RoleViewer)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			delErr = DeleteToken(oldName)
+		}()
+		close(start)
+		wg.Wait()
+
+		if addErr != nil || delErr != nil {
+			failed++
+		}
+		if _, ok := LookupToken(created); addErr == nil && !ok {
+			lost++
+		}
+		if _, ok := LookupToken(revoked); delErr == nil && ok {
+			revived++
+		}
+		// Start every round from the same small registry.
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if lost+revived+failed > 0 {
+		t.Fatalf("%d rounds: %d created tokens lost, %d revoked tokens still valid, %d rounds with errors",
+			rounds, lost, revived, failed)
+	}
+}
+
+func TestTokenRegistryStaysPrivateAcrossRewrites(t *testing.T) {
+	path := tokensAt(t)
+	for _, name := range []string{"phone", "tablet"} {
+		if _, err := AddToken(name, RoleViewer); err != nil {
+			t.Fatalf("AddToken: %v", err)
+		}
+	}
+	if err := DeleteToken("phone"); err != nil {
+		t.Fatalf("DeleteToken: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("mode = %o, want 600", mode)
+	}
+}
+
+type gatedReader struct {
+	inner            io.Reader
+	entered, release chan struct{}
+	once             bool
+}
+
+func (g *gatedReader) Read(p []byte) (int, error) {
+	if !g.once {
+		g.once = true
+		close(g.entered)
+		<-g.release
+	}
+	return g.inner.Read(p)
+}
+
+// A revocation that lands while a pairing is between its read and its write
+// must not be undone by that write (#1598).
+func TestRevokeDuringAPairingStaysRevoked(t *testing.T) {
+	tokensAt(t)
+	revoked, err := AddToken("old", RoleOwner)
+	if err != nil {
+		t.Fatalf("AddToken: %v", err)
+	}
+	gate := &gatedReader{inner: rand.Reader, entered: make(chan struct{}), release: make(chan struct{})}
+	rand.Reader = gate
+	t.Cleanup(func() { rand.Reader = gate.inner })
+
+	addDone, delDone := make(chan error, 1), make(chan error, 1)
+	var created string
+	go func() {
+		var err error
+		created, err = AddToken("new", RoleViewer)
+		addDone <- err
+	}()
+	<-gate.entered // the pairing has read the registry and not written it yet
+	go func() { delDone <- DeleteToken("old") }()
+
+	// Unserialized, the revocation finishes here and the pairing then writes
+	// the old token back. Serialized, it waits for the pairing. The outcome
+	// below does not depend on how long this takes.
+	var delErr error
+	finished := false
+	select {
+	case delErr = <-delDone:
+		finished = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(gate.release)
+	if err := <-addDone; err != nil {
+		t.Fatalf("AddToken: %v", err)
+	}
+	if !finished {
+		delErr = <-delDone
+	}
+	if delErr != nil {
+		t.Fatalf("DeleteToken: %v", delErr)
+	}
+	if _, ok := LookupToken(revoked); ok {
+		t.Fatal("the revoked token is valid again")
+	}
+	if _, ok := LookupToken(created); !ok {
+		t.Fatal("the new token was lost")
 	}
 }

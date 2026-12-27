@@ -66,25 +66,26 @@ func loadAuditLocked() {
 	}
 }
 
-// RecordAudit appends one entry, keeping the newest auditMaxEntries.
+// RecordAudit appends one entry, keeping the newest auditMaxEntries. The file
+// is written with auditMu held, so writes land in the order of the entries
+// (#1598). auditMu is a leaf lock: nothing else is locked while it is held.
 func RecordAudit(entry AuditEntry) {
 	if entry.Subject == "" {
 		entry.Subject = "owner"
 	}
 	auditMu.Lock()
+	defer auditMu.Unlock()
 	loadAuditLocked()
 	auditEntries = append(auditEntries, entry)
 	if len(auditEntries) > auditMaxEntries {
 		auditEntries = append([]AuditEntry(nil), auditEntries[len(auditEntries)-auditMaxEntries:]...)
 	}
-	persist := append([]AuditEntry(nil), auditEntries...)
-	auditMu.Unlock()
 
-	data, err := json.MarshalIndent(persist, "", "  ")
+	data, err := json.MarshalIndent(auditEntries, "", "  ")
 	if err != nil {
 		return
 	}
-	if err := os.WriteFile(auditPath, append(data, '\n'), 0600); err != nil {
+	if err := writeFileAtomic(auditPath, append(data, '\n')); err != nil {
 		log.Printf("[audit] save: %v", err)
 	}
 }
