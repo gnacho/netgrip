@@ -85,6 +85,11 @@ var remoteTunnel struct {
 	err   string
 }
 
+// remoteTunnelApply lets one change through at a time. It is always taken
+// before the lock of remoteTunnel, and never by the supervisor, which a change
+// waits for.
+var remoteTunnelApply sync.Mutex
+
 func loadRemoteTunnel() RemoteTunnelConfig {
 	cfg := RemoteTunnelConfig{Port: 7000}
 	if data, err := os.ReadFile(remoteTunnelPath); err == nil {
@@ -251,14 +256,20 @@ func StartRemoteTunnel(door func() (int, func(), error)) {
 
 // applyRemoteTunnel stops what runs and starts what is configured.
 func applyRemoteTunnel() {
+	remoteTunnelApply.Lock()
+	defer remoteTunnelApply.Unlock()
 	remoteTunnel.Lock()
-	defer remoteTunnel.Unlock()
-	if remoteTunnel.stop != nil {
-		remoteTunnel.stop()
-		remoteTunnel.stop = nil
-	}
+	stop := remoteTunnel.stop
+	remoteTunnel.stop = nil
 	remoteTunnel.run++
 	remoteTunnel.state, remoteTunnel.err = "", ""
+	remoteTunnel.Unlock()
+	if stop != nil {
+		// Without the state lock: the supervisor needs it to finish.
+		stop()
+	}
+	remoteTunnel.Lock()
+	defer remoteTunnel.Unlock()
 	cfg := loadRemoteTunnel()
 	if !cfg.Enabled || remoteTunnel.door == nil {
 		return
