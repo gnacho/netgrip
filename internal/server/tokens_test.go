@@ -190,6 +190,9 @@ func TestViewerCannotReadCredentials(t *testing.T) {
 		// key and the Wi-Fi passphrase): a read-only token must not read them.
 		"/api/tls/export",
 		"/api/wifi/key?section=default_radio0",
+		// The AdGuard Home password and the SNMP write community.
+		"/api/dns/adguard/credentials",
+		"/api/snmp",
 	} {
 		rec := doAs(t, s, http.MethodGet, target, "", viewer)
 		if rec.Code != http.StatusForbidden {

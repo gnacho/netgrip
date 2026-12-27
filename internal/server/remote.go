@@ -71,7 +71,7 @@ func (s *Server) openRemoteDoor(cfg *tls.Config) (int, func(), error) {
 // it.
 func remoteBlocked(method, p string) bool {
 	for _, prefix := range []string{
-		"/api/login", "/api/password", "/api/terminal", "/api/executor", "/api/mcp",
+		"/api/login", "/api/password", "/api/pair", "/api/terminal", "/api/executor", "/api/mcp",
 		"/api/fleet/pair", "/api/fleet/claim", "/api/fleet/handover", "/api/fleet/takeover",
 	} {
 		if p == prefix || strings.HasPrefix(p, prefix+"/") {
@@ -79,7 +79,8 @@ func remoteBlocked(method, p string) bool {
 		}
 	}
 	read := method == http.MethodGet || method == http.MethodHead
-	return !read && (p == "/api/tokens" || strings.HasPrefix(p, "/api/remote-tunnel"))
+	return !read && (p == "/api/tokens" || strings.HasPrefix(p, "/api/remote-tunnel") ||
+		p == "/api/cron" || strings.HasPrefix(p, "/api/cron/"))
 }
 
 // remoteHandler lets through API requests with a valid token, and nothing

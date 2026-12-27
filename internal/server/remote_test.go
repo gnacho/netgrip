@@ -79,6 +79,9 @@ func TestRemoteAcceptsOnlyTokensAndOnlyWhatIsNotACredential(t *testing.T) {
 	if got := do("GET", "/api/version", token, nil); got != 200 {
 		t.Errorf("version with a token = %d", got)
 	}
+	if got := do("GET", "/api/cron", token, nil); got != 200 {
+		t.Errorf("reading the crontab = %d", got)
+	}
 	if got := do("GET", "/api/version", "", s.sessionCookieFor(session, 60)); got != 401 {
 		t.Errorf("a session cookie from outside = %d", got)
 	}
@@ -93,6 +96,7 @@ func TestRemoteAcceptsOnlyTokensAndOnlyWhatIsNotACredential(t *testing.T) {
 		"GET /api/mcp", "GET /api/executor/token", "POST /api/executor/apply", "GET /api/tls/export", "GET /api/wifi/key",
 		"GET /api/config/snapshot/export", "GET /api/push-config", "POST /api/fleet/pair", "POST /api/fleet/read-token",
 		"POST /api/remote-tunnel", "DELETE /api/remote-tunnel", "GET //api/executor/token", "GET /api/x/../executor/token", "GET /",
+		"POST /api/pair", "POST /api/cron", "POST /api/cron/delete",
 	} {
 		method, target, _ := strings.Cut(route, " ")
 		if got := do(method, "http://router.example.com"+target, token, nil); got != 403 {
