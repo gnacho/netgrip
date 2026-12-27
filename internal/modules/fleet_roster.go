@@ -16,11 +16,11 @@ import (
 
 // Fleet membership roster (#1303).
 //
-// The gateway owns fleet.json with the root password of every member and is
+// The gateway owns fleet.json with an owner credential of every member and is
 // the only node that may write to peers. On every membership change it pushes
 // a roster to each member: every other member (the gateway included) with its
-// address and a viewer token for reads. Non-gateway nodes never receive root
-// passwords; they can read every peer with Authorization: Bearer, and the
+// address and a viewer token for reads. Non-gateway nodes never receive those
+// credentials; they can read every peer with Authorization: Bearer, and the
 // server's requireAuth refuses any write for viewer tokens.
 
 const fleetReadTokenName = "fleet-read"
@@ -182,7 +182,7 @@ func fleetSelfTokenValid(token string) bool {
 // mintPeerFleetToken logs into a member with its stored password and asks it
 // to mint a fresh fleet-read viewer token.
 func mintPeerFleetToken(node FleetNode) (string, error) {
-	client, base, err := fleetLogin(node.Address, node.Password, 8*time.Second)
+	client, base, err := fleetManagerLogin(node, 8*time.Second)
 	if err != nil {
 		return "", err
 	}
@@ -205,7 +205,7 @@ func mintPeerFleetToken(node FleetNode) (string, error) {
 }
 
 func pushFleetRoster(node FleetNode, roster FleetRoster) error {
-	client, base, err := fleetLogin(node.Address, node.Password, 8*time.Second)
+	client, base, err := fleetManagerLogin(node, 8*time.Second)
 	if err != nil {
 		return err
 	}

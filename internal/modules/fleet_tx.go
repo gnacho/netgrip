@@ -26,7 +26,7 @@ type fleetSession struct {
 }
 
 func openFleetSession(node FleetNode, timeout time.Duration) (fleetSession, error) {
-	client, base, err := fleetLogin(node.Address, node.Password, timeout)
+	client, base, err := fleetManagerLogin(node, timeout)
 	if err != nil {
 		return fleetSession{}, err
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -82,7 +81,7 @@ func pairFleetNode(node FleetNode, tokenName, role string, replace bool) (link, 
 	if strings.TrimSpace(node.Password) == "" {
 		return "", "", "", fmt.Errorf("no fleet password stored for %s", node.Name)
 	}
-	client, base, err := fleetLogin(node.Address, node.Password, 10*time.Second)
+	client, base, err := fleetManagerLogin(node, 10*time.Second)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -155,14 +154,5 @@ func dropPeerToken(client *http.Client, base, name, role string) bool {
 	if !found {
 		return false
 	}
-	req, err := http.NewRequest(http.MethodDelete, base+"/api/tokens/"+url.PathEscape(name), nil)
-	if err != nil {
-		return false
-	}
-	del, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	del.Body.Close()
-	return del.StatusCode == http.StatusNoContent || del.StatusCode == http.StatusOK
+	return deletePeerToken(client, base, name)
 }

@@ -70,9 +70,11 @@ func SetFleetConfigPathForTest(path string) func() {
 }
 
 type FleetNode struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Address  string `json:"address"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Password is what the manager logs in with: an owner token created on
+	// the member (#1703), or its root password while it has none.
 	Password string `json:"password,omitempty"`
 	// FleetToken is the viewer token minted on this node for peer reads
 	// (#1303). The gateway stores it; non-gateway nodes receive it inside the
@@ -184,16 +186,49 @@ func SaveFleetConfigFromBytes(data []byte) error {
 }
 
 func AddFleetNode(node FleetNode) error {
+	mu := fleetMemberLock(node.ID)
+	mu.Lock()
+	defer mu.Unlock()
+	// Before asking the member for a token, which would replace the one a
+	// node with this id already uses.
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return err
+	}
+	if fleetHasNode(cfg, node.ID) {
+		return errFleetNodeExists
+	}
+	typed := node.Password
+	node.Password, _ = exchangeFleetPassword(node, 5*time.Second)
+	if err := appendFleetNode(node); err != nil {
+		if node.Password != typed {
+			revokeFleetManagerToken(node.Address, node.Password)
+		}
+		return err
+	}
+	return nil
+}
+
+var errFleetNodeExists = errors.New("node already exists")
+
+func fleetHasNode(cfg FleetConfig, id string) bool {
+	for _, n := range cfg.Nodes {
+		if n.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func appendFleetNode(node FleetNode) error {
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
 	}
-	for _, n := range cfg.Nodes {
-		if n.ID == node.ID {
-			return fmt.Errorf("node already exists")
-		}
+	if fleetHasNode(cfg, node.ID) {
+		return errFleetNodeExists
 	}
 	// Adding a node with its own credentials is its owner's consent to
 	// follow this manager, even if it followed another (#1494).
@@ -202,21 +237,41 @@ func AddFleetNode(node FleetNode) error {
 	return SaveFleetConfig(cfg)
 }
 
+// RemoveFleetNode drops a member and revokes its token in the background: a
+// member that is gone would hold the answer until it times out.
 func RemoveFleetNode(id string) error {
+	removed, err := dropFleetNode(id)
+	if err != nil {
+		return err
+	}
+	for _, n := range removed {
+		go func() {
+			mu := fleetMemberLock(n.ID)
+			mu.Lock()
+			defer mu.Unlock()
+			revokeFleetManagerToken(n.Address, n.Password)
+		}()
+	}
+	return nil
+}
+
+func dropFleetNode(id string) (removed []FleetNode, err error) {
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var filtered []FleetNode
 	for _, n := range cfg.Nodes {
 		if n.ID != id {
 			filtered = append(filtered, n)
+		} else {
+			removed = append(removed, n)
 		}
 	}
 	cfg.Nodes = filtered
-	return SaveFleetConfig(cfg)
+	return removed, SaveFleetConfig(cfg)
 }
 
 func ListFleet() ([]FleetNodeStatus, error) {
@@ -356,6 +411,27 @@ func fleetHost(address string) string {
 	return strings.TrimSuffix(address, "/")
 }
 
+// fleetHTTPSOnly reports a node saved with an https:// address: it is never
+// contacted over plain HTTP (#1703). Without a scheme both are tried.
+func fleetHTTPSOnly(address string) bool {
+	return strings.HasPrefix(strings.TrimSpace(address), "https://")
+}
+
+type fleetAttempt struct {
+	base   string
+	client *http.Client
+}
+
+// fleetAttempts lists where to look for the panel at address, HTTPS first.
+func fleetAttempts(address string, insecureTLS, plain *http.Client) []fleetAttempt {
+	host := fleetHost(address)
+	attempts := []fleetAttempt{{"https://" + host, insecureTLS}}
+	if !fleetHTTPSOnly(address) {
+		attempts = append(attempts, fleetAttempt{"http://" + host, plain})
+	}
+	return attempts
+}
+
 // fleetIdleConnTimeout closes a kept-alive connection soon after its last
 // request. The client is dropped by then, so nothing else would close it.
 var fleetIdleConnTimeout = 30 * time.Second
@@ -372,14 +448,26 @@ func newFleetPlainTransport() *http.Transport {
 // fleetReplyMaxBytes bounds what is read of any node's reply.
 const fleetReplyMaxBytes = 1 << 20
 
+// fleetStayOnHTTPS refuses a redirect that would leave HTTPS.
+func fleetStayOnHTTPS(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("redirected to plain HTTP")
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
+}
+
 func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	insecureTLS := &http.Client{
-		Timeout: timeout,
-		Jar:     jar,
+		Timeout:       timeout,
+		Jar:           jar,
+		CheckRedirect: fleetStayOnHTTPS,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
 			IdleConnTimeout: fleetIdleConnTimeout,
@@ -435,9 +523,11 @@ var fleetMovedCandidateBases = fleetMovedCandidates
 
 // detectMovedFleetAddress checks whether a peer's panel answers on the
 // opposite scheme or the default port. The caller only gets a suggestion; the
-// stored address is never rewritten behind the user's back.
-func detectMovedFleetAddress(host, password string, timeout time.Duration) string {
-	if strings.TrimSpace(host) == "" {
+// stored address is never rewritten behind the user's back. It asks without a
+// credential: a panel says 401 to anybody, and nobody confirmed that address.
+func detectMovedFleetAddress(address string, timeout time.Duration) string {
+	host := fleetHost(address)
+	if host == "" {
 		return ""
 	}
 	attempted := map[string]bool{
@@ -449,7 +539,7 @@ func detectMovedFleetAddress(host, password string, timeout time.Duration) strin
 		probeTimeout = 2 * time.Second
 	}
 	for _, base := range fleetMovedCandidateBases(host) {
-		if attempted[base] {
+		if attempted[base] || (fleetHTTPSOnly(address) && !fleetHTTPSOnly(base)) {
 			continue
 		}
 		insecureTLS, plain, err := newFleetClients(probeTimeout)
@@ -460,12 +550,14 @@ func detectMovedFleetAddress(host, password string, timeout time.Duration) strin
 		if strings.HasPrefix(base, "https://") {
 			client = insecureTLS
 		}
-		code, err := fleetPostLogin(client, base, password)
+		resp, err := client.Get(base + "/api/me")
 		if err != nil {
 			continue
 		}
-		if code == http.StatusOK || code == http.StatusNoContent ||
-			code == http.StatusUnauthorized || code == http.StatusBadGateway {
+		io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
+		resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusOK, http.StatusNoContent, http.StatusUnauthorized:
 			return base
 		}
 	}
@@ -483,8 +575,14 @@ func detectMovedFleetAddress(host, password string, timeout time.Duration) strin
 func fleetLogin(address, password string, timeout time.Duration) (*http.Client, string, error) {
 	// An owner token works wherever a root password does (#1494): the peer
 	// decides what the token may do.
-	if tok := strings.TrimSpace(password); strings.HasPrefix(tok, "ngt_") {
-		return fleetTokenLogin(address, tok, timeout)
+	if isFleetToken(password) {
+		client, base, err := fleetTokenLogin(address, strings.TrimSpace(password), timeout)
+		if err != nil && FleetErrorProblem(err) != fleetProblemWrongPassword {
+			if moved := fleetMovedError(address, timeout); moved != nil {
+				err = moved
+			}
+		}
+		return client, base, err
 	}
 	host := fleetHost(address)
 	if host == "" {
@@ -495,16 +593,9 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 		return nil, "", err
 	}
 
-	attempts := []struct {
-		base   string
-		client *http.Client
-	}{
-		{"https://" + host, insecureTLS},
-		{"http://" + host, plain},
-	}
 	var lastErr error
 	lastProblem := fleetProblemUnreachable
-	for _, a := range attempts {
+	for _, a := range fleetAttempts(address, insecureTLS, plain) {
 		code, err := fleetPostLogin(a.client, a.base, password)
 		if err != nil {
 			lastErr = err
@@ -525,22 +616,32 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 	if lastErr == nil {
 		lastErr = fmt.Errorf("unreachable")
 	}
-	if suggested := detectMovedFleetAddress(host, password, timeout); suggested != "" {
-		return nil, "", &fleetLoginError{
-			problem:   fleetProblemAddressChanged,
-			suggested: suggested,
-			msg:       fmt.Sprintf("login failed: peer panel answered at %s", suggested),
-		}
+	if moved := fleetMovedError(address, timeout); moved != nil {
+		return nil, "", moved
 	}
 	return nil, "", &fleetLoginError{problem: lastProblem, msg: lastErr.Error()}
 }
 
-// fleetPeerClient returns an HTTP client for reading a fleet peer: a password
-// session when the gateway stored one, else the read-only fleet token from
+// fleetMovedError is the login error of a node whose panel answers at another
+// address, or nil.
+func fleetMovedError(address string, timeout time.Duration) error {
+	suggested := detectMovedFleetAddress(address, timeout)
+	if suggested == "" {
+		return nil
+	}
+	return &fleetLoginError{
+		problem:   fleetProblemAddressChanged,
+		suggested: suggested,
+		msg:       fmt.Sprintf("login failed: peer panel answered at %s", suggested),
+	}
+}
+
+// fleetPeerClient returns an HTTP client for reading a fleet peer: with the
+// credential the manager stores, else with the read-only fleet token from
 // the roster (#1303).
 func fleetPeerClient(node FleetNode, timeout time.Duration) (*http.Client, string, error) {
 	if strings.TrimSpace(node.Password) != "" {
-		return fleetLogin(node.Address, node.Password, timeout)
+		return fleetManagerLogin(node, timeout)
 	}
 	if strings.TrimSpace(node.FleetToken) != "" {
 		return fleetTokenLogin(node.Address, node.FleetToken, timeout)
@@ -578,16 +679,9 @@ func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client
 	}
 	insecureTLS.Transport = fleetBearerTransport{token: token, inner: insecureTLS.Transport}
 	plain.Transport = fleetBearerTransport{token: token, inner: plain.Transport}
-	attempts := []struct {
-		base   string
-		client *http.Client
-	}{
-		{"https://" + host, insecureTLS},
-		{"http://" + host, plain},
-	}
 	var lastErr error
 	lastProblem := fleetProblemUnreachable
-	for _, a := range attempts {
+	for _, a := range fleetAttempts(address, insecureTLS, plain) {
 		resp, err := a.client.Get(a.base + "/api/me")
 		if err != nil {
 			lastErr = err
@@ -600,7 +694,7 @@ func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client
 		case http.StatusOK, http.StatusNoContent:
 			return a.client, a.base, nil
 		case http.StatusUnauthorized, http.StatusForbidden:
-			return nil, "", &fleetLoginError{problem: fleetProblemWrongPassword, msg: "fleet read token rejected by peer"}
+			return nil, "", &fleetLoginError{problem: fleetProblemWrongPassword, msg: "fleet token rejected by peer"}
 		}
 		lastErr = fmt.Errorf("%s answered HTTP %d on token check", a.base, resp.StatusCode)
 		lastProblem = fleetProblemHTTP
@@ -675,7 +769,7 @@ func UpdateFleetNode(id string) error {
 		return fmt.Errorf("node not found")
 	}
 
-	client, base, err := fleetLogin(node.Address, node.Password, 10*time.Second)
+	client, base, err := fleetManagerLogin(*node, 10*time.Second)
 	if err != nil {
 		return err
 	}
