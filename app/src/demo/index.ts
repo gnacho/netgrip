@@ -2024,6 +2024,12 @@ export const demoApi: typeof api = {
     if (n) n.address = address;
     return { status: "ok" };
   },
+  acceptFleetCertificate: async (id) => {
+    await wait(300, 600);
+    const n = state.fleet.find((x) => x.id === id);
+    if (n) { n.reachable = true; n.problem = undefined; n.new_fingerprint = undefined; n.error = undefined; }
+    return { status: "accepted" };
+  },
   authorizeFleetNode: async () => { await wait(500, 900); return { status: "taken_over" }; },
   fleetTakeover: async () => {
     await wait(500, 900);

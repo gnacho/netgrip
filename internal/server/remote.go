@@ -91,7 +91,7 @@ func remoteBlocked(method, p string) bool {
 	read := method == http.MethodGet || method == http.MethodHead
 	return !read && (p == "/api/tokens" || strings.HasPrefix(p, "/api/remote-tunnel") ||
 		under("/api/cron", "/api/wireguard", "/api/openvpn", "/api/storage/webdav", "/api/netpulse",
-			"/api/mqtt", "/api/push-config", "/api/tls/import", "/api/fleet/address"))
+			"/api/mqtt", "/api/push-config", "/api/tls/import", "/api/fleet/address", "/api/fleet/certificate"))
 }
 
 // remoteHandler lets through API requests with a valid token, and nothing

@@ -498,6 +498,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/fleet", s.requireFleetGateway(s.handleFleetAdd))
 	s.mux.HandleFunc("DELETE /api/fleet", s.requireFleetGateway(s.handleFleetDelete))
 	s.mux.HandleFunc("POST /api/fleet/address", s.requireFleetGateway(s.handleFleetAddressSet))
+	s.mux.HandleFunc("POST /api/fleet/certificate", s.requireOwner(s.handleFleetCertificateAccept))
 	s.mux.HandleFunc("POST /api/fleet/check", s.requireAuth(s.handleFleetCheck))
 	s.mux.HandleFunc("POST /api/fleet/check-all", s.requireAuth(s.handleFleetCheckAll))
 	s.mux.HandleFunc("POST /api/fleet/update", s.requireFleetGateway(s.handleFleetUpdate))
@@ -5186,7 +5187,8 @@ func (s *Server) requireFleetPair(next http.HandlerFunc) http.HandlerFunc {
 
 // syncFleetRosterAsync pushes the membership to every member after a change.
 // Failures are logged: the change itself already succeeded on this node.
-func syncFleetRosterAsync() {
+// Tests replace it, because it outlives the request.
+var syncFleetRosterAsync = func() {
 	go func() {
 		if err := modules.SyncFleetRoster(); err != nil {
 			log.Printf("fleet roster sync: %v", err)
@@ -5374,6 +5376,35 @@ func (s *Server) handleFleetAddressSet(w http.ResponseWriter, r *http.Request) {
 	}
 	syncFleetRosterAsync()
 	writeJSON(w, map[string]string{"status": "updated"})
+}
+
+// handleFleetCertificateAccept takes the new certificate of a member after an
+// owner saw its fingerprint (#1737). Only on the panel at home.
+func (s *Server) handleFleetCertificateAccept(w http.ResponseWriter, r *http.Request) {
+	if !modules.FleetWritesAllowed() {
+		writeError(w, http.StatusForbidden, "fleet changes are managed by the fleet manager")
+		return
+	}
+	var req struct {
+		ID          string `json:"id"`
+		Fingerprint string `json:"fingerprint"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	switch err := modules.AcceptFleetCertificate(req.ID, req.Fingerprint); {
+	case errors.Is(err, modules.ErrFleetFingerprint):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, modules.ErrFleetNodeNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	default:
+		s.auditWrite(r, "fleet-certificate "+req.ID, http.StatusOK)
+		syncFleetRosterAsync()
+		writeJSON(w, map[string]string{"status": "accepted"})
+	}
 }
 
 func (s *Server) handleFleetCheck(w http.ResponseWriter, r *http.Request) {

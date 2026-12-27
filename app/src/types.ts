@@ -1523,6 +1523,8 @@ export interface FleetNodeStatus {
   error?: string;
   problem?: string;
   suggested_address?: string;
+  /** Huella que presenta ahora, con problem certificate_changed (#1737). */
+  new_fingerprint?: string;
   /** El nodo que gestiona la flota (#1494). */
   manager?: boolean;
   /** Solo en el gestor: miembro sin contraseña root guardada. */

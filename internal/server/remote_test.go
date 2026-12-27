@@ -139,7 +139,7 @@ func TestRemoteKeepsVPNAndIntegrationsAtHome(t *testing.T) {
 		"mqtt":         {"PUT /api/mqtt", "POST /api/mqtt/test"},
 		"push-config":  {"POST /api/push-config", "POST /api/push-config/push"},
 		"certificate":  {"POST /api/tls/import"},
-		"fleet member": {"POST /api/fleet/address"},
+		"fleet member": {"POST /api/fleet/address", "POST /api/fleet/certificate"},
 	} {
 		t.Run(family, func(t *testing.T) {
 			for _, route := range routes {

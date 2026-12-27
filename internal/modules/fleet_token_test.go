@@ -429,7 +429,7 @@ func TestATokenTheManagerDidNotCreateIsNotRevoked(t *testing.T) {
 	fleetTokenWorld(t)
 	m := newCredMember(t, "root-secret")
 	m.tokens["phone"] = [2]string{"owner", "ngt_phone"}
-	revokeFleetManagerToken(m.addr(), "ngt_phone")
+	revokeFleetManagerToken(FleetNode{Address: m.addr(), Password: "ngt_phone"})
 	if _, ok := m.tokens["phone"]; !ok {
 		t.Fatal("the phone's token was revoked")
 	}
@@ -491,7 +491,7 @@ func TestHTTPSMemberIsNeverContactedOverHTTP(t *testing.T) {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	withMovedCandidates(t, srv.URL)
 	for _, credential := range []string{"root-secret", "ngt_owner"} {
-		if _, _, err := fleetLogin("https://"+host, credential, time.Second); err == nil {
+		if _, _, err := fleetLogin("https://"+host, credential, nil, time.Second); err == nil {
 			t.Fatalf("login with %q worked without HTTPS", credential)
 		}
 	}
@@ -501,14 +501,14 @@ func TestHTTPSMemberIsNeverContactedOverHTTP(t *testing.T) {
 	secure := httptest.NewTLSServer(http.RedirectHandler(srv.URL+"/api/login", http.StatusTemporaryRedirect))
 	defer secure.Close()
 	for _, credential := range []string{"root-secret", "ngt_owner"} {
-		if _, _, err := fleetLogin(secure.URL, credential, time.Second); err == nil {
+		if _, _, err := fleetLogin(secure.URL, credential, nil, time.Second); err == nil {
 			t.Fatalf("login with %q followed a redirect to plain HTTP", credential)
 		}
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("%d redirected requests went over plain HTTP", n)
 	}
-	if _, base, err := fleetLogin(host, "root-secret", time.Second); err != nil || base != srv.URL {
+	if _, base, err := fleetLogin(host, "root-secret", nil, time.Second); err != nil || base != srv.URL {
 		t.Fatalf("a member saved without a scheme: %s, %v", base, err)
 	}
 }

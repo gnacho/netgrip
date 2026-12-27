@@ -28,12 +28,17 @@ const (
 	fleetProblemUnreachable    = "unreachable"
 	fleetProblemOldPanel       = "old_panel"
 	fleetProblemHTTP           = "http_error"
+	// fleetProblemCertificateChanged: the member's certificate is not the one
+	// stored for it, so it was sent nothing (#1737).
+	fleetProblemCertificateChanged = "certificate_changed"
 )
 
 type fleetLoginError struct {
 	problem   string
 	suggested string
-	msg       string
+	// fingerprint is the certificate the member showed, when it changed.
+	fingerprint string
+	msg         string
 }
 
 func (e *fleetLoginError) Error() string { return e.msg }
@@ -44,6 +49,16 @@ func FleetErrorProblem(err error) string {
 	var le *fleetLoginError
 	if errors.As(err, &le) {
 		return le.problem
+	}
+	return ""
+}
+
+// fleetErrorFingerprint is the new certificate of a member whose certificate
+// changed, or "".
+func fleetErrorFingerprint(err error) string {
+	var fle *fleetLoginError
+	if errors.As(err, &fle) {
+		return fle.fingerprint
 	}
 	return ""
 }
@@ -85,6 +100,10 @@ type FleetNode struct {
 	// member to follow this manager even if it followed another. Cleared
 	// once the member accepted.
 	TakeOver bool `json:"take_over,omitempty"`
+	// CertSHA256 is the fingerprint of the certificate this node answers
+	// with over HTTPS (#1737), kept by the manager. Empty until the first
+	// login over HTTPS works.
+	CertSHA256 string `json:"cert_sha256,omitempty"`
 }
 
 type FleetConfig struct {
@@ -118,6 +137,9 @@ type FleetNodeStatus struct {
 	Error            string `json:"error,omitempty"`
 	Problem          string `json:"problem,omitempty"`
 	SuggestedAddress string `json:"suggested_address,omitempty"`
+	// NewFingerprint is the certificate the node answers with now, when the
+	// problem is certificate_changed.
+	NewFingerprint string `json:"new_fingerprint,omitempty"`
 	// Manager is set on the node that manages the fleet (#1494).
 	Manager bool `json:"manager,omitempty"`
 	// NeedsPassword is set, on the manager only, for a member it holds no
@@ -220,10 +242,11 @@ func AddFleetNode(node FleetNode) error {
 		return errFleetNodeExists
 	}
 	typed := node.Password
-	node.Password, _ = exchangeFleetPassword(node, 5*time.Second)
+	node.CertSHA256 = ""
+	node, _ = exchangeFleetPassword(node, 5*time.Second)
 	if err := appendFleetNode(node); err != nil {
 		if node.Password != typed {
-			revokeFleetManagerToken(node.Address, node.Password)
+			revokeFleetManagerToken(node)
 		}
 		return err
 	}
@@ -270,7 +293,7 @@ func RemoveFleetNode(id string) error {
 			mu := fleetMemberLock(n.ID)
 			mu.Lock()
 			defer mu.Unlock()
-			revokeFleetManagerToken(n.Address, n.Password)
+			revokeFleetManagerToken(n)
 		}()
 	}
 	return nil
@@ -396,13 +419,17 @@ func UpdateFleetNodeAddress(id, address string) error {
 	if err := saveFleetNodeAddress(id, address); err != nil {
 		return err
 	}
+	forgetFleetNodeStatus(id)
+	return nil
+}
+
+func forgetFleetNodeStatus(id string) {
 	fleetMu.Lock()
 	delete(fleetStatuses, id)
 	fleetMu.Unlock()
 	fleetMonitorMu.Lock()
 	delete(fleetMonitorNodes, id)
 	fleetMonitorMu.Unlock()
-	return nil
 }
 
 // saveFleetNodeAddress is the fleet.json half of UpdateFleetNodeAddress. It
@@ -453,11 +480,12 @@ type fleetAttempt struct {
 	client *http.Client
 }
 
-// fleetAttempts lists where to look for the panel at address, HTTPS first.
-func fleetAttempts(address string, insecureTLS, plain *http.Client) []fleetAttempt {
+// fleetAttempts lists where to look for the panel at address, HTTPS first. A
+// member whose certificate is known is only looked for over HTTPS.
+func fleetAttempts(address string, cert *fleetCert, insecureTLS, plain *http.Client) []fleetAttempt {
 	host := fleetHost(address)
 	attempts := []fleetAttempt{{"https://" + host, insecureTLS}}
-	if !fleetHTTPSOnly(address) {
+	if !fleetHTTPSOnly(address) && !cert.known() {
 		attempts = append(attempts, fleetAttempt{"http://" + host, plain})
 	}
 	return attempts
@@ -490,7 +518,9 @@ func fleetStayOnHTTPS(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) {
+// newFleetClients returns the clients for HTTPS and plain HTTP. The first one
+// refuses a certificate other than the one cert expects.
+func newFleetClients(cert *fleetCert, timeout time.Duration) (*http.Client, *http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, nil, err
@@ -500,7 +530,10 @@ func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) 
 		Jar:           jar,
 		CheckRedirect: fleetStayOnHTTPS,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: true, // autofirmado por diseño
+				VerifyConnection:   cert.verify,
+			},
 			IdleConnTimeout: fleetIdleConnTimeout,
 		},
 	}
@@ -556,7 +589,8 @@ var fleetMovedCandidateBases = fleetMovedCandidates
 // opposite scheme or the default port. The caller only gets a suggestion; the
 // stored address is never rewritten behind the user's back. It asks without a
 // credential: a panel says 401 to anybody, and nobody confirmed that address.
-func detectMovedFleetAddress(address string, timeout time.Duration) string {
+// A member whose certificate is known has to show the same one there.
+func detectMovedFleetAddress(address string, cert *fleetCert, timeout time.Duration) string {
 	host := fleetHost(address)
 	if host == "" {
 		return ""
@@ -570,10 +604,10 @@ func detectMovedFleetAddress(address string, timeout time.Duration) string {
 		probeTimeout = 2 * time.Second
 	}
 	for _, base := range fleetMovedCandidateBases(host) {
-		if attempted[base] || (fleetHTTPSOnly(address) && !fleetHTTPSOnly(base)) {
+		if attempted[base] || ((fleetHTTPSOnly(address) || cert.known()) && !fleetHTTPSOnly(base)) {
 			continue
 		}
-		insecureTLS, plain, err := newFleetClients(probeTimeout)
+		insecureTLS, plain, err := newFleetClients(cert, probeTimeout)
 		if err != nil {
 			continue
 		}
@@ -603,13 +637,15 @@ func detectMovedFleetAddress(address string, timeout time.Duration) string {
 // que cualquier adopción fallara con "login failed" aunque la contraseña
 // fuera correcta (#636). Se prueba HTTPS primero porque muchos equipos solo
 // sirven ahí y el certificado es autofirmado por diseño; si no hay TLS, HTTP.
-func fleetLogin(address, password string, timeout time.Duration) (*http.Client, string, error) {
+//
+// Nothing is sent to a certificate other than the one cert expects.
+func fleetLogin(address, password string, cert *fleetCert, timeout time.Duration) (*http.Client, string, error) {
 	// An owner token works wherever a root password does (#1494): the peer
 	// decides what the token may do.
 	if isFleetToken(password) {
-		client, base, err := fleetTokenLogin(address, strings.TrimSpace(password), timeout)
-		if err != nil && FleetErrorProblem(err) != fleetProblemWrongPassword {
-			if moved := fleetMovedError(address, timeout); moved != nil {
+		client, base, err := fleetTokenLogin(address, strings.TrimSpace(password), cert, timeout)
+		if p := FleetErrorProblem(err); err != nil && p != fleetProblemWrongPassword && p != fleetProblemCertificateChanged {
+			if moved := fleetMovedError(address, cert, timeout); moved != nil {
 				err = moved
 			}
 		}
@@ -619,15 +655,18 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 	if host == "" {
 		return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "empty address"}
 	}
-	insecureTLS, plain, err := newFleetClients(timeout)
+	insecureTLS, plain, err := newFleetClients(cert, timeout)
 	if err != nil {
 		return nil, "", err
 	}
 
 	var lastErr error
 	lastProblem := fleetProblemUnreachable
-	for _, a := range fleetAttempts(address, insecureTLS, plain) {
+	for _, a := range fleetAttempts(address, cert, insecureTLS, plain) {
 		code, err := fleetPostLogin(a.client, a.base, password)
+		if changed := cert.changed(err); changed != nil {
+			return nil, "", changed
+		}
 		if err != nil {
 			lastErr = err
 			lastProblem = fleetNetworkProblem(err)
@@ -647,7 +686,7 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 	if lastErr == nil {
 		lastErr = fmt.Errorf("unreachable")
 	}
-	if moved := fleetMovedError(address, timeout); moved != nil {
+	if moved := fleetMovedError(address, cert, timeout); moved != nil {
 		return nil, "", moved
 	}
 	return nil, "", &fleetLoginError{problem: lastProblem, msg: lastErr.Error()}
@@ -655,8 +694,8 @@ func fleetLogin(address, password string, timeout time.Duration) (*http.Client, 
 
 // fleetMovedError is the login error of a node whose panel answers at another
 // address, or nil.
-func fleetMovedError(address string, timeout time.Duration) error {
-	suggested := detectMovedFleetAddress(address, timeout)
+func fleetMovedError(address string, cert *fleetCert, timeout time.Duration) error {
+	suggested := detectMovedFleetAddress(address, cert, timeout)
 	if suggested == "" {
 		return nil
 	}
@@ -675,7 +714,7 @@ func fleetPeerClient(node FleetNode, timeout time.Duration) (*http.Client, strin
 		return fleetManagerLogin(node, timeout)
 	}
 	if strings.TrimSpace(node.FleetToken) != "" {
-		return fleetTokenLogin(node.Address, node.FleetToken, timeout)
+		return fleetTokenLogin(node.Address, node.FleetToken, node.cert(), timeout)
 	}
 	return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "no fleet credential for this node (wait for the gateway to sync the roster)"}
 }
@@ -699,12 +738,12 @@ func (t fleetBearerTransport) RoundTrip(r *http.Request) (*http.Response, error)
 // fleetTokenLogin selects a reachable scheme for address and returns a client
 // that authenticates with the viewer token. It never grants writes: the
 // server's requireAuth refuses anything but GET/HEAD for viewer tokens.
-func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client, string, error) {
+func fleetTokenLogin(address, token string, cert *fleetCert, timeout time.Duration) (*http.Client, string, error) {
 	host := fleetHost(address)
 	if host == "" {
 		return nil, "", &fleetLoginError{problem: fleetProblemUnreachable, msg: "empty address"}
 	}
-	insecureTLS, plain, err := newFleetClients(timeout)
+	insecureTLS, plain, err := newFleetClients(cert, timeout)
 	if err != nil {
 		return nil, "", err
 	}
@@ -712,8 +751,11 @@ func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client
 	plain.Transport = fleetBearerTransport{token: token, inner: plain.Transport}
 	var lastErr error
 	lastProblem := fleetProblemUnreachable
-	for _, a := range fleetAttempts(address, insecureTLS, plain) {
+	for _, a := range fleetAttempts(address, cert, insecureTLS, plain) {
 		resp, err := a.client.Get(a.base + "/api/me")
+		if changed := cert.changed(err); changed != nil {
+			return nil, "", changed
+		}
 		if err != nil {
 			lastErr = err
 			lastProblem = fleetNetworkProblem(err)
@@ -746,6 +788,7 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 	client, base, err := fleetPeerClient(node, 5*time.Second)
 	if err != nil {
 		status.Problem, status.SuggestedAddress = fleetErrorDetails(err)
+		status.NewFingerprint = fleetErrorFingerprint(err)
 		status.Error = err.Error()
 		return status
 	}

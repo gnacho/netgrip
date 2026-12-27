@@ -633,7 +633,7 @@ func postFleetHandover(address string, body FleetSealed, timeout time.Duration) 
 	if !ok {
 		return FleetSealed{}, &FleetHandoverError{Problem: FleetHandoverUnreachable, Msg: "invalid address"}
 	}
-	insecureTLS, plain, err := newFleetClients(timeout)
+	insecureTLS, plain, err := newFleetClients(nil, timeout)
 	if err != nil {
 		return FleetSealed{}, err
 	}
