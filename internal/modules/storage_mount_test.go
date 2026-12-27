@@ -1,6 +1,11 @@
 package modules
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"syscall"
+	"testing"
+)
 
 func TestStorageSectionName(t *testing.T) {
 	cases := map[string]string{
@@ -35,7 +40,7 @@ func TestParseBlockInfo(t *testing.T) {
 }
 
 func TestStorageMountOps(t *testing.T) {
-	ops := storageMountOps("/mnt/usb", "78CC-80F9", false)
+	ops := storageMountOps("/mnt/usb", "78CC-80F9", "vfat", false)
 	want := map[string]string{
 		"fstab.netgrip_usb":         "mount",
 		"fstab.netgrip_usb.target":  "/mnt/usb",
@@ -58,11 +63,100 @@ func TestStorageMountOps(t *testing.T) {
 		t.Errorf("last op should commit fstab, got %+v", ops[len(ops)-1])
 	}
 
-	ro := storageMountOps("/mnt/usb", "78CC-80F9", true)
+	ro := storageMountOps("/mnt/usb", "78CC-80F9", "vfat", true)
 	for _, op := range ro {
 		if op.Kind == "uci_set" && op.Args[0] == "fstab.netgrip_usb.options" && op.Args[1] != "ro,iocharset=utf8" {
 			t.Errorf("read-only options = %q", op.Args[1])
 		}
+	}
+}
+
+// iocharset goes to the filesystems that accept it and were getting it
+// before (FAT, exFAT, NTFS, ISO 9660, JFS): ext2/3/4, f2fs and btrfs reject
+// it as an unknown parameter and the mount fails. The fstab entry and the
+// mount(2) data must agree on that for every type `block info` reports.
+func TestStorageMountOptionsPerFilesystem(t *testing.T) {
+	cases := []struct {
+		fstype    string
+		iocharset bool
+	}{
+		{"vfat", true},
+		{"exfat", true},
+		{"ntfs", true},
+		{"iso9660", true},
+		{"jfs", true},
+		{"ext4", false},
+		{"ext3", false},
+		{"ext2", false},
+		{"f2fs", false},
+		{"btrfs", false},
+		{"someday-fs", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		for _, readOnly := range []bool{false, true} {
+			wantFstab, wantData := "rw", ""
+			if readOnly {
+				wantFstab = "ro"
+			}
+			if c.iocharset {
+				wantFstab += ",iocharset=utf8"
+				wantData = "iocharset=utf8"
+			}
+
+			fstab, data := storageMountOptions(c.fstype, readOnly)
+			if fstab != wantFstab || data != wantData {
+				t.Errorf("storageMountOptions(%q, ro=%v) = %q, %q, want %q, %q",
+					c.fstype, readOnly, fstab, data, wantFstab, wantData)
+			}
+
+			var got string
+			for _, op := range storageMountOps("/mnt/usb", "78CC-80F9", c.fstype, readOnly) {
+				if op.Kind == "uci_set" && op.Args[0] == "fstab.netgrip_usb.options" {
+					got = op.Args[1]
+				}
+			}
+			if got != wantFstab {
+				t.Errorf("fstab options for %q, ro=%v = %q, want %q", c.fstype, readOnly, got, wantFstab)
+			}
+		}
+	}
+}
+
+// The mount done now has to agree with the fstab entry: same filesystem
+// rule for iocharset, and read-only carried as MS_RDONLY.
+func TestMountStorageDeviceArgs(t *testing.T) {
+	cases := []struct {
+		fstype   string
+		readOnly bool
+		flags    uintptr
+		data     string
+	}{
+		{"vfat", false, 0, "iocharset=utf8"},
+		{"vfat", true, syscall.MS_RDONLY, "iocharset=utf8"},
+		{"ext4", false, 0, ""},
+		{"ext4", true, syscall.MS_RDONLY, ""},
+	}
+	for _, c := range cases {
+		var got string
+		mount := func(source, target, fstype string, flags uintptr, data string) error {
+			got = fmt.Sprintf("%s|%s|%s|%d|%s", source, target, fstype, flags, data)
+			return nil
+		}
+		req := StorageMountRequest{Device: "/dev/sda1", Target: "/mnt/usb", ReadOnly: c.readOnly}
+		if err := mountStorageDevice(mount, req, c.fstype); err != nil {
+			t.Fatalf("%s ro=%v: %v", c.fstype, c.readOnly, err)
+		}
+		want := fmt.Sprintf("/dev/sda1|/mnt/usb|%s|%d|%s", c.fstype, c.flags, c.data)
+		if got != want {
+			t.Errorf("mount args for %s ro=%v: got %q want %q", c.fstype, c.readOnly, got, want)
+		}
+	}
+
+	failed := errors.New("no such device")
+	mount := func(string, string, string, uintptr, string) error { return failed }
+	if err := mountStorageDevice(mount, StorageMountRequest{Device: "/dev/sda1", Target: "/mnt/usb"}, "ext4"); !errors.Is(err, failed) {
+		t.Errorf("mount error should come back to the caller, got %v", err)
 	}
 }
 

@@ -75,14 +75,42 @@ func blockInfoFor(device string) (uuid, fstype string, err error) {
 	return uuid, fstype, nil
 }
 
+// storageIocharsetFS lists the filesystems mounted with iocharset=utf8, by
+// the type `block info` reports (NTFS is "ntfs" there, whichever driver
+// mounts it). All of them accept the option, and FAT, ISO 9660 and JFS need
+// it: their default charset is not UTF-8 and non-ASCII filenames come out
+// wrong without it. ext2/3/4, f2fs and btrfs reject it as an unknown
+// parameter and the mount fails, so a type missing here gets no such option:
+// a filename charset left at its default is better than a disk that never
+// mounts.
+var storageIocharsetFS = map[string]bool{
+	"vfat":    true,
+	"exfat":   true,
+	"ntfs":    true,
+	"iso9660": true,
+	"jfs":     true,
+}
+
+// storageMountOptions decides the options for one filesystem type: the fstab
+// `options` value and the data string for mount(2). Both come from here so
+// the entry written for the next boot and the mount done now cannot drift.
+func storageMountOptions(fstype string, readOnly bool) (fstab, data string) {
+	fstab = "rw"
+	if readOnly {
+		fstab = "ro"
+	}
+	if storageIocharsetFS[fstype] {
+		data = "iocharset=utf8"
+		fstab += "," + data
+	}
+	return fstab, data
+}
+
 // storageMountOps writes the fstab entry. Kept pure so the keys and values
 // can be asserted in a test.
-func storageMountOps(target, uuid string, readOnly bool) []executor.Op {
+func storageMountOps(target, uuid, fstype string, readOnly bool) []executor.Op {
 	sec := "fstab." + StorageSectionName(target)
-	opts := "rw,iocharset=utf8"
-	if readOnly {
-		opts = "ro,iocharset=utf8"
-	}
+	opts, _ := storageMountOptions(fstype, readOnly)
 	return []executor.Op{
 		{Kind: "uci_set", Args: []string{sec, "mount"}},
 		{Kind: "uci_set", Args: []string{sec + ".target", target}},
@@ -134,6 +162,17 @@ func mountPointOf(device string) string {
 	return ""
 }
 
+// mountStorageDevice does the mount(2) for a detected disk. The syscall is a
+// parameter so the flags and data it receives can be asserted in a test.
+func mountStorageDevice(mount func(source, target, fstype string, flags uintptr, data string) error, req StorageMountRequest, fstype string) error {
+	flags := uintptr(0)
+	_, data := storageMountOptions(fstype, req.ReadOnly)
+	if req.ReadOnly {
+		flags = syscall.MS_RDONLY
+	}
+	return mount(req.Device, req.Target, fstype, flags, data)
+}
+
 // MountStorage mounts a detected disk now and leaves the fstab entry so it
 // comes back after a reboot. Read-only is honoured on both.
 func MountStorage(req StorageMountRequest) (StorageProbe, error) {
@@ -156,16 +195,11 @@ func MountStorage(req StorageMountRequest) (StorageProbe, error) {
 	if err := os.MkdirAll(req.Target, 0755); err != nil {
 		return ProbeStorage(), err
 	}
-	if err := executor.Apply(storageMountOps(req.Target, uuid, req.ReadOnly), nil); err != nil {
+	if err := executor.Apply(storageMountOps(req.Target, uuid, fstype, req.ReadOnly), nil); err != nil {
 		return ProbeStorage(), err
 	}
 
-	flags := uintptr(0)
-	data := "iocharset=utf8"
-	if req.ReadOnly {
-		flags = syscall.MS_RDONLY
-	}
-	if err := syscall.Mount(req.Device, req.Target, fstype, flags, data); err != nil {
+	if err := mountStorageDevice(syscall.Mount, req, fstype); err != nil {
 		// The entry would fail again at boot: take it out.
 		_ = executor.Apply(storageUnmountOps(req.Target), nil)
 		return ProbeStorage(), fmt.Errorf("mount %s: %w", req.Target, err)
