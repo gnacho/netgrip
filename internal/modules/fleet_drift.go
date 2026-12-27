@@ -51,10 +51,9 @@ func (n *FleetDriftNode) applyProbe(probe *DriftProbe) {
 	n.SnapshotID = probe.SnapshotID
 	n.SnapshotTS = probe.SnapshotTS
 	n.Changes = len(probe.Configs)
-	n.Configs = probe.Configs
-	if n.Configs == nil {
-		n.Configs = []DriftConfig{}
-	}
+	// Here for the members too: one on an earlier version sends the secret
+	// values in clear.
+	n.Configs = redactDriftConfigs(probe.Configs)
 }
 
 func localFleetDriftNode(id, name string) FleetDriftNode {

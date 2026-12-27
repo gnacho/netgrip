@@ -59,15 +59,32 @@ type UCIChange struct {
 // The exclusions are the options that name or pair with a secret without being
 // one: a public key is meant to be read, and a path is a path.
 func secretOption(option string) bool {
-	o := strings.ToLower(option)
-	switch o {
-	case "public_key", "pubkey", "key_path", "keyfile", "key_file", "secret_file":
+	if publicOption(option) {
 		return false
 	}
-	for _, needle := range []string{"password", "passwd", "passphrase", "secret", "token", "psk", "key"} {
+	o := strings.ToLower(option)
+	switch o {
+	case "pass", "passgroup", "pwd", "pin", "pincode", "wps_pin", "otp", "cookie", "httpauth",
+		// The 802.11r key holders carry the key they share, and the ddns
+		// parameters go to the provider as they are.
+		"r0kh", "r1kh", "param_enc", "param_opt":
+		return true
+	}
+	for _, needle := range []string{"password", "passwd", "passphrase", "secret", "token", "psk", "key", "credential", "community"} {
 		if strings.Contains(o, needle) {
 			return true
 		}
+	}
+	return false
+}
+
+// publicOption names the options that look like a credential, by name or by
+// the shape of their value, and are not one.
+func publicOption(option string) bool {
+	switch strings.ToLower(option) {
+	case "public_key", "pubkey", "key_path", "keyfile", "key_file", "secret_file",
+		"duid", "dhcp_default_duid", "clientid":
+		return true
 	}
 	return false
 }
