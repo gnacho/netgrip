@@ -1154,14 +1154,6 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ section, confirm }),
     }),
-  templates: () =>
-    request<{ templates: import("./types").Template[] }>("/api/templates"),
-  applyTemplate: (id: string, confirm: boolean) =>
-    request<{ status: string }>("/api/templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, confirm }),
-    }),
   switchPorts: () =>
     request<import("./types").SwitchProbe>("/api/switch"),
   setSwitchPort: (edit: import("./types").SwitchPortEdit) =>

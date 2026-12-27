@@ -1350,8 +1350,6 @@ export const demoApi: typeof api = {
       p.port === port ? { port, mode: mode as typeof p.mode, macs, pending: false } : p);
     return { status: "ok" };
   },
-  templates: () => get({ templates: D.demoTemplates }),
-  applyTemplate: async () => { await wait(800, 1500); return { status: "ok" }; },
 
   // sistema / herramientas
   updateCheck: () => get(D.demoUpdate),

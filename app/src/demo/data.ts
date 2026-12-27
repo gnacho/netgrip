@@ -655,15 +655,6 @@ export const demoFirewall: T.FirewallProbe = {
   ],
 };
 
-// Mismos datos que internal/modules/templates.go (ListTemplates), para que el
-// demo refleje fielmente lo que devuelve el backend real — incluido el flujo de
-// confirmación de la plantilla destructiva.
-export const demoTemplates: T.Template[] = [
-  { id: "hardened", name: "Hardened router", description: "Disable IPv6, enable rebind protection, block WAN ping, disable remote SSH", destructive: false },
-  { id: "iot-ready", name: "IoT ready", description: "Enable IoT WiFi (2.4 GHz isolated), block IoT from LAN", destructive: false },
-  { id: "reset-defaults", name: "Reset to defaults", description: "Remove all custom firewall rules, reset WiFi to defaults, clear DHCP reservations", destructive: true },
-];
-
 export const demoSwitch: T.SwitchProbe = { applicable: false, ports: [] };
 export const demoSwitchModes: T.SwitchMode[] = [];
 

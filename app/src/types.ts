@@ -1162,13 +1162,6 @@ export interface FirewallRuleAdd {
   utc_time?: boolean;
 }
 
-export interface Template {
-  id: string;
-  name: string;
-  description: string;
-  destructive: boolean;
-}
-
 export interface SwitchPort {
   name: string;
   admin_up: boolean;
