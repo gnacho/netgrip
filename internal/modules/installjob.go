@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -34,6 +35,40 @@ type InstallProgress struct {
 var installJob struct {
 	mu    sync.Mutex
 	state InstallProgress
+	// busy is the turn: held by the job, or by a request that installs,
+	// removes or upgrades while it answers.
+	busy bool
+}
+
+// ErrPackagesBusy refuses a package operation while another one runs.
+var ErrPackagesBusy = errors.New("an install is already in progress")
+
+// PackagesBusy returns ErrPackagesBusy while an operation has the turn. It is
+// an early exit for callers that ask the package manager or write something
+// before they start a job. Whoever goes on still has to take the turn.
+func PackagesBusy() error {
+	installJob.mu.Lock()
+	defer installJob.mu.Unlock()
+	if installJob.busy {
+		return ErrPackagesBusy
+	}
+	return nil
+}
+
+func takePackageTurn() error {
+	installJob.mu.Lock()
+	defer installJob.mu.Unlock()
+	if installJob.busy {
+		return ErrPackagesBusy
+	}
+	installJob.busy = true
+	return nil
+}
+
+func releasePackageTurn() {
+	installJob.mu.Lock()
+	installJob.busy = false
+	installJob.mu.Unlock()
 }
 
 // JobStatus returns a copy of the current install progress.
@@ -51,9 +86,23 @@ func setInstallJob(s InstallProgress) {
 	installJob.mu.Unlock()
 }
 
+// endInstallJob sets the final state and gives the turn back in one step, so
+// whoever reads that the job ended can start the next one.
+func endInstallJob(s InstallProgress) {
+	installJob.mu.Lock()
+	installJob.state = s
+	installJob.busy = false
+	installJob.mu.Unlock()
+}
+
 // StartInstallPackages launches an async install of the given packages (one at
 // a time) and returns immediately. On opkg it refreshes the indexes first.
-func StartInstallPackages(pkgs []string) InstallProgress {
+// It returns ErrPackagesBusy while another operation has the turn. Every
+// command of the job has a deadline, so a hung one ends as a failed job.
+func StartInstallPackages(pkgs []string) (InstallProgress, error) {
+	if err := takePackageTurn(); err != nil {
+		return InstallProgress{}, err
+	}
 	total := len(pkgs)
 	setInstallJob(InstallProgress{Phase: InstallPhaseUpdating, Total: total, Installed: []string{}})
 
@@ -88,10 +137,10 @@ func StartInstallPackages(pkgs []string) InstallProgress {
 		}
 
 		restartNetworkIfProtoStale()
-		setInstallJob(InstallProgress{Phase: InstallPhaseDone, Total: total, Done: total, Installed: installedSnapshot()})
+		endInstallJob(InstallProgress{Phase: InstallPhaseDone, Total: total, Done: total, Installed: installedSnapshot()})
 	}()
 
-	return JobStatus()
+	return JobStatus(), nil
 }
 
 // installHooks run right after their package is installed. Only packages
@@ -108,5 +157,5 @@ func installedSnapshot() []string {
 }
 
 func failInstall(msg string) {
-	setInstallJob(InstallProgress{Phase: InstallPhaseError, Error: msg, Installed: installedSnapshot()})
+	endInstallJob(InstallProgress{Phase: InstallPhaseError, Error: msg, Installed: installedSnapshot()})
 }

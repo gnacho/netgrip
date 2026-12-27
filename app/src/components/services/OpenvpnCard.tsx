@@ -84,7 +84,9 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
     try {
       await api.wizardPackages(["openvpn"]);
       onChange(await api.openvpn());
-    } catch { /* el probe refresca el estado */ }
+    } catch (e) {
+      toast.push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
     setInstalling(false);
   };
 

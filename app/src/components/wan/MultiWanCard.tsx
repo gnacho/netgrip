@@ -6,7 +6,7 @@ import { useUnsavedWhen } from "../../lib/unsaved";
 import type { MultiWanProbe, MultiWanRequest, TrackSensitivity, WanCandidate } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Banner, Button, Card, ConfirmDialog,
-  Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, StatusDot,
+  Field, Input, Modal, Pill, SegmentedControl, SkeletonRows, StatusDot, useToast,
 } from "../ui";
 import type { PillTone } from "../ui";
 import { useActionCycle } from "../wifi/action";
@@ -106,6 +106,7 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
   index?: number;
 }) {
   const { t } = useTranslation();
+  const { push } = useToast();
   const { job, running, begin } = useInstallJob();
   const { phase, detail, busy, run, clear } = useActionCycle();
 
@@ -168,7 +169,7 @@ export function MultiWanCard({ probe, onChange, index = 2 }: {
       } catch {
         /* the next poll picks it up */
       }
-    });
+    }).catch((e) => push({ tone: "danger", text: e instanceof Error ? e.message : String(e) }));
   };
 
   const apply = (req: MultiWanRequest) => {

@@ -247,6 +247,10 @@ func InstallOptionalPackages(ids []string) ([]string, error) {
 // never reach this path). The associated init service is stopped and disabled
 // first; /etc/config files are preserved so the choice is reversible.
 func RemoveOptionalPackages(ids []string) ([]string, error) {
+	if err := takePackageTurn(); err != nil {
+		return nil, err
+	}
+	defer releasePackageTurn()
 	removed := []string{}
 	for _, id := range ids {
 		var entry *OptionalPkg
@@ -380,6 +384,10 @@ func UpgradePackage(name string) ([]PkgUpgrade, error) {
 	if !pkgAllowed(name) {
 		return nil, fmt.Errorf("base-system package: upgrade only via ASU firmware rebuild")
 	}
+	if err := takePackageTurn(); err != nil {
+		return nil, err
+	}
+	defer releasePackageTurn()
 	current, err := ListUpgradable()
 	if err != nil {
 		return nil, err

@@ -5,7 +5,7 @@ import { api } from "../../api";
 import type { TSProbe } from "../../types";
 import {
   ActionBanner, Banner, Button, Card, HelpTip, KeyValue, Pill,
-  SkeletonRows, Toggle,
+  SkeletonRows, Toggle, useToast,
 } from "../ui";
 import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
@@ -24,6 +24,7 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
 }) {
   const { t, i18n } = useTranslation();
   const guide = `${HEADSCALE_GUIDE}${i18n.language?.startsWith("en") ? "" : ".es"}.md`;
+  const { push } = useToast();
   const { phase, detail, busy, run, clear } = useActionCycle();
   const [doneMsg, setDoneMsg] = useState<string>();
 
@@ -47,7 +48,9 @@ export function TailscaleCard({ probe, onChange, index = 0 }: {
     try {
       await api.wizardPackages(["tailscale"]);
       onChange(await api.tailscale());
-    } catch { /* el probe refresca el estado */ }
+    } catch (e) {
+      push({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    }
     setInstalling(false);
   };
 
