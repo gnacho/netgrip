@@ -452,27 +452,38 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 	}
 }
 
+// diffLines lists the lines added to and removed from a `uci export`.
+//
+// An export repeats lines across sections all the time (option target
+// 'ACCEPT', option enabled '1'), so each side is counted instead of collapsed
+// into a set: a rule going from DROP to ACCEPT shows up even when other rules
+// already use both values, once per occurrence gained or lost (#1589).
+//
+// Only how many times a line appears is compared, not where: the same lines
+// in another order are no difference.
 func diffLines(before, after string) []DriftLine {
-	beforeSet := map[string]bool{}
-	afterSet := map[string]bool{}
-	for _, l := range strings.Split(strings.TrimSpace(before), "\n") {
+	old := strings.Split(strings.TrimSpace(before), "\n")
+	// left counts the occurrences of each old line not matched yet.
+	left := map[string]int{}
+	for _, l := range old {
 		if l != "" {
-			beforeSet[l] = true
-		}
-	}
-	for _, l := range strings.Split(strings.TrimSpace(after), "\n") {
-		if l != "" {
-			afterSet[l] = true
+			left[l]++
 		}
 	}
 	var lines []DriftLine
-	for l := range afterSet {
-		if !beforeSet[l] {
-			lines = append(lines, DriftLine{Kind: "added", Text: l})
+	for _, l := range strings.Split(strings.TrimSpace(after), "\n") {
+		if l == "" {
+			continue
 		}
+		if left[l] > 0 {
+			left[l]--
+			continue
+		}
+		lines = append(lines, DriftLine{Kind: "added", Text: l})
 	}
-	for l := range beforeSet {
-		if !afterSet[l] {
+	for _, l := range old {
+		if left[l] > 0 {
+			left[l]--
 			lines = append(lines, DriftLine{Kind: "removed", Text: l})
 		}
 	}
