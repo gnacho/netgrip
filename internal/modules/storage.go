@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -215,18 +216,51 @@ type sambaShare struct {
 	section, name, path string
 }
 
-// sambaShares names every folder of the list. Two folders can end up in the
-// same section (/mnt/sda1/Media and /mnt/sdb1/Media, but also Media and media,
-// or My.Docs and my_docs), and the last one used to win. The first folder keeps
-// the plain name and the rest get _2, _3... in list order, skipping any name
-// another folder of the list has by itself. SMB ignores case in share names;
-// names equal but for the case share a section, so unique sections are enough.
-func sambaShares(paths []string) []sambaShare {
+// sambaSavedShares reads the shares in the config: the ones of this panel, and
+// the names taken by the ones made by hand.
+func sambaSavedShares() (own []sambaShare, foreign []string) {
+	saved := parseUCIShow(uciShowPkg("samba4"), "samba4")
+	for _, sec := range sambaNetgripSections() {
+		own = append(own, sambaShare{section: sec, name: saved[sec].Option("name"), path: saved[sec].Option("path")})
+	}
+	for sec, s := range saved {
+		if s.Type == "sambashare" && !strings.HasPrefix(sec, "netgrip_") {
+			foreign = append(foreign, s.Option("name"))
+		}
+	}
+	return own, foreign
+}
+
+// sambaShares names every folder of the list. A folder that is already shared
+// keeps its section and name: the page reorders the list, and these shares are
+// writable, so a name must not move to another disk. A new folder gets its last
+// path element, or that with _2, _3... when the section or the name is in use:
+// two folders can end up in the same section (/mnt/sda1/Media and
+// /mnt/sdb1/Media, but also My.Docs and my_docs), and the last one used to win.
+// The suffix skips the names other new folders have by themselves. SMB ignores
+// case in share names.
+func sambaShares(paths []string, own []sambaShare, foreign []string) []sambaShare {
+	sections, names := map[string]bool{}, map[string]bool{}
+	kept := map[string]sambaShare{}
+	for _, s := range own {
+		// A name edited by hand can be missing, repeated or one that the
+		// executor rejects; that folder is named again.
+		key := strings.ToLower(s.name)
+		if _, dup := kept[s.path]; dup || names[key] || s.name == "" || strings.ContainsAny(s.name, "'`;") || !slices.Contains(paths, s.path) {
+			continue
+		}
+		kept[s.path] = s
+		sections[s.section], names[key] = true, true
+	}
+	for _, name := range foreign {
+		names[strings.ToLower(name)] = true
+	}
 	plain := map[string]bool{}
 	for _, p := range paths {
-		plain[sambaSectionName(p)] = true
+		if _, ok := kept[p]; !ok {
+			plain[sambaSectionName(p)] = true
+		}
 	}
-	taken := map[string]bool{}
 	seen := map[string]bool{}
 	var shares []sambaShare
 	for _, p := range paths {
@@ -234,15 +268,19 @@ func sambaShares(paths []string) []sambaShare {
 			continue
 		}
 		seen[p] = true
+		if s, ok := kept[p]; ok {
+			shares = append(shares, s)
+			continue
+		}
 		base := p[strings.LastIndex(p, "/")+1:]
 		name, sec := base, sambaSectionName(base)
-		for n := 2; taken[sec]; n++ {
+		for n := 2; sections[sec] || names[strings.ToLower(name)]; n++ {
 			candidate := fmt.Sprintf("%s_%d", base, n)
 			if s := sambaSectionName(candidate); !plain[s] {
 				name, sec = candidate, s
 			}
 		}
-		taken[sec] = true
+		sections[sec], names[strings.ToLower(name)] = true, true
 		shares = append(shares, sambaShare{section: sec, name: name, path: p})
 	}
 	return shares
@@ -411,10 +449,11 @@ func storagePathsOps(name string, paths []string) []executor.Op {
 // are guest (no password) and writable: the panel has no Samba user base.
 func sambaShareOps(paths []string) []executor.Op {
 	var ops []executor.Op
-	for _, sec := range sambaNetgripSections() {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + sec}})
+	own, foreign := sambaSavedShares()
+	for _, share := range own {
+		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"samba4." + share.section}})
 	}
-	for _, share := range sambaShares(paths) {
+	for _, share := range sambaShares(paths, own, foreign) {
 		sec := "samba4." + share.section
 		ops = append(ops,
 			executor.Op{Kind: "uci_set", Args: []string{sec, "sambashare"}},

@@ -1,6 +1,11 @@
 package modules
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
+)
 
 // #720: la lista de carpetas se escribe como media_dir.
 func TestStoragePathsOps(t *testing.T) {
@@ -21,6 +26,23 @@ func TestStoragePathsOps(t *testing.T) {
 	last := ops[len(ops)-1]
 	if last.Kind != "initd" || last.Args[0] != "minidlna" || last.Args[1] != "restart" {
 		t.Errorf("last op should restart minidlna, got %+v", last)
+	}
+}
+
+// minidlna has no names to keep: the list is replaced as it comes, whatever
+// was saved before.
+func TestStoragePathsOpsMinidlnaIgnoresSaved(t *testing.T) {
+	fakeStorageUCI(t, "minidlna", "minidlna.config=minidlna\nminidlna.config.media_dir='/mnt/b/Media'\n")
+	got := storagePathsOps("minidlna", []string{"/mnt/a/Media", "/mnt/b/Media"})
+	want := []executor.Op{
+		{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}},
+		{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", "/mnt/a/Media"}},
+		{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", "/mnt/b/Media"}},
+		{Kind: "uci_commit", Args: []string{"minidlna"}},
+		{Kind: "initd", Args: []string{"minidlna", "restart"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ops = %v\nwant  %v", got, want)
 	}
 }
 

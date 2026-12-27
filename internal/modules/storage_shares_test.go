@@ -153,3 +153,145 @@ func TestSambaSuffixedShareReadsBackAndGoes(t *testing.T) {
 		t.Fatalf("only the suffixed share should be gone:\n%s", got)
 	}
 }
+
+// saveSambaShares saves the list and reads the config back: section and share
+// name of each folder. Everything runs but the restart.
+func saveSambaShares(t *testing.T, paths ...string) map[string][2]string {
+	t.Helper()
+	ops := sambaShareOps(paths)
+	if err := executor.Apply(ops[:len(ops)-1], nil); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]string{}
+	for _, sec := range sambaNetgripSections() {
+		got[uciGet("samba4."+sec+".path")] = [2]string{sec, uciGet("samba4." + sec + ".name")}
+	}
+	return got
+}
+
+// oldSambaShare is a share the way the panel has always written it.
+func oldSambaShare(section, name, path string) string {
+	s := "samba4." + section
+	return s + "=sambashare\n" + s + ".name='" + name + "'\n" + s + ".path='" + path + "'\n" +
+		s + ".browseable='yes'\n" + s + ".guest_ok='yes'\n" + s + ".read_only='no'\n" +
+		s + ".create_mask='0666'\n" + s + ".dir_mask='0777'\n"
+}
+
+// The page sends a folder that is unticked and ticked again at the end of the
+// list. The shares are writable, so a name that moves to the other disk sends
+// the files of whoever had it mapped there.
+func TestSambaShareNamesDoNotMove(t *testing.T) {
+	const a, b = "/mnt/sda1/Media", "/mnt/sdb1/Media"
+	first, second := [2]string{"netgrip_media", "Media"}, [2]string{"netgrip_media_2", "Media_2"}
+	fakeStorageUCI(t, "samba4", "")
+	for i, step := range []struct {
+		paths []string
+		want  map[string][2]string
+	}{
+		{[]string{a}, map[string][2]string{a: first}},
+		{[]string{a, b}, map[string][2]string{a: first, b: second}},
+		{[]string{b}, map[string][2]string{b: second}},
+		{[]string{b, a}, map[string][2]string{a: first, b: second}},
+		{[]string{b, a}, map[string][2]string{a: first, b: second}},
+		{[]string{a, b}, map[string][2]string{a: first, b: second}},
+	} {
+		if got := saveSambaShares(t, step.paths...); !reflect.DeepEqual(got, step.want) {
+			t.Errorf("step %d, %v: shares = %v\nwant %v", i+1, step.paths, got, step.want)
+		}
+	}
+}
+
+// Three folders with one name coming and going: a share that stays keeps its
+// name and no two shares have the same one.
+func TestSambaShareNamesWithThreeFolders(t *testing.T) {
+	const a, b, c = "/mnt/a/Media", "/mnt/b/media", "/mnt/c/Media"
+	fakeStorageUCI(t, "samba4", "")
+	before := map[string][2]string{}
+	for _, paths := range [][]string{
+		{c, a, b}, {b, c}, {b, a}, {a, c, b}, {c}, {b, c, a}, {a, b}, {c, b, a}, {b}, {a, b, c},
+	} {
+		got := saveSambaShares(t, paths...)
+		if len(got) != len(paths) {
+			t.Errorf("%v: %d shares: %v", paths, len(got), got)
+		}
+		names := map[string]string{}
+		for path, share := range got {
+			if old, ok := before[path]; ok && old != share {
+				t.Errorf("%v: %s was %v and is now %v", paths, path, old, share)
+			}
+			key := strings.ToLower(share[1])
+			if other, dup := names[key]; dup {
+				t.Errorf("%v: %s and %s are both %q", paths, path, other, share[1])
+			}
+			names[key] = path
+		}
+		before = got
+	}
+}
+
+// Saving the same list over a config from an earlier version writes the same
+// config, also when a hand-made share already had the name.
+func TestSambaShareOpsKeepsOldConfig(t *testing.T) {
+	before := "samba4.byhand=sambashare\nsamba4.byhand.name='Media'\nsamba4.byhand.path='/mnt/hand'\n" +
+		oldSambaShare("netgrip_my_docs", "My.Docs", "/mnt/sda1/My.Docs") +
+		oldSambaShare("netgrip_media", "Media", "/mnt/sdb1/Media") +
+		oldSambaShare("netgrip_media_2", "Media_2", "/mnt/sda1/Media_2")
+	committed, staged := fakeStorageUCI(t, "samba4", before)
+	saveSambaShares(t, storageServicePaths("samba4")...)
+	if committed() != before || staged() != "" {
+		t.Errorf("committed:\n%s\nwant:\n%s\nstaged:\n%s", committed(), before, staged())
+	}
+}
+
+// smbd serves one of two shares with the same name, so a new folder must not
+// take the name of a share made by hand, in whatever case it is written.
+func TestSambaShareOpsAvoidsHandMadeNames(t *testing.T) {
+	hand := "samba4.films=sambashare\nsamba4.films.name='MEDIA'\nsamba4.films.path='/mnt/hand'\n" +
+		"samba4.@sambashare[1]=sambashare\nsamba4.@sambashare[1].name='Media_2'\nsamba4.@sambashare[1].path='/mnt/anon'\n"
+	committed, _ := fakeStorageUCI(t, "samba4", hand)
+	want := map[string][2]string{
+		"/mnt/sda1/Media": {"netgrip_media_3", "Media_3"},
+		"/mnt/sda1/Music": {"netgrip_music", "Music"},
+	}
+	for range 2 {
+		if got := saveSambaShares(t, "/mnt/sda1/Media", "/mnt/sda1/Music"); !reflect.DeepEqual(got, want) {
+			t.Errorf("shares = %v\nwant     %v", got, want)
+		}
+	}
+	if !strings.HasPrefix(committed(), hand) {
+		t.Errorf("hand-made shares changed:\n%s", committed())
+	}
+}
+
+// A share of the panel renamed by hand keeps that name, unless it is one the
+// executor rejects or another share already has.
+func TestSambaShareOpsKeepsEditedNames(t *testing.T) {
+	fakeStorageUCI(t, "samba4", oldSambaShare("netgrip_media", "Family films", "/mnt/a/Media")+
+		oldSambaShare("netgrip_music", "family FILMS", "/mnt/a/Music")+
+		oldSambaShare("netgrip_docs", "a;b", "/mnt/a/Docs")+
+		oldSambaShare("netgrip_tv", "", "/mnt/a/tv"))
+	want := map[string][2]string{
+		"/mnt/a/Media": {"netgrip_media", "Family films"},
+		"/mnt/a/Music": {"netgrip_music", "Music"},
+		"/mnt/a/Docs":  {"netgrip_docs", "Docs"},
+		"/mnt/a/tv":    {"netgrip_tv", "tv"},
+		"/mnt/b/Media": {"netgrip_media_2", "Media_2"},
+	}
+	if got := saveSambaShares(t, "/mnt/b/Media", "/mnt/a/Media", "/mnt/a/Music", "/mnt/a/Docs", "/mnt/a/tv"); !reflect.DeepEqual(got, want) {
+		t.Errorf("shares = %v\nwant     %v", got, want)
+	}
+}
+
+func TestSambaShareOpsSameFolderTwice(t *testing.T) {
+	const a, b = "/mnt/sda1/Media", "/mnt/sdb1/Media"
+	fakeStorageUCI(t, "samba4", "")
+	want := map[string][2]string{a: {"netgrip_media", "Media"}, b: {"netgrip_media_2", "Media_2"}}
+	for _, paths := range [][]string{{a, b, a, b}, {b, b, a, a}} {
+		if got := saveSambaShares(t, paths...); !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: shares = %v\nwant %v", paths, got, want)
+		}
+	}
+	if got := saveSambaShares(t, b, b); !reflect.DeepEqual(got, map[string][2]string{b: want[b]}) {
+		t.Errorf("shares = %v, want only %s with its name", got, b)
+	}
+}
