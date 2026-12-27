@@ -209,7 +209,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/wan/modem", s.requireAuth(s.handleModemCreate))
 	s.mux.HandleFunc("GET /api/terminal", s.requireAuth(s.handleTerminalGet))
 	s.mux.HandleFunc("POST /api/terminal", s.requireAuth(s.handleTerminalSet))
-	s.mux.HandleFunc("/terminal/", s.requireAuth(s.handleTerminalProxy))
+	s.mux.HandleFunc("/terminal/", s.requireOwner(s.handleTerminalProxy))
 	s.mux.HandleFunc("POST /api/ipv6/passthrough", s.requireAuth(s.handleIPv6PassthroughSet))
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(s.handlePasswordSet))
 	s.mux.HandleFunc("GET /api/update", s.requireAuth(s.handleUpdateCheck))
@@ -992,6 +992,12 @@ func (w *statusRecorder) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
+}
+
+// Unwrap lets http.ResponseController reach the real writer: the terminal
+// proxy has to hijack the connection to upgrade it to a WebSocket.
+func (w *statusRecorder) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // auditWrite records one mutating request. Reads are not recorded: they would

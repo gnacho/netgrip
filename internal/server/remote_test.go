@@ -92,7 +92,7 @@ func TestRemoteAcceptsOnlyTokensAndOnlyWhatIsNotACredential(t *testing.T) {
 		t.Errorf("the page = %d", got)
 	}
 	for _, route := range []string{
-		"POST /api/login", "POST /api/password", "POST /api/tokens", "GET /terminal/", "POST /api/terminal", "POST /mcp",
+		"POST /api/login", "POST /api/password", "POST /api/tokens", "GET /terminal/", "GET /terminal/ws", "POST /api/terminal", "POST /mcp",
 		"GET /api/mcp", "GET /api/executor/token", "POST /api/executor/apply", "GET /api/tls/export", "GET /api/wifi/key",
 		"GET /api/config/snapshot/export", "GET /api/push-config", "POST /api/fleet/pair", "POST /api/fleet/read-token",
 		"POST /api/remote-tunnel", "DELETE /api/remote-tunnel", "GET //api/executor/token", "GET /api/x/../executor/token", "GET /",
