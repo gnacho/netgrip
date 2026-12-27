@@ -14,7 +14,7 @@ func TestBuildWGClientConfigHasEveryLine(t *testing.T) {
 		DNS:          "10.66.0.1",
 		ServerKey:    "fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o=",
 		PresharedKey: "rvMZHh+Y/l+q+rnQcNEC7lqzoyn1Q1TjsbrcnNMRHKo=",
-		Endpoint:     "hub.cloudless.club",
+		Endpoint:     "hub.example.com",
 		Port:         "51820",
 	})
 	want := `[Interface]
@@ -27,7 +27,7 @@ ListenPort = 51820
 PublicKey = fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o=
 PresharedKey = rvMZHh+Y/l+q+rnQcNEC7lqzoyn1Q1TjsbrcnNMRHKo=
 AllowedIPs = 0.0.0.0/0
-Endpoint = hub.cloudless.club:51820
+Endpoint = hub.example.com:51820
 PersistentKeepalive = 25
 `
 	if got != want {
