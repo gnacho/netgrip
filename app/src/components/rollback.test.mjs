@@ -1,87 +1,17 @@
-/* global clearInterval, clearTimeout, Response, setImmediate, setInterval, setTimeout, URL */
+/* global Response, setTimeout */
 import test, { after, mock } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { document, fireProp, invalidate, react, reactDom, settle, vite } from "./mountHarness.mjs";
 
-// The real component in the real React, over the few DOM calls react-dom makes
-// to mount it: no browser and no DOM library needed (#1606).
-class FakeNode {
-  constructor(nodeType, name, doc) {
-    Object.assign(this, {
-      nodeType, nodeName: name.toUpperCase(), tagName: name.toUpperCase(), ownerDocument: doc,
-      childNodes: [], parentNode: null, attrs: {}, style: { setProperty() {} },
-      namespaceURI: "http://www.w3.org/1999/xhtml",
-    });
-  }
-  get firstChild() { return this.childNodes[0] ?? null; }
-  get lastChild() { return this.childNodes.at(-1) ?? null; }
-  set textContent(text) { this.childNodes = []; this.text = text; }
-  insertBefore(child, ref) {
-    child.parentNode?.removeChild(child);
-    this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, child);
-    child.parentNode = this;
-    return child;
-  }
-  appendChild(child) { return this.insertBefore(child, null); }
-  removeChild(child) {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-    return child;
-  }
-  setAttribute(name, value) { this.attrs[name] = String(value); }
-  removeAttribute(name) { delete this.attrs[name]; }
-  addEventListener() {}
-  removeEventListener() {}
-  querySelector() { return null; }
-  find(match) {
-    return [...(match(this) ? [this] : []), ...this.childNodes.flatMap((c) => c.find(match))];
-  }
-}
+const { createElement, Fragment } = react;
+const { createRoot } = reactDom;
 
-const document = new FakeNode(9, "#document", null);
-document.createElement = (name) => new FakeNode(1, name, document);
-document.createElementNS = (_ns, name) => new FakeNode(1, name, document);
-document.createTextNode = () => new FakeNode(3, "#text", document);
-document.hidden = false;
-document.documentElement = document.appendChild(document.createElement("html"));
-document.body = document.documentElement.appendChild(document.createElement("body"));
-document.activeElement = document.body;
-document.defaultView = globalThis.window = {
-  document,
-  location: { hostname: "router.lan", port: "", protocol: "http:", search: "", origin: "http://router.lan" },
-  HTMLIFrameElement: class {},
-  addEventListener() {},
-  removeEventListener() {},
-  // Looked up on every call, so the component runs on the mocked clock.
-  setTimeout: (...args) => setTimeout(...args),
-  clearTimeout: (id) => clearTimeout(id),
-  setInterval: (...args) => setInterval(...args),
-  clearInterval: (id) => clearInterval(id),
-};
-globalThis.document = document;
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-
-const vite = await createServer({
-  root: fileURLToPath(new URL("../..", import.meta.url)),
-  configFile: false,
-  logLevel: "error",
-  appType: "custom",
-  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-  optimizeDeps: { noDiscovery: true },
-});
 after(() => vite.close());
-
-const { createElement, Fragment } = await import("react");
-const { createRoot } = await import("react-dom/client");
 
 // Module-level state: the open window, and what the API client knows.
 const STATEFUL = /\/src\/(components\/rollback\.tsx|api\.ts|lib\/routerClock\.ts)$/;
 
 const RTT = 5;
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
-};
 
 /**
  * Mounts the ribbon plus `cards` consumers of the hook, as a page does, against
@@ -96,9 +26,7 @@ async function run({
   skew = 0, left, ms, kind = "config", date = 0, start = 0, cards = 1,
   remaining = false, step = { at: Infinity, by: 0 }, keepAt,
 }) {
-  for (const [file, modules] of vite.moduleGraph.fileToModulesMap) {
-    if (STATEFUL.test(file)) for (const m of modules) vite.moduleGraph.invalidateModule(m);
-  }
+  invalidate(STATEFUL);
   const mod = await vite.ssrLoadModule("/src/components/rollback.tsx");
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_800_000_000_000 + start });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -137,8 +65,7 @@ async function run({
       mock.timers.tick(RTT);
       await settle();
       if (t === keepAt) {
-        const keep = document.body.find((n) => n.tagName === "BUTTON").at(-1);
-        keep[Object.keys(keep).find((k) => k.startsWith("__reactProps"))].onClick();
+        fireProp(document.body.find((n) => n.tagName === "BUTTON").at(-1), "onClick");
         await settle();
       }
       const bar = document.body.find((n) => n.attrs.role === "progressbar")[0];

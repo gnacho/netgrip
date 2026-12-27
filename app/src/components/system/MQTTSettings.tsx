@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Server } from "lucide-react";
 import { api } from "../../api";
@@ -34,17 +34,49 @@ export function MQTTSettings({ active = true, onStatus }: {
 
   const report = (s: MQTTInfo | undefined) => onStatus?.(!!s?.enabled, !!s?.connected);
 
+  // Whether the form says something the saved configuration does not, derived
+  // rather than tracked: nothing has to remember being edited, and undoing an
+  // edit by hand counts as clean again. `state` is the last answer from the
+  // router, so an external change makes the form dirty for one tick and then
+  // the comparison is against the new values.
+  const dirty = !!state && (
+    enabled !== state.enabled || tls !== state.tls || tlsInsecure !== state.tls_insecure
+    || host !== state.host || port !== state.port || user !== state.user
+    || nodeId !== state.node_id || intervalSec !== state.interval || pass !== ""
+  );
+  // The poll runs from an interval created once, so it cannot read `dirty`
+  // from the closure it was made in.
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+
+  const fill = (s: MQTTInfo) => {
+    setHost(s.host);
+    setPort(s.port);
+    setUser(s.user);
+    setNodeId(s.node_id);
+    setIntervalSec(s.interval);
+    setEnabled(s.enabled);
+    setTls(s.tls);
+    setTlsInsecure(s.tls_insecure);
+  };
+
+  /**
+   * The status poll used to overwrite the switches with the saved values on
+   * every tick, so a switch turned on and left for ten seconds went back and
+   * "Save" then sent the old value (#1796). The text fields were only kept by
+   * a guess - refilled while they still held their initial value - which also
+   * meant a host cleared on purpose came back, and a port typed as 1883 was
+   * treated as untouched.
+   *
+   * So the form follows the router only while it has nothing of the user's in
+   * it. That keeps the other direction working: a NetPulse server can push
+   * broker settings to the router (`applyMQTTConfigureOp`), and an open card
+   * that never looked again would show values that are no longer there.
+   */
   const refresh = () => {
     api.mqtt().then((s) => {
       setState(s);
-      setHost((prev) => (prev === "" ? s.host : prev));
-      setPort((prev) => (prev === 1883 ? s.port : prev));
-      setUser((prev) => (prev === "" ? s.user : prev));
-      setNodeId((prev) => (prev === "" ? s.node_id : prev));
-      setIntervalSec((prev) => (prev === 60 ? s.interval : prev));
-      setEnabled(s.enabled);
-      setTls(s.tls);
-      setTlsInsecure(s.tls_insecure);
+      if (!dirtyRef.current) fill(s);
       report(s);
     }).catch(() => {});
   };
@@ -69,6 +101,10 @@ export function MQTTSettings({ active = true, onStatus }: {
     try {
       const s = await api.setMqtt({ enabled, host, port, user, pass, nodeId, interval: intervalSec, tls, tlsInsecure });
       setState(s);
+      // From the answer, not from what was sent: the router normalises some of
+      // it (the port it picks for TLS, for one), and a form left differing from
+      // the saved configuration would read as edited and stop following it.
+      fill(s);
       setPass("");
       report(s);
       push({ tone: "ok", text: t("mqtt.saved") });
