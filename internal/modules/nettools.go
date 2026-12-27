@@ -10,7 +10,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -439,8 +438,8 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 		if err != nil {
 			continue
 		}
-		lines, differs := diffLines(string(baseContent), current)
-		if differs {
+		lines := diffLines(string(baseContent), current)
+		if len(lines) > 0 {
 			changed = append(changed, DriftConfig{Config: cfg, Lines: lines})
 		}
 	}
@@ -453,42 +452,29 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 	}
 }
 
-// exportLines returns the non-empty lines of a `uci export`, in order.
-func exportLines(s string) []string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	out := lines[:0]
-	for _, l := range lines {
-		if l != "" {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// diffLines compares two `uci export` texts. differs is false only when they
-// hold the same lines in the same order; lines lists what was added and
-// removed.
+// diffLines lists the lines added to and removed from a `uci export`.
 //
 // An export repeats lines across sections all the time (option target
 // 'ACCEPT', option enabled '1'), so each side is counted instead of collapsed
 // into a set: a rule going from DROP to ACCEPT shows up even when other rules
 // already use both values, once per occurrence gained or lost (#1589).
 //
-// The same lines in another order (two firewall rules swapped) differ with
-// nothing added or removed. lines is then empty and never nil, so it still
-// reaches the cards as an array.
-func diffLines(before, after string) (lines []DriftLine, differs bool) {
-	old, cur := exportLines(before), exportLines(after)
-	if slices.Equal(old, cur) {
-		return nil, false
-	}
+// Only how many times a line appears is compared, not where: the same lines
+// in another order are no difference.
+func diffLines(before, after string) []DriftLine {
+	old := strings.Split(strings.TrimSpace(before), "\n")
 	// left counts the occurrences of each old line not matched yet.
 	left := map[string]int{}
 	for _, l := range old {
-		left[l]++
+		if l != "" {
+			left[l]++
+		}
 	}
-	lines = []DriftLine{}
-	for _, l := range cur {
+	var lines []DriftLine
+	for _, l := range strings.Split(strings.TrimSpace(after), "\n") {
+		if l == "" {
+			continue
+		}
 		if left[l] > 0 {
 			left[l]--
 			continue
@@ -507,5 +493,5 @@ func diffLines(before, after string) (lines []DriftLine, differs bool) {
 		}
 		return lines[i].Text < lines[j].Text
 	})
-	return lines, true
+	return lines
 }

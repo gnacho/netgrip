@@ -1,7 +1,6 @@
 package modules
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,7 +54,6 @@ func removed(texts ...string) []DriftLine {
 type driftCase struct {
 	name          string
 	before, after string
-	differs       bool
 	want          []DriftLine
 }
 
@@ -68,52 +66,45 @@ func driftCases(t *testing.T) []driftCase {
 	sshOpen := driftReplace(t, driftFirewall, "\toption dest_port '22'\n\toption target 'DROP'", "\toption dest_port '22'\n\toption target 'ACCEPT'")
 	return []driftCase{
 		{
-			name:    "a rule opens while other rules use both targets",
-			before:  driftFirewall,
-			after:   sshOpen,
-			differs: true,
-			want:    append(added("\toption target 'ACCEPT'"), removed("\toption target 'DROP'")...),
+			name:   "a rule opens while other rules use both targets",
+			before: driftFirewall,
+			after:  sshOpen,
+			want:   append(added("\toption target 'ACCEPT'"), removed("\toption target 'DROP'")...),
 		},
 		{
-			name:    "the wan zone accepts input while lan accepts and the defaults reject",
-			before:  driftFirewall,
-			after:   driftReplace(t, driftFirewall, "\toption name 'wan'\n\toption input 'REJECT'", "\toption name 'wan'\n\toption input 'ACCEPT'"),
-			differs: true,
-			want:    append(added("\toption input 'ACCEPT'"), removed("\toption input 'REJECT'")...),
+			name:   "the wan zone accepts input while lan accepts and the defaults reject",
+			before: driftFirewall,
+			after:  driftReplace(t, driftFirewall, "\toption name 'wan'\n\toption input 'REJECT'", "\toption name 'wan'\n\toption input 'ACCEPT'"),
+			want:   append(added("\toption input 'ACCEPT'"), removed("\toption input 'REJECT'")...),
 		},
 		{
-			name:    "a section is added that duplicates another",
-			before:  driftFirewall,
-			after:   driftExport(driftFirewall, driftTelnet),
-			differs: true,
-			want:    added(telnetLines...),
+			name:   "a section is added that duplicates another",
+			before: driftFirewall,
+			after:  driftExport(driftFirewall, driftTelnet),
+			want:   added(telnetLines...),
 		},
 		{
-			name:    "a section is deleted while its twin stays",
-			before:  driftExport(driftFirewall, driftTelnet),
-			after:   driftFirewall,
-			differs: true,
-			want:    removed(telnetLines...),
+			name:   "a section is deleted while its twin stays",
+			before: driftExport(driftFirewall, driftTelnet),
+			after:  driftFirewall,
+			want:   removed(telnetLines...),
 		},
 		{
-			name:    "a line gained twice is listed twice",
-			before:  driftFirewall,
-			after:   driftExport(driftFirewall, "config rule\n\toption target 'DROP'\n", "config rule\n\toption target 'DROP'\n"),
-			differs: true,
-			want:    added("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
+			name:   "a line gained twice is listed twice",
+			before: driftFirewall,
+			after:  driftExport(driftFirewall, "config rule\n\toption target 'DROP'\n", "config rule\n\toption target 'DROP'\n"),
+			want:   added("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
 		},
 		{
-			name:    "a line that exists once changes",
-			before:  driftFirewall,
-			after:   driftReplace(t, driftFirewall, "\toption dest_port '22'", "\toption dest_port '2222'"),
-			differs: true,
-			want:    append(added("\toption dest_port '2222'"), removed("\toption dest_port '22'")...),
+			name:   "a line that exists once changes",
+			before: driftFirewall,
+			after:  driftReplace(t, driftFirewall, "\toption dest_port '22'", "\toption dest_port '2222'"),
+			want:   append(added("\toption dest_port '2222'"), removed("\toption dest_port '22'")...),
 		},
 		{
-			name:    "added lines come first, each kind sorted by text",
-			before:  driftFirewall,
-			after:   driftReplace(t, sshOpen, "\toption dest_port '22'", "\toption dest_port '2222'"),
-			differs: true,
+			name:   "added lines come first, each kind sorted by text",
+			before: driftFirewall,
+			after:  driftReplace(t, sshOpen, "\toption dest_port '22'", "\toption dest_port '2222'"),
 			want: append(added("\toption dest_port '2222'", "\toption target 'ACCEPT'"),
 				removed("\toption dest_port '22'", "\toption target 'DROP'")...),
 		},
@@ -127,13 +118,6 @@ func driftCases(t *testing.T) []driftCase {
 			before: driftFirewall,
 			after:  strings.ReplaceAll(driftFirewall, "\n\n", "\n") + "\n\n",
 		},
-		{
-			name:    "two rules swap places",
-			before:  driftFirewall,
-			after:   driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet),
-			differs: true,
-			want:    []DriftLine{},
-		},
 	}
 }
 
@@ -142,17 +126,21 @@ func driftCases(t *testing.T) []driftCase {
 func TestDiffLinesCountsRepeatedLines(t *testing.T) {
 	for _, tc := range driftCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
-			got, differs := diffLines(tc.before, tc.after)
-			if differs != tc.differs {
-				t.Fatalf("differs = %v, want %v (lines = %+v)", differs, tc.differs, got)
-			}
-			if !slices.Equal(got, tc.want) {
+			if got := diffLines(tc.before, tc.after); !slices.Equal(got, tc.want) {
 				t.Fatalf("lines = %+v\nwant    %+v", got, tc.want)
 			}
-			if tc.differs && got == nil {
-				t.Fatal("lines is nil for a config that differs: it would reach the card as null")
-			}
 		})
+	}
+}
+
+// Sections are not tracked, only how many times each line appears, so the
+// same lines in another order are not drift, as before #1589. Rule order does
+// matter to a firewall: reporting it needs a way to show it on the cards, and
+// this pins the current answer as a choice until then.
+func TestDiffLinesDoesNotReportTheSameLinesInAnotherOrder(t *testing.T) {
+	swapped := driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet)
+	if got := diffLines(driftFirewall, swapped); len(got) != 0 {
+		t.Fatalf("lines = %+v, want none for two rules that swapped places", got)
 	}
 }
 
@@ -195,7 +183,7 @@ func setDiffLines(before, after string) []DriftLine {
 // same answer, in the same order.
 func TestDiffLinesKeepsWhatTheSetComparisonShowed(t *testing.T) {
 	for _, tc := range driftCases(t) {
-		got, _ := diffLines(tc.before, tc.after)
+		got := diffLines(tc.before, tc.after)
 		for _, line := range setDiffLines(tc.before, tc.after) {
 			if !slices.Contains(got, line) {
 				t.Errorf("%s: lost %+v, which the set comparison reported", tc.name, line)
@@ -212,7 +200,7 @@ func TestDiffLinesKeepsWhatTheSetComparisonShowed(t *testing.T) {
 		{"several lines changed", network, strings.NewReplacer("'br-lan'", "'br-home'", "'eth0'", "'eth1'", "'dhcp'", "'pppoe'").Replace(network)},
 	}
 	for _, tc := range unique {
-		got, _ := diffLines(tc.before, tc.after)
+		got := diffLines(tc.before, tc.after)
 		if want := setDiffLines(tc.before, tc.after); !slices.Equal(got, want) {
 			t.Errorf("%s: lines = %+v, the set comparison gave %+v", tc.name, got, want)
 		}
@@ -273,28 +261,6 @@ func TestProbeDriftSeesARuleOpenedWhileOtherRulesUseBothTargets(t *testing.T) {
 	node := localFleetDriftNode("gw", "Gateway")
 	if node.Changes != 1 || len(node.Configs) != 1 || !slices.Equal(node.Configs[0].Lines, want) {
 		t.Fatalf("fleet node = %+v, want the same firewall change", node)
-	}
-}
-
-// Rule order decides what a firewall does. Two rules swapped is a config that
-// differs with no line added or removed: it counts as a change and its lines
-// stay an array, because both cards call .map on them.
-func TestProbeDriftReportsReorderedRulesWithAnEmptyLineList(t *testing.T) {
-	writeDriftBaseline(t, map[string]string{"firewall": driftFirewall})
-	fakeUCIExport(t, map[string]string{
-		"firewall": driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet),
-	})
-
-	probe := ProbeDrift()
-	if probe.Changes != 1 || len(probe.Configs) != 1 || probe.Configs[0].Config != "firewall" {
-		t.Fatalf("probe = %+v, want firewall reported as changed", probe)
-	}
-	raw, err := json.Marshal(probe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), `"lines":[]`) {
-		t.Fatalf("payload = %s, want \"lines\":[]", raw)
 	}
 }
 
