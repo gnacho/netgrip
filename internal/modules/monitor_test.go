@@ -1,9 +1,12 @@
 package modules
 
 import (
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Email alone is enough for the monitor to watch the WAN, and an incomplete or
@@ -32,6 +35,9 @@ func TestMonitorNotifiesWithEmailOnly(t *testing.T) {
 			oldNtfy := ntfyConfigPath
 			ntfyConfigPath = filepath.Join(dir, "ntfy.json")
 			t.Cleanup(func() { ntfyConfigPath = oldNtfy })
+			oldSeen := seenClientsPath
+			seenClientsPath = filepath.Join(dir, "seen-clients.json")
+			t.Cleanup(func() { seenClientsPath = oldSeen })
 			t.Cleanup(func() { emailSend = SendEmail })
 			var sent []string
 			emailSend = func(_ EmailConfig, _, body string) error {
@@ -60,7 +66,7 @@ echo '{"interface":[{"interface":"wan","up":true,"route":[{"target":"0.0.0.0","m
 				ClientMetaPath: filepath.Join(dir, "meta.json"),
 			})
 			down := false
-			m := &Monitor{wanUp: &down, knownMACs: map[string]bool{}}
+			m := &Monitor{wanUp: &down}
 			m.check()
 
 			if len(sent) != c.want {
@@ -70,5 +76,111 @@ echo '{"interface":[{"interface":"wan","up":true,"route":[{"target":"0.0.0.0","m
 				t.Fatalf("email = %q, want the WAN recovery", sent[0])
 			}
 		})
+	}
+}
+
+// #1785: a device that leaves the network and comes back is not announced as
+// new again, a device never seen before still is, and the seen set survives a
+// restart of the monitor.
+func TestNewClientNotAnnouncedAgainAfterReconnect(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(SetEmailPathForTest(filepath.Join(dir, "email.json")))
+	oldNtfy := ntfyConfigPath
+	ntfyConfigPath = filepath.Join(dir, "ntfy.json")
+	t.Cleanup(func() { ntfyConfigPath = oldNtfy })
+	oldSeen := seenClientsPath
+	seenClientsPath = filepath.Join(dir, "seen-clients.json")
+	t.Cleanup(func() { seenClientsPath = oldSeen })
+	oldEmailSend := emailSend
+	t.Cleanup(func() { emailSend = oldEmailSend })
+	var sent []string
+	emailSend = func(_ EmailConfig, _, body string) error {
+		sent = append(sent, body)
+		return nil
+	}
+	if err := SaveEmailConfig(EmailConfig{Enabled: true, Host: "smtp", From: "a@b", To: "c@d", Security: "none"}); err != nil {
+		t.Fatal(err)
+	}
+
+	exp := strconv.FormatInt(time.Now().Add(6*time.Hour).Unix(), 10)
+	const laptop = "aa:00:00:00:00:11"
+	const phone = "aa:00:00:00:00:12"
+	const stranger = "aa:00:00:00:00:13"
+	leaseLines := map[string]string{
+		laptop:   exp + " " + laptop + " 192.168.1.11 laptop *\n",
+		phone:    exp + " " + phone + " 192.168.1.12 phone *\n",
+		stranger: exp + " " + stranger + " 192.168.1.13 tablet *\n",
+	}
+	leaseFile := filepath.Join(dir, "dhcp.leases")
+	var online []string
+	// setOnline makes exactly these devices connected: a lease for each, and
+	// the bridge FDB knows them on lan1.
+	setOnline := func(macs ...string) {
+		online = macs
+		var b strings.Builder
+		for _, mac := range macs {
+			b.WriteString(leaseLines[mac])
+		}
+		if err := os.WriteFile(leaseFile, []byte(b.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SetClientsSeamsForTest(t, ClientsSeams{
+		LeaseFile: leaseFile,
+		ArpFile:   filepath.Join(dir, "missing.arp"),
+		BridgeFdb: func() map[string][]string {
+			if len(online) == 0 {
+				return map[string][]string{}
+			}
+			return map[string][]string{"lan1": online}
+		},
+		ProbeMode:       func() *ModeProbe { return &ModeProbe{Mode: "router"} },
+		ServiceEnabled:  func(string) bool { return true },
+		CableBlocked:    func() map[string]bool { return nil },
+		ClientMetaPath:  filepath.Join(dir, "meta.json"),
+		QuotaConfigFile: filepath.Join(dir, "quota.json"),
+		QuotaStateFile:  filepath.Join(dir, "quota-state.json"),
+	})
+	oldBridge := lanBridgeFn
+	lanBridgeFn = func() string { return "br-lan" }
+	t.Cleanup(func() { lanBridgeFn = oldBridge })
+	oldUsteer := usteerNetworkFn
+	usteerNetworkFn = func() ([]UsteerAP, error) { return nil, errNoUsteer }
+	t.Cleanup(func() { usteerNetworkFn = oldUsteer })
+
+	m := &Monitor{}
+
+	// First run after the update: learns the connected devices, announces none.
+	setOnline(laptop, phone)
+	m.checkNewClients()
+	if len(sent) != 0 {
+		t.Fatalf("first run announced %v, want no announcement", sent)
+	}
+
+	// The phone leaves and comes back: it is not new.
+	setOnline(laptop)
+	m.checkNewClients()
+	setOnline(laptop, phone)
+	m.checkNewClients()
+	if len(sent) != 0 {
+		t.Fatalf("phone reconnecting was announced as new: %v", sent)
+	}
+
+	// A device never seen before is still announced.
+	setOnline(laptop, phone, stranger)
+	m.checkNewClients()
+	if len(sent) != 1 || !strings.Contains(sent[0], stranger) {
+		t.Fatalf("new device announcements = %v, want one for %s", sent, stranger)
+	}
+
+	// After a restart of the monitor the seen set is read back from disk: the
+	// phone leaves and comes back again and is still not announced.
+	m = &Monitor{}
+	setOnline(laptop)
+	m.checkNewClients()
+	setOnline(laptop, phone, stranger)
+	m.checkNewClients()
+	if len(sent) != 1 {
+		t.Fatalf("after restart announcements = %v, want only the first stranger", sent)
 	}
 }

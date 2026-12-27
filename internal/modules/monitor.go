@@ -12,10 +12,12 @@ import (
 const monitorInterval = 15 * time.Second
 
 type Monitor struct {
-	mu        sync.Mutex
-	wanUp     *bool
-	knownMACs map[string]bool
-	stopCh    chan struct{}
+	mu         sync.Mutex
+	wanUp      *bool
+	seenLoaded bool
+	seen       []string        // remembered device MACs, oldest first (persisted)
+	seenSet    map[string]bool // the same MACs, for lookup
+	stopCh     chan struct{}
 }
 
 var monitorInstance *Monitor
@@ -25,8 +27,8 @@ func StartMonitor() {
 		return
 	}
 	m := &Monitor{
-		knownMACs: make(map[string]bool),
-		stopCh:    make(chan struct{}),
+		seenSet: make(map[string]bool),
+		stopCh:  make(chan struct{}),
 	}
 	monitorInstance = m
 	go m.run()
@@ -96,35 +98,50 @@ func (m *Monitor) checkWan() {
 	}
 }
 
+// checkNewClients announces a device the first time it is ever seen. The seen
+// set is persisted in seenClientsPath, so a device that leaves and comes back
+// is not announced again. The file is written only when a new device appears,
+// and on the first run after the update, which learns the connected devices
+// and announces none.
 func (m *Monitor) checkNewClients() {
 	clients := ListClients("")
-
-	currentMACs := make(map[string]bool, len(clients))
-	for _, c := range clients {
-		if c.MAC != "" {
-			currentMACs[c.MAC] = true
-		}
-	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if len(m.knownMACs) == 0 {
-		m.knownMACs = currentMACs
-		return
+	if !m.seenLoaded {
+		m.seenLoaded = true
+		macs, found := loadSeenClients()
+		m.rememberLocked(macs...)
+		if !found {
+			connected := make([]string, 0, len(clients))
+			for _, c := range clients {
+				connected = append(connected, c.MAC)
+			}
+			m.rememberLocked(connected...)
+			if err := saveSeenClients(m.seen); err != nil {
+				log.Printf("netgrip: save seen clients: %v", err)
+			}
+			return
+		}
 	}
 
 	var newOnes []Client
 	for _, c := range clients {
-		if c.MAC != "" && !m.knownMACs[c.MAC] {
+		if c.MAC != "" && !m.seenSet[c.MAC] {
 			newOnes = append(newOnes, c)
+			// Remember it now so a listing that repeats the MAC does not
+			// announce it twice.
+			m.rememberLocked(c.MAC)
 		}
 	}
 
-	m.knownMACs = currentMACs
-
 	if len(newOnes) == 0 {
 		return
+	}
+
+	if err := saveSeenClients(m.seen); err != nil {
+		log.Printf("netgrip: save seen clients: %v", err)
 	}
 
 	for _, c := range newOnes {
