@@ -244,9 +244,12 @@ func sambaShares(paths []string, own []sambaShare, foreign []string) []sambaShar
 	kept := map[string]sambaShare{}
 	for _, s := range own {
 		// A name edited by hand can be missing, repeated or one that the
-		// executor rejects; that folder is named again.
+		// executor rejects; that folder is named again. The quote is asked
+		// for apart: `uci show` hands it over escaped, not as it is stored.
 		key := strings.ToLower(s.name)
-		if _, dup := kept[s.path]; dup || names[key] || s.name == "" || strings.ContainsAny(s.name, "'`;") || !slices.Contains(paths, s.path) {
+		unusable := s.name == "" || strings.Contains(s.name, "'") ||
+			executor.Validate(executor.Op{Kind: "uci_set", Args: []string{"samba4." + s.section + ".name", s.name}}) != nil
+		if _, dup := kept[s.path]; dup || names[key] || unusable || !slices.Contains(paths, s.path) {
 			continue
 		}
 		kept[s.path] = s

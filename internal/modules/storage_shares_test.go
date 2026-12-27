@@ -269,15 +269,17 @@ func TestSambaShareOpsKeepsEditedNames(t *testing.T) {
 	fakeStorageUCI(t, "samba4", oldSambaShare("netgrip_media", "Family films", "/mnt/a/Media")+
 		oldSambaShare("netgrip_music", "family FILMS", "/mnt/a/Music")+
 		oldSambaShare("netgrip_docs", "a;b", "/mnt/a/Docs")+
-		oldSambaShare("netgrip_tv", "", "/mnt/a/tv"))
+		oldSambaShare("netgrip_tv", "", "/mnt/a/tv")+
+		oldSambaShare("netgrip_photos", "Pho\rtos", "/mnt/a/Photos"))
 	want := map[string][2]string{
-		"/mnt/a/Media": {"netgrip_media", "Family films"},
-		"/mnt/a/Music": {"netgrip_music", "Music"},
-		"/mnt/a/Docs":  {"netgrip_docs", "Docs"},
-		"/mnt/a/tv":    {"netgrip_tv", "tv"},
-		"/mnt/b/Media": {"netgrip_media_2", "Media_2"},
+		"/mnt/a/Media":  {"netgrip_media", "Family films"},
+		"/mnt/a/Music":  {"netgrip_music", "Music"},
+		"/mnt/a/Docs":   {"netgrip_docs", "Docs"},
+		"/mnt/a/tv":     {"netgrip_tv", "tv"},
+		"/mnt/a/Photos": {"netgrip_photos", "Photos"},
+		"/mnt/b/Media":  {"netgrip_media_2", "Media_2"},
 	}
-	if got := saveSambaShares(t, "/mnt/b/Media", "/mnt/a/Media", "/mnt/a/Music", "/mnt/a/Docs", "/mnt/a/tv"); !reflect.DeepEqual(got, want) {
+	if got := saveSambaShares(t, "/mnt/b/Media", "/mnt/a/Media", "/mnt/a/Music", "/mnt/a/Docs", "/mnt/a/tv", "/mnt/a/Photos"); !reflect.DeepEqual(got, want) {
 		t.Errorf("shares = %v\nwant     %v", got, want)
 	}
 }
