@@ -135,3 +135,19 @@ func swapWirelessStatusRaw(t *testing.T, fn func() (json.RawMessage, error)) {
 	wirelessStatusRaw = fn
 	t.Cleanup(func() { wirelessStatusRaw = old })
 }
+
+// The client list names the network of each station from this field.
+func TestWirelessStatusReadsInterfaceNetworks(t *testing.T) {
+	old := wirelessStatusRaw
+	t.Cleanup(func() { wirelessStatusRaw = old })
+	wirelessStatusRaw = func() (json.RawMessage, error) {
+		return json.RawMessage(`{"radio0":{"interfaces":[{"ifname":"phy0-ap1","config":{"mode":"ap","ssid":"things","network":["iot"]}}]}}`), nil
+	}
+	radios, err := GetWirelessStatus()
+	if err != nil || len(radios) != 1 || len(radios[0].Interfaces) != 1 {
+		t.Fatalf("radios = %+v, %v", radios, err)
+	}
+	if got := radios[0].Interfaces[0].Networks; len(got) != 1 || got[0] != "iot" {
+		t.Errorf("networks = %v", got)
+	}
+}

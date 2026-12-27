@@ -275,6 +275,8 @@ export interface Client {
   type: "wifi24" | "wifi5" | "cable";
   device_type?: string;
   iface?: string;
+  ssid?: string;
+  network?: string;
   signal?: number;
   rx_bytes: number;
   tx_bytes: number;

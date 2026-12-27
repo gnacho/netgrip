@@ -1479,7 +1479,7 @@ export default {
   clients: {
     edit: "Edit",
     title: "Clients",
-    search: "Search by name, IP or MAC",
+    search: "Search by name, IP, MAC or network",
     filtersLabel: "Filter devices",
     filterAll: "All",
     filterWifi: "Wi-Fi",
@@ -1490,6 +1490,9 @@ export default {
     filterEmpty: "No device matches this filter",
     filterEmptyBody: "Try another filter or clear the search.",
     filterClear: "Clear filters",
+    pagePrev: "Previous",
+    pageNext: "Next",
+    pageRange: "{{from}}-{{to}} of {{total}}",
     details: "View details",
     more: "More options",
     kick: "Kick off the network",

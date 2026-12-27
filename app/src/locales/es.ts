@@ -1477,7 +1477,7 @@ export default {
   },
   clients: {
     title: "Clientes",
-    search: "Buscar por nombre, IP o MAC",
+    search: "Buscar por nombre, IP, MAC o red",
     filtersLabel: "Filtrar dispositivos",
     filterAll: "Todos",
     filterWifi: "Wi-Fi",
@@ -1488,6 +1488,9 @@ export default {
     filterEmpty: "Ningún dispositivo con este filtro",
     filterEmptyBody: "Prueba otro filtro o quita la búsqueda.",
     filterClear: "Quitar filtros",
+    pagePrev: "Anterior",
+    pageNext: "Siguiente",
+    pageRange: "{{from}}-{{to}} de {{total}}",
     edit: "Modificar",
     details: "Ver detalles",
     more: "Más opciones",

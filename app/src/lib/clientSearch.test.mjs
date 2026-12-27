@@ -57,3 +57,9 @@ test("el tipo encaja por su etiqueta traducida, no solo por la clave (#1472)", (
 test("sin etiqueta se comporta como antes", () => {
   assert.equal(clientMatchesQuery(nas, "almacen"), false);
 });
+
+test("la red y el SSID también encajan", () => {
+  const plug = { name: "plug", mac: "aa:bb:cc:dd:ee:ff", network: "iot", ssid: "Casa-Things" };
+  for (const q of ["iot", "IoT", "things"]) assert.equal(clientMatchesQuery(plug, q), true, q);
+  assert.equal(clientMatchesQuery(plug, "guest"), false);
+});

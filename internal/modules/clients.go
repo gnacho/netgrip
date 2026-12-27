@@ -24,6 +24,8 @@ type Client struct {
 	Type       string   `json:"type" tsenum:"wifi24|wifi5|cable"` // never wifi6: see #1049
 	DeviceType string   `json:"device_type,omitempty"`            // user-assigned: pc | phone | ...
 	Iface      string   `json:"iface,omitempty"`
+	SSID       string   `json:"ssid,omitempty"`    // Wi-Fi network the station is on
+	Network    string   `json:"network,omitempty"` // UCI network of that SSID: lan, iot, guest...
 	Signal     int      `json:"signal,omitempty"`
 	RxBytes    int64    `json:"rx_bytes"` // client upload (AP rx)
 	TxBytes    int64    `json:"tx_bytes"` // client download (AP tx)
@@ -112,6 +114,8 @@ func ListClients(requesterIP string) []Client {
 					Signal:    wc.Signal,
 					RxBytes:   wc.RxBytes,
 					TxBytes:   wc.TxBytes,
+					SSID:      iface.SSID,
+					Network:   strings.Join(iface.Networks, ", "),
 					Blockable: true,
 				}
 				if !parentalApplied[mac] {
