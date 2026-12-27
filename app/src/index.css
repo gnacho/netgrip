@@ -388,9 +388,12 @@ html[data-privacy="on"] .pii * {
   @media (display-mode: standalone) {
     html { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
     * { touch-action: pan-x pan-y; }
-    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    /* What people type or copy out stays selectable. */
-    input, textarea, pre, code, .select-all { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+    /* Touch only: an installed desktop app is standalone too. */
+    @media (pointer: coarse) {
+      body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      /* What people type or copy out stays selectable, addresses included. */
+      input, textarea, pre, code, .select-all, .font-mono, .pii { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+    }
   }
 }
 
