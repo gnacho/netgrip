@@ -347,9 +347,12 @@ func poeCrontab(content string, sched PoESchedule) string {
 	// Versions up to 0.92 dropped only the marker when a schedule changed, so
 	// the old command stayed and kept running.
 	orphan := " > /sys/class/net/" + sched.Port + "/device/of_node/poe/status "
+	// Blank lines stay where they are, apart from the leading and trailing
+	// ones: the cron card puts one before each task so that it does not pick
+	// up the comment left above it.
 	var out []string
-	for _, l := range strings.Split(content, "\n") {
-		if l == "" || slices.Contains(markers, l) || strings.Contains(l, orphan) || strings.Contains(l, " "+netgripBin+" poe "+sched.Port+" ") {
+	for _, l := range strings.Split(strings.TrimRight(content, "\n"), "\n") {
+		if (l == "" && len(out) == 0) || slices.Contains(markers, l) || strings.Contains(l, orphan) || strings.Contains(l, " "+netgripBin+" poe "+sched.Port+" ") {
 			continue
 		}
 		out = append(out, l)

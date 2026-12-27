@@ -222,6 +222,37 @@ func TestAddedCronTaskDoesNotInheritALeftoverDescription(t *testing.T) {
 	}
 }
 
+// A PoE schedule rewrites the same crontab. The blank line that keeps the
+// leftover comment apart has to survive it.
+func TestPoEScheduleDoesNotHandALeftoverDescriptionToTheNextTask(t *testing.T) {
+	cronFixture(t, true, cronSystemLine+"\n")
+	if _, err := AddCronTask("0 3 * * *", "/usr/bin/backup", "copia nocturna"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RemoveCronTask(cronTaskID("0 3 * * *", "/usr/bin/backup")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddCronTask("0 4 * * *", "/sbin/reboot", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCronRoot(poeCrontab(readCrontab(t), PoESchedule{Port: "lan1", OnTime: "07:00"})); err != nil {
+		t.Fatal(err)
+	}
+	got := managedCronTasks(ProbeCron().Tasks)
+	var reboot *CronTask
+	for i := range got {
+		if got[i].Command == "/sbin/reboot" {
+			reboot = &got[i]
+		}
+	}
+	if reboot == nil {
+		t.Fatalf("the reboot task is gone: %+v\n%s", got, readCrontab(t))
+	}
+	if reboot.Description != "" {
+		t.Fatalf("after a PoE schedule the task inherited %q", reboot.Description)
+	}
+}
+
 // A marker whose task was deleted by hand sits above somebody else's line.
 // Only the marker goes: the line under it is not the task it was written for.
 func TestRemoveCronTaskKeepsALineThatIsNotItsTask(t *testing.T) {
