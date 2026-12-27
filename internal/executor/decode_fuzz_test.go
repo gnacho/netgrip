@@ -91,7 +91,8 @@ func TestANonStringKeyIsRefusedInsteadOfReshaped(t *testing.T) {
 
 // badInArgument are the characters that make a command argument ambiguous.
 // reBadChars rejects them in a value, and the fuzz target checks that nothing
-// carrying one ever comes out of the decoder accepted.
+// carrying one ever comes out of the decoder accepted. The key and the ssid of
+// a wifi interface are the exception: only a line break is refused there.
 const badInArgument = ";\n\r`"
 
 // FuzzDecodeOpArgs feeds arbitrary JSON to the object and positional forms.
@@ -110,6 +111,7 @@ func FuzzDecodeOpArgs(f *testing.F) {
 	}
 	f.Add("uci_set", `{"config":"network","section":"@device[0]","option":"name","value":"wan.20"}`)
 	f.Add("uci_set", `{"config":"network","section":"wan","option":"mtu","value":"1500;reboot"}`)
+	f.Add("uci_set", `{"config":"wireless","section":"guest","option":"key","value":"pass;word"}`)
 	f.Add("mqtt.configure", `{"enabled":true,"host":"h","port":1883,"user":"u","pass":"p","nodeId":"n","interval":60,"tls":true,"tlsInsecure":false}`)
 	f.Add("service", `{"name":"dnsmasq","action":"restart"}`)
 	f.Add("uci_commit", `{"config":"network"}`)
@@ -129,8 +131,12 @@ func FuzzDecodeOpArgs(f *testing.F) {
 			return
 		}
 		for i, a := range decoded {
-			if strings.ContainsAny(a, badInArgument) {
-				t.Fatalf("accepted op %q arg %d = %q carries one of %q", kind, i, a, badInArgument)
+			bad := badInArgument
+			if kind == "uci_set" && i == 1 && reWifiText.MatchString(decoded[0]) {
+				bad = "\n\r"
+			}
+			if strings.ContainsAny(a, bad) {
+				t.Fatalf("accepted op %q arg %d = %q carries one of %q", kind, i, a, bad)
 			}
 		}
 		// The same args, written the way a positional sender would, must
