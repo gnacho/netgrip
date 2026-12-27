@@ -431,6 +431,11 @@ function RuleRow({ r, onDelete, onEdit, busy }: {
           cabia. */}
       <span className="flex flex-wrap items-center gap-1 md:col-start-7 md:row-start-1">
         {!r.enabled && <Pill tone="muted">{t("trafficRules.disabled")}</Pill>}
+        {/* Guardada sin zonas por una version anterior (#1698): no se toca
+            sola, se avisa y se arregla al guardarla desde el editor. */}
+        {r.unzoned && (
+          <span title={t("trafficRules.unzonedHint")}><Pill tone="warn">{t("trafficRules.unzoned")}</Pill></span>
+        )}
         {!r.managed && (r.stock ? (
           <span title={t("trafficRules.factoryHint")}><Pill tone="muted">{t("trafficRules.factory")}</Pill></span>
         ) : !r.editable ? (
@@ -584,6 +589,9 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
         </>
       }
     >
+      {editing?.unzoned && (
+        <Banner tone="warn" className="mb-4">{t("trafficRules.unzonedWarning")}</Banner>
+      )}
       {extras.length > 0 && (
         <Banner tone="warn" className="mb-4">{t("trafficRules.unmodeledWarning", { options: extrasHint })}</Banner>
       )}

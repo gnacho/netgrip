@@ -913,7 +913,7 @@ export const demoApi: typeof api = {
   },
   updateFirewallRule: async (section, rule) => {
     state.firewall.rules = state.firewall.rules.map((r) =>
-      r.section === section ? { ...r, ...rule } : r);
+      r.section === section ? { ...r, ...rule, unzoned: false } : r);
     return write(state.firewall);
   },
   deleteFirewallRule: async (section) => {

@@ -1122,6 +1122,8 @@ export interface FWRule {
   stock?: boolean;
   /** El editor puede abrirla (falso en las de fábrica y en las que el formulario no sabe representar). */
   editable: boolean;
+  /** Regla propia guardada sin zonas (#1698): fw4 solo la aplica al tráfico del propio router. Guardarla desde el editor le pone las zonas. */
+  unzoned?: boolean;
   /** Opciones que el panel no modela (zonas, MAC, ipset, familia...). Se conservan intactas. */
   extra_options?: FWOption[];
 }

@@ -20,6 +20,13 @@ const fwRulePrefix = "netgrip_fw_"
 // reFwRuleSection matches a managed traffic rule section name (netgrip_fw_1).
 var reFwRuleSection = regexp.MustCompile(`^` + fwRulePrefix + `[0-9]+$`)
 
+// fwAnyZone is the zone value NetGrip writes to src and dest of its own
+// rules. fw4 picks the chain of a rule from its zones: with any source and
+// any destination zone it is the forward chain, the one that sees the traffic
+// of the devices on the network. A rule with neither goes to the router's own
+// output chain instead.
+const fwAnyZone = "*"
+
 type FWZone struct {
 	Name    string   `json:"name"`
 	Input   string   `json:"input"`
@@ -45,6 +52,8 @@ type FWOption struct {
 // and the schedule (start_time/stop_time/weekdays/utc_time). The zone-based
 // options (src/dest zones) are not part of this editor: a rule that carries
 // them lists them in ExtraOptions and the UI warns that they are preserved.
+// The exception is the pair NetGrip writes on its own rules (any source zone,
+// any destination zone), which is not reported as an extra condition.
 type FWRule struct {
 	Name      string `json:"name"`
 	Section   string `json:"section"`
@@ -69,6 +78,12 @@ type FWRule struct {
 	// Editable: the editor can open this rule. False for firmware rules
 	// and for the ones whose action or protocol the form cannot express.
 	Editable bool `json:"editable"`
+	// Unzoned: one of NetGrip's own rules saved with neither a source nor a
+	// destination zone, as versions before #1698 wrote them. fw4 files such
+	// a rule under the router's output chain, so it does not match the
+	// traffic of the devices on the network. It is left as it is and listed
+	// with a notice; saving it from the editor writes the zones.
+	Unzoned bool `json:"unzoned,omitempty"`
 	// ExtraOptions: options the rule carries that this panel does not
 	// model. Kept untouched on every update.
 	ExtraOptions []FWOption `json:"extra_options,omitempty"`
@@ -309,6 +324,16 @@ func parseFWRulesFrom(out string) []FWRule {
 	}
 	result := make([]FWRule, 0, len(rules))
 	for _, r := range rules {
+		managed := reFwRuleSection.MatchString(r.section)
+		_, hasSrc := r.extra["src"]
+		_, hasDest := r.extra["dest"]
+		unzoned := managed && !hasSrc && !hasDest
+		// The zones NetGrip writes on its own rules are part of what the
+		// editor saves, not a condition set up elsewhere.
+		if managed && r.extra["src"] == fwAnyZone && r.extra["dest"] == fwAnyZone {
+			delete(r.extra, "src")
+			delete(r.extra, "dest")
+		}
 		extra := make([]FWOption, 0, len(r.extra))
 		for name, value := range r.extra {
 			extra = append(extra, FWOption{Name: name, Value: value})
@@ -328,7 +353,8 @@ func parseFWRulesFrom(out string) []FWRule {
 			Weekdays:     r.weekdays,
 			UTCTime:      r.utcTime,
 			Enabled:      r.enabled,
-			Managed:      reFwRuleSection.MatchString(r.section),
+			Managed:      managed,
+			Unzoned:      unzoned,
 			ExtraOptions: extra,
 		})
 	}
@@ -513,8 +539,9 @@ func nextTrafficRuleSection(existing []string) string {
 
 // trafficRuleOps builds the UCI ops that create one named rule section. Only
 // non-empty options are written (fw4 treats an absent option as its default:
-// any source, any destination, any protocol). The batch ends with commit and
-// a firewall reload, the same path AddFwdRule uses.
+// any source, any destination, any protocol). The zones are always written:
+// they are what places the rule in the forward chain (see fwAnyZone). The
+// batch ends with commit and a firewall reload, the same path AddFwdRule uses.
 func trafficRuleOps(section string, rule FirewallRuleAdd) []executor.Op {
 	base := "firewall." + section
 	ops := []executor.Op{
@@ -526,6 +553,8 @@ func trafficRuleOps(section string, rule FirewallRuleAdd) []executor.Op {
 		}
 	}
 	set("name", rule.Name)
+	set("src", fwAnyZone)
+	set("dest", fwAnyZone)
 	set("proto", rule.Proto)
 	set("src_ip", rule.SrcIP)
 	set("dest_ip", rule.DestIP)
@@ -594,6 +623,12 @@ func AddFirewallRule(rule FirewallRuleAdd) (*FirewallProbe, bool, error) {
 // options that change are touched, and one that must go empty is deleted:
 // trafficRuleOps writes only non-empty values, so clearing a source or a
 // schedule would otherwise leave the old one in place.
+//
+// Zones are not the editor's to change, with one exception: a rule of
+// NetGrip's own that was saved without them (current.Unzoned) gets the pair
+// trafficRuleOps writes, so saving it is what makes it apply to forwarded
+// traffic. Rules created elsewhere, and NetGrip's own once they carry any
+// zone, keep what they have.
 func trafficRuleUpdateOps(section string, current FWRule, rule FirewallRuleAdd) []executor.Op {
 	base := "firewall." + section
 	want := map[string]string{
@@ -643,6 +678,12 @@ func trafficRuleUpdateOps(section string, current FWRule, rule FirewallRuleAdd) 
 			continue
 		}
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + "." + opt, w}})
+	}
+	if current.Unzoned {
+		ops = append(ops,
+			executor.Op{Kind: "uci_set", Args: []string{base + ".src", fwAnyZone}},
+			executor.Op{Kind: "uci_set", Args: []string{base + ".dest", fwAnyZone}},
+		)
 	}
 	return append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
