@@ -2,11 +2,14 @@ package modules
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Parental schedules enforced by the kernel, not by this process (#1225).
@@ -20,9 +23,10 @@ import (
 // A schedule is a property of the clock, not of a process, so it belongs in
 // nftables: `meta day` and `meta hour` are evaluated by the kernel on every
 // packet. The rules live in NetGrip's own table, loaded at boot by the
-// netgrip-parental service and reloaded whenever the rules change, so they
-// keep enforcing with the panel down, and they do not touch fw4's ruleset
-// (which is regenerated on every reload and would drop anything added to it).
+// netgrip-parental service and reloaded whenever the rules or the zone offset
+// change, so they keep enforcing with the panel down, and they do not touch
+// fw4's ruleset (which is regenerated on every reload and would drop anything
+// added to it).
 
 // nftDayNumbers: nft's `meta day` and Go's time.Weekday() agree on the
 // numbering (0 = Sunday .. 6 = Saturday), stated by nft(8) and by the standard
@@ -138,14 +142,23 @@ var parentalNftPath = "/etc/netgrip/parental.nft"
 
 // SetParentalNftPathForTest points the file at a temp dir.
 func SetParentalNftPathForTest(path string) func() {
-	old := parentalNftPath
-	parentalNftPath = path
-	return func() { parentalNftPath = old }
+	old, oldOffset := parentalNftPath, parentalNftOffset
+	parentalNftPath, parentalNftOffset = path, ""
+	return func() { parentalNftPath, parentalNftOffset = old, oldOffset }
 }
 
+// parentalNftOffset is the zone offset, as `date +%z` prints it, that was in
+// force when this process last loaded the table. Empty until it does: the boot
+// service loads it too, and does not say with which offset.
+var (
+	parentalNftMu     sync.Mutex
+	parentalNftOffset string
+)
+
 // SyncParentalNft writes the snippet when it changed and loads it, and loads it
-// again when the table is gone. It is cheap enough to call on every scheduler
-// tick: the common case is a string compare, plus one nft read when there are
+// again when the table is gone or the zone offset is another one (#1714). It is
+// cheap enough to call on every scheduler tick: the common case is a string
+// compare, plus one read of the offset and one of the table when there are
 // windows to enforce.
 func SyncParentalNft(rules []ParentalRule) error {
 	release, suspended := beginRestriction()
@@ -157,18 +170,64 @@ func SyncParentalNft(rules []ParentalRule) error {
 }
 
 func syncParentalNft(rules []ParentalRule) error {
+	if _, err := exec.LookPath("nft"); err != nil {
+		// A firmware without nft has no table to keep in sync; the daemon's
+		// own scheduler is still what applies the blocks there.
+		return nil
+	}
+	parentalNftMu.Lock()
+	defer parentalNftMu.Unlock()
+	windows := hasParentalWindows(rules)
+	offset, moved := "", false
+	if windows {
+		offset = routerZoneOffset()
+		moved = offset != "" && offset != parentalNftOffset
+	}
+	if moved {
+		// Before the load, or a window next to midnight would get the hours of
+		// one offset and the weekday of the other.
+		syncKernelZone()
+	}
 	content := RenderParentalNft(rules)
 	current, err := os.ReadFile(parentalNftPath)
 	if err == nil && string(current) == content {
-		if !hasParentalWindows(rules) || !parentalNftMissing() {
+		if !moved && (!windows || !parentalNftMissing()) {
 			return nil
 		}
-		return loadParentalNft()
+		err = loadParentalNft()
+	} else {
+		err = applyParentalNft(content)
 	}
-	if err := applyParentalNft(content); err != nil {
-		return err
+	if err == nil && moved {
+		parentalNftOffset = offset
 	}
-	return nil
+	return err
+}
+
+var reZoneOffset = regexp.MustCompile(`^[+-][0-9]{4}$`)
+
+// routerZoneOffset reads the UTC offset in force on the router, "" when it
+// cannot. It asks date for the reason routerLocalNow does.
+func routerZoneOffset() string {
+	out, err := deadlineOutput("date", "+%z")
+	offset := strings.TrimSpace(string(out))
+	if err != nil || !reZoneOffset.MatchString(offset) {
+		return ""
+	}
+	return offset
+}
+
+// syncKernelZone gives the kernel the current zone offset. nft turns `meta
+// hour` into UTC when it loads a rule, but `meta day` is evaluated with the
+// kernel's own zone, which OpenWrt only sets at boot and on a reload of the
+// system service, with this same command. It does not move the clock.
+//
+// A failure is logged and no more: in a container the zone belongs to the host,
+// and loading the table still puts the hours right.
+func syncKernelZone() {
+	if out, err := deadlineCombined(deadlineProbe, "hwclock", "-u", "--systz"); err != nil {
+		log.Printf("netgrip: parental nft: kernel time zone not updated: %v (%s)", err, strings.TrimSpace(string(out)))
+	}
 }
 
 // hasParentalWindows: without a rendered window the table is empty, and an
@@ -193,11 +252,6 @@ func parentalNftMissing() bool {
 // loads it, so a generator bug can never leave the router with a ruleset that
 // fails to parse (which on a boot service is a firewall that does not come up).
 func applyParentalNft(content string) error {
-	if _, err := exec.LookPath("nft"); err != nil {
-		// A firmware without nft has no table to keep in sync; the daemon's
-		// own scheduler is still what applies the blocks there.
-		return nil
-	}
 	dir := filepath.Dir(parentalNftPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
