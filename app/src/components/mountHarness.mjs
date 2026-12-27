@@ -44,7 +44,7 @@ class FakeNode {
 const document = new FakeNode(9, "#document", null);
 document.createElement = (name) => new FakeNode(1, name, document);
 document.createElementNS = (_ns, name) => new FakeNode(1, name, document);
-document.createTextNode = () => new FakeNode(3, "#text", document);
+document.createTextNode = (text) => Object.assign(new FakeNode(3, "#text", document), { text });
 document.hidden = false;
 document.documentElement = document.appendChild(document.createElement("html"));
 document.body = document.documentElement.appendChild(document.createElement("body"));
