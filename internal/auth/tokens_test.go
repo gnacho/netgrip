@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"crypto/rand"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func tokensAt(t *testing.T) string {
@@ -208,5 +211,70 @@ func TestTokenRegistryStaysPrivateAcrossRewrites(t *testing.T) {
 	}
 	if mode := info.Mode().Perm(); mode != 0o600 {
 		t.Fatalf("mode = %o, want 600", mode)
+	}
+}
+
+type gatedReader struct {
+	inner            io.Reader
+	entered, release chan struct{}
+	once             bool
+}
+
+func (g *gatedReader) Read(p []byte) (int, error) {
+	if !g.once {
+		g.once = true
+		close(g.entered)
+		<-g.release
+	}
+	return g.inner.Read(p)
+}
+
+// A revocation that lands while a pairing is between its read and its write
+// must not be undone by that write (#1598).
+func TestRevokeDuringAPairingStaysRevoked(t *testing.T) {
+	tokensAt(t)
+	revoked, err := AddToken("old", RoleOwner)
+	if err != nil {
+		t.Fatalf("AddToken: %v", err)
+	}
+	gate := &gatedReader{inner: rand.Reader, entered: make(chan struct{}), release: make(chan struct{})}
+	rand.Reader = gate
+	t.Cleanup(func() { rand.Reader = gate.inner })
+
+	addDone, delDone := make(chan error, 1), make(chan error, 1)
+	var created string
+	go func() {
+		var err error
+		created, err = AddToken("new", RoleViewer)
+		addDone <- err
+	}()
+	<-gate.entered // the pairing has read the registry and not written it yet
+	go func() { delDone <- DeleteToken("old") }()
+
+	// Unserialized, the revocation finishes here and the pairing then writes
+	// the old token back. Serialized, it waits for the pairing. The outcome
+	// below does not depend on how long this takes.
+	var delErr error
+	finished := false
+	select {
+	case delErr = <-delDone:
+		finished = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(gate.release)
+	if err := <-addDone; err != nil {
+		t.Fatalf("AddToken: %v", err)
+	}
+	if !finished {
+		delErr = <-delDone
+	}
+	if delErr != nil {
+		t.Fatalf("DeleteToken: %v", delErr)
+	}
+	if _, ok := LookupToken(revoked); ok {
+		t.Fatal("the revoked token is valid again")
+	}
+	if _, ok := LookupToken(created); !ok {
+		t.Fatal("the new token was lost")
 	}
 }

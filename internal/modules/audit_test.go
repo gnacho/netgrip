@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -14,6 +15,9 @@ import (
 func TestConcurrentAuditWritesLeaveTheWholeLogOnDisk(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.json")
 	t.Cleanup(SetAuditPathForTest(path))
+	// With one thread the writers never overlap and the test proves nothing.
+	prev := runtime.GOMAXPROCS(4)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
 
 	const rounds, writers = 100, 4
 	broken, stale := 0, 0
