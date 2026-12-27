@@ -1915,8 +1915,8 @@ export const demoApi: typeof api = {
   fleetWifiDrift: () => get({
     equal: true, ssid_mismatch: false, key_mismatch: false, keys_compared: true, unreachable: 0,
     members: [
-      { id: "gw", name: "casa", local: true, reachable: true, ssids: ["temiscira"] },
-      ...state.fleet.map((n) => ({ id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error, ssids: n.reachable ? ["temiscira"] : [] })),
+      { id: "gw", name: "casa", local: true, reachable: true, ssids: ["CasaGarcia"] },
+      ...state.fleet.map((n) => ({ id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error, ssids: n.reachable ? ["CasaGarcia"] : [] })),
     ],
   }),
   fleetDrift: () => get({
@@ -2095,10 +2095,10 @@ function demoUsteerProfile() {
     signal_diff_threshold: 8,
     roam_scan_snr: -65,
     ssid_list: [],
-    aggressiveness_mac_list: ["b0:e9:fe:f4:8c:96,0"],
+    aggressiveness_mac_list: ["9c:b6:d0:12:ab:77,0"],
     remote_hosts: ["192.168.8.2", "192.168.8.3"],
     ifaces: [{
-      section: "default_radio0", device: "radio0", network: "lan", ssid: "temiscira",
+      section: "default_radio0", device: "radio0", network: "lan", ssid: "CasaGarcia",
       encryption: "sae-mixed", k: true, v: true, r: true, mobility_domain: "2025",
       random_bssid: false,
     }],

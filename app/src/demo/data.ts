@@ -66,7 +66,7 @@ export const demoWireless: T.WirelessRadio[] = [
 
 export const demoClients: T.Client[] = [
   { name: "Pixel 8 Pro (Marta)", ip: "192.168.8.112", mac: "9C:B6:D0:12:AB:77", type: "wifi5", device_type: "phone", iface: "phy1-ap0", signal: -52, parental_blocked: false, rx_bytes: 4210 * MIB, tx_bytes: 380 * MIB, self: false, reserved: false, reservable: true, blocked: false, blockable: true },
-  { name: "MacBook Air (Nacho)", ip: "192.168.8.120", mac: "F0:18:98:5A:31:C2", type: "wifi5", device_type: "laptop", iface: "phy1-ap0", signal: -47, parental_blocked: false, rx_bytes: 2870 * MIB, tx_bytes: 640 * MIB, self: false, reserved: false, reservable: true, blocked: false, blockable: true, lease_expiry: now() + 2 * 3600, lease_source: "gateway" },
+  { name: "MacBook Air (Lucas)", ip: "192.168.8.120", mac: "F0:18:98:5A:31:C2", type: "wifi5", device_type: "laptop", iface: "phy1-ap0", signal: -47, parental_blocked: false, rx_bytes: 2870 * MIB, tx_bytes: 640 * MIB, self: false, reserved: false, reservable: true, blocked: false, blockable: true, lease_expiry: now() + 2 * 3600, lease_source: "gateway" },
   { name: "TV Samsung Salón", ip: "192.168.8.131", ip_source: "arp", mac: "70:2A:D5:44:09:E1", type: "cable", device_type: "tv", parental_blocked: false, rx_bytes: 9130 * MIB, tx_bytes: 410 * MIB, self: false, reserved: false, reservable: true, blocked: false, blockable: true },
   { name: "NAS", ip: "192.168.8.10", mac: "00:11:32:9A:BC:10", type: "cable", device_type: "nas", parental_blocked: false, rx_bytes: 1820 * MIB, tx_bytes: 5240 * MIB, self: false, reserved: true, reservable: true, blocked: false, blockable: true },
   { name: "Echo Dot Cocina", ip: "192.168.8.172", mac: "B4:E6:2D:90:14:07", type: "wifi24", device_type: "speaker", iface: "phy0-ap2", signal: -61, parental_blocked: false, rx_bytes: 96 * MIB, tx_bytes: 34 * MIB, self: false, reserved: false, reservable: true, blocked: false, blockable: true },
@@ -148,7 +148,7 @@ export const demoWg: T.WGProbe = {
   address: "10.9.0.1/24",
   public_key: "gR8sTxV3uK2mN7pQ4wY6zA1bC5dE9fH0jL3nM8oP2qU=",
   peers: [
-    { section: "peer_nacho", name: "movil-nacho", public_key: "hK9tYwR4vL3nO8qS5xZ7aB2cD6eF0gI1kM4oN9pR3vA=", allowed_ips: ["10.9.0.2/32"], admin: true },
+    { section: "peer_lucas", name: "movil-lucas", public_key: "hK9tYwR4vL3nO8qS5xZ7aB2cD6eF0gI1kM4oN9pR3vA=", allowed_ips: ["10.9.0.2/32"], admin: true },
     { section: "peer_marta", name: "portatil-marta", public_key: "pL2mN5bV8cX1zA4sD7fG0hJ3kL6nM9qW2eR5tY8uI1o=", allowed_ips: ["10.9.0.3/32"], admin: false },
   ],
   gl_tunnels: [],
@@ -204,10 +204,10 @@ export const demoOvpn: T.OVPNProbe = {
   port: "1194",
   subnet: "10.8.0.0/24",
   // Certificates from before they lasted ten years, close to their end.
-  clients: [{ name: "portatil-nacho", not_after: now() + 60 * 86400 }],
+  clients: [{ name: "portatil-lucas", not_after: now() + 60 * 86400 }],
   public_host: "",
   wan_ip: "203.0.113.45",
-  ddns_domains: ["casa.duckdns.org", "hub.cloudless.club"],
+  ddns_domains: ["casa.duckdns.org", "vpn.example.com"],
   ca_not_after: now() + 2870 * 86400,
   server_not_after: now() + 45 * 86400,
   crl_not_after: now() + 3600 * 86400,
@@ -329,11 +329,11 @@ export const demoPortRoles: T.PortRolesProbe = {
   wan_device: "wan",
   can_assign_wan: true,
   ports: [
-    { name: "lan1", role: "lan", link_up: true, speed_mbps: 1000, mac: "cc:d8:43:b1:e5:94", factory_mac: "cc:d8:43:b1:e5:94", mac_override: "" },
-    { name: "lan2", role: "lan", link_up: true, speed_mbps: 1000, mac: "cc:d8:43:b1:e5:94", factory_mac: "cc:d8:43:b1:e5:94", mac_override: "" },
-    { name: "lan3", role: "lan", link_up: false, speed_mbps: 0, mac: "cc:d8:43:b1:e5:94", factory_mac: "cc:d8:43:b1:e5:94", mac_override: "" },
-    { name: "lan4", role: "lan", link_up: true, speed_mbps: 100, mac: "cc:d8:43:b1:e5:94", factory_mac: "cc:d8:43:b1:e5:94", mac_override: "" },
-    { name: "wan", role: "wan", link_up: true, speed_mbps: 1000, mac: "cc:d8:43:b1:e5:94", factory_mac: "cc:d8:43:b1:e5:94", mac_override: "" },
+    { name: "lan1", role: "lan", link_up: true, speed_mbps: 1000, mac: "00:00:5e:00:53:01", factory_mac: "00:00:5e:00:53:01", mac_override: "" },
+    { name: "lan2", role: "lan", link_up: true, speed_mbps: 1000, mac: "00:00:5e:00:53:01", factory_mac: "00:00:5e:00:53:01", mac_override: "" },
+    { name: "lan3", role: "lan", link_up: false, speed_mbps: 0, mac: "00:00:5e:00:53:01", factory_mac: "00:00:5e:00:53:01", mac_override: "" },
+    { name: "lan4", role: "lan", link_up: true, speed_mbps: 100, mac: "00:00:5e:00:53:01", factory_mac: "00:00:5e:00:53:01", mac_override: "" },
+    { name: "wan", role: "wan", link_up: true, speed_mbps: 1000, mac: "00:00:5e:00:53:01", factory_mac: "00:00:5e:00:53:01", mac_override: "" },
   ],
 };
 
@@ -452,7 +452,7 @@ export const demoWifiChan: T.WifiChanRadio[] = [
     radio: "radio0", band: "2g", ifname: "phy0-ap0", channel: 6, width: 40, htmode: "HE40",
     utilization: 64, noise: -88, scan_complete: true,
     neighbors: [
-      { bssid: "32:4E:8E:AC:C6:16", ssid: "Vecinos", freq: 2412, channel: 1, signal: -56, width: 20 },
+      { bssid: "00:00:5E:00:53:10", ssid: "Vecinos", freq: 2412, channel: 1, signal: -56, width: 20 },
       { bssid: "AA:BB:CC:DD:EE:FF", ssid: "Orange-2G", freq: 2437, channel: 6, signal: -70, width: 20 },
       { bssid: "11:22:33:44:55:66", ssid: "Movistar-Plus", freq: 2437, channel: 6, signal: -80, width: 20 },
     ],
@@ -711,7 +711,7 @@ export const demoDpiDomains: T.NetifydDomain[] = [
   { name: "github.com", bytes: 64 * MIB, local_bytes: 8 * MIB, other_bytes: 56 * MIB, flows: 34 },
   { name: "web.whatsapp.com", bytes: 38 * MIB, local_bytes: 10 * MIB, other_bytes: 28 * MIB, flows: 96 },
   { name: "zoom.us", bytes: 92 * MIB, local_bytes: 30 * MIB, other_bytes: 62 * MIB, flows: 12 },
-  { name: "netgrip.cloudless.club", bytes: 6 * MIB, local_bytes: 512 * 1024, other_bytes: 5 * MIB, flows: 21 },
+  { name: "www.example.com", bytes: 6 * MIB, local_bytes: 512 * 1024, other_bytes: 5 * MIB, flows: 21 },
   { name: "api.github.com", bytes: 3 * MIB, local_bytes: 256 * 1024, other_bytes: 2 * MIB, flows: 9 },
 ];
 
@@ -780,20 +780,20 @@ export const demoTopology: T.FleetTopologyReport = {
           { name: "lan3", up: false, devices: [] },
         ],
         wifi: [
-          { ssid: "casa", band: "5g", group: "main", clients: [
+          { ssid: "CasaGarcia", band: "5g", group: "main", clients: [
             { mac: "9C:B6:D0:12:AB:77", ip: "192.168.8.112", name: "Pixel 8 Pro (Marta)", signal: -52 },
-            { mac: "F0:18:98:5A:31:C2", ip: "192.168.8.120", name: "MacBook Air (Nacho)", signal: -47 },
+            { mac: "F0:18:98:5A:31:C2", ip: "192.168.8.120", name: "MacBook Air (Lucas)", signal: -47 },
           ] },
-          { ssid: "casa", band: "2g", group: "main", clients: [] },
-          { ssid: "casa", band: "6g", group: "main", clients: [
-            { mac: "8C:85:90:2E:41:7A", ip: "192.168.8.118", name: "Portátil 6E (Nacho)", signal: -49 },
+          { ssid: "CasaGarcia", band: "2g", group: "main", clients: [] },
+          { ssid: "CasaGarcia", band: "6g", group: "main", clients: [
+            { mac: "8C:85:90:2E:41:7A", ip: "192.168.8.118", name: "Portátil 6E (Lucas)", signal: -49 },
           ] },
-          { ssid: "casa-iot", band: "2g", group: "iot", clients: [
+          { ssid: "CasaGarcia-IoT", band: "2g", group: "iot", clients: [
             { mac: "B4:E6:2D:90:14:07", ip: "192.168.8.172", name: "Echo Dot Cocina", signal: -61 },
             { mac: "C8:2B:96:33:77:19", ip: "192.168.8.180", name: "Impresora HP", signal: -72 },
             { mac: "DC:A6:32:08:51:90", ip: "192.168.8.183", name: "Robot aspiradora", signal: -69 },
           ] },
-          { ssid: "casa-invitados", band: "2g", group: "guest", clients: [
+          { ssid: "CasaGarcia-Invitados", band: "2g", group: "guest", clients: [
             { mac: "FA:22:9C:71:08:55", ip: "192.168.9.108", name: "Galaxy Tab S9 (invitados)", signal: -66 },
           ] },
         ],
@@ -805,10 +805,10 @@ export const demoTopology: T.FleetTopologyReport = {
         role: "ap",
         ports: [],
         wifi: [
-          { ssid: "casa", band: "2g", group: "main", clients: [
+          { ssid: "CasaGarcia", band: "2g", group: "main", clients: [
             { mac: "AE:4D:71:02:CC:63", ip: "192.168.8.141", name: "Switch Nintendo (Marta)", signal: -58 },
           ] },
-          { ssid: "casa-invitados", band: "2g", group: "guest", clients: [] },
+          { ssid: "CasaGarcia-Invitados", band: "2g", group: "guest", clients: [] },
         ],
       },
     },
