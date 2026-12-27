@@ -167,7 +167,16 @@ func channelScoreDetailed(neighbors []WifiChanNeighbor, channel, span int) (scor
 		strongest = 0
 	}
 	// x1000 keeps resolution when going to int.
-	return int(total * 1000), count, strongest
+	return int(math.Min(total*1000, maxChannelScore)), count, strongest
+}
+
+// maxChannelScore is one neighbour at -4 dBm, louder than any real one. An int
+// has 32 bits on many routers, and up to five scores are added together.
+const maxChannelScore = 400_000_000
+
+// clearlyQuieter is the 30% rule. The products do not fit in 32 bits.
+func clearlyQuieter(best, current int) bool {
+	return int64(best)*100 <= int64(current)*70
 }
 
 // AddUtilization mixes the measured airtime of the current channel into the
@@ -275,7 +284,7 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		// Out of DFS (or out of an overlapped channel on 2.4 GHz) even with
 		// no neighbours: radar kicks you out anyway.
 		return bestCh, "avoid_dfs", "high", best
-	case bestCh != 0 && neighbors > 0 && best < currentLoad && best*100 <= currentScore*70:
+	case bestCh != 0 && neighbors > 0 && best < currentLoad && clearlyQuieter(best, currentScore):
 		// 30% quieter or it is not worth dropping every client. Compared
 		// against the neighbour load, not the raw score: the airtime of the
 		// channel in use is not something a new channel improves on, and a

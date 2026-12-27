@@ -177,6 +177,15 @@ func TestEnrollNetPulseRetrySuffixOnSlugTaken(t *testing.T) {
 	slugs = append(slugs, netPulseSanitizeSlug(netPulseHostname()))
 	mu.Unlock()
 
+	// Pairing again must keep what the owner had set (#1704).
+	before := NetPulseConfig{
+		Server: "http://old", Slug: "old", Token: "old", Interval: "45s", ScanInterval: "15m",
+		WanTarget: "9.9.9.9", GwTarget: "192.168.1.254", DiscoveryPort: "7001", DiscoveryOff: true,
+	}
+	if err := setNetPulseConfigAt(p, before); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := enrollNetPulse(p, srv.URL, "ptok"); err != nil {
 		t.Fatalf("enroll: %v", err)
 	}
@@ -186,6 +195,10 @@ func TestEnrollNetPulseRetrySuffixOnSlugTaken(t *testing.T) {
 	}
 	if cfg.Server != srv.URL || cfg.Token != "tok-nuevo-64hex" || cfg.ServerFP != "FP01" {
 		t.Fatalf("config tras enroll: %+v", cfg)
+	}
+	if cfg.Interval != before.Interval || cfg.ScanInterval != before.ScanInterval || cfg.WanTarget != before.WanTarget ||
+		cfg.GwTarget != before.GwTarget || cfg.DiscoveryPort != before.DiscoveryPort || cfg.DiscoveryOff != before.DiscoveryOff {
+		t.Errorf("settings lost when pairing again: %+v, want those of %+v", cfg, before)
 	}
 	if cfg.Slug == slugs[0] {
 		t.Fatalf("debe haber reintentado con sufijo: slugs %v", slugs)
