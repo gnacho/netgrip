@@ -12,9 +12,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import es from "./es.ts";
-import en from "./en.ts";
-import { panelSources, srcRoot, variants } from "./shared.mjs";
+import { catalogs, panelSources, srcRoot, variants } from "./shared.mjs";
+
+const trees = await catalogs();
 
 /** Límite en caracteres de una cadena que se lee pegada a un control. */
 const INLINE_MAX = 220;
@@ -93,7 +93,7 @@ test("the regexes still find the render sites", () => {
 test("no inline string is a paragraph", () => {
   const over = [];
   for (const [key, where] of inlineKeys()) {
-    for (const [lang, tree] of [["es", es], ["en", en]]) {
+    for (const [lang, tree] of trees) {
       for (const text of variants(tree, key)) {
         if (text.length > INLINE_MAX) {
           over.push(`${where} ${lang}:${key} (${text.length} > ${INLINE_MAX})`);
@@ -105,12 +105,12 @@ test("no inline string is a paragraph", () => {
     `prosa pegada a un control; el detalle va a un HelpTip:\n${over.join("\n")}`);
 });
 
-test("every key rendered inline exists in both languages", () => {
+test("every key rendered inline exists in every language", () => {
   // Un fallo de esto es la clave cruda pintada en la tarjeta, que es como se
   // vio que ports.isoDesc seguía referenciada tras quitarla.
   const missing = [];
   for (const [key, where] of inlineKeys()) {
-    for (const [lang, tree] of [["es", es], ["en", en]]) {
+    for (const [lang, tree] of trees) {
       if (variants(tree, key).length === 0) missing.push(`${where} ${lang}:${key}`);
     }
   }

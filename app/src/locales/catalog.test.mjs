@@ -8,8 +8,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import es from "./es.ts";
-import en from "./en.ts";
+import { catalogs } from "./shared.mjs";
+
+const trees = await catalogs();
 
 const goSource = readFileSync(new URL("../../../internal/modules/packages.go", import.meta.url), "utf8");
 const keys = [...goSource.matchAll(/I18nKey:\s*"([^"]+)"/g)].map((m) => m[1]);
@@ -23,7 +24,7 @@ test("el detector sigue viendo el catálogo del servidor", () => {
 test("cada entrada del catálogo tiene título y descripción en los dos idiomas", () => {
   const missing = [];
   for (const key of keys) {
-    for (const [lang, tree] of [["es", es], ["en", en]]) {
+    for (const [lang, tree] of trees) {
       const entry = lookUp(tree, key);
       if (entry == null) {
         missing.push(`${lang}: ${key}`);

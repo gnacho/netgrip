@@ -11,6 +11,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LANG_CODES } from "../src/locales/langs.ts";
 
 /**
  * Asset paths (e.g. "/assets/index-abc123.js") that `index.html` references
@@ -42,15 +43,21 @@ export function assetCost(distDir, ref) {
 }
 
 /**
- * The language bundles are emitted as `assets/es-<hash>.js` and
- * `assets/en-<hash>.js`. Only one is ever loaded, so the honest charge is the
- * larger of the two. Returns null when neither is there, which is itself a
+ * The language bundles are emitted as `assets/<code>-<hash>.js`, one per
+ * catalog in `src/locales`. Only one is ever loaded, so the honest charge is
+ * the heaviest of them. Returns null when none is there, which is itself a
  * finding: it means they are no longer separate chunks.
+ *
+ * The codes come from the one list there is (#1576) instead of being spelled
+ * out here: a hardcoded `(es|en)` was already blind to the eight languages
+ * added in that issue, and would have let the heaviest one in for free.
  */
 export function heaviestLocaleChunk(distDir, names = null) {
   const files = names ?? (existsSync(join(distDir, "assets")) ? readdirSync(join(distDir, "assets")) : []);
+  const codes = LANG_CODES.join("|");
+  const chunk = new RegExp(`^(${codes})-[A-Za-z0-9_-]+\\.js(\\.gz)?$`);
   const locales = files
-    .filter((f) => /^(es|en)-[A-Za-z0-9_-]+\.js(\.gz)?$/.test(f))
+    .filter((f) => chunk.test(f))
     .map((f) => f.replace(/\.gz$/, ""));
   let best = null;
   for (const f of new Set(locales)) {
@@ -99,7 +106,8 @@ function runMain() {
     console.error(
       "check-bundle-budget: no locale chunk found in dist/assets. If the " +
         "locales stopped being their own lazy chunks, they are back in the " +
-        "initial load and this check would silently stop charging for them."
+        "initial load and this check would silently stop charging for them. " +
+        `Looked for ${LANG_CODES.join(", ")}.`
     );
     process.exit(1);
   }

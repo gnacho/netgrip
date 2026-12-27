@@ -51,7 +51,9 @@ export function AnnouncementBanner() {
 
   if (!a || a.id === dismissed) return null;
 
-  const lang = i18n.language?.startsWith("en") ? "en" : "es";
+  // announcements.json solo trae es y en: cualquier otro idioma del panel
+  // (#1576) cae al ingles dentro de pick(), que es lo que ya hacia.
+  const lang = (i18n.language ?? "en").slice(0, 2).toLowerCase();
   const title = pick(a.title, lang);
   const body = pick(a.body, lang);
   const urlLabel = pick(a.urlLabel, lang) || t("announcement.link");

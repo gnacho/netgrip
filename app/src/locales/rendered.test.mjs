@@ -20,9 +20,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import es from "./es.ts";
-import en from "./en.ts";
-import { isDeclared, panelSources, srcRoot } from "./shared.mjs";
+import { catalogs, isDeclared, panelSources, srcRoot } from "./shared.mjs";
+
+const trees = await catalogs();
 
 /** Toda clave literal que pasa por el traductor, con el primer fichero donde
  *  aparece. Cubre t("x.y"), i18n.t("x.y") y tt("x.y") de la misma forma: lo
@@ -117,10 +117,10 @@ test("a key chosen inside the call counts as rendered", () => {
   assert.deepEqual(found('t("vlan." + state)'), []);
 });
 
-test("every rendered key has a string in both languages", () => {
+test("every rendered key has a string in every language", () => {
   const missing = [];
   for (const [key, where] of renderedKeys()) {
-    const absent = [["es", es], ["en", en]]
+    const absent = trees
       .filter(([, tree]) => !isDeclared(tree, key))
       .map(([lang]) => lang);
     if (absent.length) missing.push(`${where} ${key} (falta en ${absent.join(" y ")})`);

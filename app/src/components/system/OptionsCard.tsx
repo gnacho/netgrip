@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { useTheme, type ThemeChoice } from "../../hooks/useTheme";
 import { useLabs } from "../../hooks/useLabs";
 import { Card, HelpTip, SegmentedControl, Toggle } from "../ui";
-import { useDensity, useLang } from "../ui/controls";
+import { useDensity, useLang, type LangChoice } from "../ui/controls";
+import { Select } from "../ui/Field";
+import { LANGS } from "../../locales/langs";
 
 function Row({ icon, label, control }: { icon: ReactNode; label: ReactNode; control: ReactNode }) {
   return (
@@ -38,17 +40,19 @@ export function OptionsCard({ index = 0 }: { index?: number }) {
           icon={<Languages size={16} aria-hidden="true" />}
           label={t("options.language")}
           control={
-            <SegmentedControl<"auto" | "es" | "en">
-              ariaLabel={t("options.language")}
+            // Diez idiomas (#1576) no caben en un control segmentado: lista.
+            <Select
+              aria-label={t("options.language")}
               value={lang}
-              onChange={setLang}
-              size="lg"
-              options={[
-                { value: "auto", label: t("options.langAuto") },
-                { value: "es", label: "ES" },
-                { value: "en", label: "EN" },
-              ]}
-            />
+              onChange={(e) => setLang(e.target.value as LangChoice)}
+            >
+              <option value="auto">{t("options.langAuto")}</option>
+              {LANGS.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
           }
         />
         <Row
