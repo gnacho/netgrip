@@ -191,7 +191,7 @@ func mintPeerFleetToken(node FleetNode) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, fleetReplyMaxBytes))
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("read-token HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}

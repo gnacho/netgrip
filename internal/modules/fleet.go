@@ -356,6 +356,22 @@ func fleetHost(address string) string {
 	return strings.TrimSuffix(address, "/")
 }
 
+// fleetIdleConnTimeout closes a kept-alive connection soon after its last
+// request. The client is dropped by then, so nothing else would close it.
+var fleetIdleConnTimeout = 30 * time.Second
+
+// fleetPlainTransport carries every plain HTTP fleet call.
+var fleetPlainTransport = newFleetPlainTransport()
+
+func newFleetPlainTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.IdleConnTimeout = fleetIdleConnTimeout
+	return tr
+}
+
+// fleetReplyMaxBytes bounds what is read of any node's reply.
+const fleetReplyMaxBytes = 1 << 20
+
 func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -366,9 +382,10 @@ func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) 
 		Jar:     jar,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
+			IdleConnTimeout: fleetIdleConnTimeout,
 		},
 	}
-	plain := &http.Client{Timeout: timeout, Jar: jar}
+	plain := &http.Client{Timeout: timeout, Jar: jar, Transport: fleetPlainTransport}
 	return insecureTLS, plain, nil
 }
 
@@ -378,7 +395,7 @@ func fleetPostLogin(client *http.Client, base, password string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	io.Copy(io.Discard, resp.Body)
+	io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
 	resp.Body.Close()
 	return resp.StatusCode, nil
 }
@@ -577,7 +594,7 @@ func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client
 			lastProblem = fleetNetworkProblem(err)
 			continue
 		}
-		io.Copy(io.Discard, resp.Body)
+		io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
 		resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK, http.StatusNoContent:
@@ -623,7 +640,7 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 	}
 
 	var update SelfUpdateCheck
-	if err := json.NewDecoder(checkResp.Body).Decode(&update); err != nil {
+	if err := json.NewDecoder(io.LimitReader(checkResp.Body, fleetReplyMaxBytes)).Decode(&update); err != nil {
 		status.Problem = fleetProblemHTTP
 		status.Error = "check decode"
 		return status

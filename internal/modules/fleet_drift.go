@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -94,7 +95,7 @@ func fetchFleetDriftMember(node FleetNode) FleetDriftNode {
 		return n
 	}
 	var probe DriftProbe
-	if err := json.NewDecoder(resp.Body).Decode(&probe); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&probe); err != nil {
 		n.Error = "drift decode"
 		return n
 	}

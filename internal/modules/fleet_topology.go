@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"sync"
@@ -222,7 +223,7 @@ func fetchTopologyPeer(n FleetNode) TopologyFleetNode {
 		return status
 	}
 	var node TopologyNode
-	if err := json.NewDecoder(resp.Body).Decode(&node); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&node); err != nil {
 		status.Problem = fleetProblemHTTP
 		status.Error = "topology decode"
 		return status
