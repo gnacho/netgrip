@@ -4373,6 +4373,7 @@ export default {
     problemOldPanel: "{{name}} menjalankan versi NetGrip lama. Perbarui dari panelnya.",
     problemHttpError: "{{name}} menjawab dengan galat tak terduga.",
     problemCertificateChanged: "{{name}} menjawab dengan sertifikat yang berbeda, jadi NetGrip tidak masuk ke perangkat itu. Jika Anda memperbarui sertifikat atau memasang ulang perangkat, terima yang baru di Armada.",
+    problemNoHttps: "{{name}} menjawab tanpa HTTPS, sedangkan NetGrip hanya terhubung ke sana lewat HTTPS. Aktifkan HTTPS di perangkat itu, atau ubah alamatnya di Armada menjadi http:// jika Anda menerima koneksi tanpa enkripsi.",
     useSuggestedAddress: "Perbarui alamat",
     addressUpdatedOk: "Alamat {{name}} diperbarui.",
     addressUpdateFailed: "Tidak dapat memperbarui alamat {{name}}.",

@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "{{name}} पर NetGrip का पुराना वर्ज़न चल रहा है। उसके पैनल से अपडेट करें।",
     problemHttpError: "{{name}} ने एक अनपेक्षित त्रुटि के साथ जवाब दिया।",
     problemCertificateChanged: "{{name}} अलग प्रमाणपत्र के साथ जवाब दे रहा है, इसलिए NetGrip उसमें लॉग इन नहीं करता। अगर आपने प्रमाणपत्र बदला है या डिवाइस दोबारा इंस्टॉल किया है, तो फ़्लीट में नया प्रमाणपत्र स्वीकार करें।",
+    problemNoHttps: "{{name}} बिना HTTPS के जवाब दे रहा है, जबकि NetGrip उससे केवल HTTPS पर जुड़ता है। उस डिवाइस पर HTTPS चालू करें, या बिना एन्क्रिप्शन का कनेक्शन स्वीकार हो तो फ़्लीट में उसका पता http:// कर दें।",
     useSuggestedAddress: "पता अपडेट करें",
     addressUpdatedOk: "{{name}} का पता अपडेट हो गया।",
     addressUpdateFailed: "{{name}} का पता अपडेट नहीं हो सका।",

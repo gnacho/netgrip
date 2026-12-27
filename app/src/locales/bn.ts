@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "{{name}} পুরনো NetGrip সংস্করণ চালাচ্ছে। এর প্যানেল থেকে আপডেট করুন।",
     problemHttpError: "{{name}} অপ্রত্যাশিত ত্রুটি দিয়ে সাড়া দিয়েছে।",
     problemCertificateChanged: "{{name}} অন্য একটি সার্টিফিকেট দিয়ে সাড়া দিচ্ছে, তাই NetGrip এতে লগ ইন করছে না। আপনি সার্টিফিকেট নবায়ন বা ডিভাইস আবার ইনস্টল করে থাকলে ফ্লিট-এ নতুনটি গ্রহণ করুন।",
+    problemNoHttps: "{{name}} HTTPS ছাড়াই সাড়া দিচ্ছে, কিন্তু NetGrip শুধু HTTPS দিয়ে এতে সংযোগ করে। ওই ডিভাইসে HTTPS চালু করুন, অথবা এনক্রিপশন ছাড়া সংযোগ মেনে নিলে ফ্লিট-এ এর ঠিকানা http:// করুন।",
     useSuggestedAddress: "ঠিকানা আপডেট",
     addressUpdatedOk: "{{name}}-এর ঠিকানা আপডেট হয়েছে।",
     addressUpdateFailed: "{{name}}-এর ঠিকানা আপডেট করা যায়নি।",

@@ -4373,6 +4373,7 @@ export default {
     problemOldPanel: "{{name}} 运行的 NetGrip 版本较旧。请在它的面板上更新。",
     problemHttpError: "{{name}} 返回了一个意外的错误。",
     problemCertificateChanged: "{{name}} 返回了不同的证书，因此 NetGrip 不会登录它。如果你更新过证书或重装过设备，请在“设备群”中接受新证书。",
+    problemNoHttps: "{{name}} 有响应，但没有使用 HTTPS，而 NetGrip 只通过 HTTPS 连接它。请在该设备上启用 HTTPS；如果接受未加密的连接，也可以在“设备群”中将其地址改为 http://。",
     useSuggestedAddress: "更新地址",
     addressUpdatedOk: "{{name}} 的地址已更新。",
     addressUpdateFailed: "无法更新 {{name}} 的地址。",

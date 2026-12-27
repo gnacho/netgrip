@@ -4373,6 +4373,7 @@ export default {
     problemOldPanel: "{{name}}이(가) 예전 NetGrip 버전을 쓰고 있습니다. 해당 패널에서 업데이트하세요.",
     problemHttpError: "{{name}}이(가) 예상치 못한 오류로 응답했습니다.",
     problemCertificateChanged: "{{name}}이(가) 다른 인증서로 응답하여 NetGrip이 로그인하지 않습니다. 인증서를 갱신했거나 장비를 다시 설치했다면 장비 그룹에서 새 인증서를 수락하세요.",
+    problemNoHttps: "{{name}}이(가) HTTPS 없이 응답하지만 NetGrip은 이 장비에 HTTPS로만 연결합니다. 해당 장비에서 HTTPS를 켜거나, 암호화되지 않은 연결을 허용한다면 장비 그룹에서 주소를 http://로 바꾸십시오.",
     useSuggestedAddress: "주소 업데이트",
     addressUpdatedOk: "{{name}}의 주소를 업데이트했습니다.",
     addressUpdateFailed: "{{name}}의 주소를 업데이트하지 못했습니다.",

@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "{{name}} usa una versione di NetGrip più vecchia. Aggiornalo dal suo pannello.",
     problemHttpError: "{{name}} ha risposto con un errore inatteso.",
     problemCertificateChanged: "{{name}} risponde con un certificato diverso, quindi NetGrip non vi accede. Se hai rinnovato il certificato o reinstallato il dispositivo, accetta quello nuovo in Parco.",
+    problemNoHttps: "{{name}} risponde senza HTTPS, e NetGrip vi si collega solo in HTTPS. Attiva HTTPS su quel dispositivo oppure, se accetti una connessione non cifrata, cambia il suo indirizzo in http:// in Parco.",
     useSuggestedAddress: "Aggiorna l'indirizzo",
     addressUpdatedOk: "Indirizzo di {{name}} aggiornato.",
     addressUpdateFailed: "Impossibile aggiornare l'indirizzo di {{name}}.",

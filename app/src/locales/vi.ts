@@ -4373,6 +4373,7 @@ export default {
     problemOldPanel: "{{name}} chạy NetGrip phiên bản cũ. Hãy cập nhật từ bảng điều khiển của nó.",
     problemHttpError: "{{name}} trả về lỗi không mong đợi.",
     problemCertificateChanged: "{{name}} trả lời bằng một chứng chỉ khác nên NetGrip không đăng nhập vào thiết bị này. Nếu bạn đã gia hạn chứng chỉ hoặc cài lại thiết bị, hãy chấp nhận chứng chỉ mới trong Cụm thiết bị.",
+    problemNoHttps: "{{name}} trả lời không qua HTTPS, còn NetGrip chỉ kết nối tới đó qua HTTPS. Hãy bật HTTPS trên thiết bị đó, hoặc đổi địa chỉ của nó trong Cụm thiết bị thành http:// nếu bạn chấp nhận kết nối không mã hóa.",
     useSuggestedAddress: "Cập nhật địa chỉ",
     addressUpdatedOk: "Đã cập nhật địa chỉ của {{name}}.",
     addressUpdateFailed: "Không cập nhật được địa chỉ cho {{name}}.",
