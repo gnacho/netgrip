@@ -96,6 +96,12 @@ func driftCases(t *testing.T) []driftCase {
 			want:   added("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
 		},
 		{
+			name:   "a line lost twice is listed twice",
+			before: driftExport(driftFirewall, "config rule\n\toption target 'DROP'\n", "config rule\n\toption target 'DROP'\n"),
+			after:  driftFirewall,
+			want:   removed("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
+		},
+		{
 			name:   "a line that exists once changes",
 			before: driftFirewall,
 			after:  driftReplace(t, driftFirewall, "\toption dest_port '22'", "\toption dest_port '2222'"),
