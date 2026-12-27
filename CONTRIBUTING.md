@@ -98,6 +98,13 @@ speak one of them, say so in the PR rather than leaving the key out; a
 machine-translated string that reads badly is fixable, a missing key is a
 visible bug.
 
+**Length is part of the translation.** `inline.test.mjs` caps at 220
+characters the strings that sit next to a control, because prose glued to a
+switch breaks the card. German and French run 15-30% longer than English, so a
+sentence that fits in `en.ts` at 215 does not fit once translated: tighten the
+wording instead of raising the cap. Anything longer than that belongs in a
+`HelpTip`.
+
 **Adding a language:** add it to `app/src/locales/langs.ts` (the one list
 there is: the type, the switchers, the pre-paint script and the bundle budget
 all read it), drop the catalog next to the others as `<code>.ts`, and add its
