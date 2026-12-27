@@ -85,7 +85,7 @@ func RebootFleetNodes(ids []string, all bool) ([]FleetActionRow, error) {
 
 func rebootFleetNode(node FleetNode) FleetActionRow {
 	row := FleetActionRow{ID: node.ID, Name: node.Name}
-	client, base, err := fleetLogin(node.Address, node.Password, 8*time.Second)
+	client, base, err := fleetManagerLogin(node, 8*time.Second)
 	if err != nil {
 		row.State, row.Error = fleetFailed, err.Error()
 		return row

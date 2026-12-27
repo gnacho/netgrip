@@ -176,30 +176,8 @@ func AuthorizeFleetNode(id, address, password string) error {
 	if id == "" || password == "" {
 		return fmt.Errorf("id and password required")
 	}
-	cfg, err := LoadFleetConfig()
+	prev, stored, replaced, err := storeFleetNodeCredentials(id, address, password)
 	if err != nil {
-		return err
-	}
-	idx := -1
-	for i := range cfg.Nodes {
-		if cfg.Nodes[i].ID == id {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return ErrFleetNodeNotFound
-	}
-	if address == "" {
-		address = cfg.Nodes[idx].Address
-	}
-	if _, _, err := fleetLogin(address, password, 8*time.Second); err != nil {
-		return err
-	}
-	prev := cfg.Nodes[idx]
-	cfg.Nodes[idx].Address = address
-	cfg.Nodes[idx].Password = password
-	cfg.Nodes[idx].TakeOver = true
-	if err := SaveFleetConfig(cfg); err != nil {
 		return err
 	}
 	results, err := syncFleetRoster()
@@ -211,29 +189,79 @@ func AuthorizeFleetNode(id, address, password string) error {
 	default:
 		err = pushErr
 	}
-	if err != nil {
+	if err != nil && !replaced {
 		// A credential the member did not accept as its owner's (a viewer
 		// token, for one) must not make it look managed: put the old back.
+		// Not when the new token replaced the old one on the member: that
+		// one is dead, and the new one was checked as an owner's.
 		restoreFleetNodeCredentials(prev)
+		if stored.Password != password {
+			revokeFleetManagerToken(stored.Address, stored.Password)
+		}
 	}
 	return err
 }
 
+// storeFleetNodeCredentials checks a member's credential and stores it, a
+// password as the token it is exchanged for. prev is the entry before, and
+// replaced means that its token no longer works.
+func storeFleetNodeCredentials(id, address, password string) (prev, stored FleetNode, replaced bool, err error) {
+	mu := fleetMemberLock(id)
+	mu.Lock()
+	defer mu.Unlock()
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		return prev, stored, false, err
+	}
+	found := false
+	for _, n := range cfg.Nodes {
+		if n.ID == id {
+			prev, found = n, true
+		}
+	}
+	if !found {
+		return prev, stored, false, ErrFleetNodeNotFound
+	}
+	if address == "" {
+		address = prev.Address
+	}
+	stored = FleetNode{ID: id, Name: prev.Name, Address: address, Password: password, TakeOver: true}
+	client, base, err := fleetLogin(address, password, 8*time.Second)
+	if err != nil {
+		return prev, stored, false, err
+	}
+	if !isFleetToken(password) {
+		token, dropped, err := mintFleetManagerToken(id, client, base)
+		if err != nil {
+			log.Printf("fleet: keeping the password of %s: %v", prev.Name, err)
+		} else {
+			stored.Password = token
+		}
+		replaced = dropped
+	}
+	return prev, stored, replaced, setFleetNodeCredentials(stored)
+}
+
 func restoreFleetNodeCredentials(prev FleetNode) {
+	if err := setFleetNodeCredentials(prev); err != nil {
+		log.Printf("fleet: restore %s credentials: %v", prev.ID, err)
+	}
+}
+
+func setFleetNodeCredentials(node FleetNode) error {
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
-		return
+		return err
 	}
 	for i := range cfg.Nodes {
-		if cfg.Nodes[i].ID == prev.ID {
-			cfg.Nodes[i].Address, cfg.Nodes[i].Password, cfg.Nodes[i].TakeOver = prev.Address, prev.Password, prev.TakeOver
+		if cfg.Nodes[i].ID == node.ID {
+			cfg.Nodes[i].Address, cfg.Nodes[i].Password, cfg.Nodes[i].TakeOver = node.Address, node.Password, node.TakeOver
+			return SaveFleetConfig(cfg)
 		}
 	}
-	if err := SaveFleetConfig(cfg); err != nil {
-		log.Printf("fleet: restore %s credentials: %v", prev.ID, err)
-	}
+	return ErrFleetNodeNotFound
 }
 
 // FleetLeaveResult is the answer to POST /api/fleet/leave.

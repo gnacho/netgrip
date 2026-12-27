@@ -25,7 +25,7 @@ import (
 
 // Selectable fleet manager and handover (#1494).
 //
-// The node that manages the fleet holds the root password of every member.
+// The node that manages the fleet holds an owner credential of every member.
 // Before this, that was always the gateway (role router), so a fleet behind
 // an ISP box had nobody to manage it, and the manager could never change.
 //

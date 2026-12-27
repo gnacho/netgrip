@@ -30,7 +30,7 @@ func closedLocalAddress(t *testing.T) string {
 
 func TestFleetLoginSuggestsMovedAddress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/login" {
+		if r.URL.Path == "/api/me" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
