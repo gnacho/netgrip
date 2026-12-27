@@ -1,7 +1,10 @@
 package modules
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/gnacho/netgrip/internal/executor"
 )
 
 // The API carries the lease in minutes both ways. The values are the web
@@ -29,5 +32,109 @@ func TestDHCPLeaseRoundTripMinutes(t *testing.T) {
 	SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte("12h\n"), nil })
 	if got := dhcpLeaseMinutes(); got != 720 {
 		t.Errorf("stock 12h reads as %d minutes, want 720", got)
+	}
+}
+
+// applyDHCPOptionOps replays the ops on a list the way uci does: add_list
+// appends without looking, del_list drops every copy of the value.
+func applyDHCPOptionOps(t *testing.T, list []string, ops []executor.Op) []string {
+	t.Helper()
+	list = slices.Clone(list)
+	for _, op := range ops {
+		if err := executor.Validate(op); err != nil {
+			t.Fatalf("op %v fails validation: %v", op, err)
+		}
+		if op.Args[0] != "dhcp.lan.dhcp_option" {
+			t.Fatalf("op %v touches another option", op)
+		}
+		switch op.Kind {
+		case "uci_add_list":
+			list = append(list, op.Args[1])
+		case "uci_del_list":
+			list = slices.DeleteFunc(list, func(v string) bool { return v == op.Args[1] })
+		case "uci_delete":
+			list = nil
+		default:
+			t.Fatalf("unexpected op %v", op)
+		}
+	}
+	return list
+}
+
+func TestDHCPServerOptions(t *testing.T) {
+	const (
+		gw   = "192.168.1.1"
+		ntp  = "42,192.168.1.10"
+		dom  = "119,casa.lan"
+		tag  = "tag:iot,6,192.168.1.53"
+		name = "option:dns-server,192.168.1.54"
+		many = "6,192.168.1.2,192.168.1.3"
+	)
+	for _, tc := range []struct {
+		name          string
+		list          []string
+		gw, dns1, dns string
+		want          []string
+	}{
+		{"empty list, nothing asked", nil, "", "", "", nil},
+		{"empty list, all three set", nil, gw, "1.1.1.1", "9.9.9.9",
+			[]string{"3," + gw, "6,1.1.1.1", "6,9.9.9.9"}},
+		{"only foreign options, nothing asked", []string{ntp, dom}, "", "", "", []string{ntp, dom}},
+		{"only foreign options, dns set", []string{ntp, dom}, "", "1.1.1.1", "",
+			[]string{ntp, dom, "6,1.1.1.1"}},
+		{"unchanged values leave the list alone", []string{"3," + gw, ntp, "6,1.1.1.1", dom, "6,9.9.9.9"}, gw, "1.1.1.1", "9.9.9.9",
+			[]string{"3," + gw, ntp, "6,1.1.1.1", dom, "6,9.9.9.9"}},
+		{"a third server set by hand survives an unrelated save", []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
+			[]string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}},
+		{"repeated entries collapse when dns changes", []string{"3," + gw, "6,1.1.1.1", "6,9.9.9.9", ntp, "3," + gw, "6,1.1.1.1", "6,9.9.9.9"}, gw, "8.8.8.8", "9.9.9.9",
+			[]string{"3," + gw, ntp, "3," + gw, "6,8.8.8.8", "6,9.9.9.9"}},
+		{"repeated server collapses to one when the second is cleared", []string{"6,1.1.1.1", ntp, "6,1.1.1.1", "6,1.1.1.1"}, "", "1.1.1.1", "",
+			[]string{ntp, "6,1.1.1.1"}},
+		{"repeated gateway collapses when it changes", []string{"3," + gw, ntp, "3," + gw, "6,1.1.1.1"}, "192.168.1.254", "1.1.1.1", "",
+			[]string{ntp, "6,1.1.1.1", "3,192.168.1.254"}},
+		{"second dns removed", []string{ntp, "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "",
+			[]string{ntp, "6,1.1.1.1"}},
+		{"servers swapped", []string{"6,1.1.1.1", "6,9.9.9.9"}, "", "9.9.9.9", "1.1.1.1",
+			[]string{"6,9.9.9.9", "6,1.1.1.1"}},
+		{"same server twice is written once", nil, "", "1.1.1.1", "1.1.1.1", []string{"6,1.1.1.1"}},
+		{"all three cleared keep the foreign ones", []string{"3," + gw, ntp, "6,1.1.1.1", dom}, "", "", "",
+			[]string{ntp, dom}},
+		{"multi-server, named and tagged entries are not ours", []string{many, name, tag, "6,1.1.1.1"}, "", "8.8.8.8", "",
+			[]string{many, name, tag, "6,8.8.8.8"}},
+		{"multi-server, named and tagged entries survive a clear", []string{many, name, tag}, "", "", "",
+			[]string{many, name, tag}},
+		{"a scalar option with two entries reads as unchanged", []string{"3," + gw + " 6,1.1.1.1"}, gw, "1.1.1.1", "",
+			[]string{"3," + gw + " 6,1.1.1.1"}},
+		{"an odd value already there does not block an unrelated save", []string{"6,dns.lan"}, "", "dns.lan", "",
+			[]string{"6,dns.lan"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DHCPConfig{Gateway: tc.gw, DNS1: tc.dns1, DNS2: tc.dns}
+			got := tc.list
+			for _, save := range []string{"first", "second"} {
+				ops, err := dhcpServerOptions(got, cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = applyDHCPOptionOps(t, got, ops)
+				if !slices.Equal(got, tc.want) {
+					t.Fatalf("%s save:\n got %q\nwant %q", save, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestDHCPServerOptionsRejectsBadValues(t *testing.T) {
+	for _, cfg := range []DHCPConfig{
+		{Gateway: "router.lan"},
+		{DNS1: "1.1.1.1,8.8.8.8"},
+		{DNS1: "1.1.1.1", DNS2: "2606:4700::1111"},
+		{DNS1: "1.1.1.300"},
+		{DNS1: " 1.1.1.1"},
+	} {
+		if ops, err := dhcpServerOptions(nil, cfg); err == nil {
+			t.Errorf("%+v must be rejected, got ops %v", cfg, ops)
+		}
 	}
 }
