@@ -295,7 +295,9 @@ remove_standalone_agent() {
         "$NETGRIP_AGENT_ROOT/etc/config/netpulse-agent"
   _cron="$NETGRIP_AGENT_ROOT/etc/crontabs/root"
   if [ -f "$_cron" ] && grep -q netpulse-watchdog "$_cron"; then
-    grep -v netpulse-watchdog "$_cron" > "$_cron.ng" && mv "$_cron.ng" "$_cron"
+    # sed, not grep -v: grep exits 1 when no line survives, so a crontab that
+    # only held the watchdog was never replaced. sed fails only on an error.
+    sed '/netpulse-watchdog/d' "$_cron" > "$_cron.ng" && mv "$_cron.ng" "$_cron"
   fi
   if [ -z "$NETGRIP_AGENT_ROOT" ] && [ -x /etc/init.d/cron ]; then
     /etc/init.d/cron restart >/dev/null 2>&1 || true
