@@ -176,6 +176,45 @@ func TestConfirmingIsNotBlockedByAnApplyInFlight(t *testing.T) {
 	}
 }
 
+// TestArmingRoutesTakeTheApplyGate walks every route that arms a confirm window
+// and holds the gate as an apply in flight would. Each one has to answer 409
+// rather than snapshot and write over the apply that holds it. A new arming
+// route added without the gate fails here instead of in the field (#1597).
+func TestArmingRoutesTakeTheApplyGate(t *testing.T) {
+	old := applyGateWait
+	applyGateWait = 50 * time.Millisecond
+	t.Cleanup(func() { applyGateWait = old })
+
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{"mode", http.MethodPost, "/api/mode", `{"target":"router","confirm":true}`},
+		{"mode apply", http.MethodPost, "/api/mode/apply", `{"target":"router","confirm":true}`},
+		{"sqm", http.MethodPost, "/api/sqm", `{"enabled":true,"confirm":true}`},
+		{"usteer config", http.MethodPost, "/api/usteer/config", `{"confirm":true}`},
+		{"ports mac", http.MethodPost, "/api/ports/mac", `{"port":"lan1","mac":"00:11:22:33:44:55","confirm":true}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := New("http://127.0.0.1/ubus", "test", false, "", 8090)
+			s.applyGate <- struct{}{}
+			t.Cleanup(func() { <-s.applyGate })
+
+			rec := authedRequest(t, s, c.method, c.path, c.body)
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("%s %s = %d, want 409 while an apply holds the gate: %s",
+					c.method, c.path, rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), "another change is being applied") {
+				t.Fatalf("the refusal does not say why: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
 // A request the caller gave up on must not hold the gate, or one abandoned
 // apply locks every later one out for as long as the wait lasts.
 func TestAnAbandonedRequestReleasesTheGate(t *testing.T) {

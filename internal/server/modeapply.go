@@ -93,7 +93,15 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "target must be router or ap")
 		return
 	}
+	// The job snapshots, writes and arms a confirm window, so it takes the same
+	// gate as the synchronous routes. The gate is handed to the job and only
+	// released once the window is armed, because the handler answers 202 long
+	// before that. Every refusal below must give it back.
+	if !s.takeApplyGate(w, r) {
+		return
+	}
 	if !modeApply.begin(req.Target) {
+		s.releaseApplyGate()
 		writeError(w, http.StatusConflict, "a mode change is already running")
 		return
 	}
@@ -104,9 +112,11 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 		// begin() already marked a change as running; it has to be let go of
 		// or the next attempt is refused with 409 forever.
 		modeApply.finish(false, errors.New("could not snapshot the configs this change would be undone with"))
+		s.releaseApplyGate()
 		return
 	}
 	go func() {
+		defer s.releaseApplyGate()
 		_, rolledBack, err := setModeFn(req.Target)
 		modeApply.finish(rolledBack, err)
 		if err == nil {

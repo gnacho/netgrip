@@ -76,22 +76,40 @@ var applyGateWait = 20 * time.Second
 // could expire while their click sits in a queue.
 func (s *Server) oneApplyAtATime(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.applyGate == nil { // a Server built without New, as some tests do
-			next(w, r)
+		if !s.takeApplyGate(w, r) {
 			return
 		}
-		select {
-		case s.applyGate <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		case <-time.After(applyGateWait):
-			writeError(w, http.StatusConflict,
-				"another change is being applied, try again in a moment")
-			return
-		}
-		defer func() { <-s.applyGate }()
+		defer s.releaseApplyGate()
 		next(w, r)
 	}
+}
+
+// takeApplyGate waits for the gate. It reports false when the caller has to
+// stop: a 409 has been written, or the caller went away. A handler that holds
+// the gate past its own return (the asynchronous mode job) must call
+// releaseApplyGate itself.
+func (s *Server) takeApplyGate(w http.ResponseWriter, r *http.Request) bool {
+	if s.applyGate == nil { // a Server built without New, as some tests do
+		return true
+	}
+	select {
+	case s.applyGate <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+		return false
+	case <-time.After(applyGateWait):
+		writeError(w, http.StatusConflict,
+			"another change is being applied, try again in a moment")
+		return false
+	}
+}
+
+// releaseApplyGate lets the next risky apply in. It pairs with takeApplyGate.
+func (s *Server) releaseApplyGate() {
+	if s.applyGate == nil {
+		return
+	}
+	<-s.applyGate
 }
 
 func newConfirmID() string {
@@ -123,12 +141,16 @@ func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []stri
 // getting there is what confirms it.
 func (s *Server) armConfirmReachable(snapshots map[string]string, reloads []string, timeout time.Duration, reachAt string) (string, time.Time) {
 	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
+	// The marker is written before reachAt is published. A request that reaches
+	// reachAt confirms the window and removes the marker; if it could do that
+	// before the marker existed, the marker written afterwards would revert a
+	// change that was already confirmed.
+	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	s.confirmMu.Lock()
 	if s.confirm != nil && s.confirm.id == id {
 		s.confirm.reachAt = reachAt
 	}
 	s.confirmMu.Unlock()
-	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	if reachAt == "" {
 		return id, expires
 	}
