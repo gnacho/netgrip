@@ -7,7 +7,10 @@
  * only the owut process state and the reboot tell the story.
  */
 export interface UpgradeWatchState {
-  /** The router dropped off the network at least twice (cannot be a blip). */
+  /**
+   * Two polls in a row could not reach the router: taken for the reboot
+   * until the next answer says whether it really was one.
+   */
   sawDown: boolean;
   /** Consecutive polls that could not reach the router. */
   failures: number;
@@ -46,10 +49,17 @@ export function observeUpgrade(
   }
 
   const base = { ...prev, failures: 0 };
-  if (base.sawDown) {
-    return { state: base, decision: "done" };
-  }
   const { status } = event;
+  if (base.sawDown) {
+    // The upgrade record lives in /tmp, so the reboot wipes it and the first
+    // answer after one is clean. An answer that still says owut is running,
+    // or carries its error, comes from a router that never went down: the
+    // missed polls were a busy router, and the status decides as usual.
+    if (!status.upgrade_started && !status.upgrade_error) {
+      return { state: base, decision: "done" };
+    }
+    base.sawDown = false;
+  }
   if (status.upgrade_started) {
     return { state: { ...base, exitedAt: 0 }, decision: "wait" };
   }
