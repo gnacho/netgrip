@@ -886,8 +886,8 @@ export default {
       body: "This map is built by asking each device about its own ports and radios. A device that did not answer keeps its place on the map, so a missing slice is a fact and not something silently left out.",
     },
     apsStatus: {
-      title: "Estado de la red de itinerancia",
-      body: "Comprueba lo que hace falta para que los equipos se pasen clientes entre ellos: que se vean por la misma red, que tengan la itinerancia en marcha y que compartan los ajustes. El gateway es la referencia; si un equipo se desvía, puedes igualarlo.",
+      title: "Roaming network status",
+      body: "Checks what has to line up for the access points to hand clients to each other: that they see each other on the same network, that roaming is running and that they share the settings. The gateway is the reference; if one of them drifts, you can bring it back into line.",
     },
     remoteTunnel: {
       title: "The app away from home",
@@ -1167,8 +1167,8 @@ export default {
       body: "Address learning (stop a port from learning MACs) and pinned MACs (static FDB: a MAC always routes to its port). Per-port MAC limiting is not supported by the kernel bridge.",
     },
     cron: {
-      title: "Tareas programadas",
-      body: "Cron ejecuta un comando a ciertas horas. El horario son cinco campos: minuto, hora, día del mes, mes y día de la semana. Las tareas que creas aquí llevan un marcador y por eso se pueden quitar; las que instalan los paquetes no se tocan.",
+      title: "Scheduled tasks",
+      body: "Cron runs a command at set times. The schedule is five fields: minute, hour, day of the month, month and day of the week. The tasks you create here carry a marker, which is why they can be removed; the ones packages install are left alone.",
     },
     vlanTemplates: {
       title: "Segment templates",
