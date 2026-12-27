@@ -1518,7 +1518,7 @@ export default {
     unblockTitle: "Blokir aktif",
     unblockAll: "Buka semua blokir",
     blockApply: "Blokir",
-    resetMeta: "Hapus penyesuaian",
+    resetMeta: "Hapus jenis",
     blockedEmpty: "Tidak ada blokir",
     band6g: "6 GHz",
     failed: "Perubahan gagal",

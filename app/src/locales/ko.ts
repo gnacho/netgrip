@@ -1518,7 +1518,7 @@ export default {
     unblockTitle: "적용 중인 차단",
     unblockAll: "전부 차단 해제",
     blockApply: "차단",
-    resetMeta: "사용자 설정 삭제",
+    resetMeta: "종류 제거",
     blockedEmpty: "차단 없음",
     band6g: "6 GHz",
     failed: "변경에 실패했습니다",

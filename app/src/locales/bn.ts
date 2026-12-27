@@ -1532,7 +1532,7 @@ export default {
     unblockTitle: "সক্রিয় ব্লক",
     unblockAll: "সব আনব্লক করুন",
     blockApply: "ব্লক",
-    resetMeta: "কাস্টমাইজেশন সরান",
+    resetMeta: "ধরন সরান",
     blockedEmpty: "কোনো ব্লক নেই",
     band6g: "6 GHz",
     failed: "পরিবর্তন ব্যর্থ",

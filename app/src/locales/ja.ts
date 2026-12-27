@@ -1518,7 +1518,7 @@ export default {
     unblockTitle: "有効なブロック",
     unblockAll: "すべて解除",
     blockApply: "ブロック",
-    resetMeta: "カスタマイズを削除",
+    resetMeta: "種類を解除",
     blockedEmpty: "ブロックなし",
     band6g: "6 GHz",
     failed: "変更に失敗しました",

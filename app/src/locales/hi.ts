@@ -1532,7 +1532,7 @@ export default {
     unblockTitle: "चालू ब्लॉक",
     unblockAll: "सब अनब्लॉक करें",
     blockApply: "ब्लॉक करें",
-    resetMeta: "कस्टमाइज़ेशन हटाएँ",
+    resetMeta: "प्रकार हटाएँ",
     blockedEmpty: "कोई ब्लॉक नहीं",
     band6g: "6 GHz",
     failed: "बदलाव विफल",

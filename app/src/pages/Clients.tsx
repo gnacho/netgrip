@@ -1293,14 +1293,13 @@ function EditClientModal({ client, busy, onSave, onClose }: {
   }, [client]);
 
   if (!client) return null;
-  const hasCustom = (client.name && client.name !== client.mac) || !!client.device_type;
   const ipValid = !reserved || /^\d{1,3}(\.\d{1,3}){3}$/.test(ip.trim());
 
   return (
     <Modal open onClose={onClose} title={t("clients.editTitle")}
       footer={
         <>
-          {hasCustom && (
+          {client.device_type && (
             <Button variant="ghost" onClick={() => onSave(client.mac, "", "", reserved, ip)} loading={busy}>
               {t("clients.resetMeta")}
             </Button>

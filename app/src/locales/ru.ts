@@ -1546,7 +1546,7 @@ export default {
     unblockTitle: "Активные блокировки",
     unblockAll: "Снять все блокировки",
     blockApply: "Заблокировать",
-    resetMeta: "Убрать персонализацию",
+    resetMeta: "Убрать тип",
     blockedEmpty: "Блокировок нет",
     band6g: "6 ГГц",
     failed: "Не удалось применить изменение",

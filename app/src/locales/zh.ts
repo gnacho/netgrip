@@ -1518,7 +1518,7 @@ export default {
     unblockTitle: "生效中的封锁",
     unblockAll: "全部解除封锁",
     blockApply: "封锁",
-    resetMeta: "移除自定义设置",
+    resetMeta: "移除类型",
     blockedEmpty: "没有封锁",
     band6g: "6 GHz",
     failed: "更改失败",
