@@ -358,14 +358,52 @@ func CheckSelfUpdate(currentVersion string) *SelfUpdateCheck {
 	return result
 }
 
+// errUpdateRunning refuses a start while another update has the turn.
+var errUpdateRunning = errors.New("update already in progress")
+
+// updateBusy reports whether an update in that phase still has the turn. It
+// keeps it until the restart: the new binary is in place by then, and a second
+// update would replace the rescue copy with it.
+func updateBusy(phase string) bool {
+	return phase == "downloading" || phase == "installing" || phase == "restarting"
+}
+
+// joinRunningUpdate hands onOutcome the result of the update that has the
+// turn. An outcome is only reported after its phase is set, so with updateMu
+// held (the caller has it) a hook armed here is not too late. One already
+// armed stays: it belongs to whoever asked first.
+func joinRunningUpdate(phase string, onOutcome func(ok bool, errMsg string)) {
+	if onOutcome == nil {
+		return
+	}
+	if phase == "restarting" {
+		// Installed, and already reported to whoever was waiting.
+		go onOutcome(true, "")
+		return
+	}
+	outcomeHookMu.Lock()
+	defer outcomeHookMu.Unlock()
+	if selfUpdateOutcomeHook == nil {
+		selfUpdateOutcomeHook = onOutcome
+	}
+}
+
 func StartSelfUpdate(currentVersion string) error {
+	return startSelfUpdate(currentVersion, nil)
+}
+
+// startSelfUpdate starts an update, and onOutcome gets how it ends. When one
+// is already running it answers errUpdateRunning and onOutcome gets the end of
+// that one. On any other error onOutcome is never called.
+func startSelfUpdate(currentVersion string, onOutcome func(ok bool, errMsg string)) error {
 	if packager != "" {
 		return fmt.Errorf("this build is packaged by %s: update it with the package manager", packager)
 	}
 	updateMu.Lock()
-	if updateStatus.Phase == "downloading" || updateStatus.Phase == "installing" {
+	if updateBusy(updateStatus.Phase) {
+		joinRunningUpdate(updateStatus.Phase, onOutcome)
 		updateMu.Unlock()
-		return fmt.Errorf("update already in progress")
+		return errUpdateRunning
 	}
 	ck := updateCheck
 	updateMu.Unlock()
@@ -386,11 +424,13 @@ func StartSelfUpdate(currentVersion string) error {
 	// Take the turn in the same critical section that checks it: the look
 	// above is only an early exit, and other starts may have passed it too.
 	updateMu.Lock()
-	if updateStatus.Phase == "downloading" || updateStatus.Phase == "installing" {
+	if updateBusy(updateStatus.Phase) {
+		joinRunningUpdate(updateStatus.Phase, onOutcome)
 		updateMu.Unlock()
-		return fmt.Errorf("update already in progress")
+		return errUpdateRunning
 	}
 	updateStatus = SelfUpdateStatus{Phase: "downloading"}
+	setSelfUpdateOutcomeHook(onOutcome)
 	updateMu.Unlock()
 
 	go runSelfUpdateF(selfUpdateTarget{
@@ -592,7 +632,24 @@ func runSelfUpdate(target selfUpdateTarget, currentVersion string) {
 	reportSelfUpdateOutcome(true, "")
 	// Deliberately no deadline: this starts the restart of the panel that
 	// is running this code, so a CommandContext would kill it (#1046).
-	exec.Command("/etc/init.d/netgrip", "restart").Start()
+	restartIntoUpdate(exec.Command("/etc/init.d/netgrip", "restart"))
+}
+
+// updateRestartGrace is how long the restart gets to replace this process.
+var updateRestartGrace = time.Minute
+
+// restartIntoUpdate runs the restart that ends this process. Still being here
+// after the grace means it did not work, and the turn is given back: kept, no
+// update could start until someone restarted the panel by hand.
+func restartIntoUpdate(cmd *exec.Cmd) {
+	err := cmd.Run()
+	time.Sleep(updateRestartGrace)
+	msg := "the update is installed, but the panel did not restart"
+	if err != nil {
+		msg += ": " + err.Error()
+	}
+	log.Printf("netgrip: self-update: %s", msg)
+	setUpdateStatus("error", 0, msg)
 }
 
 // elfMachineByGOARCH maps a Go arch to the ELF e_machine value it expects.

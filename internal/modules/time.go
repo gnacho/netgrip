@@ -105,6 +105,10 @@ func ntpClientEnabled(v string) bool {
 	return true
 }
 
+// ntpStartsAtBoot is the other switch of the client, the one LuCI uses: it
+// disables the service and leaves the option alone. A var for the tests.
+var ntpStartsAtBoot = func() bool { return executor.ServiceEnabled("sysntpd") }
+
 // ProbeTime reads the clock state.
 func ProbeTime() *TimeProbe {
 	p := &TimeProbe{
@@ -112,7 +116,7 @@ func ProbeTime() *TimeProbe {
 		Zone:       uciGet(systemSection() + ".zonename"),
 		PosixTZ:    uciGet(systemSection() + ".timezone"),
 		NTPServer:  customNTPServers(uciGet(ntpSection + ".server")),
-		NTPEnabled: ntpClientEnabled(uciGet(ntpSection + ".enabled")),
+		NTPEnabled: ntpClientEnabled(uciGet(ntpSection+".enabled")) && ntpStartsAtBoot(),
 		NTPSynced:  executor.ServiceRunning("sysntpd"),
 		Zones:      timeZones(),
 	}
@@ -345,8 +349,13 @@ func SetNTPServer(server string) (*TimeProbe, error) {
 		// its own); it is just dropped.
 		executor.Op{Kind: "uci_delete", Args: []string{systemSection() + ".ntpserver"}},
 		executor.Op{Kind: "uci_commit", Args: []string{"system"}},
-		executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}},
 	)
+	if server != "" {
+		// Without this, a client turned off from LuCI starts now and is off
+		// again after a reboot.
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"sysntpd", "enable"}})
+	}
+	ops = append(ops, executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}})
 	if err := execOps(ops, nil); err != nil {
 		return ProbeTime(), err
 	}

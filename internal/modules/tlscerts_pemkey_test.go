@@ -270,3 +270,30 @@ func TestImportAcceptsAnECKeyExportedUnderThePKCS8Label(t *testing.T) {
 		t.Fatal("the imported key is not the one that was exported")
 	}
 }
+
+// Earlier versions saved EC keys as PKCS#8 when they were SEC1. The export
+// goes by the content of the file, not by its header.
+func TestPemEncodeKeyCorrectsAWrongLabel(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der := mustDER(t, func() ([]byte, error) { return x509.MarshalECPrivateKey(key) })
+	block := func(label string, b []byte) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: label, Bytes: b}))
+	}
+	right := block("EC PRIVATE KEY", der)
+	params := block("EC PARAMETERS", []byte{0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07})
+	locked := block("ENCRYPTED PRIVATE KEY", []byte("only with the passphrase"))
+	for name, tc := range map[string]struct{ in, want string }{
+		"wrong label":              {block("PRIVATE KEY", der), right},
+		"right label":              {"# mine\n" + right, "# mine\n" + right},
+		"curve first":              {params + right, params + right},
+		"curve first, wrong label": {params + block("PRIVATE KEY", der), right},
+		"with a passphrase":        {locked, locked},
+	} {
+		if got := pemEncodeKey([]byte(tc.in)); got != tc.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", name, got, tc.want)
+		}
+	}
+}

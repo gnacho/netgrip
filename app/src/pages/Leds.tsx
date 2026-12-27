@@ -197,6 +197,7 @@ function LedCard({ led, probe, busy, onSave, onDelete, t }: {
 
   const save = () => {
     const patch: Record<string, unknown> = { section: led.section, trigger, default: defOn ? "1" : "0" };
+    if (name !== (led.name || "")) patch.name = name;
     if (needsDev) { patch.dev = dev; patch.mode = mode.join(" "); }
     if (needsTimer) { patch.delay_on = Number(delayOn) || 0; patch.delay_off = Number(delayOff) || 0; }
     void onSave([patch]);
