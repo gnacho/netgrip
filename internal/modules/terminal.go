@@ -3,10 +3,14 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -26,8 +30,16 @@ import (
 // already have a shell.
 //
 // The process is a child of the panel, not a procd service: closing the panel
-// closes the shell, which is the property that makes this defensible. A crash
-// of the panel leaves no orphan shell listening.
+// closes the shell, which is the property that makes this defensible.
+//
+// A panel that ends without closing it does leave an orphan, though - killing
+// a parent does not kill its children on Linux, so ttyd is reparented to init
+// and goes on holding its socket and whatever shells were open. That is what
+// SIGKILL, an OOM kill and a panic all look like. It cannot be reached from
+// the network while there is no panel proxying to it, because nothing listens
+// on TCP and the socket sits in a 0700 root directory, but it is still a root
+// shell nobody is accounting for, so the next start reaps it
+// (ReapOrphanTerminalAtBoot, #1762).
 var (
 	terminalBin = "ttyd"
 	// terminalPkgService is the init script the ttyd package ships. It is
@@ -42,6 +54,16 @@ var (
 	terminalSocketDir = "/var/run/netgrip-terminal"
 	// terminalStatePath is a var so tests can point it at a temp dir.
 	terminalStatePath = "/etc/netgrip/terminal.json"
+	// terminalKill is a var so the reap test can lay out a fake /proc (procDir
+	// is already one) and know that the kill was asked for, without needing a
+	// real ttyd to kill.
+	terminalKill = func(pid int) error {
+		proc, err := os.FindProcess(pid)
+		if err != nil {
+			return err
+		}
+		return proc.Signal(syscall.SIGKILL)
+	}
 )
 
 func terminalSocket() string { return filepath.Join(terminalSocketDir, "ttyd.sock") }
@@ -79,6 +101,12 @@ type TerminalProbe struct {
 var (
 	terminalMu  sync.Mutex
 	terminalCmd *exec.Cmd
+	// terminalExited is written by the goroutine that waits for the child and
+	// read by ProbeTerminal, both under terminalMu. ProbeTerminal used to get
+	// the same answer from cmd.ProcessState, which the mutex does not cover:
+	// it guards the pointer, not the struct behind it, and Wait writes that
+	// field from another goroutine (#1762).
+	terminalExited bool
 )
 
 // terminalAvailable reports whether ttyd is on PATH.
@@ -110,11 +138,8 @@ func ProbeTerminal() TerminalProbe {
 		Packaged:  probeTerminalPackaged(initdDir, executor.ServiceEnabled, executor.ServiceRunning),
 	}
 	terminalMu.Lock()
-	cmd := terminalCmd
+	probe.Running = terminalCmd != nil && !terminalExited
 	terminalMu.Unlock()
-	if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
-		probe.Running = true
-	}
 	return probe
 }
 
@@ -143,24 +168,40 @@ func startTerminal() error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start ttyd: %w", err)
 	}
-	// Reaped from the start, so ProcessState is set the moment it dies and
-	// both the wait below and ProbeTerminal see a dead shell as dead.
+	// Published before the wait starts, because the child can die between the
+	// two and the flag is only set for the child that is current: the other
+	// order loses that death and leaves a dead shell reported as running.
+	terminalMu.Lock()
+	terminalCmd, terminalExited = cmd, false
+	terminalMu.Unlock()
+	// Reaped from the start, so a shell that dies is seen as dead by both the
+	// wait below and ProbeTerminal.
 	gone := make(chan error, 1)
-	go func() { gone <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		terminalMu.Lock()
+		if terminalCmd == cmd {
+			terminalExited = true
+		}
+		terminalMu.Unlock()
+		gone <- err
+	}()
 	// Wait for the socket rather than for a fixed delay: the answer to "is
 	// there a shell listening" is the socket being there, and an old ttyd
 	// without unix socket support exits instead of creating it.
 	if err := waitForSocket(gone, sock, 3*time.Second); err != nil {
 		_ = cmd.Process.Kill()
+		terminalMu.Lock()
+		if terminalCmd == cmd {
+			terminalCmd, terminalExited = nil, false
+		}
+		terminalMu.Unlock()
 		return err
 	}
 	state := terminalState{Socket: sock, PID: cmd.Process.Pid, Since: time.Now().Unix()}
 	if data, err := json.MarshalIndent(state, "", "  "); err == nil {
 		_ = writeFileAtomic(terminalStatePath, data)
 	}
-	terminalMu.Lock()
-	terminalCmd = cmd
-	terminalMu.Unlock()
 	return nil
 }
 
@@ -185,7 +226,7 @@ func waitForSocket(gone <-chan error, sock string, timeout time.Duration) error 
 func stopTerminal() {
 	terminalMu.Lock()
 	cmd := terminalCmd
-	terminalCmd = nil
+	terminalCmd, terminalExited = nil, false
 	terminalMu.Unlock()
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
@@ -237,6 +278,84 @@ func TerminalProxyTarget() string {
 		return ""
 	}
 	return st.Socket
+}
+
+// isNetgripTerminal reports whether an argv is one of our shells. The socket
+// is the whole test: the ttyd package's own service listens on TCP and is
+// started by procd, so it is an orphan by the PPID check and has to be told
+// apart here, and nothing but this file ever passes -i with that path.
+func isNetgripTerminal(args []string, sock string) bool {
+	if len(args) < 3 || filepath.Base(args[0]) != filepath.Base(terminalBin) {
+		return false
+	}
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-i" && args[i+1] == sock {
+			return true
+		}
+	}
+	return false
+}
+
+// ReapOrphanTerminalAtBoot ends a shell left behind by a panel that stopped
+// without closing it. Killing a process does not kill its children on Linux,
+// so a SIGKILL, an OOM kill or a panic leaves ttyd reparented to init with
+// whatever shells were open still attached (#1762).
+//
+// The other half of the issue was to start ttyd with a parent death signal
+// instead. That one is not taken: on Linux PDEATHSIG is delivered when the
+// *thread* that forked exits, not the process, and the Go runtime is free to
+// retire that thread at any moment (golang/go#27505), so the shell would die
+// under the user at random. Cleaning up at start has no such edge.
+//
+// Two checks, both required. The argv has to carry our socket, which is what
+// separates our shell from the ttyd package's service. And the parent has to
+// be init: a ttyd whose parent is alive belongs to a panel that is serving
+// it, and ending someone else's shell is exactly what StopTerminalOnExit is
+// careful not to do.
+func ReapOrphanTerminalAtBoot() {
+	sock := terminalSocket()
+	entries, err := os.ReadDir(procDir)
+	if err != nil {
+		return
+	}
+	reaped := false
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		// Anything unreadable from here on is a process that ended while it
+		// was being looked at, which needs no reaping.
+		cmdline, err := os.ReadFile(filepath.Join(procDir, e.Name(), "cmdline"))
+		if err != nil {
+			continue
+		}
+		args := strings.Split(strings.TrimRight(string(cmdline), "\x00"), "\x00")
+		if !isNetgripTerminal(args, sock) {
+			continue
+		}
+		stat, err := os.ReadFile(filepath.Join(procDir, e.Name(), "stat"))
+		if err != nil {
+			continue
+		}
+		if p, ok := parseProcessStat(string(stat)); !ok || p.PPID != 1 {
+			continue
+		}
+		if err := terminalKill(pid); err != nil {
+			log.Printf("netgrip: orphan web terminal %d: %v", pid, err)
+			continue
+		}
+		log.Printf("netgrip: ended an orphan web terminal (pid %d)", pid)
+		reaped = true
+	}
+	if reaped {
+		// The socket outlives a killed ttyd and the state file describes a
+		// shell that is gone. Only after a kill: a live panel elsewhere is
+		// listening on that socket, and unlinking it would cut its terminal
+		// off as surely as killing the process.
+		_ = os.Remove(sock)
+		_ = os.Remove(terminalStatePath)
+	}
 }
 
 // StopTerminalOnExit is what the panel calls on shutdown so no shell outlives
