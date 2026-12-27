@@ -20,10 +20,18 @@ var validNameRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 const (
 	ovpnSection = "netgrip_server"
-	ovpnPkiDir  = "/etc/easy-rsa/pki"
 	ovpnPort    = "1194"
 	ovpnSubnet  = "10.8.0.0 255.255.255.0"
 	ovpnFwRule  = "allow_netgrip_ovpn"
+	// ovpnCRLDays is easy-rsa's default CA validity. The CRL default is 180
+	// days, and OpenVPN rejects every client once the CRL expires.
+	ovpnCRLDays = "3650"
+)
+
+// Vars so tests can point them at a temporary PKI.
+var (
+	ovpnEasyrsaDir = "/etc/easy-rsa"
+	ovpnPkiDir     = "/etc/easy-rsa/pki"
 )
 
 // OVPNClient is one issued client certificate.
@@ -147,8 +155,8 @@ func easyrsa(args ...string) error {
 		return fmt.Errorf("easyrsa %s: %s", strings.Join(args, " "), errEasyrsaMissing)
 	}
 	full := append([]string{"--batch"}, args...)
-	out, err := ovpnCombined(ovpnActionTimeout, "/etc/easy-rsa",
-		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir), bin, full...)
+	out, err := ovpnCombined(ovpnActionTimeout, ovpnEasyrsaDir,
+		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir, "EASYRSA_CRL_DAYS="+ovpnCRLDays), bin, full...)
 	if err != nil {
 		return fmt.Errorf("easyrsa %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
