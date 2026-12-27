@@ -1531,6 +1531,7 @@ export default {
     limitDownload: "डाउनलोड (Mbps)",
     limitUpload: "अपलोड (Mbps)",
     limitPlaceholder: "कोई सीमा नहीं",
+    limitInvalid: "सीमा न लगाने के लिए फ़ील्ड खाली छोड़ें, या 1 से 100000 तक की पूर्ण संख्या लिखें।",
     limitReservationHint: "डिवाइस का IP आरक्षित करें ताकि IP बदलने पर भी सीमा बनी रहे।",
     limitNotApplicable: "हर डिवाइस की सीमाएँ सिर्फ़ राउटर (गेटवे) मोड में लागू होती हैं।",
     parentalTitle: "पैरेंटल शेड्यूल",

@@ -1517,6 +1517,7 @@ export default {
     limitDownload: "下り (Mbps)",
     limitUpload: "上り (Mbps)",
     limitPlaceholder: "制限なし",
+    limitInvalid: "制限しない場合は空にするか、1〜100000 の整数を入力してください。",
     limitReservationHint: "IP が変わっても制限が残るように、デバイスの IP を予約してください。",
     limitNotApplicable: "デバイスごとの制限はルーター (ゲートウェイ) モードでのみ有効です。",
     parentalTitle: "ペアレンタル制限の時間帯",

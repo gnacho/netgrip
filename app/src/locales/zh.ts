@@ -1517,6 +1517,7 @@ export default {
     limitDownload: "下载（Mbps）",
     limitUpload: "上传（Mbps）",
     limitPlaceholder: "不限制",
+    limitInvalid: "留空表示不限制，或填写 1 到 100000 之间的整数。",
     limitReservationHint: "为该设备保留 IP，限速才不会因地址变化而失效。",
     limitNotApplicable: "按设备限速仅在路由器（网关）模式下有效。",
     parentalTitle: "家长控制时段",

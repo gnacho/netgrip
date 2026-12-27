@@ -1531,6 +1531,7 @@ export default {
     limitDownload: "ডাউনলোড (Mbps)",
     limitUpload: "আপলোড (Mbps)",
     limitPlaceholder: "সীমা নেই",
+    limitInvalid: "সীমা না রাখতে ঘরটি ফাঁকা রাখুন, অথবা 1 থেকে 100000-এর মধ্যে একটি পূর্ণসংখ্যা লিখুন।",
     limitReservationHint: "IP বদলালেও সীমা টেকাতে ডিভাইসের IP রিজার্ভ করুন।",
     limitNotApplicable: "ডিভাইসভিত্তিক সীমা শুধু রাউটার (গেটওয়ে) মোডে প্রযোজ্য।",
     parentalTitle: "অভিভাবকীয় সময়সূচি",

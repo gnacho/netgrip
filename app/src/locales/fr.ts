@@ -1531,6 +1531,7 @@ export default {
     limitDownload: "Téléchargement (Mbps)",
     limitUpload: "Envoi (Mbps)",
     limitPlaceholder: "Sans limite",
+    limitInvalid: "Laissez un champ vide pour ne pas fixer de limite, ou saisissez un nombre entier de 1 à 100000.",
     limitReservationHint: "Réservez l'IP de l'appareil pour que la limite survive aux changements d'IP.",
     limitNotApplicable: "Les limites par appareil ne s'appliquent qu'en mode routeur (passerelle).",
     parentalTitle: "Horaire parental",
