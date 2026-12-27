@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -299,7 +300,15 @@ func chainedSnapshots(prev *confirmEntry, snapshots map[string]string, reloads [
 
 // expireConfirm reverts the pending confirm when its timer fires, unless it
 // was already kept/reverted (id no longer matches) in the meantime.
+//
+// It waits for the change in progress, whose snapshots were taken with this
+// one applied: going back under it would let a later revert of that change
+// bring this one back. If that change arms a window, this one is part of it.
 func (s *Server) expireConfirm(id string) {
+	if s.applyGate != nil { // a Server built without New, as some tests do
+		s.applyGate <- struct{}{}
+		defer s.releaseApplyGate()
+	}
 	s.confirmMu.Lock()
 	e := s.confirm
 	if e == nil || e.id != id {
@@ -321,11 +330,13 @@ func (s *Server) expireConfirm(id string) {
 	}
 }
 
-// keepConfirm cancels the pending confirm, keeping the applied changes.
+// keepConfirm cancels the pending confirm, keeping the applied changes. Not
+// past the deadline: the window may still be there because its expiry waits
+// for another change, but the watchdog does not wait and may have reverted it.
 func (s *Server) keepConfirm(id string) bool {
 	s.confirmMu.Lock()
 	defer s.confirmMu.Unlock()
-	if s.confirm == nil || s.confirm.id != id {
+	if s.confirm == nil || s.confirm.id != id || !time.Now().Before(s.confirm.expires) {
 		return false
 	}
 	s.confirm = nil
@@ -606,6 +617,9 @@ func (s *Server) handleConfirmStatus(w http.ResponseWriter, _ *http.Request) {
 		"pending": true,
 		"id":      id,
 		"expires": expires.Unix(),
+		// Counted on the monotonic clock, so it holds when NTP sets the wall
+		// clock with the window open. Rounded up: 0 means it is over.
+		"remaining": max(0, int64(math.Ceil(time.Until(expires).Seconds()))),
 	})
 }
 

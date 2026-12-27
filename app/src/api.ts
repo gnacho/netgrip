@@ -895,7 +895,7 @@ const realApi = {
       body: JSON.stringify({ id }),
     }),
   confirmStatus: () =>
-    request<{ pending: boolean; id?: string; expires?: number }>("/api/config/confirm"),
+    request<{ pending: boolean; id?: string; expires?: number; remaining?: number }>("/api/config/confirm"),
   confirmKeep: (id: string) =>
     request<{ status: string }>("/api/config/confirm", {
       method: "POST",

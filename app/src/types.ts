@@ -619,6 +619,8 @@ export interface PanelAccess {
   pending_from_https?: boolean;
   /** Momento (RFC3339) en el que ese cambio se revierte solo. */
   pending_until?: string;
+  /** Segundos que faltan, sin depender del reloj del router; ausente en versiones anteriores. */
+  pending_remaining?: number;
   /** Identificador del cambio pendiente: solo ese id puede confirmarlo. */
   pending_id?: string;
   /** Puerto al que va el panel con el cambio pendiente. */

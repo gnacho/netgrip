@@ -25,8 +25,11 @@ export function routerNow(): number {
 /**
  * Whole seconds left until `expires`. The router truncates that too, so the
  * window can stay open for the rest of that second: it reads as 1, not as 0.
+ * `deadline` is the same moment on the browser's clock, from the seconds left
+ * the router reported. It wins, because the router may set its clock meanwhile.
  */
-export function secondsLeft(expires: number): number {
+export function secondsLeft(expires: number, deadline?: number): number {
+  if (deadline !== undefined) return Math.max(0, Math.ceil(deadline - Date.now() / 1000));
   const left = expires - routerNow();
   if (offset !== undefined && left <= 0 && left > -1) return 1;
   return Math.max(0, Math.ceil(left));

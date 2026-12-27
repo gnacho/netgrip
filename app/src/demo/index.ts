@@ -1486,7 +1486,9 @@ export const demoApi: typeof api = {
   rollbackSnapshot: async () => { await wait(800, 1500); return { status: "ok" }; },
   confirmStatus: async () => {
     if (demoConfirm && demoConfirm.expires <= Date.now() / 1000) await demoApi.confirmRevert(demoConfirm.id);
-    return get(demoConfirm ? { pending: true, ...demoConfirm } : { pending: false });
+    return get(demoConfirm
+      ? { pending: true, ...demoConfirm, remaining: Math.max(0, Math.ceil(demoConfirm.expires - Date.now() / 1000)) }
+      : { pending: false });
   },
   confirmKeep: async () => {
     await wait(300, 600);
