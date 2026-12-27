@@ -6,13 +6,7 @@ import type { WirelessRadio } from "../types";
 import { ActionBanner, Banner, Button, Field, Input, Modal, Pill } from "./ui";
 import { useActionCycle } from "./wifi/action";
 import { useRollbackConfirm } from "./rollback";
-
-// Canal y ancho admisibles por banda (permissivos; el firmware valida).
-const CH_2G = ["auto", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"];
-const CH_5G = ["auto", "36", "40", "44", "48", "52", "56", "60", "64", "100", "104",
-  "108", "112", "116", "120", "124", "128", "132", "136", "140", "144", "149", "153", "157", "161", "165"];
-const HT_2G = ["HT20", "HT40", "HE20", "HE40"];
-const HT_5G = ["VHT20", "VHT40", "VHT80", "VHT160", "HE20", "HE40", "HE80", "HE160"];
+import { radioChoices } from "../lib/wifiRadioChoices";
 
 /**
  * Ajustes de la radio (#246): canal, modo/ancho (htmode) y potencia (dBm) de un
@@ -26,17 +20,15 @@ export function WifiRadioModal({ radio, onClose, onSaved }: {
   onSaved: (updated: WirelessRadio) => void;
 }) {
   const { t } = useTranslation();
-  const is5g = radio.band === "5g";
-  const channels = is5g ? CH_5G : CH_2G;
-  const htmodes = is5g ? HT_5G : HT_2G;
+  const { channels, htmodes, defaultHtmode, bandLabel: bandLabelKey } = radioChoices(radio.band);
   const [channel, setChannel] = useState(radio.channel || "auto");
-  const [htmode, setHtmode] = useState(radio.htmode || (is5g ? "HE80" : "HE20"));
+  const [htmode, setHtmode] = useState(radio.htmode || defaultHtmode);
   const [txpower, setTxpower] = useState(radio.txpower > 0 ? String(radio.txpower) : "");
   const [country, setCountry] = useState(radio.country ?? "");
   const { phase, detail, busy, run } = useActionCycle();
   const rc = useRollbackConfirm();
 
-  const bandLabel = is5g ? t("wifi.band5") : t("wifi.band24");
+  const bandLabel = t(bandLabelKey);
 
   const save = () => {
     void run(() => api.setWifiRadio({

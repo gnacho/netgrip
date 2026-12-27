@@ -243,15 +243,16 @@ func applyWifiChan(radio string, channel, width int, reason string) (*ubus.Wirel
 	if width != 20 && width != 40 && width != 80 && width != 160 && width != 320 {
 		return nil, false, fmt.Errorf("invalid width: %d", width)
 	}
-	prefix := "HE"
+	prefix, band := "HE", ""
 	if r, err := radioFromStatus(radio); err == nil {
+		band = r.Band
 		if m := regexp.MustCompile(`^(EHT|HE|VHT|HT)`).FindStringSubmatch(r.Htmode); m != nil {
 			prefix = m[1]
 		}
 	}
-	// 320 MHz only exists in EHT: for any other radio it stays the invalid
-	// width it always was.
-	if width == 320 && prefix != "EHT" {
+	// 320 MHz only exists in EHT and in 6 GHz: for any other radio it stays
+	// the invalid width it always was.
+	if width == 320 && (prefix != "EHT" || !widthFitsBand(width, band)) {
 		return nil, false, fmt.Errorf("invalid width: %d", width)
 	}
 	fromChannel, fromWidth := 0, 0
@@ -483,10 +484,14 @@ func buildChanLoads(rec WifiChanRadio) []ChanLoad {
 // chanCandidates lists the channels worth considering for a band/width
 // combination. 2.4 GHz stays on the classic 1/6/11; 5 GHz prefers non-DFS,
 // but keeps the current channel in the pool when it is DFS and working, so
-// the scorer can decide the move is not worth it.
+// the scorer can decide the move is not worth it. 6 GHz has no list here, so
+// the recommendation keeps the channel in use instead of naming a 5 GHz one.
 func chanCandidates(band string, width, current int) []int {
 	if band == "2g" {
 		return []int{1, 6, 11}
+	}
+	if band == "6g" {
+		return nil
 	}
 	step := width / 20 // channels are 20 MHz apart in numbering
 	if step < 1 {
