@@ -19,6 +19,9 @@ plain HTML + CSS + JS.
   screens, the hero video (`netgrip-promo-38s-v2.mp4`), its
   `promo-hero-poster-v2.webp` cover and `promo-hero-poster-v2.jpg` for the
   VideoObject metadata
+- `assets/fonts/` - Plus Jakarta Sans and JetBrains Mono, served from here
+  instead of a font CDN: one variable WOFF2 per family, latin subset, with
+  its OFL licence next to it. A language outside that subset needs more files
 - `og.png`, `robots.txt`, `sitemap.xml`
 
 ## Editing rules
