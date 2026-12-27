@@ -386,7 +386,7 @@ func wgGLManaged() bool {
 //	wireguard_server.main_server.port='59999'
 //	wireguard_server.main_server.public_key='...'
 //	wireguard_server.peer_3087=peers
-//	wireguard_server.peer_3087.name='nacho-movil'
+//	wireguard_server.peer_3087.name='phone'
 //	wireguard_server.peer_3087.public_key='...'
 //	wireguard_server.peer_3087.client_ip='10.1.0.2/24,fd00:...::2/64'
 //	wireguard_server.peer_3087.deprecated='0'
