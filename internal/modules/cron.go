@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Cron tasks for the panel's Services tab (#1209). It reads the root crontab
@@ -25,7 +27,11 @@ import (
 // through a temp file and a rename, and cron is restarted after, which is what
 // poe.go already does for its own schedule.
 
-const cronRootPath = "/etc/crontabs/root"
+// Vars so tests can point them at a temp dir.
+var (
+	cronRootPath = "/etc/crontabs/root"
+	cronInitPath = "/etc/init.d/cron"
+)
 
 var cronMarkerPrefix = "# netgrip-cron-"
 
@@ -116,13 +122,34 @@ func parseCrontab(data string) []CronTask {
 	return tasks
 }
 
+// hasCron reports whether this router has cron at all. The service script says
+// so, not the crontab: a fresh install ships the script and no crontab.
+func hasCron() bool {
+	_, err := os.Stat(cronInitPath)
+	return err == nil
+}
+
+// readCronRoot returns the crontab. A missing file is an empty crontab; any
+// other read error is returned, so a write never replaces a file that could
+// not be read.
+func readCronRoot() (string, error) {
+	data, err := os.ReadFile(cronRootPath)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	return string(data), nil
+}
+
 // ProbeCron reads the crontab and reports the tasks.
 func ProbeCron() CronProbe {
-	data, err := os.ReadFile(cronRootPath)
+	if !hasCron() {
+		return CronProbe{Applicable: false, Tasks: []CronTask{}}
+	}
+	data, err := readCronRoot()
 	if err != nil {
 		return CronProbe{Applicable: false, Tasks: []CronTask{}}
 	}
-	tasks := parseCrontab(string(data))
+	tasks := parseCrontab(data)
 	sort.SliceStable(tasks, func(i, j int) bool {
 		// Panel tasks first, then system ones, each in file order otherwise.
 		return tasks[i].Managed && !tasks[j].Managed
@@ -139,7 +166,15 @@ func AddCronTask(schedule, command, description string) (CronProbe, error) {
 	if command == "" {
 		return ProbeCron(), fmt.Errorf("a command is required")
 	}
-	data, err := os.ReadFile(cronRootPath)
+	// A task is one line of the crontab. The rest of a broken one would be a
+	// line of its own, which the panel could not remove with the task.
+	if strings.ContainsAny(schedule+command, "\r\n") {
+		return ProbeCron(), fmt.Errorf("the schedule and the command must be a single line")
+	}
+	if !hasCron() {
+		return ProbeCron(), fmt.Errorf("this router has no cron")
+	}
+	data, err := readCronRoot()
 	if err != nil {
 		return ProbeCron(), fmt.Errorf("cannot read the crontab: %w", err)
 	}
@@ -148,9 +183,12 @@ func AddCronTask(schedule, command, description string) (CronProbe, error) {
 		return ProbeCron(), fmt.Errorf("could not build an id for the task")
 	}
 	var b strings.Builder
-	b.WriteString(strings.TrimRight(string(data), "\n"))
+	b.WriteString(strings.TrimRight(data, "\n"))
 	if b.Len() > 0 {
-		b.WriteString("\n")
+		// A blank line before the block: parseCrontab drops the pending
+		// comment on it, so a description left behind by a removed task is
+		// not taken for this one's.
+		b.WriteString("\n\n")
 	}
 	if desc := strings.TrimSpace(description); desc != "" {
 		// A description is a plain comment; strip newlines so it stays one.
@@ -161,7 +199,7 @@ func AddCronTask(schedule, command, description string) (CronProbe, error) {
 	if err := writeCronRoot(b.String()); err != nil {
 		return ProbeCron(), err
 	}
-	_, _ = deadlineCombined(deadlineAction, "/etc/init.d/cron", "restart")
+	_, _ = deadlineCombined(deadlineAction, cronInitPath, "restart")
 	return ProbeCron(), nil
 }
 
@@ -171,19 +209,22 @@ func RemoveCronTask(id string) (CronProbe, error) {
 	if id == "" {
 		return ProbeCron(), fmt.Errorf("only tasks created from the panel can be removed here")
 	}
-	data, err := os.ReadFile(cronRootPath)
+	data, err := readCronRoot()
 	if err != nil {
 		return ProbeCron(), fmt.Errorf("cannot read the crontab: %w", err)
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(data, "\n")
 	var out []string
 	removed := false
 	for i := 0; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == cronMarkerPrefix+id {
+		// Only the first match: two identical tasks share an id, and the
+		// operator asked to remove one.
+		if !removed && strings.TrimSpace(lines[i]) == cronMarkerPrefix+id {
 			removed = true
-			// Drop the command line that follows the marker (the next non-empty
-			// line), if it is the schedule we wrote.
-			if i+1 < len(lines) {
+			// Drop the line under the marker only if it is the task the
+			// marker was written for. Anything else there is not the panel's
+			// (the task was deleted by hand): only the marker goes.
+			if i+1 < len(lines) && cronLineHasID(lines[i+1], id) {
 				i++
 			}
 			continue
@@ -196,19 +237,43 @@ func RemoveCronTask(id string) (CronProbe, error) {
 	if err := writeCronRoot(strings.Join(out, "\n")); err != nil {
 		return ProbeCron(), err
 	}
-	_, _ = deadlineCombined(deadlineAction, "/etc/init.d/cron", "restart")
+	_, _ = deadlineCombined(deadlineAction, cronInitPath, "restart")
 	return ProbeCron(), nil
 }
 
-// cronTaskID makes a short, stable id out of the schedule and command so the
-// same task added twice is still distinguishable and removable.
+// cronTaskID makes a short, stable id out of the schedule and command. The
+// same task added twice shares one id: RemoveCronTask takes them one at a
+// time.
 func cronTaskID(schedule, command string) string {
 	sum := sha256.Sum256([]byte(schedule + "|" + command))
 	return hex.EncodeToString(sum[:6])
 }
 
+// cronLineHasID reports whether line is the task AddCronTask wrote under the
+// marker for id. The id was hashed from the schedule and the command as they
+// were given, so the line is split back the same way (five fields, one space,
+// the command) instead of normalising its spacing.
+func cronLineHasID(line, id string) bool {
+	rest := line
+	for field := 0; field < 5; field++ {
+		rest = strings.TrimLeftFunc(rest, unicode.IsSpace)
+		end := strings.IndexFunc(rest, unicode.IsSpace)
+		if end < 0 {
+			return false
+		}
+		rest = rest[end:]
+	}
+	tail := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	start := len(line) - len(tail)
+	command := strings.TrimSpace(tail)
+	if command == "" || line[start-1] != ' ' {
+		return false
+	}
+	return cronTaskID(line[:start-1], command) == id
+}
+
 func writeCronRoot(content string) error {
-	if err := os.MkdirAll("/etc/crontabs", 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(cronRootPath), 0o755); err != nil {
 		return err
 	}
 	return writeFileAtomic(cronRootPath, []byte(content))
