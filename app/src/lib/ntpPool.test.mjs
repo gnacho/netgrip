@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ntpPoolForZone } from "./ntpPool.ts";
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { ntpDraft, ntpPoolForZone } from "./ntpPool.ts";
 
 test("zonas con país conocido usan el pool del país", () => {
   assert.equal(ntpPoolForZone("Europe/Madrid"), "es.pool.ntp.org");
@@ -47,4 +49,34 @@ test("ningún servidor de empresa", () => {
     assert.ok(pool.endsWith(".pool.ntp.org"), `${zone} → ${pool}`);
     assert.ok(!/google|cloudflare|windows|apple|amazon|facebook/i.test(pool));
   }
+});
+
+test("con el NTP apagado no se propone servidor al cambiar de zona", () => {
+  const off = { ntp_server: "", ntp_enabled: false };
+  assert.equal(ntpDraft(off, "Europe/Madrid"), "");
+  assert.equal(ntpDraft(off, "America/New_York"), "");
+});
+
+test("con el NTP encendido la propuesta sigue a la zona", () => {
+  const on = { ntp_server: "", ntp_enabled: true };
+  assert.equal(ntpDraft(on, "Europe/Madrid"), "es.pool.ntp.org");
+  assert.equal(ntpDraft(on, "America/New_York"), "north-america.pool.ntp.org");
+  assert.equal(ntpDraft(on, "UTC"), "");
+});
+
+test("un servidor propio se conserva con el NTP encendido o apagado", () => {
+  for (const ntp_enabled of [true, false]) {
+    assert.equal(ntpDraft({ ntp_server: "ntp.example.org", ntp_enabled }, "Europe/Madrid"), "ntp.example.org");
+  }
+});
+
+test("sin lectura del router no hay propuesta", () => {
+  assert.equal(ntpDraft(undefined, "Europe/Madrid"), "");
+});
+
+test("la tarjeta rellena el campo solo con ntpDraft", () => {
+  const card = readFileSync(new URL("../components/system/TimeCard.tsx", import.meta.url), "utf8");
+  const values = [...card.matchAll(/setNtp\((.*)\);/g)].map((m) => m[1]).filter((v) => v !== "e.target.value");
+  assert.ok(values.length > 0);
+  for (const value of values) assert.match(value, /^ntpDraft\(/);
 });
