@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -197,14 +196,11 @@ func ramMegabytes() int {
 	return 0
 }
 
+// packageInstalled asks the panel's own check instead of keeping a second
+// one: opkg exits 0 from list-installed whether or not anything matched, so
+// the answer has to come from its output (#1593).
 func packageInstalled(name string) bool {
-	if _, err := exec.LookPath("apk"); err == nil {
-		return exec.Command("apk", "info", "-e", name).Run() == nil
-	}
-	if _, err := exec.LookPath("opkg"); err == nil {
-		return exec.Command("opkg", "list-installed", name).Run() == nil
-	}
-	return false
+	return modules.PackageInstalled(name)
 }
 
 // doctorReportLine is the paste-ready field report: one line, fixed order,
