@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyRound, Lock } from "lucide-react";
-import { api } from "../../api";
+import { api, RateLimitedError } from "../../api";
 import { Button, Card, Field, Input, Modal, useToast } from "../ui";
 
 /** Fuerza 0–3: vacía / débil / correcta / fuerte. */
@@ -46,7 +46,14 @@ export function SecurityCard({ onLogout, index = 0 }: { onLogout: () => void; in
       push({ tone: "ok", text: t("security.doneToast") });
       setTimeout(onLogout, 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("security.failed"));
+      // The current password is checked behind the same guard as the login
+      // (#1754), so this form can be throttled now. Its own message, because
+      // the one the error carries is not a sentence and is not translated.
+      if (err instanceof RateLimitedError) {
+        setError(t("login.errorThrottled", { seconds: err.retryAfter }));
+      } else {
+        setError(err instanceof Error ? err.message : t("security.failed"));
+      }
     } finally {
       setBusy(false);
     }

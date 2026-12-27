@@ -728,47 +728,45 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	// Bounded like the remote door's login: the body is decoded before the
 	// password is checked, so without a limit anyone who reaches the port
-	// decides how much memory the panel spends on it.
+	// decides how much memory the panel spends on it. Decoded before the
+	// guard below, so a request that is still arriving does not hold the
+	// others of its address.
 	malformed := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req)
-	// One login per address at a time from here on. The body is read before,
-	// so a request that is still arriving does not hold the others.
-	leave, ok := s.logins.enter(r.Context(), addr)
-	if !ok {
-		writeLoginThrottled(w, 0)
-		return
-	}
-	defer leave()
-	if wait := s.logins.retryAfter(addr); wait > 0 {
-		writeLoginThrottled(w, wait)
-		return
-	}
-	if malformed != nil {
-		s.logins.failed(addr)
-		writeError(w, http.StatusBadRequest, "invalid json")
-		return
-	}
 	if req.Username == "" {
 		req.Username = "root"
 	}
-	// Root is the only account of the panel (ADR-002). Any other name is
-	// refused like a wrong password.
-	var err error
-	if ok = req.Username == "root"; ok {
-		ok, err = s.rpcd.ValidatePassword(req.Username, req.Password)
+	check := s.logins.check(r.Context(), addr, func() (bool, error) {
+		// A body that did not parse spends an attempt: it reached this far
+		// and the panel is not going to tell anyone apart by it.
+		//
+		// Root is the only account of the panel (ADR-002), and any other
+		// name is refused like a wrong password.
+		if malformed != nil || req.Username != "root" {
+			return false, nil
+		}
+		return s.rpcd.ValidatePassword(req.Username, req.Password)
+	})
+	if !check.Ran {
+		writeLoginThrottled(w, check.Wait)
+		return
 	}
-	if err != nil {
-		log.Printf("login: rpcd validation error: %v", err)
+	if check.Err != nil {
+		log.Printf("login: rpcd validation error: %v", check.Err)
 		writeError(w, http.StatusBadGateway, "rpcd unreachable")
 		return
 	}
-	if !ok {
+	if !check.OK {
+		if malformed != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
 		// Logged because this is the router's root password: a panel that
 		// accepts it should say when it was offered and refused. It is
 		// also the only way to tell a rejected attempt from one that never
 		// arrived, which is a real question when a browser is holding a
 		// cookie it will not replace.
-		if wait := s.logins.failed(addr); wait > 0 {
-			log.Printf("login: refused for %q from %s, throttled for %s", req.Username, addr, wait)
+		if check.Wait > 0 {
+			log.Printf("login: refused for %q from %s, throttled for %s", req.Username, addr, check.Wait)
 		} else {
 			log.Printf("login: refused for %q from %s", req.Username, addr)
 		}
@@ -1790,7 +1788,41 @@ func (s *Server) handlePasswordSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if err := modules.ChangePassword(s.rpcd, req.Current, req.Next); err != nil {
+	// The new password first: one that is going to be refused anyway must not
+	// spend an attempt of the address.
+	if err := modules.CheckNewPassword(req.Next); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The current password goes through the same guard as the login, because
+	// it is the same password. This form had none: an owner token, which is
+	// revocable, could read the root password out of it at the speed rpcd
+	// answers, which is not (#1754).
+	addr := clientAddr(r)
+	check := s.logins.check(r.Context(), addr, func() (bool, error) {
+		return s.rpcd.ValidatePassword("root", req.Current)
+	})
+	if !check.Ran {
+		writeLoginThrottled(w, check.Wait)
+		return
+	}
+	if check.Err != nil {
+		log.Printf("password: rpcd validation error: %v", check.Err)
+		writeError(w, http.StatusBadGateway, "rpcd unreachable")
+		return
+	}
+	if !check.OK {
+		// Logged like a refused login: it is the same password, and until
+		// now a run of wrong guesses here left no trace at all.
+		if check.Wait > 0 {
+			log.Printf("password: current password refused from %s, throttled for %s", addr, check.Wait)
+		} else {
+			log.Printf("password: current password refused from %s", addr)
+		}
+		writeError(w, http.StatusBadRequest, "current password is wrong")
+		return
+	}
+	if err := modules.SetRootPassword(req.Next); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

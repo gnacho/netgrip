@@ -4,7 +4,7 @@ import {
   ArrowUpDown, AtSign, ChartColumn, CircleCheck, Clock, Cpu, Gauge, Info, KeyRound, Lightbulb,
   Lock, Network, Package, Router, Shield, ShieldCheck, Shuffle, Users, Waypoints, Wifi,
 } from "lucide-react";
-import { api } from "../../api";
+import { api, RateLimitedError } from "../../api";
 import type {
   GuestProbe, IoTProbe, ModeApplyState, ModeProbe, ModuleResult, OptionalPackage, WGProbe, WifiUI,
 } from "../../types";
@@ -290,7 +290,13 @@ export function PasswordStep({ onDone, onSkip, onBack }: {
       await api.setPassword(current, nextPw);
       onDone();
     } catch (e) {
-      setFatal(e instanceof Error ? e.message : t("security.failed"));
+      // Throttled since #1754: the same guard as the login, because it is the
+      // same password.
+      if (e instanceof RateLimitedError) {
+        setFatal(t("login.errorThrottled", { seconds: e.retryAfter }));
+      } else {
+        setFatal(e instanceof Error ? e.message : t("security.failed"));
+      }
       setFails((f) => f + 1);
     } finally {
       setBusy(false);
