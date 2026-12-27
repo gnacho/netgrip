@@ -236,3 +236,56 @@ func TestCaptivePortalFileFailureRestoresThePage(t *testing.T) {
 	}
 	f.assertUntouched(t, true)
 }
+
+// On a first install the package's postinst starts the service by itself.
+// The portal was not running before the save, so a save that then fails must
+// not leave it running on the config the package ships.
+func TestCaptivePortalFailedFirstInstallLeavesTheServiceStopped(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.installed = false
+	inner := execRun
+	execRun = func(op executor.Op) error {
+		if op.Kind == "pkg_add" {
+			f.installed, f.running = true, true
+		}
+		return inner(op)
+	}
+	f.failAt = "initd nodogsplash start"
+
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"}); err == nil {
+		t.Fatal("the save was expected to fail")
+	}
+	if f.running {
+		t.Errorf("the service is running on the package's config after a failed first install: %v", f.ops)
+	}
+}
+
+// The section the package ships exists only after the install, so the ops
+// have to be planned again once it is there, or that section stays enabled.
+func TestCaptivePortalFirstInstallDisablesThePackageSection(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.installed = false
+	bin := os.Getenv("PATH")
+	inner := execRun
+	execRun = func(op executor.Op) error {
+		if op.Kind == "pkg_add" {
+			f.installed = true
+			script := "#!/bin/sh\necho 'nodogsplash.@nodogsplash[0]'\n"
+			if err := os.WriteFile(filepath.Join(bin, "sh"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return inner(op)
+	}
+
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"}); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	for _, op := range f.ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 &&
+			op.Args[0] == "nodogsplash.@nodogsplash[0].enabled" && op.Args[1] == "0" {
+			return
+		}
+	}
+	t.Errorf("the section the package ships was not disabled: %v", f.ops)
+}
