@@ -305,8 +305,16 @@ func throttleRate(kbps int) int {
 // applyQuotaTable replaces the netgrip_quota table with the given ruleset.
 // It only ever touches the quota table, never netgrip_qos or any other
 // NetGrip/firewall table.
+// quotaTableLoaded reports whether the accounting table is in the kernel. It
+// is not there before the first load, and it is not there after a load that
+// failed with the old one already deleted (#1783).
+func quotaTableLoaded() bool {
+	_, err := deadlineCombined(deadlineAction, "nft", "list", "table", "inet", quotaTable)
+	return err == nil
+}
+
 func applyQuotaTable(rules string) error {
-	if _, err := deadlineCombined(deadlineAction, "nft", "list", "table", "inet", quotaTable); err == nil {
+	if quotaTableLoaded() {
 		if out, err := deadlineCombined(deadlineAction, "nft", "delete", "table", "inet", quotaTable); err != nil {
 			return fmt.Errorf("nft delete table %s: %w (%s)", quotaTable, err, strings.TrimSpace(string(out)))
 		}
@@ -322,7 +330,7 @@ func applyQuotaTable(rules string) error {
 }
 
 func dropQuotaTable() {
-	if _, err := deadlineCombined(deadlineAction, "nft", "list", "table", "inet", quotaTable); err == nil {
+	if quotaTableLoaded() {
 		_, _ = deadlineCombined(deadlineAction, "nft", "delete", "table", "inet", quotaTable)
 	}
 }
@@ -578,9 +586,20 @@ func RemoveQuota(mac string) (*QuotaProbe, error) {
 }
 
 // ApplyQuotaAtBoot rebuilds the accounting/throttle table from persisted
-// config + state on startup. It deliberately leaves the persisted raw-counter
-// baselines untouched so the first fold detects the post-reboot reset and only
-// adds the new traffic.
+// config + state on startup.
+//
+// It used to leave the persisted raw-counter baselines alone, trusting the
+// fold to notice that the counters had gone backwards. That holds only while
+// the new counters stay below the old baselines: once the traffic after the
+// boot passes them, the fold subtracts a baseline that belongs to a table
+// which no longer exists and the difference is never counted (#1783). The
+// table this function loads always starts at zero - it deletes the old one -
+// so the baselines are zeroed with it, and what is read next is counted whole.
+//
+// The fold before that is for a restart without a reboot, where the counters
+// are still in the kernel: it banks the traffic since the last tick, which
+// deleting the table would otherwise throw away. After a real reboot there is
+// nothing to read and nothing to bank.
 func ApplyQuotaAtBoot() {
 	release, suspended := beginRestriction()
 	defer release()
@@ -594,21 +613,11 @@ func ApplyQuotaAtBoot() {
 	if !hasWan() {
 		return
 	}
+	quotaMu.Lock()
+	defer quotaMu.Unlock()
 	state := loadQuotaState()
-	throttle := map[string]bool{}
-	for mac, e := range state {
-		if e.Throttled {
-			throttle[mac] = true
-		}
-	}
-	placed := placeQuotas(quotas, state)
-	if err := applyQuotaTable(buildQuotaRuleset(placed, throttle)); err != nil {
+	if err := rebuildQuotaTable(quotas, state); err != nil {
 		log.Printf("netgrip: quota boot apply: %v", err)
-		return
-	}
-	notePlaced(quotas, placed, state)
-	if err := saveQuotaState(state); err != nil {
-		log.Printf("netgrip: quota boot state: %v", err)
 	}
 }
 
@@ -689,6 +698,16 @@ func quotaTick() {
 		// Fail-open: an accounting error must never block traffic. Skip
 		// enforcement this tick and warn loudly.
 		log.Printf("netgrip: quota accounting: %v", err)
+		// Reading the counters is also how a missing table shows up, and a
+		// load that failed with the old table already deleted leaves none:
+		// nothing counted and, worse, nothing throttled. Returning here left
+		// it that way until the next change to a quota or a lease, which may
+		// be never. So it goes back now (#1783).
+		if !quotaTableLoaded() {
+			if err := rebuildQuotaTable(quotas, state); err != nil {
+				log.Printf("netgrip: quota table reload: %v", err)
+			}
+		}
 		return
 	}
 	if folded {
