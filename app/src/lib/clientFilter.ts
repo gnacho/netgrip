@@ -37,13 +37,14 @@ export function matchesFilters(c: FilterableClient, filters: readonly ClientFilt
   });
 }
 
-export const PAGE_SIZE = 25;
+/** Phone rows are tall cards, so a page holds fewer of them. */
+export const PAGE_SIZE = { desktop: 25, phone: 10 };
 
 /** The rows of one page. A page past the end (the list shrank between polls)
  *  falls back to the last one. */
-export function paginate<T>(items: T[], page: number) {
-  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+export function paginate<T>(items: T[], page: number, size: number) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
   const current = Math.min(Math.max(page, 0), pages - 1);
-  const start = current * PAGE_SIZE;
-  return { page: current, pages, start, rows: items.slice(start, start + PAGE_SIZE) };
+  const start = current * size;
+  return { page: current, pages, start, rows: items.slice(start, start + size) };
 }

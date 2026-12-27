@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesFilters, paginate, PAGE_SIZE } from "./clientFilter.ts";
+import { matchesFilters, paginate } from "./clientFilter.ts";
 
 const iotBlocked = { type: "wifi24", network: "iot", blocked: true };
 const lanWifi = { type: "wifi5", network: "lan" };
@@ -17,9 +17,9 @@ test("filters of one group widen, groups narrow", () => {
   assert.equal(matchesFilters(lanWifi, ["net:iot", "net:guest"]), false);
 });
 
-test("pages are cut at PAGE_SIZE and a page past the end is clamped", () => {
-  const items = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => i);
-  assert.equal(paginate(items, 0).rows.length, PAGE_SIZE);
-  assert.deepEqual(paginate(items, 9), { page: 1, pages: 2, start: PAGE_SIZE, rows: items.slice(PAGE_SIZE) });
-  assert.deepEqual(paginate([], 3), { page: 0, pages: 1, start: 0, rows: [] });
+test("pages are cut at the given size and a page past the end is clamped", () => {
+  const items = Array.from({ length: 13 }, (_, i) => i);
+  assert.equal(paginate(items, 0, 10).rows.length, 10);
+  assert.deepEqual(paginate(items, 9, 10), { page: 1, pages: 2, start: 10, rows: [10, 11, 12] });
+  assert.deepEqual(paginate([], 3, 10), { page: 0, pages: 1, start: 0, rows: [] });
 });

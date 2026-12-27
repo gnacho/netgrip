@@ -9,7 +9,7 @@ import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { clientMatchesQuery } from "../lib/clientSearch";
-import { matchesFilter, matchesFilters, paginate, type ClientFilter } from "../lib/clientFilter";
+import { matchesFilter, matchesFilters, paginate, PAGE_SIZE, type ClientFilter } from "../lib/clientFilter";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
@@ -323,7 +323,8 @@ export function ClientsPage() {
   // Back to the first page whenever what is listed, or its order, changes.
   const view = JSON.stringify([query, filters, sort]);
   const [paging, setPaging] = useState({ view, page: 0 });
-  const paged = paginate(sorted ?? [], paging.view === view ? paging.page : 0);
+  const paged = paginate(sorted ?? [], paging.view === view ? paging.page : 0,
+    desktop ? PAGE_SIZE.desktop : PAGE_SIZE.phone);
   const goTo = (page: number) => setPaging({ view, page });
 
   const toggleSort = (key: SortKey) => setSort((s) => s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" });
