@@ -264,6 +264,7 @@ if [ "$PKG_UPGRADE" != "1" ]; then
   done
   /etc/init.d/netgrip-parental stop 2>/dev/null || true
   nft delete table inet netgrip_quota 2>/dev/null || true
+  nft delete table netdev netgrip_acl 2>/dev/null || true
   nft delete table bridge netgrip_acl 2>/dev/null || true
   /etc/init.d/webdav stop 2>/dev/null || true
   /etc/init.d/webdav disable 2>/dev/null || true
