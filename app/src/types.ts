@@ -372,6 +372,8 @@ export interface BufferbloatResult {
 
 export interface OVPNClient {
   name: string;
+  /** When the certificate expires, unix seconds; absent when it cannot be read. */
+  not_after?: number;
 }
 
 export interface OVPNProbe {
@@ -388,6 +390,13 @@ export interface OVPNProbe {
   wan_ip: string;
   /** DDNS domains already managed by this router, as suggestions. */
   ddns_domains: string[];
+  /** When the CA, the server certificate and the revocation list expire, unix
+   *  seconds; each is absent when its file is missing or cannot be read. */
+  ca_not_after?: number;
+  server_not_after?: number;
+  crl_not_after?: number;
+  /** The revocation list is there and does not parse. */
+  crl_unreadable?: boolean;
 }
 
 export interface PkgUpgrade {

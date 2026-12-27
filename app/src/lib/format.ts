@@ -47,6 +47,11 @@ export function fmtTime(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString(appLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
+/** ts (unix seconds) → "28 Aug 2028" */
+export function fmtDay(ts: number): string {
+  return new Date(ts * 1000).toLocaleDateString(appLocale(), { year: "numeric", month: "short", day: "numeric" });
+}
+
 /** ts (segundos unix) → "28 ago, 21:15" */
 export function fmtDate(ts: number): string {
   return new Date(ts * 1000).toLocaleDateString(appLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });

@@ -654,7 +654,7 @@ export const demoApi: typeof api = {
   },
   addOvpnClient: async (name) => {
     await wait(800, 1500);
-    state.ovpn.clients.push({ name });
+    state.ovpn.clients.push({ name, not_after: Math.floor(Date.now() / 1000) + 3650 * 86400 });
     return { config: "# demo .ovpn para " + name + "\nclient\ndev tun\nproto udp\nremote casa.duckdns.org 1194\n", state: state.ovpn };
   },
   deleteOvpnClient: async (name) => {

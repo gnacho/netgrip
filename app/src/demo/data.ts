@@ -203,10 +203,14 @@ export const demoOvpn: T.OVPNProbe = {
   running: false,
   port: "1194",
   subnet: "10.8.0.0/24",
-  clients: [{ name: "portatil-nacho" }],
+  // Certificates from before they lasted ten years, close to their end.
+  clients: [{ name: "portatil-nacho", not_after: now() + 60 * 86400 }],
   public_host: "",
   wan_ip: "203.0.113.45",
   ddns_domains: ["casa.duckdns.org", "hub.cloudless.club"],
+  ca_not_after: now() + 2870 * 86400,
+  server_not_after: now() + 45 * 86400,
+  crl_not_after: now() + 3600 * 86400,
 };
 
 export const demoPackages: T.PkgUpgrade[] = [

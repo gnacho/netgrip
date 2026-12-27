@@ -11,6 +11,9 @@ import {
 import { ServiceRow } from "./ServiceRow";
 import { useActionCycle } from "../wifi/action";
 import { downloadText, Reveal } from "./shared";
+import { fmtDay } from "../../lib/format";
+import { ovpnExpiryWarnings } from "../../lib/ovpnExpiry";
+import { routerNow } from "../../lib/routerClock";
 
 /**
  * OpenVPN - "VPN compatible con todo" (services.md #3). Mantiene el alta de
@@ -85,6 +88,8 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
     setInstalling(false);
   };
 
+  const expiry = probe ? ovpnExpiryWarnings(probe, routerNow()) : undefined;
+
   const hostValue = hostDraft !== undefined ? hostDraft : probe?.public_host ?? "";
   const saveHost = async (host: string) => {
     setSavingHost(true);
@@ -137,6 +142,22 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
 
           <Reveal open={active}>
             <div className="pt-2 flex flex-col gap-3">
+              {expiry?.crlUnreadable && <Banner tone="danger">{t("ovpn.crlUnreadable")}</Banner>}
+              {expiry?.crl && (
+                <Banner tone={expiry.crl.expired ? "danger" : "warn"}>
+                  {t("ovpn.crlExpiry", { date: fmtDay(expiry.crl.notAfter) })}
+                </Banner>
+              )}
+              {expiry?.ca && (
+                <Banner tone={expiry.ca.expired ? "danger" : "warn"}>
+                  {t("ovpn.caExpiry", { date: fmtDay(expiry.ca.notAfter) })}
+                </Banner>
+              )}
+              {expiry?.server && (
+                <Banner tone={expiry.server.expired ? "danger" : "warn"}>
+                  {t("ovpn.serverExpiry", { date: fmtDay(expiry.server.notAfter) })}
+                </Banner>
+              )}
               {!probe.public_host && (
                 <div role="alert" className="flex gap-3 rounded-lg bg-warn-soft px-3.5 py-3">
                   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
@@ -231,7 +252,14 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent text-small font-semibold" aria-hidden="true">
                         {c.name.charAt(0).toUpperCase()}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-body font-medium">{c.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-body font-medium">{c.name}</span>
+                        {expiry?.clients[c.name] && (
+                          <span className={`block text-caption ${expiry.clients[c.name].expired ? "text-danger" : "text-warn"}`}>
+                            {t("ovpn.clientExpiry", { date: fmtDay(expiry.clients[c.name].notAfter) })}
+                          </span>
+                        )}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setDelTarget(c.name)}
@@ -244,6 +272,9 @@ export function OpenvpnCard({ probe, onChange, index = 0 }: {
                     </li>
                   ))}
                 </ul>
+                {expiry && Object.keys(expiry.clients).length > 0 && (
+                  <p className="text-caption text-muted mt-1.5">{t("ovpn.clientExpiryHint")}</p>
+                )}
                 <form onSubmit={addClient} className="mt-2 flex gap-2">
                   <div className="flex-1">
                     <Input value={clientName} onChange={(e) => setClientName(e.target.value)}
