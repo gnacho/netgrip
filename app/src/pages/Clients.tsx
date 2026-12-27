@@ -9,27 +9,15 @@ import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
 import { clientMatchesQuery } from "../lib/clientSearch";
+import { matchesFilter, matchesFilters, paginate, type ClientFilter } from "../lib/clientFilter";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 import { reservationChanged } from "../lib/clientEdit";
 import type { TFunction } from "i18next";
 
-/** Quick filters above the list. Counts are totals, so the numbers do not
+/** Chip of the quick filters. Counts are totals, so the numbers do not
  *  move while the search box narrows the table. */
-type ClientFilter = "all" | "wifi" | "cable" | "rules" | "blocked";
-
-function matchesFilter(c: Client, filter: ClientFilter): boolean {
-  switch (filter) {
-    case "wifi": return c.type !== "cable" || c.via === "wireless-ap";
-    case "cable": return c.type === "cable" && c.via !== "wireless-ap";
-    // Any per-device rule: parental schedule, quota or a temporary block.
-    case "rules": return Boolean(c.parental_next || c.parental_blocked || c.quota_limit);
-    case "blocked": return Boolean(c.blocked || c.blocked_on?.length || c.parental_blocked);
-    default: return true;
-  }
-}
-
 function FilterChip({ active, label, count, onClick }: {
   active: boolean;
   label: string;
@@ -194,7 +182,9 @@ export function ClientsPage() {
   const [rates, setRates] = useState<Record<string, { rx: number; tx: number }>>({});
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<ClientFilter>("all");
+  const [filters, setFilters] = useState<ClientFilter[]>([]);
+  const toggleFilter = (f: ClientFilter) =>
+    setFilters((on) => (on.includes(f) ? on.filter((x) => x !== f) : [...on, f]));
   // IP ascending is the default view (#1002): it is the order used to find a
   // device, and the name of a client that has no reservation is its MAC.
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "ip", dir: "asc" });
@@ -290,15 +280,22 @@ export function ClientsPage() {
     return out;
   }, [clients]);
 
-  const filtering = filter !== "all" || query.trim() !== "";
+  // One chip per network besides the main LAN, like the pill on the row. A
+  // picked one stays while empty, so it can still be switched off.
+  const networks = [...new Set([
+    ...(clients ?? []).map((c) => c.network ?? ""),
+    ...filters.filter((f) => f.startsWith("net:")).map((f) => f.slice(4)),
+  ])].filter((n) => n && n !== "lan").sort();
+
+  const filtering = filters.length > 0 || query.trim() !== "";
 
   const filtered = useMemo(() => {
     if (!clients) return undefined;
-    const byFilter = clients.filter((c) => matchesFilter(c, filter));
+    const byFilter = clients.filter((c) => matchesFilters(c, filters));
     if (!query.trim()) return byFilter;
     return byFilter.filter((c) => clientMatchesQuery(c, query,
       c.device_type ? t(DEVICE_TYPES[c.device_type as DeviceType]?.labelKey ?? "clients.type.other") : undefined));
-  }, [clients, query, filter, t]);
+  }, [clients, query, filters, t]);
 
   const sorted = useMemo(() => {
     if (!filtered) return undefined;
@@ -322,6 +319,12 @@ export function ClientsPage() {
       }
     });
   }, [filtered, sort]);
+
+  // Back to the first page whenever what is listed, or its order, changes.
+  const view = JSON.stringify([query, filters, sort]);
+  const [paging, setPaging] = useState({ view, page: 0 });
+  const paged = paginate(sorted ?? [], paging.view === view ? paging.page : 0);
+  const goTo = (page: number) => setPaging({ view, page });
 
   const toggleSort = (key: SortKey) => setSort((s) => s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" });
 
@@ -527,11 +530,15 @@ export function ClientsPage() {
         {clients && clients.length > 0 && (
           <div role="group" aria-label={t("clients.filtersLabel")}
             className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <FilterChip active={filter === "all"} label={t("clients.filterAll")} count={counts.all} onClick={() => setFilter("all")} />
-            <FilterChip active={filter === "wifi"} label={t("clients.filterWifi")} count={counts.wifi} onClick={() => setFilter("wifi")} />
-            <FilterChip active={filter === "cable"} label={t("clients.filterCable")} count={counts.cable} onClick={() => setFilter("cable")} />
-            <FilterChip active={filter === "rules"} label={t("clients.filterRules")} count={counts.rules} onClick={() => setFilter("rules")} />
-            <FilterChip active={filter === "blocked"} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => setFilter("blocked")} />
+            <FilterChip active={filters.length === 0} label={t("clients.filterAll")} count={counts.all} onClick={() => setFilters([])} />
+            <FilterChip active={filters.includes("wifi")} label={t("clients.filterWifi")} count={counts.wifi} onClick={() => toggleFilter("wifi")} />
+            <FilterChip active={filters.includes("cable")} label={t("clients.filterCable")} count={counts.cable} onClick={() => toggleFilter("cable")} />
+            <FilterChip active={filters.includes("rules")} label={t("clients.filterRules")} count={counts.rules} onClick={() => toggleFilter("rules")} />
+            <FilterChip active={filters.includes("blocked")} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => toggleFilter("blocked")} />
+            {networks.map((n) => (
+              <FilterChip key={n} active={filters.includes(`net:${n}`)} label={n}
+                count={(clients ?? []).filter((c) => c.network === n).length} onClick={() => toggleFilter(`net:${n}`)} />
+            ))}
           </div>
         )}
         {error ? (
@@ -541,7 +548,7 @@ export function ClientsPage() {
         ) : sorted.length === 0 ? (
           filtering ? (
             <EmptyState small title={t("clients.filterEmpty")} body={t("clients.filterEmptyBody")}
-              action={<Button variant="secondary" size="sm" onClick={() => { setFilter("all"); setQuery(""); }}>{t("clients.filterClear")}</Button>} />
+              action={<Button variant="secondary" size="sm" onClick={() => { setFilters([]); setQuery(""); }}>{t("clients.filterClear")}</Button>} />
           ) : (
             <EmptyState illustration={<IlluDevices size={120} />} title={t("overview.devicesEmpty")} body={t("overview.devicesEmptyBody")} />
           )
@@ -561,7 +568,7 @@ export function ClientsPage() {
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((c) => {
+                {paged.rows.map((c) => {
                   const lease = leaseCell(c, t);
                   return (
                   <tr key={c.mac} style={{ height: "var(--row-min-h)" }}
@@ -593,7 +600,7 @@ export function ClientsPage() {
             </table>
             ) : (
             <div className="space-y-2 flex flex-col">
-              {sorted.map((c) => (
+              {paged.rows.map((c) => (
                 <div key={c.mac} className="rounded-md border border-border/60 p-2.5">
                   <div className="flex items-center gap-3">
                     {row(c)}
@@ -611,6 +618,15 @@ export function ClientsPage() {
             </div>
             )}
           </>
+        )}
+        {paged.pages > 1 && (
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <Button variant="secondary" size="sm" disabled={paged.page === 0} onClick={() => goTo(paged.page - 1)}>{t("clients.pagePrev")}</Button>
+            <span className="text-caption text-muted tabular-nums" aria-live="polite">
+              {t("clients.pageRange", { from: paged.start + 1, to: paged.start + paged.rows.length, total: sorted?.length ?? 0 })}
+            </span>
+            <Button variant="secondary" size="sm" disabled={paged.page === paged.pages - 1} onClick={() => goTo(paged.page + 1)}>{t("clients.pageNext")}</Button>
+          </div>
         )}
         {actionError && <Banner tone="danger" className="mt-3">{actionError}</Banner>}
       </Card>
