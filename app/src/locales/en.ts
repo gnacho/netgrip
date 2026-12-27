@@ -4030,6 +4030,12 @@ export default {
     relSec: "{{n}} s ago",
     relMin: "{{n}} min ago",
     relHour: "{{n}} h ago",
+    offerFound: "Found a NetPulse server at {{server}}. Nothing is sent to it until you confirm it.",
+    offerByHand: "Found a NetPulse server at {{server}}. It does not enroll routers by itself: enter its slug and token to use it.",
+    offerConfirm: "Use this server",
+    offerConfirmed: "This router now reports to {{server}}",
+    search: "Look for servers on the network",
+    searchHint: "The ones it finds are shown here. None is used until you confirm it.",
     standaloneNotice: "A standalone netpulse agent was installed alongside the one NetGrip embeds: it has been removed, keeping its configuration.",
   },
   mqtt: {

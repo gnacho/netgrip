@@ -5,11 +5,13 @@
 // un token de alta de red. Con él se llama al pairing existente
 // (POST /api/agents/pair) usando como slug el hostname sanitizado; si el
 // slug ya existe en el server (409 slug_taken) se reintenta con sufijos
-// -2..-5. Sin dependencias nuevas: net + net/http del stdlib.
+// -2..-5. The pairing only happens once the owner confirms the server in the
+// panel, and the search can be turned off (#1697). Sin dependencias nuevas: net + net/http del stdlib.
 package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -34,10 +36,13 @@ const (
 	// netPulseStaleAfter: sin pushes aceptados durante este tiempo (y con
 	// el agente arrancado al menos lo mismo) se considera que el server
 	// configurado se movió: si el descubrimiento encuentra OTRO server, se
-	// re-enrolla contra él.
+	// ofrece al owner.
 	netPulseStaleAfter = 10 * time.Minute
 	// netPulseSlugAttempts: base + sufijos -2..-5 ante slug_taken.
 	netPulseSlugAttempts = 5
+	// netPulseOfferTTL: a found server that stopped answering is no longer
+	// offered after this long (several missed cycles).
+	netPulseOfferTTL = 3 * time.Minute
 )
 
 // netPulseDiscoveryDefaultPort es el puerto UDP del listener de beacons del
@@ -53,12 +58,20 @@ type netPulseDiscoveryResult struct {
 	PairingToken string `json:"pairing_token"`
 }
 
+// enrollable: the server lets routers enroll by themselves. Without it the
+// owner has to type the slug and token by hand.
+func (r netPulseDiscoveryResult) enrollable() bool {
+	return r.Autoenroll && r.PairingToken != ""
+}
+
 // netPulseDiscoveryState expone el último hallazgo para la UI/API.
 type netPulseDiscoveryState struct {
 	FoundServer    string    // URL del último server que respondió
 	LastDiscovery  time.Time // momento del último probe con respuesta
 	LastEnrollAt   time.Time // último intento de enrollment
 	LastEnrollNote string    // resultado del último enrollment ("", ok o error)
+
+	offer netPulseDiscoveryResult // server waiting for the owner; read it with netPulseOffer
 }
 
 var (
@@ -184,14 +197,15 @@ func probeNetPulseServers(port int, timeout time.Duration) *netPulseDiscoveryRes
 	}
 }
 
-// netPulseValidServerURL: http/https con host.
+// netPulseValidServerURL: http/https con host. Without user info: the address
+// is what the owner reads before confirming.
 func netPulseValidServerURL(s string) bool {
 	u, err := url.Parse(strings.TrimSpace(s))
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
 }
 
 // netPulseDiscoveryLoop corre mientras viva el proceso: si el agente está
-// conectado no hace nada; si no, probe + (si procede) enrollment.
+// conectado no hace nada; si no, busca un server que ofrecer al owner.
 func netPulseDiscoveryLoop(p netpulsePaths, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -214,75 +228,128 @@ func netPulseDiscoveryLoop(p netpulsePaths, every time.Duration) {
 	}
 }
 
-// netPulseTryDiscovery: un ciclo de probe + política de enrollment. Si el
-// agente ya está conectado no hace nada (ni siquiera sondea).
+// netPulseTryDiscovery runs one probe and keeps the server that answered as an
+// offer for the owner (#1697). It never enrolls: ConfirmNetPulseServer does,
+// when the owner says so. A connected agent does not probe at all.
 func netPulseTryDiscovery(p netpulsePaths) {
 	if netPulseIsConnected() {
+		return
+	}
+	cfg, _ := ReadNetPulseConfig(p.env)
+	if cfg.DiscoveryOff {
 		return
 	}
 	res := npProbe(netPulseDiscoveryPort(p), netPulseProbeTimeout)
 	if res == nil {
 		return
 	}
+	offer := *res
+	if cfg.configured() {
+		if sameNetPulseServer(cfg.Server, res.URL) {
+			offer = netPulseDiscoveryResult{} // the agent keeps retrying on its own
+		} else {
+			// Another server is only worth offering once the configured one
+			// has gone netPulseStaleAfter without accepting a push (its
+			// address changed, for example).
+			npMu.Lock()
+			lastPush := npStatus.LastPush
+			started := npStartedAt
+			npMu.Unlock()
+			if time.Since(started) < netPulseStaleAfter || time.Since(lastPush) < netPulseStaleAfter {
+				offer = netPulseDiscoveryResult{}
+			}
+		}
+	}
 	npDiscMu.Lock()
+	isNew := offer.URL != "" && offer.URL != npDisc.offer.URL
 	npDisc.FoundServer = res.URL
 	npDisc.LastDiscovery = time.Now()
+	npDisc.offer = offer
 	npDiscMu.Unlock()
+	if isNew {
+		log.Printf("netpulse: found a server at %s, waiting for the owner to confirm it", offer.URL)
+	}
+}
 
-	if !res.Autoenroll || res.PairingToken == "" {
-		log.Printf("netpulse: discovery encontró %s (autoenroll desactivado en el server)", res.URL)
-		return
-	}
+// sameNetPulseServer compares two server URLs, ignoring the trailing slash.
+func sameNetPulseServer(a, b string) bool {
+	return strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
+}
 
-	cfg, err := ReadNetPulseConfig(p.env)
-	if err != nil {
-		cfg = NetPulseConfig{}
+// netPulseOffer is the server waiting for the owner, or an empty result: with
+// the search off, with the agent connected, or when it stopped answering.
+func netPulseOffer(cfg NetPulseConfig) netPulseDiscoveryResult {
+	if cfg.DiscoveryOff || netPulseIsConnected() {
+		return netPulseDiscoveryResult{}
 	}
-	complete := cfg.Server != "" && cfg.Slug != "" && cfg.Token != ""
-	if complete && strings.TrimRight(cfg.Server, "/") == strings.TrimRight(res.URL, "/") {
-		return // mismo server configurado: el agente reintentará el push
+	st := netPulseDiscoverySnapshot()
+	if time.Since(st.LastDiscovery) > netPulseOfferTTL ||
+		(cfg.configured() && sameNetPulseServer(cfg.Server, st.offer.URL)) {
+		return netPulseDiscoveryResult{}
 	}
-	if complete {
-		// Server configurado distinto del descubierto: solo se cambia si
-		// el configurado lleva netPulseStaleWithoutPush sin aceptar pushes
-		// (cubren el caso de IP cambiada por DHCP).
-		npMu.Lock()
-		lastPush := npStatus.LastPush
-		started := npStartedAt
-		npMu.Unlock()
-		if time.Since(started) < netPulseStaleAfter || time.Since(lastPush) < netPulseStaleAfter {
-			return
-		}
-	}
+	return st.offer
+}
 
+var (
+	// ErrNetPulseNotOffered: the confirmed address is not the one on offer.
+	ErrNetPulseNotOffered = errors.New("that server is no longer on offer")
+	// ErrNetPulseEnrolling: another confirmation is still running.
+	ErrNetPulseEnrolling = errors.New("an enrollment is already in progress")
+)
+
+// ConfirmNetPulseServer enrolls this router in the server on offer. server is
+// the address the owner saw: if another one took its place in the meantime,
+// nothing is sent to either.
+func ConfirmNetPulseServer(server string) error {
+	return confirmNetPulseServerAt(prodNetPulsePaths(), server)
+}
+
+func confirmNetPulseServerAt(p netpulsePaths, server string) error {
+	cfg, _ := ReadNetPulseConfig(p.env)
+	offer := netPulseOffer(cfg)
+	if offer.URL == "" || !offer.enrollable() || offer.URL != server {
+		return ErrNetPulseNotOffered
+	}
 	npDiscMu.Lock()
-	already := npEnrolling
-	npDiscMu.Unlock()
-	if already {
-		return
+	if npEnrolling {
+		npDiscMu.Unlock()
+		return ErrNetPulseEnrolling
 	}
-	npDiscMu.Lock()
 	npEnrolling = true
 	npDiscMu.Unlock()
-	go func() {
-		defer func() {
-			npDiscMu.Lock()
-			npEnrolling = false
-			npDiscMu.Unlock()
-		}()
-		err := npEnroll(p, res.URL, res.PairingToken)
-		npDiscMu.Lock()
-		npDisc.LastEnrollAt = time.Now()
-		if err != nil {
-			npDisc.LastEnrollNote = err.Error()
-		} else {
-			npDisc.LastEnrollNote = ""
-		}
-		npDiscMu.Unlock()
-		if err != nil {
-			log.Printf("netpulse: enrollment contra %s falló: %v", res.URL, err)
-		}
-	}()
+
+	err := npEnroll(p, offer.URL, offer.PairingToken)
+
+	npDiscMu.Lock()
+	defer npDiscMu.Unlock()
+	npEnrolling = false
+	npDisc.LastEnrollAt = time.Now()
+	if err != nil {
+		npDisc.LastEnrollNote = err.Error()
+		log.Printf("netpulse: enrollment in %s failed: %v", offer.URL, err)
+		return err
+	}
+	npDisc.LastEnrollNote = ""
+	npDisc.offer = netPulseDiscoveryResult{}
+	return nil
+}
+
+// SetNetPulseDiscovery turns the search for servers on or off. The agent and
+// the server it reports to are left as they are.
+func SetNetPulseDiscovery(enabled bool) error {
+	return setNetPulseDiscoveryAt(prodNetPulsePaths(), enabled)
+}
+
+func setNetPulseDiscoveryAt(p netpulsePaths, enabled bool) error {
+	cfg, err := ReadNetPulseConfig(p.env)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if cfg.DiscoveryOff == !enabled {
+		return nil
+	}
+	cfg.DiscoveryOff = !enabled
+	return writeNetPulseEnv(p.env, cfg)
 }
 
 // enrollNetPulse: pairing contra el server descubierto con slug derivado
@@ -318,7 +385,7 @@ func enrollNetPulse(p netpulsePaths, server, pairingToken string) error {
 				ServerFP string `json:"server_fp"`
 			}
 			if err := json.Unmarshal(data, &pr); err != nil || pr.Token == "" {
-				return fmt.Errorf("respuesta de pairing inválida: %s", strings.TrimSpace(string(data)))
+				return fmt.Errorf("the server sent an invalid pairing response")
 			}
 			old, _ := ReadNetPulseConfig(p.env)
 			cfg := NetPulseConfig{
@@ -331,19 +398,20 @@ func enrollNetPulse(p netpulsePaths, server, pairingToken string) error {
 				GwTarget:      old.GwTarget,
 				Enabled:       true,
 				DiscoveryPort: old.DiscoveryPort,
+				DiscoveryOff:  old.DiscoveryOff,
 			}
 			if err := setNetPulseConfigAt(p, cfg); err != nil {
-				return fmt.Errorf("guardar config: %w", err)
+				return fmt.Errorf("save the configuration: %w", err)
 			}
-			log.Printf("netpulse: auto-enrolled en %s como %s (zero-touch)", server, pr.Slug)
+			log.Printf("netpulse: enrolled in %s as %s", server, pr.Slug)
 			return nil
 		case http.StatusConflict:
-			lastErr = fmt.Errorf("slug %s ya existe en %s", slug, server)
+			lastErr = fmt.Errorf("slug %s already exists on %s", slug, server)
 			continue // siguiente sufijo
 		case http.StatusUnauthorized:
-			return fmt.Errorf("pairing rechazado (401): token de alta inválido")
+			return fmt.Errorf("the server refused the pairing token (401)")
 		default:
-			return fmt.Errorf("pairing HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(data)))
+			return fmt.Errorf("the server answered the pairing with HTTP %d", res.StatusCode)
 		}
 	}
 	return lastErr

@@ -118,7 +118,9 @@ each one with its screenshots at full size.
 events and clients to [NetPulse](https://netpulse.cloudless.club), so the
 router shows up labeled as NetGrip in its fleet with no extra install. It also
 reports the progress of a self-update NetPulse asks for, step by step. It is a
-capability, not a requirement: if you do not use NetPulse, nothing changes.
+capability, not a requirement: if you do not use NetPulse, nothing changes. A
+server found on the local network is shown in Settings and used only once an
+owner confirms it, and the search can be turned off.
 
 **MQTT and Home Assistant, if you want them.** Optional and off by default:
 point it at an MQTT broker and Home Assistant discovers the router on its own.

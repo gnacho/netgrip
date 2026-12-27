@@ -124,6 +124,8 @@ WiFi y clientes a [NetPulse](https://netpulse.cloudless.club): el router
 aparece etiquetado como NetGrip en su flota sin instalar nada más. También
 informa paso a paso del avance de una auto-actualización pedida desde NetPulse.
 Es una capacidad adicional, no un requisito: si no usas NetPulse, nada cambia.
+Un servidor encontrado en la red local aparece en Ajustes y solo se usa cuando un
+owner lo confirma, y la búsqueda se puede apagar.
 
 **MQTT y Home Assistant, si los quieres.** Opcional y desactivado por defecto:
 apúntalo a un broker MQTT y Home Assistant descubre el router solo. Publica el

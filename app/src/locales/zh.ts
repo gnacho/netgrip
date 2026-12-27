@@ -3994,6 +3994,12 @@ export default {
     relSec: "{{n}} 秒前",
     relMin: "{{n}} 分钟前",
     relHour: "{{n}} 小时前",
+    offerFound: "在 {{server}} 发现 NetPulse 服务器。在您确认之前，不会向它发送任何内容。",
+    offerByHand: "在 {{server}} 发现 NetPulse 服务器。它不会自动登记路由器：请输入其 slug 和 Token 后使用。",
+    offerConfirm: "使用此服务器",
+    offerConfirmed: "此路由器现在向 {{server}} 上报",
+    search: "在网络中查找服务器",
+    searchHint: "找到的服务器会显示在这里。在您确认之前不会使用任何一个。",
     standaloneNotice: "系统里除了 NetGrip 内置的代理，还装了一个独立的 netpulse 代理：已将其移除，并保留了它的配置。",
   },
   mqtt: {

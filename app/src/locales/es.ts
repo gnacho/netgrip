@@ -4028,6 +4028,12 @@ export default {
     relSec: "hace {{n}} s",
     relMin: "hace {{n}} min",
     relHour: "hace {{n}} h",
+    offerFound: "Se ha encontrado un servidor NetPulse en {{server}}. No se le envía nada hasta que lo confirmes.",
+    offerByHand: "Se ha encontrado un servidor NetPulse en {{server}}. No da de alta equipos por sí solo: escribe su slug y su token para usarlo.",
+    offerConfirm: "Usar este servidor",
+    offerConfirmed: "Este equipo ya envía su estado a {{server}}",
+    search: "Buscar servidores en la red",
+    searchHint: "Los que encuentre aparecen aquí. No se usa ninguno hasta que lo confirmes.",
     standaloneNotice: "Había un agente netpulse suelto, incompatible con el que NetGrip ya lleva dentro: se ha retirado conservando su configuración.",
   },
   mqtt: {

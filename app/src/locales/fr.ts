@@ -4030,6 +4030,12 @@ export default {
     relSec: "il y a {{n}} s",
     relMin: "il y a {{n}} min",
     relHour: "il y a {{n}} h",
+    offerFound: "Un serveur NetPulse a été trouvé à l'adresse {{server}}. Rien ne lui est envoyé tant que vous ne l'avez pas confirmé.",
+    offerByHand: "Un serveur NetPulse a été trouvé à l'adresse {{server}}. Il n'inscrit pas les routeurs tout seul : saisissez son slug et son token pour l'utiliser.",
+    offerConfirm: "Utiliser ce serveur",
+    offerConfirmed: "Ce routeur envoie désormais son état à {{server}}",
+    search: "Chercher des serveurs sur le réseau",
+    searchHint: "Ceux qu'il trouve s'affichent ici. Aucun n'est utilisé sans votre confirmation.",
     standaloneNotice: "Un agent netpulse autonome était installé à côté de celui que NetGrip embarque : il a été retiré, en conservant sa configuration.",
   },
   mqtt: {

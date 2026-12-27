@@ -1781,6 +1781,12 @@ export interface NetPulseDiscovery {
   foundServer: string | null;
   lastDiscoveryAt: string | null;
   lastEnrollNote: string;
+  /** the search for servers on the network is on */
+  enabled: boolean;
+  /** server found and waiting for the owner; "" when there is none */
+  offeredServer: string;
+  /** false: that server wants its slug and token typed by hand */
+  offerEnrollable: boolean;
 }
 
 export interface NetPulseState {
