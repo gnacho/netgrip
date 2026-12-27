@@ -138,12 +138,17 @@ func (s *Server) armConfirmSnapshots(snapshots map[string]string, reloads []stri
 // getting there is what confirms it.
 func (s *Server) armConfirmReachable(snapshots map[string]string, reloads []string, timeout time.Duration, reachAt string) (string, time.Time) {
 	id, expires, eff, effReloads := s.armConfirmEntry(nil, snapshots, reloads, timeout)
+	// The marker goes first: a request reaching the new address confirms the
+	// change and removes the marker, so it must not be able to do that before
+	// there is one, or the watchdog would revert a confirmed change (#1597).
+	// If it cannot be written, reachAt is published all the same: the window
+	// still works, it just does not survive a restart.
+	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	s.confirmMu.Lock()
 	if s.confirm != nil && s.confirm.id == id {
 		s.confirm.reachAt = reachAt
 	}
 	s.confirmMu.Unlock()
-	persistApplyPending(id, expires, eff, effReloads, reachAt)
 	if reachAt == "" {
 		return id, expires
 	}
