@@ -1434,7 +1434,7 @@ const realApi = {
       body: JSON.stringify({ enabled }),
     }),
   cableTest: () =>
-    request<import("./types").CableTestProbe>("/api/cable-test"),
+    request<import("./types").CableTestProbe>("/api/cable-test", { method: "POST" }),
   selftest: () =>
     request<import("./types").SelfTestResult>("/api/diagnostics/selftest"),
   runDiagnostics: (test: "ping" | "traceroute" | "dns" | "tcp", params: { host?: string; count?: number; query?: string; resolver?: string; port?: number }) =>
