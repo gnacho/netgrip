@@ -4,19 +4,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gnacho/netgrip/internal/ubus"
 )
 
 // Per-client data quotas (#308): a daily or monthly traffic cap per MAC with
 // a notify or throttle action on exceed. User intent lives in
 // /etc/netgrip/quotas.json; the persisted counters/period markers live in
 // /etc/netgrip/quota_state.json. Accounting reads nftables counters from a
-// NetGrip-owned table (inet netgrip_quota) keyed by client IP.
+// NetGrip-owned table (inet netgrip_quota) keyed by client IP, which follows
+// the DHCP leases (placeQuotas). Only IPv4 is counted.
 
 var (
 	quotaConfigFile = "/etc/netgrip/quotas.json"
@@ -57,10 +61,13 @@ type QuotaProbe struct {
 // quotaStateEntry persists one client's accounting state. LastRx/LastTx are
 // the raw nftables counter values at the last fold (upload/download); a value
 // of -1 means "no baseline yet". Used accumulates only the current period.
+// IP is the address the loaded table counts for the client, empty when it
+// counts none; LostIP is then the address another device took over.
 type quotaStateEntry struct {
 	Period    string `json:"period"`
 	PeriodKey string `json:"period_key"`
 	IP        string `json:"ip"`
+	LostIP    string `json:"lost_ip,omitempty"`
 	Used      int64  `json:"used"`
 	LastRx    int64  `json:"last_rx"`
 	LastTx    int64  `json:"last_tx"`
@@ -164,6 +171,64 @@ func saveQuotaState(state map[string]*quotaStateEntry) error {
 	return writeFileAtomic(quotaStateFile, data)
 }
 
+// leasedIPv4 maps each MAC to its leased address and each address to its MAC.
+// A MAC can hold several leases (another client id): the one that expires last
+// is the one renewed last, and on a tie the saved address stays.
+func leasedIPv4(leases []ubus.Lease, quotas map[string]Quota) (byMAC, byIP map[string]string) {
+	byMAC, byIP = map[string]string{}, map[string]string{}
+	expires := map[string]int64{}
+	for _, l := range leases {
+		mac := normalizeMac(l.MAC)
+		if mac == "" || !isIPv4Literal(l.IP) {
+			continue
+		}
+		byIP[l.IP] = mac
+		exp := l.Expires.Unix()
+		if exp == 0 {
+			exp = math.MaxInt64 // never expires
+		}
+		if exp > expires[mac] || (exp == expires[mac] && l.IP == quotas[mac].IP) {
+			byMAC[mac], expires[mac] = l.IP, exp
+		}
+	}
+	return byMAC, byIP
+}
+
+// placeQuotas returns the quotas with the address each device has now. With no
+// lease the last known address stays, unless another device holds it or took it
+// over before: then the address is empty and nothing is counted or throttled.
+func placeQuotas(quotas map[string]Quota, state map[string]*quotaStateEntry) map[string]Quota {
+	leases, err := ubus.ReadLeases(leasesFilePath)
+	if err != nil {
+		log.Printf("netgrip: quota addresses: %v", err)
+	}
+	byMAC, byIP := leasedIPv4(leases, quotas)
+	placed := make(map[string]Quota, len(quotas))
+	for mac, q := range quotas {
+		if ip := byMAC[mac]; ip != "" {
+			q.IP = ip
+		} else if e := state[mac]; byIP[q.IP] != "" || (e != nil && e.LostIP == q.IP) {
+			q.IP = ""
+		}
+		placed[mac] = q
+	}
+	return placed
+}
+
+// notePlaced records in state the addresses a table was just loaded with.
+func notePlaced(quotas, placed map[string]Quota, state map[string]*quotaStateEntry) {
+	for mac, q := range placed {
+		e := state[mac]
+		if e == nil {
+			continue
+		}
+		e.IP, e.LostIP = q.IP, ""
+		if q.IP == "" {
+			e.LostIP = quotas[mac].IP
+		}
+	}
+}
+
 // quotaCounter holds the raw nftables counters for one IP.
 type quotaCounter struct {
 	upload   int64
@@ -177,7 +242,9 @@ type quotaCounter struct {
 func buildQuotaRuleset(quotas map[string]Quota, throttle map[string]bool) string {
 	entries := make([]Quota, 0, len(quotas))
 	for _, q := range quotas {
-		entries = append(entries, q)
+		if q.IP != "" {
+			entries = append(entries, q)
+		}
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].IP < entries[j].IP })
 
@@ -326,19 +393,21 @@ func readQuotaCounters() (map[string]quotaCounter, error) {
 // foldQuotaCounters adds the traffic since the last fold into each entry's
 // Used total. A raw counter that went backwards (table rebuilt, reboot)
 // is treated as a fresh baseline so the small remainder is added and nothing
-// is double counted. It reports whether any Used value changed.
+// is double counted. The counters are looked up by the address the table was
+// loaded with, which may no longer be the one in quotas. It reports whether any
+// Used value changed.
 func foldQuotaCounters(quotas map[string]Quota, state map[string]*quotaStateEntry) (bool, error) {
 	counters, err := readQuotaCounters()
 	if err != nil {
 		return false, err
 	}
 	changed := false
-	for mac, q := range quotas {
+	for mac := range quotas {
 		e := state[mac]
-		if e == nil || q.IP == "" {
+		if e == nil || e.IP == "" {
 			continue
 		}
-		c := counters[q.IP]
+		c := counters[e.IP]
 		if e.LastRx < 0 || e.LastTx < 0 {
 			e.LastRx, e.LastTx = c.upload, c.download
 			continue
@@ -376,9 +445,11 @@ func rebuildQuotaTable(quotas map[string]Quota, state map[string]*quotaStateEntr
 			throttle[mac] = true
 		}
 	}
-	if err := applyQuotaTable(buildQuotaRuleset(quotas, throttle)); err != nil {
+	placed := placeQuotas(quotas, state)
+	if err := applyQuotaTable(buildQuotaRuleset(placed, throttle)); err != nil {
 		return err
 	}
+	notePlaced(quotas, placed, state)
 	for _, e := range state {
 		e.LastRx, e.LastTx = 0, 0
 	}
@@ -447,10 +518,17 @@ func SetQuota(q Quota) (*QuotaProbe, error) {
 	if err := saveQuotaConfig(quotas); err != nil {
 		return ProbeQuota(), err
 	}
+	state := loadQuotaState()
+	// Saving says where the device is, even at an address it had lost.
+	if e := state[q.MAC]; e != nil && e.LostIP != "" {
+		e.LostIP = ""
+		if err := saveQuotaState(state); err != nil {
+			return ProbeQuota(), err
+		}
+	}
 	if suspended {
 		return ProbeQuota(), nil
 	}
-	state := loadQuotaState()
 	if err := rebuildQuotaTable(quotas, state); err != nil {
 		log.Printf("netgrip: quota apply: %v", err)
 		return ProbeQuota(), err
@@ -519,8 +597,14 @@ func ApplyQuotaAtBoot() {
 			throttle[mac] = true
 		}
 	}
-	if err := applyQuotaTable(buildQuotaRuleset(quotas, throttle)); err != nil {
+	placed := placeQuotas(quotas, state)
+	if err := applyQuotaTable(buildQuotaRuleset(placed, throttle)); err != nil {
 		log.Printf("netgrip: quota boot apply: %v", err)
+		return
+	}
+	notePlaced(quotas, placed, state)
+	if err := saveQuotaState(state); err != nil {
+		log.Printf("netgrip: quota boot state: %v", err)
 	}
 }
 
@@ -580,7 +664,7 @@ func quotaTick() {
 	for mac, q := range quotas {
 		e := state[mac]
 		if e == nil {
-			e = &quotaStateEntry{LastRx: -1, LastTx: -1}
+			e = &quotaStateEntry{IP: q.IP, LastRx: -1, LastTx: -1}
 			state[mac] = e
 			changed = true
 		}
@@ -592,10 +676,6 @@ func quotaTick() {
 			changed = true
 		}
 		e.Period = q.Period
-		if e.IP != q.IP {
-			e.IP = q.IP
-			changed = true
-		}
 		e.LastSeen = now.Unix()
 	}
 
@@ -633,9 +713,27 @@ func quotaTick() {
 		}
 	}
 
-	if throttleChanged {
+	// The table is loaded again only when an address it counts is not the
+	// current one. The new address is saved because a reboot empties the leases.
+	moved, saveConfig := false, false
+	for mac, q := range placeQuotas(quotas, state) {
+		if state[mac].IP != q.IP {
+			moved = true
+		}
+		if q.IP != "" && quotas[mac].IP != q.IP {
+			quotas[mac] = q
+			saveConfig = true
+		}
+	}
+	if saveConfig {
+		if err := saveQuotaConfig(quotas); err != nil {
+			log.Printf("netgrip: quota addresses: %v", err)
+		}
+	}
+
+	if throttleChanged || moved {
 		if err := rebuildQuotaTable(quotas, state); err != nil {
-			log.Printf("netgrip: quota throttle apply: %v", err)
+			log.Printf("netgrip: quota table apply: %v", err)
 			for mac := range state {
 				state[mac].Throttled = prevThrottle[mac]
 			}

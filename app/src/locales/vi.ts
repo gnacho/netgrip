@@ -1561,6 +1561,7 @@ export default {
     quotaActionThrottle: "Bóp băng thông",
     quotaThrottleKbps: "Tốc độ sau khi bóp (kbps)",
     quotaThrottleKbpsPlaceholder: "ví dụ 512",
+    quotaIpv4Only: "Chỉ lưu lượng IPv4 được tính vào hạn mức. IPv6 không được tính.",
     quotaLimitRequired: "Đặt giới hạn lớn hơn 0",
     quotaNotApplicable: "Hạn mức theo thiết bị chỉ áp dụng ở chế độ router (gateway).",
     quotaRemaining: "còn {{amount}}",

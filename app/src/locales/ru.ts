@@ -1589,6 +1589,7 @@ export default {
     quotaActionThrottle: "Снизить скорость",
     quotaThrottleKbps: "Сниженная скорость (кбит/с)",
     quotaThrottleKbpsPlaceholder: "например, 512",
+    quotaIpv4Only: "В квоту входит только трафик IPv4. IPv6 не учитывается.",
     quotaLimitRequired: "Укажите лимит больше нуля",
     quotaNotApplicable: "Квоты по устройствам работают только в режиме роутера (шлюза).",
     quotaRemaining: "Осталось {{amount}}",

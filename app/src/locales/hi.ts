@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "स्पीड घटाएँ",
     quotaThrottleKbps: "घटाई गई स्पीड (kbps)",
     quotaThrottleKbpsPlaceholder: "जैसे 512",
+    quotaIpv4Only: "कोटा में सिर्फ़ IPv4 ट्रैफ़िक गिना जाता है। IPv6 नहीं गिना जाता।",
     quotaLimitRequired: "शून्य से बड़ी सीमा सेट करें",
     quotaNotApplicable: "हर डिवाइस का कोटा सिर्फ़ राउटर (गेटवे) मोड में लागू होता है।",
     quotaRemaining: "{{amount}} बाकी",

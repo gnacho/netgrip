@@ -1561,6 +1561,7 @@ export default {
     quotaActionThrottle: "속도 제한",
     quotaThrottleKbps: "제한 속도 (kbps)",
     quotaThrottleKbpsPlaceholder: "예: 512",
+    quotaIpv4Only: "IPv4 트래픽만 할당량에 포함됩니다. IPv6는 집계되지 않습니다.",
     quotaLimitRequired: "0보다 큰 한도를 입력하세요",
     quotaNotApplicable: "기기별 할당량은 라우터(게이트웨이) 모드에서만 적용됩니다.",
     quotaRemaining: "{{amount}} 남음",

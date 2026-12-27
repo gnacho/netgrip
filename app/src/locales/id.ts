@@ -1561,6 +1561,7 @@ export default {
     quotaActionThrottle: "Perlambat",
     quotaThrottleKbps: "Kecepatan saat diperlambat (kbps)",
     quotaThrottleKbpsPlaceholder: "mis. 512",
+    quotaIpv4Only: "Hanya lalu lintas IPv4 yang dihitung ke kuota. IPv6 tidak dihitung.",
     quotaLimitRequired: "Isi batas yang lebih besar dari nol",
     quotaNotApplicable: "Kuota per perangkat hanya berlaku dalam mode router (gerbang).",
     quotaRemaining: "tersisa {{amount}}",

@@ -1561,6 +1561,7 @@ export default {
     quotaActionThrottle: "限速",
     quotaThrottleKbps: "限速速率（kbps）",
     quotaThrottleKbpsPlaceholder: "例如：512",
+    quotaIpv4Only: "配额仅统计 IPv4 流量，不统计 IPv6。",
     quotaLimitRequired: "请设置大于零的上限",
     quotaNotApplicable: "按设备配额仅在路由器（网关）模式下有效。",
     quotaRemaining: "剩余 {{amount}}",

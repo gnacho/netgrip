@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "Brider le débit",
     quotaThrottleKbps: "Débit bridé (kbps)",
     quotaThrottleKbpsPlaceholder: "p. ex. 512",
+    quotaIpv4Only: "Seul le trafic IPv4 compte dans le quota. L'IPv6 n'est pas compté.",
     quotaLimitRequired: "Indiquez une limite supérieure à zéro",
     quotaNotApplicable: "Les quotas par appareil ne s'appliquent qu'en mode routeur (passerelle).",
     quotaRemaining: "il reste {{amount}}",

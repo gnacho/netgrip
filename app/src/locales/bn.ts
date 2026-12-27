@@ -1575,6 +1575,7 @@ export default {
     quotaActionThrottle: "গতি কমান",
     quotaThrottleKbps: "কমানো গতি (kbps)",
     quotaThrottleKbpsPlaceholder: "যেমন: 512",
+    quotaIpv4Only: "কোটায় শুধু IPv4 ট্রাফিক গণনা করা হয়। IPv6 গণনা করা হয় না।",
     quotaLimitRequired: "শূন্যের চেয়ে বড় সীমা দিন",
     quotaNotApplicable: "ডিভাইসভিত্তিক কোটা শুধু রাউটার (গেটওয়ে) মোডে প্রযোজ্য।",
     quotaRemaining: "{{amount}} বাকি",
