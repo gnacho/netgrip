@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import es from "../locales/es.ts";
-import en from "../locales/en.ts";
+import { catalogs } from "../locales/shared.mjs";
+
+const trees = await catalogs();
 import { isDeclared } from "../locales/shared.mjs";
 import { upgradeProgressLine, upgradeProgressTiming, formatDuration } from "./upgradeProgress.ts";
 
@@ -110,7 +111,7 @@ test("todas las claves que devuelve existen en los dos idiomas", () => {
   ];
   for (const line of lines) {
     assert.ok(line, "cada caso debe producir una linea");
-    for (const [name, tree] of [["es", es], ["en", en]]) {
+    for (const [name, tree] of trees) {
       assert.ok(isDeclared(tree, line.key), `${line.key} no esta declarada en ${name}.ts`);
     }
   }

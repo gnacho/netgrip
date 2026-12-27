@@ -1,8 +1,5 @@
 import type { TFunction } from "i18next";
-import i18n from "../i18n";
-
-/** Locale de la app (el del selector ES/EN), NO el del navegador. */
-const appLocale = (): string => i18n.language || "en";
+import { appLocale } from "../i18n";
 
 /** Bytes/s → "5,2 MB/s" (auto-unidad, tabular-nums vía clases del caller). */
 export function fmtRate(bytesPerSec: number): string {

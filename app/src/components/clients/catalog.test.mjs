@@ -1,4 +1,4 @@
-// Every device type in the catalog has to have a label in both languages and
+// Every device type in the catalog has to have a label in every language and
 // an icon. TypeScript already forces the catalog to cover DeviceType, but it
 // cannot see the locales: a type added without its `clients.type.*` entry
 // compiles, and then the picker renders the raw key as the name of a device
@@ -6,17 +6,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "./catalog.ts";
-import es from "../../locales/es.ts";
-import en from "../../locales/en.ts";
+import { catalogs } from "../../locales/shared.mjs";
+
+const trees = await catalogs();
 
 function labelOf(tree, key) {
   return key.split(".").reduce((node, part) => (node == null ? undefined : node[part]), tree);
 }
 
-test("every device type has a label in both languages", () => {
+test("every device type has a label in every language", () => {
   for (const type of DEVICE_TYPE_KEYS) {
     const { labelKey } = DEVICE_TYPES[type];
-    for (const [lang, tree] of [["es", es], ["en", en]]) {
+    for (const [lang, tree] of trees) {
       const label = labelOf(tree, labelKey);
       assert.equal(typeof label, "string", `${type}: ${labelKey} missing in ${lang}`);
       assert.notEqual(label.trim(), "", `${type}: ${labelKey} empty in ${lang}`);
