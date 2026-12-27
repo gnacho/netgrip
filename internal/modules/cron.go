@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Cron tasks for the panel's Services tab (#1209). It reads the root crontab
@@ -179,7 +180,10 @@ func AddCronTask(schedule, command, description string) (CronProbe, error) {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(data, "\n"))
 	if b.Len() > 0 {
-		b.WriteString("\n")
+		// A blank line before the block: parseCrontab drops the pending
+		// comment on it, so a description left behind by a removed task is
+		// not taken for this one's.
+		b.WriteString("\n\n")
 	}
 	if desc := strings.TrimSpace(description); desc != "" {
 		// A description is a plain comment; strip newlines so it stays one.
@@ -208,11 +212,14 @@ func RemoveCronTask(id string) (CronProbe, error) {
 	var out []string
 	removed := false
 	for i := 0; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == cronMarkerPrefix+id {
+		// Only the first match: two identical tasks share an id, and the
+		// operator asked to remove one.
+		if !removed && strings.TrimSpace(lines[i]) == cronMarkerPrefix+id {
 			removed = true
-			// Drop the command line that follows the marker (the next non-empty
-			// line), if it is the schedule we wrote.
-			if i+1 < len(lines) {
+			// Drop the line under the marker only if it is the task the
+			// marker was written for. Anything else there is not the panel's
+			// (the task was deleted by hand): only the marker goes.
+			if i+1 < len(lines) && cronLineHasID(lines[i+1], id) {
 				i++
 			}
 			continue
@@ -229,11 +236,35 @@ func RemoveCronTask(id string) (CronProbe, error) {
 	return ProbeCron(), nil
 }
 
-// cronTaskID makes a short, stable id out of the schedule and command so the
-// same task added twice is still distinguishable and removable.
+// cronTaskID makes a short, stable id out of the schedule and command. The
+// same task added twice shares one id: RemoveCronTask takes them one at a
+// time.
 func cronTaskID(schedule, command string) string {
 	sum := sha256.Sum256([]byte(schedule + "|" + command))
 	return hex.EncodeToString(sum[:6])
+}
+
+// cronLineHasID reports whether line is the task AddCronTask wrote under the
+// marker for id. The id was hashed from the schedule and the command as they
+// were given, so the line is split back the same way (five fields, one space,
+// the command) instead of normalising its spacing.
+func cronLineHasID(line, id string) bool {
+	rest := line
+	for field := 0; field < 5; field++ {
+		rest = strings.TrimLeftFunc(rest, unicode.IsSpace)
+		end := strings.IndexFunc(rest, unicode.IsSpace)
+		if end < 0 {
+			return false
+		}
+		rest = rest[end:]
+	}
+	tail := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	start := len(line) - len(tail)
+	command := strings.TrimSpace(tail)
+	if command == "" || line[start-1] != ' ' {
+		return false
+	}
+	return cronTaskID(line[:start-1], command) == id
 }
 
 func writeCronRoot(content string) error {

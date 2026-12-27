@@ -161,3 +161,112 @@ func TestValidCronSchedule(t *testing.T) {
 		}
 	}
 }
+
+const cronSystemLine = "45 5 * * * /etc/init.d/banip reload"
+
+func managedCronTasks(tasks []CronTask) []CronTask {
+	var out []CronTask
+	for _, task := range tasks {
+		if task.Managed {
+			out = append(out, task)
+		}
+	}
+	return out
+}
+
+// The id is a hash of schedule and command, so the same task added twice
+// shares it. Removing one must leave the other.
+func TestRemoveCronTaskRemovesOneOfTwoEqualTasks(t *testing.T) {
+	cronFixture(t, true, cronSystemLine+"\n")
+	for _, desc := range []string{"uno", "dos"} {
+		if _, err := AddCronTask("0 4 * * *", "/sbin/reboot", desc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe, err := RemoveCronTask(cronTaskID("0 4 * * *", "/sbin/reboot"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := managedCronTasks(probe.Tasks); len(got) != 1 || got[0].Command != "/sbin/reboot" {
+		t.Fatalf("panel tasks left = %+v, want exactly one", got)
+	}
+	if len(probe.Tasks) != 2 || !strings.Contains(readCrontab(t), cronSystemLine+"\n") {
+		t.Fatalf("the system task must stay: %q", readCrontab(t))
+	}
+}
+
+// Removing a task leaves its description comment behind: it is not deleted,
+// since a task added without one may sit under somebody else's comment. The
+// next task added without a description must not pick it up.
+func TestAddedCronTaskDoesNotInheritALeftoverDescription(t *testing.T) {
+	cronFixture(t, true, cronSystemLine+"\n")
+	if _, err := AddCronTask("0 3 * * *", "/usr/bin/backup", "copia nocturna"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RemoveCronTask(cronTaskID("0 3 * * *", "/usr/bin/backup")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readCrontab(t), "# copia nocturna\n") {
+		t.Fatalf("the comment is not the panel's to delete: %q", readCrontab(t))
+	}
+	probe, err := AddCronTask("0 4 * * *", "/sbin/reboot", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := managedCronTasks(probe.Tasks)
+	if len(got) != 1 || got[0].Command != "/sbin/reboot" {
+		t.Fatalf("panel tasks = %+v", got)
+	}
+	if got[0].Description != "" {
+		t.Fatalf("the new task inherited %q from the removed one", got[0].Description)
+	}
+}
+
+// A marker whose task was deleted by hand sits above somebody else's line.
+// Only the marker goes: the line under it is not the task it was written for.
+func TestRemoveCronTaskKeepsALineThatIsNotItsTask(t *testing.T) {
+	id := cronTaskID("0 4 * * *", "/sbin/reboot")
+	cronFixture(t, true, cronMarkerPrefix+id+"\n"+cronSystemLine+"\n")
+	probe, err := RemoveCronTask(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readCrontab(t); got != cronSystemLine+"\n" {
+		t.Fatalf("crontab = %q, want only the system line", got)
+	}
+	if len(probe.Tasks) != 1 || probe.Tasks[0].Managed {
+		t.Fatalf("probe = %+v, want the system task alone", probe)
+	}
+}
+
+// The check on the line under the marker must recognise what AddCronTask
+// wrote, however the operator spaced the schedule or the command.
+func TestRemoveCronTaskRecognisesItsOwnLineWhateverTheSpacing(t *testing.T) {
+	const command = `/usr/bin/logger "a  b"`
+	for _, schedule := range []string{"0 4 * * *", "0  4 * * *", " 0 4 * * *", "0 4 * * * ", "0\t4 * * *"} {
+		cronFixture(t, true, cronSystemLine+"\n")
+		if _, err := AddCronTask(schedule, command, "con espacios"); err != nil {
+			t.Fatalf("%q: %v", schedule, err)
+		}
+		probe, err := RemoveCronTask(cronTaskID(schedule, command))
+		if err != nil {
+			t.Fatalf("%q: %v", schedule, err)
+		}
+		if len(probe.Tasks) != 1 || probe.Tasks[0].Managed || strings.Contains(readCrontab(t), "logger") {
+			t.Fatalf("%q: the task was left behind: %q", schedule, readCrontab(t))
+		}
+	}
+}
+
+// Crontabs written before the blank line was added keep working: the marker
+// format is the same, and the task under it is still recognised.
+func TestRemoveCronTaskRemovesATaskWrittenWithoutTheBlankLine(t *testing.T) {
+	id := cronTaskID("0 4 * * *", "/sbin/reboot")
+	cronFixture(t, true, cronSystemLine+"\n# reinicio\n"+cronMarkerPrefix+id+"\n0 4 * * * /sbin/reboot\n")
+	if _, err := RemoveCronTask(id); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCrontab(t); got != cronSystemLine+"\n# reinicio\n" {
+		t.Fatalf("crontab = %q", got)
+	}
+}
