@@ -83,12 +83,13 @@ func dnsApplicable() bool {
 func ProbeDNS() *DNSConfig {
 	st := dnsmasqStateNow()
 	protection := adGuardProtected(st)
+	dhcpOptions, _ := dhcpOptionValues()
 	c := &DNSConfig{
 		Applicable:             dnsApplicable(),
 		RebindProtect:          dnsmasqBool("rebind_protection"),
 		OverrideDNS:            !dnsmasqBool("localservice"),
 		DnsVpn:                 dnsmasqBool("dns_vpn_local"),
-		ForceDNS:               dhcpHasForceDNS(dhcpOptionValues(), uciGet("network.lan.ipaddr")),
+		ForceDNS:               dhcpHasForceDNS(dhcpOptions, uciGet("network.lan.ipaddr")),
 		AdGuardActive:          dnsmasqBool("adguard_active") || uciGet("dhcp.lan.dhcp_option") != "" || protection,
 		AdGuardProtection:      protection,
 		AdGuardHasBackup:       loadAdGuardBackup() != nil,
@@ -218,25 +219,43 @@ func parseHostsFile(path string) []HostEntry {
 	return entries
 }
 
-// dhcpOptionValues returns the dhcp.lan.dhcp_option list values (e.g.
-// "3,192.168.1.1", "6,192.168.1.1").
-func dhcpOptionValues() []string {
-	out, err := deadlineOutput("uci", "show", "dhcp.lan.dhcp_option")
+// dhcpOptionValues returns the dhcp.lan.dhcp_option values (e.g.
+// "3,192.168.1.1", "6,192.168.1.1") and whether they are stored as a scalar
+// `option`. Only `uci export` tells it from a list with one value.
+func dhcpOptionValues() (values []string, scalar bool) {
+	out, err := deadlineOutput("uci", "-q", "export", "dhcp")
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	return parseDHCPOptionShow(string(out))
+	return parseDHCPOptionExport(string(out))
 }
 
-// parseDHCPOptionShow parses the raw output of `uci show dhcp.lan.dhcp_option`
-// into its list values. Pure for testability.
-func parseDHCPOptionShow(line string) []string {
-	line = strings.TrimSpace(line)
-	_, val, ok := strings.Cut(line, "=")
-	if !ok {
-		return nil
+// parseDHCPOptionExport reads the dhcp_option of section lan out of a
+// `uci export dhcp`. A scalar holds several entries separated by spaces, like
+// the dnsmasq init script reads it. Pure for testability.
+func parseDHCPOptionExport(out string) (values []string, scalar bool) {
+	inLAN := false
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "config ") {
+			inLAN = line == "config dhcp 'lan'"
+			continue
+		}
+		if !inLAN {
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, "list dhcp_option "); ok {
+			values = append(values, unquoteUCIExport(v))
+		} else if v, ok := strings.CutPrefix(line, "option dhcp_option "); ok {
+			return strings.Fields(unquoteUCIExport(v)), true
+		}
 	}
-	return parseUCIValues(val)
+	return values, false
+}
+
+func unquoteUCIExport(v string) string {
+	v = strings.TrimSuffix(strings.TrimPrefix(v, "'"), "'")
+	return strings.ReplaceAll(v, `'\''`, "'")
 }
 
 // dhcpHasForceDNS reports whether the dhcp.lan.dhcp_option list already
@@ -258,7 +277,7 @@ func dhcpHasForceDNS(values []string, routerIP string) bool {
 func planForceDNSOps(current []string, routerIP string, enable bool) []executor.Op {
 	var ops []executor.Op
 	for _, v := range current {
-		if v == "6,"+routerIP || (enable && strings.HasPrefix(v, "6,")) {
+		if v == "6,"+routerIP || (enable && isDHCPServerEntry(v)) {
 			ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}})
 		}
 	}
@@ -297,7 +316,8 @@ func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (*DNSConfig, boo
 		if ip == "" || !isIPv4Literal(ip) {
 			return ProbeDNS(), false, fmt.Errorf("cannot resolve the LAN router IP (network.lan.ipaddr)")
 		}
-		ops = append(ops, planForceDNSOps(dhcpOptionValues(), ip, *forceDNS)...)
+		current, scalar := dhcpOptionValues()
+		ops = append(ops, dhcpOptionListOps(current, scalar, planForceDNSOps(current, ip, *forceDNS))...)
 	}
 	if len(ops) == 0 {
 		return ProbeDNS(), false, fmt.Errorf("nothing to change")

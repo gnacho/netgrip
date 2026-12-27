@@ -86,7 +86,8 @@ func probeDHCP() DHCPConfig {
 	if v, err := strconv.Atoi(uciGet("dhcp.lan.limit")); err == nil {
 		d.Limit = v
 	}
-	d.DNS1, d.DNS2, d.Gateway = dhcpOptionServers()
+	values, _ := dhcpOptionValues()
+	d.DNS1, d.DNS2, d.Gateway = parseDHCPOptionServers(values)
 	return d
 }
 
@@ -191,36 +192,40 @@ func dhcpLeaseMinutes() int {
 	return max(n*seconds/60, 1)
 }
 
-// dhcpOptionServers extracts DHCP options 3 (gateway) and 6 (DNS) from
-// dhcp.lan.dhcp_option, encoded as the GL portal does (e.g. "3,192.168.1.1").
-func dhcpOptionServers() (dns1, dns2, gw string) {
-	out, err := deadlineOutput("sh", "-c", "uci -q get dhcp.lan.dhcp_option")
-	if err != nil {
-		return "", "", ""
-	}
-	return parseDHCPOptionServers(strings.Fields(string(out)))
-}
-
 // parseDHCPOptionServers picks the gateway and the DNS servers the form shows
-// out of the dhcp_option values. Pure for testability.
+// out of the dhcp_option values. The form has room for two servers. Pure for
+// testability.
 func parseDHCPOptionServers(values []string) (dns1, dns2, gw string) {
 	for _, opt := range values {
-		parts := strings.Split(opt, ",")
-		if len(parts) != 2 {
+		if parts := strings.Split(opt, ","); len(parts) == 2 && parts[0] == "3" {
+			gw = parts[1]
+		}
+	}
+	servers, _ := dhcpDNSServers(values)
+	if len(servers) > 0 {
+		dns1 = servers[0]
+	}
+	if len(servers) > 1 {
+		dns2 = servers[1]
+	}
+	return dns1, dns2, gw
+}
+
+// dhcpDNSServers returns the DNS servers announced to every client, each once
+// and in order, and the dhcp_option entries they come from.
+func dhcpDNSServers(values []string) (servers, entries []string) {
+	for _, v := range values {
+		if !isDHCPServerEntry(v) {
 			continue
 		}
-		switch parts[0] {
-		case "3":
-			gw = parts[1]
-		case "6":
-			if dns1 == "" {
-				dns1 = parts[1]
-			} else {
-				dns2 = parts[1]
+		entries = append(entries, v)
+		for _, s := range strings.Split(v, ",")[1:] {
+			if s != "" && !slices.Contains(servers, s) {
+				servers = append(servers, s)
 			}
 		}
 	}
-	return dns1, dns2, gw
+	return servers, entries
 }
 
 // SetLAN applies ipaddr/netmask, AP isolation and/or the DHCP settings (gateway
@@ -360,11 +365,12 @@ func dhcpSettingsOps(cfg DHCPConfig) ([]executor.Op, error) {
 		return nil, err
 	}
 	ops = append(ops, leaseOps...)
-	optionOps, err := dhcpServerOptions(dhcpOptionValues(), cfg)
+	current, scalar := dhcpOptionValues()
+	optionOps, err := dhcpServerOptions(current, cfg)
 	if err != nil {
 		return nil, err
 	}
-	ops = append(ops, optionOps...)
+	ops = append(ops, dhcpOptionListOps(current, scalar, optionOps)...)
 	return append(ops, executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}}), nil
 }
 
@@ -397,49 +403,97 @@ func dhcpLeaseString(minutes int) string {
 
 // dhcpServerOptions plans the dhcp_option changes for the gateway and DNS
 // servers in cfg. An option whose values are already the ones asked for is left
-// alone; when one changes, only its own `<code>,<value>` entries are replaced.
-// The list also holds options the form never shows, so it is never deleted: of
-// those, only identical copies go.
+// alone; when one changes, only its own entries are replaced. The list also
+// holds options the form never shows, so it is never deleted: of those, only
+// identical copies go.
+//
+// dnsmasq hands out only the last entry of an option, so the DNS servers go
+// together in one `6,<ip>,<ip>`, also when they were stored one per entry.
 func dhcpServerOptions(current []string, cfg DHCPConfig) ([]executor.Op, error) {
-	// A scalar option holds several entries in one value, split like the form does.
-	dns1, dns2, gw := parseDHCPOptionServers(strings.Fields(strings.Join(current, " ")))
+	dns1, dns2, gw := parseDHCPOptionServers(current)
 	var ops []executor.Op
 	list := slices.Clone(current) // what the ops so far leave
-	replace := func(code string, servers ...string) error {
-		var gone []string
-		for _, v := range current {
+	replace := func(entries []string, code string, servers []string) {
+		for _, v := range entries {
 			// uci del_list drops every copy of a value, so one op each.
-			if parts := strings.Split(v, ","); len(parts) == 2 && parts[0] == code && !slices.Contains(gone, v) {
-				gone = append(gone, v)
+			if slices.Contains(list, v) {
 				ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}})
+				list = slices.DeleteFunc(list, func(l string) bool { return l == v })
 			}
 		}
-		list = slices.DeleteFunc(list, func(v string) bool { return slices.Contains(gone, v) })
-		var added []string
-		for _, s := range servers {
-			if s == "" || slices.Contains(added, s) {
-				continue
-			}
-			if !isIPv4Literal(s) {
-				return fmt.Errorf("invalid gateway or DNS server %q (IPv4 address expected)", s)
-			}
-			added = append(added, s)
-			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", code + "," + s}})
-			list = append(list, code+","+s)
+		if len(servers) > 0 {
+			v := code + "," + strings.Join(servers, ",")
+			ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", v}})
+			list = append(list, v)
 		}
-		return nil
 	}
 	if cfg.Gateway != gw {
-		if err := replace("3", cfg.Gateway); err != nil {
+		wanted, err := dhcpServerList(cfg.Gateway)
+		if err != nil {
 			return nil, err
 		}
+		var entries []string
+		for _, v := range current {
+			if parts := strings.Split(v, ","); len(parts) == 2 && parts[0] == "3" {
+				entries = append(entries, v)
+			}
+		}
+		replace(entries, "3", wanted)
 	}
+	servers, entries := dhcpDNSServers(current)
 	if cfg.DNS1 != dns1 || cfg.DNS2 != dns2 {
-		if err := replace("6", cfg.DNS1, cfg.DNS2); err != nil {
+		wanted, err := dhcpServerList(cfg.DNS1, cfg.DNS2)
+		if err != nil {
 			return nil, err
+		}
+		// The form only shows two: a third one set by hand stays behind them,
+		// unless a field is left empty, or it would show up there.
+		if cfg.DNS1 != "" && cfg.DNS2 != "" && len(servers) > 2 {
+			for _, s := range servers[2:] {
+				if isIPv4Literal(s) && !slices.Contains(wanted, s) {
+					wanted = append(wanted, s)
+				}
+			}
+		}
+		replace(entries, "6", wanted)
+	} else if len(entries) > 1 {
+		// A value dnsmasq would not take stays as it is: this save is about
+		// something else.
+		if wanted, err := dhcpServerList(servers...); err == nil {
+			replace(entries, "6", wanted)
 		}
 	}
 	return append(ops, dropRepeatedDHCPOptions(list)...), nil
+}
+
+// dhcpServerList returns the servers that are set, each once.
+func dhcpServerList(servers ...string) ([]string, error) {
+	var list []string
+	for _, s := range servers {
+		if s == "" || slices.Contains(list, s) {
+			continue
+		}
+		if !isIPv4Literal(s) {
+			return nil, fmt.Errorf("invalid gateway or DNS server %q (IPv4 address expected)", s)
+		}
+		list = append(list, s)
+	}
+	return list, nil
+}
+
+// dhcpOptionListOps makes ops work when dhcp_option is a scalar `option`: uci
+// del_list does nothing on one, and add_list keeps its whole value as a single
+// entry that dnsmasq rejects. It becomes a list first. Without ops it is left
+// alone, dnsmasq reads it fine.
+func dhcpOptionListOps(current []string, scalar bool, ops []executor.Op) []executor.Op {
+	if !scalar || len(ops) == 0 {
+		return ops
+	}
+	list := []executor.Op{{Kind: "uci_delete", Args: []string{"dhcp.lan.dhcp_option"}}}
+	for _, v := range current {
+		list = append(list, executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", v}})
+	}
+	return append(list, ops...)
 }
 
 // dropRepeatedDHCPOptions plans the removal of identical dhcp_option entries.
@@ -453,26 +507,11 @@ func dropRepeatedDHCPOptions(list []string) []executor.Op {
 	if from < 0 {
 		return nil
 	}
-	var keep []string
-	lastDNS := ""
+	var del, add []executor.Op
 	for i, v := range list[from:] {
 		if slices.Contains(list[from+i+1:], v) {
 			continue
 		}
-		keep = append(keep, v)
-		if isDHCPServerEntry(v) {
-			lastDNS = v
-		}
-	}
-	// The form shows the first DNS server of the list as DNS 1. Keep it first,
-	// unless it is also the one dnsmasq hands out.
-	if i := slices.IndexFunc(list, isDHCPServerEntry); i >= from && list[i] != lastDNS {
-		at := slices.Index(keep, list[i])
-		keep = slices.Delete(keep, at, at+1)
-		keep = slices.Insert(keep, slices.IndexFunc(keep, isDHCPServerEntry), list[i])
-	}
-	var del, add []executor.Op
-	for _, v := range keep {
 		op := executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", v}}
 		if executor.Validate(op) != nil {
 			return nil // it could not be written back: better repeated than lost
@@ -483,10 +522,12 @@ func dropRepeatedDHCPOptions(list []string) []executor.Op {
 	return append(del, add...)
 }
 
-// isDHCPServerEntry reports whether v is a DNS server the form shows, "6,<ip>".
+// isDHCPServerEntry reports whether v announces DNS servers to every client:
+// "6,<ip>[,<ip>...]" or the same option by name. A tagged entry is for some
+// clients only.
 func isDHCPServerEntry(v string) bool {
-	parts := strings.Split(v, ",")
-	return len(parts) == 2 && parts[0] == "6"
+	code, _, _ := strings.Cut(v, ",")
+	return code == "6" || code == "option:dns-server"
 }
 
 // SetReservation adds, edits or removes a static DHCP reservation.

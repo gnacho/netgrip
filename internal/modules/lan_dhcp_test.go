@@ -103,28 +103,30 @@ func TestDHCPServerOptions(t *testing.T) {
 	}{
 		{"empty list, nothing asked", nil, "", "", "", nil},
 		{"empty list, all three set", nil, gw, "1.1.1.1", "9.9.9.9",
-			[]string{"3," + gw, "6,1.1.1.1", "6,9.9.9.9"}},
+			[]string{"3," + gw, "6,1.1.1.1,9.9.9.9"}},
 		{"only foreign options, nothing asked", []string{ntp, dom}, "", "", "", []string{ntp, dom}},
 		{"only foreign options, dns set", []string{ntp, dom}, "", "1.1.1.1", "",
 			[]string{ntp, dom, "6,1.1.1.1"}},
-		{"unchanged values leave the list alone", []string{"3," + gw, ntp, "6,1.1.1.1", dom, "6,9.9.9.9"}, gw, "1.1.1.1", "9.9.9.9",
-			[]string{"3," + gw, ntp, "6,1.1.1.1", dom, "6,9.9.9.9"}},
-		{"a third server set by hand survives an unrelated save", []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
-			[]string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}},
+		{"unchanged values leave the list alone", []string{"3," + gw, ntp, "6,1.1.1.1,9.9.9.9", dom}, gw, "1.1.1.1", "9.9.9.9",
+			[]string{"3," + gw, ntp, "6,1.1.1.1,9.9.9.9", dom}},
+		{"servers stored one per entry go together", []string{"3," + gw, ntp, "6,1.1.1.1", dom, "6,9.9.9.9"}, gw, "1.1.1.1", "9.9.9.9",
+			[]string{"3," + gw, ntp, dom, "6,1.1.1.1,9.9.9.9"}},
+		{"a third server set by hand survives an unrelated save", []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9"}, "", "1.1.1.1", "8.8.8.8",
+			[]string{"6,1.1.1.1,8.8.8.8,9.9.9.9"}},
+		{"a third server stays behind the ones that change", []string{"6,1.1.1.1,8.8.8.8,9.9.9.9", ntp}, "", "1.0.0.1", "8.8.8.8",
+			[]string{ntp, "6,1.0.0.1,8.8.8.8,9.9.9.9"}},
 		{"repeated entries collapse when dns changes", []string{"3," + gw, "6,1.1.1.1", "6,9.9.9.9", ntp, "3," + gw, "6,1.1.1.1", "6,9.9.9.9"}, gw, "8.8.8.8", "9.9.9.9",
-			[]string{ntp, "3," + gw, "6,8.8.8.8", "6,9.9.9.9"}},
+			[]string{ntp, "3," + gw, "6,8.8.8.8,9.9.9.9"}},
 		{"identical entries collapse when nothing changes", []string{"3," + gw, "6,1.1.1.1", ntp, "3," + gw, dom, ntp}, gw, "1.1.1.1", "",
 			[]string{"6,1.1.1.1", "3," + gw, dom, ntp}},
-		{"identical foreign entries collapse too", []string{many, tag, many, tag}, "", "", "", []string{many, tag}},
+		{"identical foreign entries collapse too", []string{dom, tag, dom, tag}, "", "", "", []string{dom, tag}},
 		// dnsmasq hands out the last one, .10 here: it has to stay last.
 		{"the last copy is the one that stays", []string{ntp, "42,192.168.1.11", ntp}, "", "", "",
 			[]string{"42,192.168.1.11", ntp}},
-		{"the first server stays first", []string{"6,1.1.1.1", "6,8.8.8.8", "6,1.1.1.1", ntp, "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
-			[]string{"6,1.1.1.1", "6,8.8.8.8", ntp, "6,9.9.9.9"}},
-		{"entries after the last copy keep their place", []string{"6,1.1.1.1", "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
-			[]string{"6,1.1.1.1", "6,9.9.9.9"}},
-		{"different values for one option stay", []string{ntp, "42,192.168.1.11", "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "9.9.9.9",
-			[]string{ntp, "42,192.168.1.11", "6,1.1.1.1", "6,9.9.9.9"}},
+		{"the first server stays first", []string{"6,1.1.1.1", "6,8.8.8.8", "6,1.1.1.1", ntp}, "", "1.1.1.1", "8.8.8.8",
+			[]string{ntp, "6,1.1.1.1,8.8.8.8"}},
+		{"different values for one option stay", []string{ntp, "42,192.168.1.11", "6,1.1.1.1"}, "", "1.1.1.1", "",
+			[]string{ntp, "42,192.168.1.11", "6,1.1.1.1"}},
 		{"a repeated value that cannot be written back is left alone", []string{"43,a;b", "43,a;b", ntp}, "", "", "",
 			[]string{"43,a;b", "43,a;b", ntp}},
 		{"repeated server collapses to one when the second is cleared", []string{"6,1.1.1.1", ntp, "6,1.1.1.1", "6,1.1.1.1"}, "", "1.1.1.1", "",
@@ -134,16 +136,24 @@ func TestDHCPServerOptions(t *testing.T) {
 		{"second dns removed", []string{ntp, "6,1.1.1.1", "6,9.9.9.9"}, "", "1.1.1.1", "",
 			[]string{ntp, "6,1.1.1.1"}},
 		{"servers swapped", []string{"6,1.1.1.1", "6,9.9.9.9"}, "", "9.9.9.9", "1.1.1.1",
-			[]string{"6,9.9.9.9", "6,1.1.1.1"}},
+			[]string{"6,9.9.9.9,1.1.1.1"}},
 		{"same server twice is written once", nil, "", "1.1.1.1", "1.1.1.1", []string{"6,1.1.1.1"}},
 		{"all three cleared keep the foreign ones", []string{"3," + gw, ntp, "6,1.1.1.1", dom}, "", "", "",
 			[]string{ntp, dom}},
-		{"multi-server, named and tagged entries are not ours", []string{many, name, tag, "6,1.1.1.1"}, "", "8.8.8.8", "",
-			[]string{many, name, tag, "6,8.8.8.8"}},
-		{"multi-server, named and tagged entries survive a clear", []string{many, name, tag}, "", "", "",
-			[]string{many, name, tag}},
-		{"a scalar option with two entries reads as unchanged", []string{"3," + gw + " 6,1.1.1.1"}, gw, "1.1.1.1", "",
-			[]string{"3," + gw + " 6,1.1.1.1"}},
+		{"multi-server and named entries are the DNS servers too", []string{many, tag, "6,1.1.1.1"}, "", "8.8.8.8", "",
+			[]string{tag, "6,8.8.8.8"}},
+		{"a named entry goes with the numbered one", []string{name, "6,1.1.1.1", tag}, "", "192.168.1.54", "1.1.1.1",
+			[]string{tag, "6,192.168.1.54,1.1.1.1"}},
+		{"a multi-server entry alone is left as it is", []string{many, tag}, "", "192.168.1.2", "192.168.1.3",
+			[]string{many, tag}},
+		{"clearing both servers leaves none, tagged ones stay", []string{many, name, tag}, "", "", "",
+			[]string{tag}},
+		{"an empty DNS option set by hand survives an unrelated save", []string{"6", ntp}, "", "", "",
+			[]string{"6", ntp}},
+		{"an empty DNS option goes when a server is set", []string{"6", ntp}, "", "1.1.1.1", "",
+			[]string{ntp, "6,1.1.1.1"}},
+		{"odd values stored one per entry do not block an unrelated save", []string{"6,dns.lan", "6,1.1.1.1"}, "", "dns.lan", "1.1.1.1",
+			[]string{"6,dns.lan", "6,1.1.1.1"}},
 		{"an odd value already there does not block an unrelated save", []string{"6,dns.lan"}, "", "dns.lan", "",
 			[]string{"6,dns.lan"}},
 	} {
@@ -179,10 +189,10 @@ func TestDHCPServerOptionsRejectsBadValues(t *testing.T) {
 }
 
 // Whatever the list, saving the values the form shows leaves one copy of each
-// entry and the same server at the end, the one dnsmasq hands out. The form
-// reads the same after it, except when one server was both first and last.
-func TestDHCPServerOptionsKeepWhatIsHandedOut(t *testing.T) {
-	values := []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9", "42,192.168.1.10"}
+// foreign entry, every DNS server in one entry and in order, and the form
+// reads the same after it.
+func TestDHCPServerOptionsKeepWhatTheFormShows(t *testing.T) {
+	values := []string{"6,1.1.1.1", "6,8.8.8.8", "6,9.9.9.9,1.1.1.1", "42,192.168.1.10"}
 	var check func(list []string)
 	check = func(list []string) {
 		if len(list) < 6 {
@@ -196,31 +206,47 @@ func TestDHCPServerOptionsKeepWhatIsHandedOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := applyDHCPOptionOps(t, list, ops)
-		for _, v := range values {
-			was, is := slices.Contains(list, v), 0
-			for _, g := range got {
-				if g == v {
-					is++
-				}
-			}
-			if (was && is != 1) || (!was && is != 0) {
-				t.Fatalf("%q became %q: %q is there %d times", list, got, v, is)
+		before, _ := dhcpDNSServers(list)
+		after, entries := dhcpDNSServers(got)
+		if !slices.Equal(before, after) || len(entries) > 1 {
+			t.Fatalf("%q became %q: servers %q, now %q", list, got, before, after)
+		}
+		ntp := 0
+		for _, g := range got {
+			if g == values[3] {
+				ntp++
 			}
 		}
-		last := func(l []string) string {
-			for _, v := range slices.Backward(l) {
-				if isDHCPServerEntry(v) {
-					return v
-				}
-			}
-			return ""
-		}
-		if last(got) != last(list) {
-			t.Fatalf("%q became %q: another server is handed out", list, got)
-		}
-		if after1, after2, _ := parseDHCPOptionServers(got); dns1 != dns2 && (after1 != dns1 || after2 != dns2) {
-			t.Fatalf("%q became %q: the form showed %q %q and now %q %q", list, got, dns1, dns2, after1, after2)
+		if was := slices.Contains(list, values[3]); (was && ntp != 1) || (!was && ntp != 0) {
+			t.Fatalf("%q became %q: %q is there %d times", list, got, values[3], ntp)
 		}
 	}
 	check(nil)
+}
+
+// uci del_list does nothing on a scalar, and add_list keeps its value as the
+// first entry, so the ops have to turn it into a list before anything else.
+func TestDHCPOptionListOpsScalar(t *testing.T) {
+	current, scalar := parseDHCPOptionExport("config dhcp 'lan'\n\toption dhcp_option '3,192.168.1.1 6,1.1.1.1'\n")
+	if !scalar {
+		t.Fatal("must read as a scalar")
+	}
+	ops, err := dhcpServerOptions(current, DHCPConfig{Gateway: "192.168.1.1", DNS1: "8.8.8.8"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops = dhcpOptionListOps(current, scalar, ops)
+	if len(ops) == 0 || ops[0].Kind != "uci_delete" {
+		t.Fatalf("the scalar must be deleted first: %v", ops)
+	}
+	want := []string{"3,192.168.1.1", "6,8.8.8.8"}
+	if got := applyDHCPOptionOps(t, []string{"3,192.168.1.1 6,1.1.1.1"}, ops); !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := dhcpOptionListOps(current, true, nil); len(got) != 0 {
+		t.Fatalf("nothing to change must leave the scalar alone: %v", got)
+	}
+	if got := dhcpOptionListOps(current, false, ops[:1]); len(got) != 1 {
+		t.Fatalf("a list needs no conversion: %v", got)
+	}
 }

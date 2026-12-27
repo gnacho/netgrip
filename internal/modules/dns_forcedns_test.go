@@ -1,35 +1,46 @@
 package modules
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
 
-func TestParseDHCPOptionShow(t *testing.T) {
+func TestParseDHCPOptionExport(t *testing.T) {
+	const guest = "\nconfig dhcp 'guest'\n\tlist dhcp_option '6,9.9.9.9'\n"
 	cases := []struct {
-		name string
-		line string
-		want []string
+		name   string
+		out    string
+		want   []string
+		scalar bool
 	}{
-		{name: "single option", line: "dhcp.lan.dhcp_option='3,192.168.1.1'", want: []string{"3,192.168.1.1"}},
-		{name: "multiple options with force dns", line: "dhcp.lan.dhcp_option='3,192.168.1.1' '6,192.168.1.1'", want: []string{"3,192.168.1.1", "6,192.168.1.1"}},
-		{name: "empty output", line: "", want: nil},
-		{name: "no equals sign", line: "garbage", want: nil},
+		{"list", "package dhcp\n" + guest + "\nconfig dhcp 'lan'\n\toption start '100'\n\tlist dhcp_option '3,192.168.1.1'\n\tlist dhcp_option '6,1.1.1.1,8.8.8.8'\n" + guest,
+			[]string{"3,192.168.1.1", "6,1.1.1.1,8.8.8.8"}, false},
+		{"list with one value", "config dhcp 'lan'\n\tlist dhcp_option '6,1.1.1.1'\n", []string{"6,1.1.1.1"}, false},
+		{"a list value keeps its spaces and quotes", "config dhcp 'lan'\n\tlist dhcp_option '15,nacho'\\''s lan'\n", []string{"15,nacho's lan"}, false},
+		{"scalar with one value", "config dhcp 'lan'\n\toption dhcp_option '6,1.1.1.1'\n", []string{"6,1.1.1.1"}, true},
+		{"scalar with two values", "config dhcp 'lan'\n\toption dhcp_option '3,192.168.1.1 6,1.1.1.1'\n" + guest,
+			[]string{"3,192.168.1.1", "6,1.1.1.1"}, true},
+		{"other options and sections do not count", "config dhcp 'lan'\n\tlist dhcp_option_force '6,1.1.1.1'\n" + guest, nil, false},
+		{"empty output", "", nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := parseDHCPOptionShow(tc.line)
-			if len(got) != len(tc.want) {
-				t.Fatalf("got %v, want %v", got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Fatalf("got %v, want %v", got, tc.want)
-				}
+			got, scalar := parseDHCPOptionExport(tc.out)
+			if !slices.Equal(got, tc.want) || scalar != tc.scalar {
+				t.Fatalf("got %q %v, want %q %v", got, scalar, tc.want, tc.scalar)
 			}
 		})
+	}
+}
+
+func TestPlanForceDNSOpsReplacesEveryServer(t *testing.T) {
+	list := []string{"6,8.8.8.8,9.9.9.9", "option:dns-server,1.1.1.1", "66,tftp.lan", "tag:iot,6,192.168.1.53"}
+	got := applyDHCPOptionOps(t, list, planForceDNSOps(list, "192.168.1.1", true))
+	if want := []string{"66,tftp.lan", "tag:iot,6,192.168.1.53", "6,192.168.1.1"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
