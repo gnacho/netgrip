@@ -145,8 +145,8 @@ func ovpnCRLFixture(t *testing.T, ca testCA, crl []byte, section bool) (pki stri
 [ -f "$EASYRSA_PKI/new.pem" ] || { echo "no passphrase" >&2; exit 1; }
 cp "$EASYRSA_PKI/new.pem" "$EASYRSA_PKI/crl.pem"
 `)
-	ovpnCRLFailedAt = time.Time{}
-	t.Cleanup(func() { ovpnCRLFailedAt = time.Time{} })
+	ovpnCRLFailedAt, ovpnCRLReportedAt = time.Time{}, time.Time{}
+	t.Cleanup(func() { ovpnCRLFailedAt, ovpnCRLReportedAt = time.Time{}, time.Time{} })
 	SetUciExecForTest(t, func(...string) ([]byte, error) {
 		if section {
 			return []byte("openvpn\n"), nil
