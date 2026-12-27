@@ -1532,7 +1532,7 @@ export default {
     unblockTitle: "Etkin engeller",
     unblockAll: "Tüm engelleri kaldır",
     blockApply: "Engelle",
-    resetMeta: "Özelleştirmeyi kaldır",
+    resetMeta: "Türü kaldır",
     blockedEmpty: "Engel yok",
     band6g: "6 GHz",
     failed: "Değişiklik başarısız",

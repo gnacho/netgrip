@@ -1532,7 +1532,7 @@ export default {
     unblockTitle: "Active blocks",
     unblockAll: "Unblock everything",
     blockApply: "Block",
-    resetMeta: "Remove customization",
+    resetMeta: "Remove type",
     blockedEmpty: "No blocks",
     band6g: "6 GHz",
     failed: "Change failed",

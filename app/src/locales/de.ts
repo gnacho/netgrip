@@ -1532,7 +1532,7 @@ export default {
     unblockTitle: "Aktive Sperren",
     unblockAll: "Alles entsperren",
     blockApply: "Sperren",
-    resetMeta: "Anpassung entfernen",
+    resetMeta: "Typ entfernen",
     blockedEmpty: "Keine Sperren",
     band6g: "6 GHz",
     failed: "Änderung fehlgeschlagen",

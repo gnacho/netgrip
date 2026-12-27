@@ -1518,7 +1518,7 @@ export default {
     unblockTitle: "Đang bị chặn",
     unblockAll: "Bỏ chặn tất cả",
     blockApply: "Chặn",
-    resetMeta: "Bỏ tùy chỉnh",
+    resetMeta: "Bỏ loại thiết bị",
     blockedEmpty: "Không bị chặn",
     band6g: "6 GHz",
     failed: "Thay đổi thất bại",
