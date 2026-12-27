@@ -346,6 +346,8 @@ func ifaceLive(section string) bool {
 
 var wifiSchedStartOnce sync.Once
 
+var wifiSchedClock clockSkip
+
 // StartWifiScheduleScheduler runs the background loop that reconciles the
 // WiFi schedules every 30 seconds; the first tick runs immediately so state
 // is correct after a reboot.
@@ -368,7 +370,12 @@ func wifiSchedTick() {
 			log.Printf("netgrip: wifi schedule scheduler recovered: %v", r)
 		}
 	}()
-	now, _ := routerLocalNow()
+	now, ok := routerLocalNow()
+	if wifiSchedClock.skip(ok, "wifi schedule") {
+		// Off by the zone offset, this time switches a network at the edge
+		// of its window and the next tick switches it back.
+		return
+	}
 	for _, sec := range wifiIfaceSections() {
 		sched, ok := loadWifiSchedule(sec)
 		if !ok {

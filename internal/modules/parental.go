@@ -160,6 +160,27 @@ var routerLocalNow = func() (time.Time, bool) {
 	return time.Date(nums[0], time.Month(nums[1]), nums[2], nums[3], nums[4], 0, 0, time.Local), true
 }
 
+// clockSkip is how a scheduler tick refuses to act on a clock it could not
+// read: the time routerLocalNow hands back then is the process clock, UTC on
+// OpenWrt, and taking it for local time moves every decision by the zone
+// offset (#1611). The tick comes round again in seconds, so the log gets one
+// line per run of failures and not one per tick.
+type clockSkip struct{ logged bool }
+
+// skip reports whether the tick must return, given the flag routerLocalNow
+// returned. Not safe for concurrent use: each scheduler owns one.
+func (c *clockSkip) skip(ok bool, scheduler string) bool {
+	if ok {
+		c.logged = false
+		return false
+	}
+	if !c.logged {
+		c.logged = true
+		log.Printf("netgrip: %s scheduler: the router clock could not be read, skipping ticks until it can", scheduler)
+	}
+	return true
+}
+
 func loadParentalRules() map[string]ParentalRule {
 	out := map[string]ParentalRule{}
 	if data, err := os.ReadFile(parentalPath); err == nil {

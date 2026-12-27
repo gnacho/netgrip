@@ -509,6 +509,7 @@ func ApplyQuotaAtBoot() {
 var (
 	quotaStartOnce sync.Once
 	quotaLastSave  time.Time
+	quotaClock     clockSkip
 )
 
 // StartQuotaScheduler runs the enforcement loop every 60 seconds; the first
@@ -544,7 +545,13 @@ func quotaTick() {
 		return
 	}
 	state := loadQuotaState()
-	now, _ := routerLocalNow()
+	now, ok := routerLocalNow()
+	if quotaClock.skip(ok, "quota") {
+		// The period key comes from this time: one read in UTC near
+		// midnight names another day and zeroes the usage. The counters
+		// stay in nftables and the next tick folds them.
+		return
+	}
 	changed := false
 
 	for mac, q := range quotas {
