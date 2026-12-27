@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -19,55 +21,49 @@ type CableTestProbe struct {
 	Ports       []CableTestResult `json:"ports"`
 }
 
-func ProbeCableTest() CableTestProbe {
-	if _, err := exec.LookPath("ethtool"); err != nil {
-		return CableTestProbe{Applicable: false, MissingTool: "ethtool-full"}
+// Seams for tests.
+var (
+	cableToolInstalled = func() bool { _, err := exec.LookPath("ethtool"); return err == nil }
+	cableBridgePorts   = bridgePorts
+	runCableTest       = func(port string) (string, error) {
+		out, err := deadlineCombined(deadlineAction, "ethtool", "--cable-test", port)
+		return string(out), err
 	}
-	portMap := bridgePorts()
-	if len(portMap) == 0 {
-		return CableTestProbe{Applicable: false}
-	}
+)
 
-	// The cable test needs the full ethtool build with netlink support; the
-	// tiny variant prints a netlink error even though the binary exists.
-	for port := range portMap {
-		if strings.HasPrefix(port, "phy") || strings.HasPrefix(port, "wlan") {
+// ProbeCableTest tests every wired port of the LAN bridge, once each: the
+// test drops the link while it runs. Ports is never nil, because the panel
+// reads its length (#1772).
+func ProbeCableTest() CableTestProbe {
+	probe := CableTestProbe{Ports: []CableTestResult{}}
+	if !cableToolInstalled() {
+		probe.MissingTool = "ethtool-full"
+		return probe
+	}
+	for _, port := range slices.Sorted(maps.Keys(cableBridgePorts())) {
+		if strings.HasPrefix(port, "phy") || strings.HasPrefix(port, "wlan") || isWirelessNetdev(port) {
 			continue
 		}
-		out, _ := deadlineCombined(deadlineAction, "ethtool", "--cable-test", port)
-		if strings.Contains(strings.ToLower(string(out)), "netlink support") {
-			return CableTestProbe{Applicable: false, MissingTool: "ethtool-full"}
+		out, err := runCableTest(port)
+		// The cable test needs the full ethtool build with netlink support;
+		// the tiny variant prints a netlink error even though the binary
+		// exists.
+		if strings.Contains(strings.ToLower(out), "netlink support") {
+			return CableTestProbe{MissingTool: "ethtool-full", Ports: []CableTestResult{}}
 		}
-		break
+		probe.Ports = append(probe.Ports, cableResult(port, out, err))
 	}
-
-	var results []CableTestResult
-	for port := range portMap {
-		result := testCable(port)
-		results = append(results, result)
-	}
-
-	return CableTestProbe{
-		Applicable: true,
-		Ports:      results,
-	}
+	probe.Applicable = len(probe.Ports) > 0
+	return probe
 }
 
-func testCable(port string) CableTestResult {
+func cableResult(port, output string, err error) CableTestResult {
 	result := CableTestResult{Port: port}
-
-	out, err := deadlineCombined(deadlineAction, "ethtool", "--cable-test", port)
-	output := string(out)
-
 	if err != nil {
-		if strings.Contains(output, "not supported") ||
-			strings.Contains(output, "Not supported") ||
-			strings.Contains(output, "operation not supported") {
-			result.Supported = false
+		if strings.Contains(strings.ToLower(output), "not supported") {
 			result.Error = "not supported"
 			return result
 		}
-		result.Supported = false
 		result.Error = strings.TrimSpace(output)
 		if result.Error == "" {
 			result.Error = err.Error()
@@ -78,7 +74,6 @@ func testCable(port string) CableTestResult {
 	result.Supported = true
 	result.PairStatus = parseCableStatus(output)
 	result.Length = parseCableLength(output)
-
 	return result
 }
 
