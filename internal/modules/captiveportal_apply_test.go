@@ -204,8 +204,8 @@ func TestCaptivePortalRollbackLeavesThePortalAsItWas(t *testing.T) {
 	}
 }
 
-// Turning the portal off removes the code file before the health check: when
-// that check fails, the portal that comes back still has to accept the code.
+// When the health check fails after turning the portal off, the portal that
+// comes back still has to accept the code.
 func TestCaptivePortalHealthcheckFailureOnDisable(t *testing.T) {
 	f := newFakePortal(t, true)
 	f.stuck = true
@@ -424,8 +424,9 @@ func TestCaptivePortalSaveKeepsOnlyWhatTheSectionUses(t *testing.T) {
 	}
 }
 
-// Turning the portal off removes the code file and leaves the section behind:
-// turning it on again has no code to keep, and must not ask guests for one.
+// Turning the portal off used to remove the code file and leave the section
+// behind (before #1745): turning it on again has no code to keep, and must not
+// ask guests for one.
 func TestCaptivePortalSaveWithoutAStoredCodeAsksForNone(t *testing.T) {
 	f := newFakePortal(t, false)
 	f.off, f.hasCode = true, true
@@ -440,6 +441,44 @@ func TestCaptivePortalSaveWithoutAStoredCodeAsksForNone(t *testing.T) {
 	}
 	if page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); strings.Contains(page, `name="password"`) {
 		t.Error("the generated page asks for a code that is not stored")
+	}
+}
+
+// Off and on again, with what the switch of the panel sends (#1745).
+func TestCaptivePortalOffAndOnKeepsTheAccessCode(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode = true
+	SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte("nodogsplash"), nil })
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{}); err != nil {
+		t.Fatalf("turning it off: %v", err)
+	}
+	if !f.off || f.running {
+		t.Fatalf("the portal is still on: off %v, running %v", f.off, f.running)
+	}
+	f.ops = nil
+	if _, _, err := SetCaptivePortal(formWithoutSecrets(t)); err != nil {
+		t.Fatalf("turning it on: %v", err)
+	}
+	if !f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) {
+		t.Errorf("the portal came back without asking for the code: %v", f.ops)
+	}
+	if got := readPortalFile(t, cpCodePath); got != cpOldCode {
+		t.Errorf("code file = %q, want %q", got, cpOldCode)
+	}
+	if page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); !strings.Contains(page, `name="password"`) {
+		t.Error("the page came back without the access code field")
+	}
+}
+
+func TestCaptivePortalOffCanAlsoRemoveTheAccessCode(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode = true
+	SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte("nodogsplash"), nil })
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{ClearAccessCode: true}); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if _, err := os.Stat(cpCodePath); !os.IsNotExist(err) {
+		t.Errorf("the code file is still there (%v)", err)
 	}
 }
 

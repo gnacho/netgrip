@@ -258,7 +258,9 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		err = undone(err, rollback())
 		return cpProbe(), true, err
 	}
-	if !cfg.Enabled || cfg.ClearAccessCode {
+	// Turning the portal off keeps the code: without it, turning it on again
+	// would let everybody in (#1745).
+	if cfg.ClearAccessCode {
 		_ = os.Remove(cpCodePath)
 	}
 
