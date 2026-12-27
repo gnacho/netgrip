@@ -397,8 +397,8 @@ html[data-privacy="on"] .pii * {
 /* viewport-fit=cover: keep content clear of the notch in landscape. */
 body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 
-/* iOS zooms into a focused control whose text is under 16px. Unlayered on
-   purpose, so it beats the text-size utilities on touch devices. */
+/* iOS zooms into a focused control whose text is under 16px. !important
+   because .text-body and the other text classes outrank an element selector. */
 @media (pointer: coarse) {
-  input, select, textarea { font-size: 16px; }
+  input, select, textarea { font-size: 16px !important; }
 }
