@@ -80,11 +80,11 @@ var (
 	fleetGatewayFn    = func() bool { return ProbeMode().Role == "router" }
 	fleetOwnIDFn      = func() (string, string) { return ownFleetIdentityProd() }
 	fleetOwnAddrFn    = func() string { return ownFleetAddressProd() }
-	fleetTokenCheckFn = func(address, token string) bool {
-		if strings.TrimSpace(token) == "" {
+	fleetTokenCheckFn = func(n FleetNode) bool {
+		if strings.TrimSpace(n.FleetToken) == "" {
 			return false
 		}
-		_, _, err := fleetTokenLogin(address, token, 4*time.Second)
+		_, _, err := fleetTokenLogin(n.Address, n.FleetToken, n.cert(), 4*time.Second)
 		return err == nil
 	}
 )
@@ -110,7 +110,7 @@ func SetFleetRosterSeamsForTest(t testT, identity func() (string, string), addre
 		fleetOwnAddrFn = address
 	}
 	if tokenWorks != nil {
-		fleetTokenCheckFn = tokenWorks
+		fleetTokenCheckFn = func(n FleetNode) bool { return tokenWorks(n.Address, n.FleetToken) }
 	}
 }
 
@@ -409,7 +409,7 @@ func syncFleetRoster() (map[string]error, error) {
 		if strings.TrimSpace(n.Password) == "" {
 			continue
 		}
-		if !fleetTokenCheckFn(n.Address, n.FleetToken) {
+		if !fleetTokenCheckFn(*n) {
 			tok, err := mintPeerFleetToken(*n)
 			if err != nil {
 				log.Printf("fleet roster: could not mint read token on %s: %v", n.Name, err)

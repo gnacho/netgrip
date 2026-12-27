@@ -13,6 +13,8 @@ export function fleetProblemKey(problem?: string): string {
       return "fleet.problemOldPanel";
     case "http_error":
       return "fleet.problemHttpError";
+    case "certificate_changed":
+      return "fleet.problemCertificateChanged";
     default:
       return "fleet.problemUnreachable";
   }

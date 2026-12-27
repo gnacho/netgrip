@@ -1333,6 +1333,13 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, address }),
     }),
+  /** Acepta el certificado nuevo de un miembro, el de la huella mostrada (#1737). */
+  acceptFleetCertificate: (id: string, fingerprint: string) =>
+    request<{ status: string }>("/api/fleet/certificate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, fingerprint }),
+    }),
   /** Toma un miembro con su contraseña root o token owner (#1494). */
   authorizeFleetNode: (id: string, address: string, password: string) =>
     request<{ status: string }>("/api/fleet/address", {

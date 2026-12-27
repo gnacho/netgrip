@@ -63,10 +63,16 @@ func fleetManagerTokenName(nodeID string) string {
 }
 
 // fleetManagerLogin is fleetLogin with the credential the manager stores for
-// node. A password that works is replaced by a token on the way.
+// node. On the way a password that works is replaced by a token, and the
+// certificate of a member seen for the first time is stored.
 func fleetManagerLogin(node FleetNode, timeout time.Duration) (*http.Client, string, error) {
-	client, base, err := fleetLogin(node.Address, node.Password, timeout)
-	if err == nil && !isFleetToken(node.Password) {
+	cert := node.cert()
+	client, base, err := fleetLogin(node.Address, node.Password, cert, timeout)
+	if err != nil {
+		return client, base, err
+	}
+	learnFleetCert(node, cert, base)
+	if !isFleetToken(node.Password) {
 		moveFleetNodeToToken(node, client, base)
 	}
 	return client, base, err
@@ -209,33 +215,38 @@ func fleetWhoami(client *http.Client, base string) (role, name string) {
 }
 
 // exchangeFleetPassword turns the password of a member that is not stored yet
-// into a token. It returns the credential unchanged when it already is a
-// token, or when the member cannot be reached or cannot create one. Call it
-// with the member's lock held.
-func exchangeFleetPassword(node FleetNode, timeout time.Duration) (credential string, replaced bool) {
+// into a token, and notes the certificate it answered with. The credential
+// stays as it is when it already is a token, or when the member cannot be
+// reached or cannot create one. Call it with the member's lock held.
+func exchangeFleetPassword(node FleetNode, timeout time.Duration) (exchanged FleetNode, replaced bool) {
 	if strings.TrimSpace(node.Password) == "" || isFleetToken(node.Password) {
-		return node.Password, false
+		return node, false
 	}
-	client, base, err := fleetLogin(node.Address, node.Password, timeout)
+	cert := node.cert()
+	client, base, err := fleetLogin(node.Address, node.Password, cert, timeout)
 	if err != nil {
-		return node.Password, false
+		return node, false
+	}
+	if fleetHTTPSOnly(base) {
+		node.CertSHA256 = cert.fingerprint()
 	}
 	token, replaced, err := mintFleetManagerToken(node.ID, client, base)
 	if err != nil {
 		log.Printf("fleet: keeping the password of %s: %v", node.Name, err)
-		return node.Password, replaced
+		return node, replaced
 	}
-	return token, replaced
+	node.Password = token
+	return node, replaced
 }
 
-// revokeFleetManagerToken deletes credential on the member when a fleet
+// revokeFleetManagerToken deletes node's credential on the member when a fleet
 // manager created it. Any other token, a phone's for one, is left alone. Best
 // effort: a member that does not answer keeps it.
-func revokeFleetManagerToken(address, credential string) {
-	if !isFleetToken(credential) {
+func revokeFleetManagerToken(node FleetNode) {
+	if !isFleetToken(node.Password) {
 		return
 	}
-	client, base, err := fleetTokenLogin(address, strings.TrimSpace(credential), 5*time.Second)
+	client, base, err := fleetTokenLogin(node.Address, strings.TrimSpace(node.Password), node.cert(), 5*time.Second)
 	if err != nil {
 		return
 	}

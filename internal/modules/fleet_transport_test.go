@@ -104,7 +104,7 @@ func TestFleetClientsDoNotLeaveConnectionsOpen(t *testing.T) {
 }
 
 func TestFleetClientsTransportPolicy(t *testing.T) {
-	secure, plain, err := newFleetClients(time.Second)
+	secure, plain, err := newFleetClients(nil, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestFleetDiscardedRepliesAreBounded(t *testing.T) {
 		call       func()
 	}{
 		{"login", "/api/login", func() { _, _ = fleetPostLogin(srv.Client(), srv.URL, "pw") }},
-		{"token check", "/api/me", func() { _, _, _ = fleetTokenLogin(srv.URL, "ngt_x", 30*time.Second) }},
+		{"token check", "/api/me", func() { _, _, _ = fleetTokenLogin(srv.URL, "ngt_x", nil, 30*time.Second) }},
 		{"reboot", "/api/reboot", func() { rebootFleetNode(FleetNode{ID: "ap", Address: srv.URL, Password: "pw"}) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

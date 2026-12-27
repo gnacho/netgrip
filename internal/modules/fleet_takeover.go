@@ -62,7 +62,7 @@ func fleetManagerAnswersProd(address string) bool {
 	if !ok {
 		return false
 	}
-	insecureTLS, plain, err := newFleetClients(fleetManagerProbeTimeout)
+	insecureTLS, plain, err := newFleetClients(nil, fleetManagerProbeTimeout)
 	if err != nil {
 		return false
 	}
@@ -212,7 +212,7 @@ func AuthorizeFleetNode(id, address, password string) error {
 		// one is dead, and the new one was checked as an owner's.
 		restoreFleetNodeCredentials(prev)
 		if stored.Password != password {
-			revokeFleetManagerToken(stored.Address, stored.Password)
+			revokeFleetManagerToken(stored)
 		}
 	}
 	return err
@@ -241,10 +241,14 @@ func storeFleetNodeCredentials(id, address, password string) (prev, stored Fleet
 	if address == "" {
 		address = prev.Address
 	}
-	stored = FleetNode{ID: id, Name: prev.Name, Address: address, Password: password, TakeOver: true}
-	client, base, err := fleetLogin(address, password, 8*time.Second)
+	stored = FleetNode{ID: id, Name: prev.Name, Address: address, Password: password, TakeOver: true, CertSHA256: prev.CertSHA256}
+	cert := stored.cert()
+	client, base, err := fleetLogin(address, password, cert, 8*time.Second)
 	if err != nil {
 		return prev, stored, false, err
+	}
+	if fleetHTTPSOnly(base) && cert != nil {
+		stored.CertSHA256 = cert.fingerprint()
 	}
 	if !isFleetToken(password) {
 		token, dropped, err := mintFleetManagerToken(id, client, base)
@@ -274,6 +278,7 @@ func setFleetNodeCredentials(node FleetNode) error {
 	for i := range cfg.Nodes {
 		if cfg.Nodes[i].ID == node.ID {
 			cfg.Nodes[i].Address, cfg.Nodes[i].Password, cfg.Nodes[i].TakeOver = node.Address, node.Password, node.TakeOver
+			cfg.Nodes[i].CertSHA256 = node.CertSHA256
 			return SaveFleetConfig(cfg)
 		}
 	}
@@ -302,7 +307,7 @@ func LeaveFleet() (FleetLeaveResult, error) {
 	if cfg.SupersededBy != "" {
 		nodes := make([]FleetNode, 0, len(cfg.Nodes))
 		for _, n := range cfg.Nodes {
-			n.Password, n.TakeOver = "", false
+			n.Password, n.TakeOver, n.CertSHA256 = "", false, ""
 			nodes = append(nodes, n)
 		}
 		next := FleetConfig{Nodes: nodes, ManagedBy: cfg.SupersededBy, SelfToken: cfg.SelfToken}

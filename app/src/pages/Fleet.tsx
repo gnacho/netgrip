@@ -526,6 +526,7 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
   const { push } = useToast();
   const [checking, setChecking] = useState(false);
   const [updatingAddress, setUpdatingAddress] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const [takeOpen, setTakeOpen] = useState(false);
   const [takePassword, setTakePassword] = useState("");
   const [taking, setTaking] = useState(false);
@@ -592,6 +593,24 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
       });
     } finally {
       setUpdatingAddress(false);
+    }
+  };
+
+  const acceptCertificate = async () => {
+    if (!node.new_fingerprint) return;
+    setAccepting(true);
+    try {
+      await api.acceptFleetCertificate(node.id, node.new_fingerprint);
+      push({ tone: "ok", text: t("fleet.certificateAcceptedOk", { name: node.name }) });
+      await check();
+    } catch (e) {
+      push({
+        tone: "danger",
+        text: t("fleet.certificateAcceptFailed", { name: node.name }),
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setAccepting(false);
     }
   };
 
@@ -702,6 +721,23 @@ function NodeRow({ node, index, checkingAll, onChecked, onAskUpdate, onAskRemove
               onClick={() => void updateAddress()}
             >
               {t("fleet.useSuggestedAddress")}
+            </Button>
+          )}
+          {node.new_fingerprint && (
+            <p className="mt-2 text-caption text-muted">
+              {t("fleet.newFingerprint")}
+              <span className="block break-all font-mono text-text">{node.new_fingerprint}</span>
+            </p>
+          )}
+          {node.new_fingerprint && canManage && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              loading={accepting}
+              onClick={() => void acceptCertificate()}
+            >
+              {t("fleet.acceptCertificate")}
             </Button>
           )}
         </div>

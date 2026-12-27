@@ -131,6 +131,10 @@ func CertFingerprint(certFile string) string {
 
 func fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
+	return formatFingerprint(sum[:])
+}
+
+func formatFingerprint(sum []byte) string {
 	parts := make([]string, 0, len(sum))
 	for _, b := range sum {
 		parts = append(parts, fmt.Sprintf("%02X", b))

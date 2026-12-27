@@ -175,8 +175,8 @@ func normalizePin(v string) (string, bool) {
 
 // relayTransport talks to the node over HTTPS. The node's certificate is
 // self-signed, as everywhere in the fleet; with a pin from the app it must be
-// exactly that one. Without it the relay trusts the LAN as the rest of the
-// fleet traffic does.
+// exactly that one. Without it the relay trusts the LAN: the fingerprint the
+// manager stores (#1737) is for its own credential, not the app's.
 func relayTransport(pin string) http.RoundTripper {
 	return &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
