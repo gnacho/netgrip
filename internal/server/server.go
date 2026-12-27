@@ -537,7 +537,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc(relayPrefix, s.authGuard(s.handleFleetRelay, true))
 	s.mux.HandleFunc(relayedPrefix+"/", s.handleRelayed)
 	s.mux.HandleFunc("POST /api/fleet/drift/baseline", s.requireFleetGateway(s.handleFleetDriftBaseline))
-	s.mux.HandleFunc("GET /api/cable-test", s.requireAuth(s.handleCableTestGet))
+	s.mux.HandleFunc("POST /api/cable-test", s.requireAuth(s.handleCableTestRun))
 	s.mux.HandleFunc("GET /api/diagnostics/selftest", s.requireAuth(s.handleDiagnosticsSelfTest))
 	s.mux.HandleFunc("GET /api/logs", s.requireAuth(s.handleDeviceLogs))
 	s.mux.HandleFunc("GET /api/leds", s.requireAuth(s.handleLEDs))
@@ -5581,7 +5581,7 @@ func (s *Server) handleFleetDiscoveryConfigSet(w http.ResponseWriter, r *http.Re
 	writeJSON(w, map[string]bool{"enabled": req.Enabled})
 }
 
-func (s *Server) handleCableTestGet(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleCableTestRun(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ProbeCableTest())
 }
 
