@@ -60,7 +60,7 @@ echo '{"interface":[{"interface":"wan","up":true,"route":[{"target":"0.0.0.0","m
 				ClientMetaPath: filepath.Join(dir, "meta.json"),
 			})
 			down := false
-			m := &Monitor{wanUp: &down, knownMACs: map[string]bool{}}
+			m := &Monitor{wanUp: &down}
 			m.check()
 
 			if len(sent) != c.want {
