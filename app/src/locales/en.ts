@@ -293,6 +293,7 @@ export default {
     rollbackPending: "Pending confirm",
     rollbackCountdown: "Reverting in {{seconds}}s",
     rollbackReachable: "Router reachable",
+    rollbackTooLate: "The change was not kept: the time had run out and the router had already restored the previous settings.",
     revertNow: "Revert",
     keepChanges: "Keep changes",
   },

@@ -292,6 +292,7 @@ export default {
     rollbackPending: "Menunggu konfirmasi",
     rollbackCountdown: "Dikembalikan dalam {{seconds}} dtk",
     rollbackReachable: "Router terjangkau",
+    rollbackTooLate: "Perubahan tidak dipertahankan: waktunya sudah habis dan router sudah memulihkan pengaturan sebelumnya.",
     revertNow: "Kembalikan",
     keepChanges: "Pertahankan perubahan",
   },

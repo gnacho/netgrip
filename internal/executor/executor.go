@@ -334,7 +334,7 @@ func Run(op Op) error {
 	case "ip_link":
 		cmd = command(ctx, "ip", "link", "set", op.Args[0], op.Args[1])
 	case "initd":
-		cmd = command(ctx, "/etc/init.d/"+op.Args[0], op.Args[1])
+		cmd = command(ctx, filepath.Join(initdDir, op.Args[0]), op.Args[1])
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -348,7 +348,27 @@ func Run(op Op) error {
 		}
 		return fmt.Errorf("%s %v: %w (%s)", op.Kind, op.Args, err, strings.TrimSpace(string(out)))
 	}
+	if op.Kind == "initd" && op.Args[0] == "firewall" {
+		if reason := rejectedRuleset(out); reason != "" {
+			return fmt.Errorf("initd %v: the firewall rules did not load: %s", op.Args, reason)
+		}
+	}
 	return nil
+}
+
+// initdDir is where the init scripts live.
+var initdDir = "/etc/init.d"
+
+// reNftError is the first line of an nft error, which names where it is:
+// "/dev/stdin:33:2-6: Error: syntax error, unexpected chain".
+var reNftError = regexp.MustCompile(`(?m)^\S+:\d+:\d+(?:-\d+)?: Error: .*$`)
+
+// rejectedRuleset returns what nft said when it refused the rules of fw4, or
+// "". `fw4 reload` exits 0 in that case: its status is that of the step after
+// the load. nft loads all or nothing, so the previous rules are still there
+// and the change was not applied (#1677).
+func rejectedRuleset(out []byte) string {
+	return string(reNftError.Find(out))
 }
 
 // Command deadlines (#1046). Package operations talk to the network and write

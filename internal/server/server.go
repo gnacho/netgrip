@@ -111,6 +111,8 @@ type Server struct {
 	// (connectivity-risky changes with a revert timer). See confirm.go.
 	confirmMu sync.Mutex
 	confirm   *confirmEntry
+	// confirmKept is the id of the last window that was kept.
+	confirmKept string
 	// applyGate serialises the handlers that snapshot, write and arm: see
 	// oneApplyAtATime in confirm.go.
 	applyGate chan struct{}

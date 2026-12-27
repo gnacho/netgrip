@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Clock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../api";
+import { api, HttpError } from "../api";
+import { closesWindow, createPollGuard } from "../lib/confirmPoll";
 import { routerNow, secondsLeft } from "../lib/routerClock";
 import { Button, IconTile, Modal, Pill } from "./ui";
 
@@ -42,10 +43,25 @@ let hintWatched = false;
 // The window the user just kept or reverted: a poll already on its way still
 // reports it as pending, and would put the dialog back on screen.
 let closedId: string | undefined;
+// A Keep that arrived once the router had already gone back.
+let keptTooLate = false;
+const guard = createPollGuard();
 const listeners = new Set<() => void>();
 
 function publish(next: PendingConfirm | null) {
   pending = next;
+  for (const listener of listeners) listener();
+}
+
+/** For what the user or a card does: a poll already on its way is ignored. */
+function publishNow(next: PendingConfirm | null) {
+  guard.invalidate();
+  keptTooLate = false;
+  publish(next);
+}
+
+function setKeptTooLate(value: boolean) {
+  keptTooLate = value;
   for (const listener of listeners) listener();
 }
 
@@ -76,7 +92,7 @@ async function refresh(force = false) {
   if (typeof document !== "undefined" && document.hidden && !force) return;
   pollCount += 1;
   const checkAccess = force || pending?.kind === "port" || pollCount % 5 === 0;
-  const before = pending;
+  const counts = guard.start();
   try {
     const status = await api.confirmStatus().catch(() => undefined);
     if (status?.pending && status.id && status.expires) {
@@ -89,12 +105,15 @@ async function refresh(force = false) {
         const lan = await api.lan().catch(() => undefined);
         if (lan?.ipaddr && lan.ipaddr !== window.location.hostname) address = withHost(lan.ipaddr);
       }
+      if (!counts()) return;
       publish({ id: status.id, expires: status.expires, kind: "config", address, watched: hintWatched });
       return;
     }
-    if (status && before?.kind === "config" && pending === before) publish(null);
+    if (!counts()) return;
+    if (pending?.kind === "config" && closesWindow("config", { status: Boolean(status), access: false })) publish(null);
     if (!checkAccess) return;
     const access = await api.access().catch(() => undefined);
+    if (!counts()) return;
     const panel = access?.panel;
     if (panel?.pending_from && panel.pending_until) {
       const expires = Math.floor(Date.parse(panel.pending_until) / 1000);
@@ -113,7 +132,7 @@ async function refresh(force = false) {
         return;
       }
     }
-    publish(null);
+    if (closesWindow(pending?.kind, { status: Boolean(status), access: Boolean(access) })) publish(null);
   } catch {
     // A poll that fails leaves the last known state on screen.
   }
@@ -127,19 +146,29 @@ function ensurePolling() {
 
 async function keepWindow(): Promise<void> {
   const current = pending;
-  publish(null);
+  publishNow(null);
   if (!current) return;
   if (current.kind === "port") {
     await api.keepPanelPort(current.id).catch(() => {});
     return;
   }
   closedId = current.id;
-  await api.confirmKeep(current.id).catch(() => { closedId = undefined; });
+  try {
+    await api.confirmKeep(current.id);
+  } catch (err) {
+    closedId = undefined;
+    if (!(err instanceof HttpError) || err.status !== 404) return;
+    // Not kept. With another window open the change is still in it, and the
+    // next poll shows it; with none, the router went back.
+    const status = await api.confirmStatus().catch(() => undefined);
+    if (status?.pending) void refresh(true);
+    else setKeptTooLate(true);
+  }
 }
 
 async function revertWindow(): Promise<void> {
   const current = pending;
-  publish(null);
+  publishNow(null);
   if (!current) return;
   if (current.kind === "port") {
     await api.revertPanelPort(current.id).catch(() => {});
@@ -202,7 +231,7 @@ export function useRollbackConfirm() {
     if (!confirm) return;
     hintAddress = hint?.address;
     hintWatched = Boolean(confirm.watched);
-    publish({
+    publishNow({
       id: confirm.id, expires: confirm.expires, kind: "config",
       address: hint?.address, watched: hintWatched,
     });
@@ -249,15 +278,31 @@ export function GlobalConfirmRibbon() {
   // smoothly instead of recomputing its own maximum every tick.
   const [windowSeconds, setWindowSeconds] = useState(0);
 
-  // Keyed on the id only: the length is latched on the first tick of a window
-  // and must not change while the countdown runs, hence the ignored deps.
+  const [tooLate, setTooLate] = useState(keptTooLate);
+  useEffect(() => subscribe(() => setTooLate(keptTooLate)), []);
+
+  // Keyed on the id only: every poll publishes the window again, and its
+  // length must not change while the countdown runs. It comes from the
+  // deadline because `seconds` is still 0 on the first render (#1677).
   useEffect(() => {
     setDialogDismissed(null);
-    if (current) setWindowSeconds((prev) => (prev > 0 && prev >= seconds ? prev : Math.max(1, seconds)));
+    if (current) setWindowSeconds(Math.max(1, secondsLeft(current.expires)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
 
-  if (!current) return null;
+  if (!current) {
+    if (!tooLate) return null;
+    return (
+      <div
+        role="alert"
+        className="sticky top-0 z-[60] flex flex-col gap-2 border-b border-warn/40 bg-warn-soft px-4 py-2 text-small shadow-sm sm:flex-row sm:items-center"
+      >
+        <Clock size={16} aria-hidden="true" className="shrink-0 text-warn" />
+        <p className="min-w-0 flex-1">{t("common.rollbackTooLate")}</p>
+        <Button size="sm" variant="secondary" onClick={() => setKeptTooLate(false)}>{t("common.close")}</Button>
+      </div>
+    );
+  }
 
   const showDialog = dialogDismissed !== current.id;
   const showRibbon = !showDialog;

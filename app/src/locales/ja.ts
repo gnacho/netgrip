@@ -292,6 +292,7 @@ export default {
     rollbackPending: "確認待ち",
     rollbackCountdown: "{{seconds}} 秒後に元に戻ります",
     rollbackReachable: "ルーターに到達できます",
+    rollbackTooLate: "変更は保持されませんでした。時間切れになり、ルーターはすでに以前の設定に戻っていました。",
     revertNow: "元に戻す",
     keepChanges: "変更を維持",
   },

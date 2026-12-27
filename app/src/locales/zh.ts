@@ -292,6 +292,7 @@ export default {
     rollbackPending: "待确认",
     rollbackCountdown: "{{seconds}} 秒后回滚",
     rollbackReachable: "路由器可访问",
+    rollbackTooLate: "更改未保留：时间已到，路由器已恢复之前的设置。",
     revertNow: "回滚",
     keepChanges: "保留更改",
   },
