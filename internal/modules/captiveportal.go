@@ -17,12 +17,9 @@ import (
 )
 
 const (
-	cpSection    = "netgrip" // named section in /etc/config/nodogsplash
-	cpWebRoot    = "/etc/nodogsplash/htdocs"
-	cpImageDir   = "/etc/nodogsplash/htdocs/images"
-	cpAuthScript = "/etc/netgrip/nds_auth.sh"
-	cpCodePath   = "/etc/netgrip/nds_code"
-	cpImageExt   = "/etc/netgrip/nds_image_ext"
+	cpSection  = "netgrip" // named section in /etc/config/nodogsplash
+	cpImageDir = "/etc/nodogsplash/htdocs/images"
+	cpImageExt = "/etc/netgrip/nds_image_ext"
 
 	cpTitleMax   = 64
 	cpMessageMax = 512
@@ -30,6 +27,22 @@ const (
 	cpCodeMax    = 32
 	cpSessionMax = 43200 // minutes (30 days); 0 means never
 	cpImageMax   = 512 * 1024
+)
+
+// Paths and seams are vars so tests can run the whole apply path, rollback
+// included, without a router.
+var (
+	cpWebRoot    = "/etc/nodogsplash/htdocs"
+	cpAuthScript = "/etc/netgrip/nds_auth.sh"
+	cpCodePath   = "/etc/netgrip/nds_code"
+
+	cpProbe    = ProbeCaptivePortal
+	cpSnapshot = snapshotConfig
+	cpRestore  = executor.Restore
+	// cpRunning reports whether the nodogsplash service is running.
+	cpRunning = func() bool { return executor.ServiceRunning("nodogsplash") }
+	// cpHealthPoll is the wait between two looks at the service after a save.
+	cpHealthPoll = time.Second
 )
 
 var (
@@ -96,11 +109,6 @@ func guestDevice() string {
 	return status.Device
 }
 
-// cpRunning reports whether the nodogsplash service is running.
-func cpRunning() bool {
-	return executor.ServiceRunning("nodogsplash")
-}
-
 // currentImageExt returns the stored image extension ("" when no image).
 func currentImageExt() string {
 	b, err := os.ReadFile(cpImageExt)
@@ -154,7 +162,7 @@ func ProbeCaptivePortal() *CaptivePortalProbe {
 // SetCaptivePortal applies the captive portal configuration with snapshot,
 // healthcheck and rollback, mirroring the other service toggles.
 func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error) {
-	probe := ProbeCaptivePortal()
+	probe := cpProbe()
 	if cfg.Enabled {
 		if !probe.Applicable {
 			return probe, false, fmt.Errorf("guest network is not configured: enable the guest WiFi first")
@@ -162,43 +170,74 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		if err := validateCaptivePortal(cfg); err != nil {
 			return probe, false, err
 		}
-		// Install before snapshotting so /etc/config/nodogsplash exists.
-		if !cpInstalled() {
-			if err := executor.Run(executor.Op{Kind: "pkg_add", Args: []string{"nodogsplash"}}); err != nil {
-				return probe, false, fmt.Errorf("install nodogsplash: %w", err)
-			}
+	}
+
+	// Refuse a batch the executor would reject before installing, writing or
+	// stopping anything.
+	ops, err := captiveOps(cfg, probe.Interface)
+	if err != nil {
+		return probe, false, err
+	}
+	for _, op := range ops {
+		if err := executor.Validate(op); err != nil {
+			return probe, false, fmt.Errorf("captive portal settings rejected, nothing was changed (the title and message cannot contain line breaks, semicolons or backticks): %w", err)
 		}
 	}
 
-	snap, snapOK := snapshotConfig("nodogsplash")
+	// Asked directly: the probe skips the service when the guest network is
+	// down. Before the install, because the package may start it on its own.
+	wasRunning := cpRunning()
+
+	if cfg.Enabled && !probe.Installed {
+		// Install before snapshotting so /etc/config/nodogsplash exists.
+		if err := execRun(executor.Op{Kind: "pkg_add", Args: []string{"nodogsplash"}}); err != nil {
+			return probe, false, fmt.Errorf("install nodogsplash: %w", err)
+		}
+		// Plan again: the package ships a section that has to be disabled.
+		if ops, err = captiveOps(cfg, probe.Interface); err != nil {
+			return probe, false, err
+		}
+	}
+
+	snap, snapOK := cpSnapshot("nodogsplash")
+	splashPath := filepath.Join(cpWebRoot, "splash.html")
+	oldSplash, hadSplash := readFileOrEmpty(splashPath)
+	oldCode, hadCode := readFileOrEmpty(cpCodePath)
+	restoreFiles := func() {
+		restoreFile(splashPath, oldSplash, hadSplash)
+		restoreFile(cpCodePath, oldCode, hadCode)
+	}
 	rollback := func() {
+		restoreFiles()
 		if snapOK {
-			_ = executor.Restore("nodogsplash", snap)
+			_ = cpRestore("nodogsplash", snap)
 		} else {
 			// No prior config: neutralize anything the package or NetGrip added.
 			for _, s := range nodogsplashSections() {
-				_ = executor.Run(executor.Op{Kind: "uci_set", Args: []string{s + ".enabled", "0"}})
+				_ = execRun(executor.Op{Kind: "uci_set", Args: []string{s + ".enabled", "0"}})
 			}
-			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}})
+			_ = execRun(executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}})
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"nodogsplash", "stop"}})
+		// Leave the service the way it was; a restart picks up the old config.
+		action := "stop"
+		if wasRunning {
+			action = "restart"
+		}
+		_ = execRun(executor.Op{Kind: "initd", Args: []string{"nodogsplash", action}})
 	}
 
 	// Write the splash page and (when needed) the binauth script and code
 	// file before the service starts.
 	if cfg.Enabled {
 		if err := writeCaptiveFiles(cfg); err != nil {
+			restoreFiles()
 			return probe, false, err
 		}
 	}
 
-	ops, err := captiveOps(cfg, guestDevice())
-	if err != nil {
-		return probe, false, err
-	}
-	if err := executor.Apply(ops, nil); err != nil {
+	if err := execOps(ops, nil); err != nil {
 		rollback()
-		return ProbeCaptivePortal(), true, err
+		return cpProbe(), true, err
 	}
 	if !cfg.Enabled {
 		_ = os.Remove(cpCodePath)
@@ -206,7 +245,7 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 
 	ok := func() bool {
 		for range 15 {
-			p := ProbeCaptivePortal()
+			p := cpProbe()
 			if cfg.Enabled {
 				if p.Active && p.Running {
 					return true
@@ -214,15 +253,15 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 			} else if !p.Running {
 				return true
 			}
-			time.Sleep(time.Second)
+			time.Sleep(cpHealthPoll)
 		}
 		return false
 	}
 	if !ok() {
 		rollback()
-		return ProbeCaptivePortal(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
+		return cpProbe(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
 	}
-	return ProbeCaptivePortal(), false, nil
+	return cpProbe(), false, nil
 }
 
 // SetCaptivePortalImage stores the uploaded logo/background image and, when
