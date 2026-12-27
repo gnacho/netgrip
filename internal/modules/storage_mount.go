@@ -157,6 +157,17 @@ func mountPointOf(device string) string {
 	return ""
 }
 
+// mountStorageDevice does the mount(2) for a detected disk. The syscall is a
+// parameter so the flags and data it receives can be asserted in a test.
+func mountStorageDevice(mount func(source, target, fstype string, flags uintptr, data string) error, req StorageMountRequest, fstype string) error {
+	flags := uintptr(0)
+	_, data := storageMountOptions(fstype, req.ReadOnly)
+	if req.ReadOnly {
+		flags = syscall.MS_RDONLY
+	}
+	return mount(req.Device, req.Target, fstype, flags, data)
+}
+
 // MountStorage mounts a detected disk now and leaves the fstab entry so it
 // comes back after a reboot. Read-only is honoured on both.
 func MountStorage(req StorageMountRequest) (StorageProbe, error) {
@@ -183,12 +194,7 @@ func MountStorage(req StorageMountRequest) (StorageProbe, error) {
 		return ProbeStorage(), err
 	}
 
-	flags := uintptr(0)
-	_, data := storageMountOptions(fstype, req.ReadOnly)
-	if req.ReadOnly {
-		flags = syscall.MS_RDONLY
-	}
-	if err := syscall.Mount(req.Device, req.Target, fstype, flags, data); err != nil {
+	if err := mountStorageDevice(syscall.Mount, req, fstype); err != nil {
 		// The entry would fail again at boot: take it out.
 		_ = executor.Apply(storageUnmountOps(req.Target), nil)
 		return ProbeStorage(), fmt.Errorf("mount %s: %w", req.Target, err)

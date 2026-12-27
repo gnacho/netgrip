@@ -1,6 +1,11 @@
 package modules
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"syscall"
+	"testing"
+)
 
 func TestStorageSectionName(t *testing.T) {
 	cases := map[string]string{
@@ -112,6 +117,43 @@ func TestStorageMountOptionsPerFilesystem(t *testing.T) {
 				t.Errorf("fstab options for %q, ro=%v = %q, want %q", c.fstype, readOnly, got, wantFstab)
 			}
 		}
+	}
+}
+
+// The mount done now has to agree with the fstab entry: same filesystem
+// rule for iocharset, and read-only carried as MS_RDONLY.
+func TestMountStorageDeviceArgs(t *testing.T) {
+	cases := []struct {
+		fstype   string
+		readOnly bool
+		flags    uintptr
+		data     string
+	}{
+		{"vfat", false, 0, "iocharset=utf8"},
+		{"vfat", true, syscall.MS_RDONLY, "iocharset=utf8"},
+		{"ext4", false, 0, ""},
+		{"ext4", true, syscall.MS_RDONLY, ""},
+	}
+	for _, c := range cases {
+		var got string
+		mount := func(source, target, fstype string, flags uintptr, data string) error {
+			got = fmt.Sprintf("%s|%s|%s|%d|%s", source, target, fstype, flags, data)
+			return nil
+		}
+		req := StorageMountRequest{Device: "/dev/sda1", Target: "/mnt/usb", ReadOnly: c.readOnly}
+		if err := mountStorageDevice(mount, req, c.fstype); err != nil {
+			t.Fatalf("%s ro=%v: %v", c.fstype, c.readOnly, err)
+		}
+		want := fmt.Sprintf("/dev/sda1|/mnt/usb|%s|%d|%s", c.fstype, c.flags, c.data)
+		if got != want {
+			t.Errorf("mount args for %s ro=%v: got %q want %q", c.fstype, c.readOnly, got, want)
+		}
+	}
+
+	failed := errors.New("no such device")
+	mount := func(string, string, string, uintptr, string) error { return failed }
+	if err := mountStorageDevice(mount, StorageMountRequest{Device: "/dev/sda1", Target: "/mnt/usb"}, "ext4"); !errors.Is(err, failed) {
+		t.Errorf("mount error should come back to the caller, got %v", err)
 	}
 }
 
