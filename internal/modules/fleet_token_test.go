@@ -26,6 +26,7 @@ type credMember struct {
 	mu       sync.Mutex
 	noTokens bool
 	badMint  bool
+	mintRole string // role given to new tokens instead of the one asked for
 	noRoster bool
 	minted   int
 	logins   int
@@ -124,6 +125,9 @@ func newCredMember(t *testing.T, password string) *credMember {
 		}
 		m.minted++
 		plain := fmt.Sprintf("ngt_minted_%d", m.minted)
+		if m.mintRole != "" {
+			body.Role = m.mintRole
+		}
 		m.tokens[body.Name] = [2]string{body.Role, plain}
 		if m.badMint {
 			plain = "ngt_unknown"
@@ -529,5 +533,141 @@ func TestMovedPanelIsSuggestedWithoutSendingACredential(t *testing.T) {
 	}
 	if leaked.Load() {
 		t.Fatal("a credential was sent to an address nobody saved")
+	}
+}
+
+// A member whose token cannot be used is asked once, not on every poll, and
+// again when the wait is over.
+func TestFailedTokenIsNotRetriedOnEveryPoll(t *testing.T) {
+	fleetTokenWorld(t)
+	m := newCredMember(t, "root-secret")
+	m.set(func() { m.badMint = true })
+	if err := SaveFleetConfig(FleetConfig{Nodes: []FleetNode{
+		{ID: "ap1", Name: "AP 1", Address: m.addr(), Password: "root-secret"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		if st, err := CheckFleetNode("ap1"); err != nil || !st.Reachable {
+			t.Fatalf("check %d = %+v, %v", i, st, err)
+		}
+	}
+	m.set(func() {
+		if m.minted != 1 {
+			t.Fatalf("the member was asked for a token %d times in five polls", m.minted)
+		}
+	})
+	if got := storedCredential(t, "ap1"); got != "root-secret" {
+		t.Fatalf("stored credential = %q", got)
+	}
+	m.set(func() { m.badMint = false })
+	fleetTokenRetry.Store("ap1|"+m.addr(), time.Now().Add(-time.Second))
+	wantOperable(t, "ap1")
+	if got := storedCredential(t, "ap1"); !isFleetToken(got) {
+		t.Fatalf("not moved after the wait: %q", got)
+	}
+}
+
+// The token works, but not as an owner's: the password is not given up for it.
+func TestATokenThatIsNotAnOwnersDoesNotReplaceThePassword(t *testing.T) {
+	fleetTokenWorld(t)
+	m := newCredMember(t, "root-secret")
+	m.mintRole = "viewer"
+	if err := SaveFleetConfig(FleetConfig{Nodes: []FleetNode{
+		{ID: "ap1", Name: "AP 1", Address: m.addr(), Password: "root-secret"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	wantOperable(t, "ap1")
+	m.set(func() {
+		if m.minted == 0 {
+			t.Fatal("no token was created")
+		}
+	})
+	if got := storedCredential(t, "ap1"); got != "root-secret" {
+		t.Fatalf("stored credential = %q, want the password", got)
+	}
+	if names := m.managerTokens(); len(names) != 0 {
+		t.Fatalf("a token nobody uses stayed on the member: %v", names)
+	}
+}
+
+// A member is not moved while the fleet is being handed over. Once moved, its
+// token goes to the new manager, which uses it as it is.
+func TestHandoverCarriesTokens(t *testing.T) {
+	p := newHandoverPair(t)
+	ap1 := newCredMember(t, "root-secret")
+	oldSelf := newCredMember(t, "old-root")
+	SetFleetRosterSeamsForTest(t,
+		func() (string, string) { return "old", "Old manager" },
+		oldSelf.addr,
+		func(string, string) bool { return true },
+	)
+	if err := SaveFleetConfig(FleetConfig{Manager: true, SelfToken: "ngt_old", Nodes: []FleetNode{
+		{ID: "ap1", Name: "AP 1", Address: ap1.addr(), Password: "root-secret", FleetToken: "ngt_ap1"},
+		{ID: "salon", Name: "Salon", Address: "192.168.1.13:8090", Password: "pw3", FleetToken: "ngt_new"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	fleetHandoverActive.Store(true)
+	t.Cleanup(func() { fleetHandoverActive.Store(false) })
+	wantOperable(t, "ap1")
+	if got := storedCredential(t, "ap1"); got != "root-secret" || len(ap1.managerTokens()) != 0 {
+		t.Fatalf("moved during a handover: credential = %q, tokens = %v", got, ap1.managerTokens())
+	}
+	fleetHandoverActive.Store(false)
+	wantOperable(t, "ap1")
+	t1 := storedCredential(t, "ap1")
+	if !isFleetToken(t1) {
+		t.Fatalf("ap1 not migrated on the old manager: %q", t1)
+	}
+	wantNoPassword(t, p.oldPath, "root-secret")
+
+	code := p.claim("")
+	if _, err := HandoverFleet(p.server.URL, "salon", code, "old-root"); err != nil {
+		t.Fatal(err)
+	}
+	// The old manager keeps no credential and did not revoke the token.
+	old, _ := LoadFleetConfig()
+	for _, n := range old.Nodes {
+		if n.Password != "" {
+			t.Fatalf("old manager kept a credential for %s", n.ID)
+		}
+	}
+	if names := ap1.managerTokens(); len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-old-") {
+		t.Fatalf("tokens on ap1 after the handover = %v", names)
+	}
+	var mintedBefore, loginsBefore int
+	ap1.set(func() { mintedBefore, loginsBefore = ap1.minted, ap1.logins })
+
+	p.asNew(func() {
+		if got := storedCredential(t, "ap1"); got != t1 {
+			t.Fatalf("new manager holds %q for ap1, want the inherited token", got)
+		}
+		wantNoPassword(t, p.newPath, "root-secret")
+		wantOperable(t, "ap1")
+		if got := storedCredential(t, "ap1"); got != t1 {
+			t.Fatalf("operating ap1 changed its credential to %q", got)
+		}
+		// The old manager arrives with its root password, sealed; the first
+		// login must move it to a token of the new manager.
+		if got := storedCredential(t, "old"); got != "old-root" {
+			t.Fatalf("old manager entry = %q", got)
+		}
+		wantOperable(t, "old")
+		if got := storedCredential(t, "old"); !isFleetToken(got) {
+			t.Fatalf("old manager entry not migrated: %q", got)
+		}
+		wantNoPassword(t, p.newPath, "old-root")
+	})
+	ap1.set(func() {
+		if ap1.minted != mintedBefore || ap1.logins != loginsBefore {
+			t.Fatalf("new manager minted/logged in again on ap1: minted %d->%d logins %d->%d",
+				mintedBefore, ap1.minted, loginsBefore, ap1.logins)
+		}
+	})
+	names := oldSelf.managerTokens()
+	if len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-new-id-") {
+		t.Fatalf("tokens on the old manager = %v", names)
 	}
 }
