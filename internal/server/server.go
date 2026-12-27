@@ -845,7 +845,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "cross-site request refused")
 		return
 	}
-	if c, _, err := s.sessionCookie(r); err == nil {
+	// Only a session the panel issued: anything else never authenticates,
+	// so there is nothing to revoke, and this map is never pruned.
+	if c, _, err := s.sessionCookie(r); err == nil && auth.ValidSessionToken(c.Value) {
 		s.mu.Lock()
 		s.revoked[c.Value] = true
 		s.mu.Unlock()
