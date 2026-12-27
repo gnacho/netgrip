@@ -153,6 +153,7 @@ export interface DiskSpaceProbe {
 export interface WirelessInterface {
   ifname: string;
   ssid: string;
+  networks?: string[];
   encryption: string;
   disabled: boolean;
   hidden: boolean;

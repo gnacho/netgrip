@@ -1488,7 +1488,7 @@ export default {
     filterClear: "Clear filters",
     pagePrev: "Previous",
     pageNext: "Next",
-    pageRange: "{{from}}–{{to}} of {{total}}",
+    pageRange: "{{from}}-{{to}} of {{total}}",
     details: "View details",
     more: "More options",
     kick: "Kick off the network",

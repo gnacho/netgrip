@@ -1486,7 +1486,7 @@ export default {
     filterClear: "Quitar filtros",
     pagePrev: "Anterior",
     pageNext: "Siguiente",
-    pageRange: "{{from}}–{{to}} de {{total}}",
+    pageRange: "{{from}}-{{to}} de {{total}}",
     edit: "Modificar",
     details: "Ver detalles",
     more: "Más opciones",

@@ -34,6 +34,7 @@ func TestListClientsWithSeams(t *testing.T) {
 		Name: "radio0", Band: "5g", Up: true,
 		Interfaces: []ubus.WirelessInterface{{
 			Ifname: "phy0-ap0",
+			SSID:   "Home-IoT", Networks: []string{"iot"},
 			Clients: []ubus.WirelessClient{
 				{MAC: "AA:BB:CC:00:00:01", Signal: -50, RxBytes: 100, TxBytes: 200},
 			},
@@ -89,6 +90,9 @@ func TestListClientsWithSeams(t *testing.T) {
 	}
 	if wifi.Type != "wifi5" || wifi.Name != "portatil" || wifi.IP != "192.168.1.50" || wifi.Signal != -50 {
 		t.Errorf("wifi client = %+v", wifi)
+	}
+	if wifi.SSID != "Home-IoT" || wifi.Network != "iot" {
+		t.Errorf("wifi client ssid/network = %q/%q, want Home-IoT/iot", wifi.SSID, wifi.Network)
 	}
 	if !wifi.Self {
 		t.Errorf("wifi client should be flagged self (requester 192.168.1.50)")
