@@ -23,12 +23,17 @@ const CATALOGS: Record<Lang, () => Promise<{ default: ResourceKey }>> = {
   de: () => import("./locales/de"),
   es: () => import("./locales/es"),
   fr: () => import("./locales/fr"),
+  id: () => import("./locales/id"),
   it: () => import("./locales/it"),
   pt: () => import("./locales/pt"),
+  tr: () => import("./locales/tr"),
+  vi: () => import("./locales/vi"),
   ru: () => import("./locales/ru"),
   zh: () => import("./locales/zh"),
   ja: () => import("./locales/ja"),
   ko: () => import("./locales/ko"),
+  hi: () => import("./locales/hi"),
+  bn: () => import("./locales/bn"),
 };
 
 const importLocale = (lng: Lang) => CATALOGS[lng]().then((m) => m.default);

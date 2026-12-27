@@ -33,12 +33,17 @@ export const LANGS = [
   { code: "de", name: "Deutsch", short: "DE", locale: "de-DE" },
   { code: "es", name: "Español", short: "ES", locale: "es-ES" },
   { code: "fr", name: "Français", short: "FR", locale: "fr-FR" },
+  { code: "id", name: "Bahasa Indonesia", short: "ID", locale: "id-ID" },
   { code: "it", name: "Italiano", short: "IT", locale: "it-IT" },
   { code: "pt", name: "Português", short: "PT", locale: "pt-PT" },
+  { code: "tr", name: "Türkçe", short: "TR", locale: "tr-TR" },
+  { code: "vi", name: "Tiếng Việt", short: "VI", locale: "vi-VN" },
   { code: "ru", name: "Русский", short: "RU", locale: "ru-RU" },
   { code: "zh", name: "中文", short: "中文", locale: "zh-CN" },
   { code: "ja", name: "日本語", short: "日本語", locale: "ja-JP" },
   { code: "ko", name: "한국어", short: "한국어", locale: "ko-KR" },
+  { code: "hi", name: "हिन्दी", short: "हिन्दी", locale: "hi-IN" },
+  { code: "bn", name: "বাংলা", short: "বাংলা", locale: "bn-BD" },
 ] as const satisfies readonly LangInfo[];
 
 export type Lang = (typeof LANGS)[number]["code"];

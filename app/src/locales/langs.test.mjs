@@ -41,5 +41,5 @@ test("the browser tag picks the closest language, English otherwise", () => {
 
 test("isLang only accepts what the table has", () => {
   for (const code of LANG_CODES) assert.ok(isLang(code));
-  for (const code of ["", "EN", "pt-PT", "ar", "hi", "nope"]) assert.equal(isLang(code), false, code);
+  for (const code of ["", "EN", "pt-PT", "ar", "nb", "nope"]) assert.equal(isLang(code), false, code);
 });
