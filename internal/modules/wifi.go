@@ -255,6 +255,17 @@ func SetWifiRadio(edit RadioEdit) (*ubus.WirelessRadio, bool, error) {
 	if err := validateRadioEdit(edit); err != nil {
 		return nil, false, err
 	}
+	// The band is read only for the one width that is tied to it, so every
+	// other edit stays as permissive across bands as it was.
+	if width := htmodeWidth(edit.Htmode); width == 320 {
+		band := ""
+		if r, err := radioFromStatus(edit.Radio); err == nil {
+			band = r.Band
+		}
+		if !widthFitsBand(width, band) {
+			return nil, false, fmt.Errorf("htmode %s needs a 6 GHz radio", edit.Htmode)
+		}
+	}
 	snap, err := executor.Snapshot("wireless")
 	if err != nil {
 		return nil, false, fmt.Errorf("snapshot wireless: %w", err)
@@ -471,6 +482,13 @@ func validateRadioEdit(edit RadioEdit) error {
 		}
 	}
 	return nil
+}
+
+// widthFitsBand is the one band rule the radio paths enforce: a 320 MHz
+// channel only exists in 6 GHz. A radio whose band cannot be read is not a
+// 6 GHz one for this purpose.
+func widthFitsBand(width int, band string) bool {
+	return width != 320 || band == "6g"
 }
 
 // radioHealthy verifies the radio is still up and, when a channel was

@@ -1759,14 +1759,16 @@ export const demoApi: typeof api = {
   }),
   setWifiChan: async (edit) => {
     const r = state.wifichan.find((x) => x.radio === edit.radio);
+    const w = state.wireless.find((x) => x.name === edit.radio);
     if (r && r.suggestion) {
       r.channel = edit.channel;
       r.width = edit.width;
-      r.htmode = `HE${edit.width}`;
+      // Like the router: the radio keeps its mode family, only the width moves.
+      const family = /^(EHT|HE|VHT|HT)/.exec(w?.htmode || r.htmode)?.[1] ?? "HE";
+      r.htmode = `${family}${edit.width}`;
       r.suggestion.channel = edit.channel;
       r.suggestion.reason = "current_ok";
     }
-    const w = state.wireless.find((x) => x.name === edit.radio);
     return write(w ?? state.wireless[0]);
   },
   setWifi: async (edit) => {
