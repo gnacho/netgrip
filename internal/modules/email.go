@@ -2,6 +2,7 @@ package modules
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -17,6 +18,17 @@ import (
 // down". The password is write-only: probe never returns it.
 
 var emailConfigPath = "/etc/netgrip/email.json"
+
+// Limits of one delivery, vars so tests can shorten them. The total is longer
+// than the 10 s of Telegram and ntfy because SMTP takes several round trips and
+// some servers hold the greeting back for up to half a minute against spam.
+var (
+	smtpDialTimeout = 15 * time.Second
+	smtpTimeout     = 60 * time.Second
+)
+
+// smtpRootCAs is nil, the system roots, except in tests with their own server.
+var smtpRootCAs *x509.CertPool
 
 type EmailConfig struct {
 	Enabled  bool   `json:"enabled"`
@@ -125,10 +137,21 @@ func SendEmail(cfg EmailConfig, subject, body string) error {
 
 	message := buildEmail(cfg, subject, body)
 
+	// One deadline on the TCP connection covers the TLS handshake and the whole
+	// conversation, also after STARTTLS wraps it: a server that accepts and
+	// stops talking must not hold the caller.
+	deadline := time.Now().Add(smtpTimeout)
+	dialer := net.Dialer{Timeout: smtpDialTimeout, Deadline: deadline}
+
 	if cfg.Security == "tls" {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", addr,
-			&tls.Config{ServerName: cfg.Host})
+		raw, err := dialer.Dial("tcp", addr)
 		if err != nil {
+			return fmt.Errorf("tls dial: %w", err)
+		}
+		_ = raw.SetDeadline(deadline)
+		conn := tls.Client(raw, &tls.Config{ServerName: cfg.Host, RootCAs: smtpRootCAs})
+		if err := conn.Handshake(); err != nil {
+			_ = raw.Close()
 			return fmt.Errorf("tls dial: %w", err)
 		}
 		client, err := smtp.NewClient(conn, cfg.Host)
@@ -145,8 +168,14 @@ func SendEmail(cfg EmailConfig, subject, body string) error {
 		return deliver(client, cfg, message)
 	}
 
-	client, err := smtp.Dial(addr)
+	conn, err := dialer.Dial("tcp", addr)
 	if err != nil {
+		return fmt.Errorf("smtp dial: %w", err)
+	}
+	_ = conn.SetDeadline(deadline)
+	client, err := smtp.NewClient(conn, cfg.Host)
+	if err != nil {
+		_ = conn.Close()
 		return fmt.Errorf("smtp dial: %w", err)
 	}
 	defer client.Close()
@@ -154,7 +183,7 @@ func SendEmail(cfg EmailConfig, subject, body string) error {
 		if ok, _ := client.Extension("STARTTLS"); !ok {
 			return fmt.Errorf("server does not offer STARTTLS")
 		}
-		if err := client.StartTLS(&tls.Config{ServerName: cfg.Host}); err != nil {
+		if err := client.StartTLS(&tls.Config{ServerName: cfg.Host, RootCAs: smtpRootCAs}); err != nil {
 			return fmt.Errorf("starttls: %w", err)
 		}
 	}
