@@ -19,7 +19,7 @@ import (
 // Config lives in UCI (netgrip.selfupdate.*) and survives upgrades; runtime
 // state lives in /etc/netgrip/selfupdate-state.json.
 
-const selfUpdateStatePath = "/etc/netgrip/selfupdate-state.json"
+var selfUpdateStatePath = "/etc/netgrip/selfupdate-state.json"
 
 // SelfUpdateConfig is the user-facing schedule configuration.
 type SelfUpdateConfig struct {
@@ -31,10 +31,11 @@ type SelfUpdateConfig struct {
 
 // SelfUpdateScheduleState is the persisted progress of the scheduler.
 type SelfUpdateScheduleState struct {
-	LastCheck   int64  `json:"lastCheck"`   // unix seconds
-	LastResult  string `json:"lastResult"`  // "up-to-date" | "applied <ver>" | "error: ..."
-	LastApply   int64  `json:"lastApply"`   // unix seconds
-	LastVersion string `json:"lastVersion"` // release applied
+	LastCheck   int64  `json:"lastCheck"`         // unix seconds, failed attempts included
+	LastResult  string `json:"lastResult"`        // "up-to-date" | "applied <ver>" | "error: ..."
+	LastApply   int64  `json:"lastApply"`         // unix seconds
+	LastVersion string `json:"lastVersion"`       // release applied
+	RetryAt     int64  `json:"retryAt,omitempty"` // unix seconds, only after a failure
 }
 
 func (c SelfUpdateConfig) normalized() SelfUpdateConfig {
@@ -199,8 +200,8 @@ func scheduledSelfUpdateTick(version string) {
 		return
 	}
 	st := selfUpdateSchedState()
-	now := time.Now().Unix()
-	if st.LastCheck > 0 && now-st.LastCheck < int64(cfg.IntervalH)*3600 {
+	now := updateSchedNow().Unix()
+	if !updateCheckDue(now, st.LastCheck, st.RetryAt, cfg.IntervalH) {
 		return
 	}
 	if u := GetSelfUpdateStatus(); updateBusy(u.Phase) {
@@ -209,7 +210,7 @@ func scheduledSelfUpdateTick(version string) {
 	// Jitter so a fleet of routers does not stampede GitHub on release day.
 	jitter := time.Duration(rand.Intn(10*60)) * time.Second
 	log.Printf("netgrip: scheduled self-update check in %s (window %02d-%02d)", jitter, cfg.WindowStart, cfg.WindowEnd)
-	time.Sleep(jitter)
+	updateSchedSleep(jitter)
 
 	check := CheckSelfUpdate(version)
 	failed := false
@@ -223,13 +224,14 @@ func scheduledSelfUpdateTick(version string) {
 			failed = true
 		} else {
 			st.LastResult = "applied " + strings.TrimPrefix(check.Latest, "v")
-			st.LastApply = time.Now().Unix()
+			st.LastApply = updateSchedNow().Unix()
 			st.LastVersion = check.Latest
 		}
 	default:
 		st.LastResult = "up-to-date"
 	}
-	st.LastCheck = scheduleNextCheck(time.Now().Unix(), cfg.IntervalH, failed)
+	st.LastCheck = updateSchedNow().Unix()
+	st.RetryAt = updateRetryAt(st.LastCheck, failed)
 	selfUpdateSaveState(st)
 	if strings.HasPrefix(st.LastResult, "applied") || strings.HasPrefix(st.LastResult, "error") {
 		log.Printf("netgrip: scheduled self-update: %s", st.LastResult)

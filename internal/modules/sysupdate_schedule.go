@@ -26,7 +26,13 @@ import (
 // La configuración vive en UCI (netgrip.sysupdate.*) y el estado en
 // /etc/netgrip/sysupdate-state.json.
 
-const sysUpdateStatePath = "/etc/netgrip/sysupdate-state.json"
+var sysUpdateStatePath = "/etc/netgrip/sysupdate-state.json"
+
+// Clock and jitter of both update schedulers, stubbed in tests.
+var (
+	updateSchedNow   = time.Now
+	updateSchedSleep = time.Sleep
+)
 
 // SysUpdateConfig is the user-facing schedule for the firmware update.
 type SysUpdateConfig struct {
@@ -42,6 +48,7 @@ type SysUpdateState struct {
 	LastResult  string `json:"lastResult"` // up-to-date | applied <ver> | blocked: ... | error: ...
 	LastApply   int64  `json:"lastApply"`
 	LastVersion string `json:"lastVersion"`
+	RetryAt     int64  `json:"retryAt,omitempty"` // only after a failure
 }
 
 // SysUpdateSchedule is the API view.
@@ -201,19 +208,23 @@ func StartSysUpdateScheduler() {
 // whole interval away (a week, on the default).
 const retryAfterFailure = int64(3600)
 
-// scheduleNextCheck returns the timestamp to persist as LastCheck. A run that
-// completed stores now, so the interval starts there. A failed run stores a
-// point that is already one hour old relative to the interval, so the next
-// tick inside the window retries instead of waiting for the full interval.
-func scheduleNextCheck(now int64, intervalH int, failed bool) int64 {
+// updateRetryAt returns when a run that failed at now is tried again, or 0
+// when it did not fail.
+func updateRetryAt(now int64, failed bool) int64 {
 	if !failed {
-		return now
+		return 0
 	}
-	interval := int64(intervalH) * 3600
-	if interval <= retryAfterFailure {
-		return now
+	return now + retryAfterFailure
+}
+
+// updateCheckDue reports whether a scheduled run is due: at retryAt after a
+// failure, one interval after the last check otherwise. State files older than
+// retryAt carry a backdated lastCheck after a failure, which still works here.
+func updateCheckDue(now, lastCheck, retryAt int64, intervalH int) bool {
+	if retryAt > 0 {
+		return now >= retryAt
 	}
-	return now - interval + retryAfterFailure
+	return lastCheck <= 0 || now-lastCheck >= int64(intervalH)*3600
 }
 
 func scheduledSysUpdateTick() {
@@ -227,14 +238,15 @@ func scheduledSysUpdateTick() {
 		return
 	}
 	st := sysUpdateSchedState()
-	now := time.Now().Unix()
-	if st.LastCheck > 0 && now-st.LastCheck < int64(cfg.IntervalH)*3600 {
+	now := updateSchedNow().Unix()
+	if !updateCheckDue(now, st.LastCheck, st.RetryAt, cfg.IntervalH) {
 		return
 	}
 
 	// Jitter para que una flota no pida imagen a la vez.
-	time.Sleep(time.Duration(rand.Intn(8*60)) * time.Second)
+	updateSchedSleep(time.Duration(rand.Intn(8*60)) * time.Second)
 
+	st.LastCheck = updateSchedNow().Unix()
 	check := CheckUpdate()
 	action, withReinstall := sysUpdateAction(check)
 	failed := false
@@ -257,11 +269,11 @@ func scheduledSysUpdateTick() {
 			failed = true
 		} else {
 			st.LastResult = "applied " + strings.TrimPrefix(check.VersionTo, "v")
-			st.LastApply = time.Now().Unix()
+			st.LastApply = updateSchedNow().Unix()
 			st.LastVersion = check.VersionTo
 			log.Printf("netgrip: scheduled system update to %s started (reboot follows)", check.VersionTo)
 		}
 	}
-	st.LastCheck = scheduleNextCheck(now, cfg.IntervalH, failed)
+	st.RetryAt = updateRetryAt(now, failed)
 	saveSysUpdateState(st)
 }
