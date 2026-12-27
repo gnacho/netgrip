@@ -407,10 +407,24 @@ func stateLoop(ctx context.Context, client *mq.Client, node, version string, int
 	}
 }
 
+// Seams for the tests: the real ones reboot the router and drive banIP.
+var (
+	mqttReboot      = RebootRouter
+	mqttBanipAction = BanipAction
+)
+
 // handleMQTTCommand runs one command on the "command/#" subscription.
 func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) {
 	action := strings.TrimPrefix(msg.Topic, "netgrip/"+node+"/command/")
 	payload := strings.ToUpper(strings.TrimSpace(string(msg.Payload)))
+	// The broker replays a retained message on every (re)subscribe. For the
+	// momentary commands that means again after each reconnect, and for
+	// reboot right after the reboot it caused. The switches are left alone:
+	// a retained ON or OFF is a state.
+	if msg.Retained && (action == "reboot" || action == "banip" && payload == "RELOAD") {
+		log.Printf("mqtt: ignoring retained command %q payload %q", action, payload)
+		return
+	}
 	log.Printf("mqtt: command %q payload %q", action, payload)
 
 	var err error
@@ -424,7 +438,7 @@ func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) 
 	case "sqm":
 		err = mqttSQM(payload)
 	case "reboot":
-		err = RebootRouter()
+		err = mqttReboot()
 	default:
 		err = fmt.Errorf("unsupported command %q", action)
 	}
@@ -462,19 +476,19 @@ func mqttGuestWifi(payload string) error {
 func mqttBanip(payload string) error {
 	switch payload {
 	case "RELOAD":
-		_, _, err := BanipAction("reload")
+		_, _, err := mqttBanipAction("reload")
 		return err
 	case "ON":
 		if ProbeBanipStatusCached().Enabled {
 			return nil
 		}
-		_, _, err := BanipAction("enable")
+		_, _, err := mqttBanipAction("enable")
 		return err
 	case "OFF":
 		if !ProbeBanipStatusCached().Enabled {
 			return nil
 		}
-		_, _, err := BanipAction("disable")
+		_, _, err := mqttBanipAction("disable")
 		return err
 	}
 	return fmt.Errorf("banip expects ON, OFF or RELOAD, got %q", payload)

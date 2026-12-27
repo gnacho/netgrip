@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gonzalop/mq"
 )
 
 func TestMQTTNodeID(t *testing.T) {
@@ -164,6 +166,71 @@ func TestParseOnOff(t *testing.T) {
 	}
 	if _, err := parseOnOff("MAYBE"); err == nil {
 		t.Fatal("parseOnOff(MAYBE) should fail")
+	}
+}
+
+// mqttCommandCalls delivers one command message to the handler with the
+// reboot and banIP seams replaced by recorders, and returns what it ran.
+func mqttCommandCalls(t *testing.T, action, payload string, retained bool) []string {
+	t.Helper()
+	var calls []string
+	oldReboot, oldBanip := mqttReboot, mqttBanipAction
+	defer func() { mqttReboot, mqttBanipAction = oldReboot, oldBanip }()
+	mqttReboot = func() error {
+		calls = append(calls, "reboot")
+		return nil
+	}
+	mqttBanipAction = func(a string) (*BanipProbe, bool, error) {
+		calls = append(calls, "banip "+a)
+		return nil, false, nil
+	}
+	// A zero client reports "not connected", so nothing is published.
+	handleMQTTCommand(&mq.Client{}, "rt-lab", "v1.2.3", mq.Message{
+		Topic:    "netgrip/rt-lab/command/" + action,
+		Payload:  []byte(payload),
+		Retained: retained,
+	})
+	return calls
+}
+
+// A retained reboot or banIP reload is replayed by the broker on every
+// (re)subscribe: it must be dropped, while the live one still runs (#1590).
+func TestMQTTRetainedMomentaryCommandsAreIgnored(t *testing.T) {
+	cases := []struct {
+		action, payload, want string
+	}{
+		{"reboot", "PRESS", "reboot"},
+		{"reboot", "", "reboot"},
+		{"banip", "RELOAD", "banip reload"},
+		{"banip", " reload\n", "banip reload"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.action+"/"+strings.TrimSpace(tc.payload), func(t *testing.T) {
+			if got := mqttCommandCalls(t, tc.action, tc.payload, true); len(got) != 0 {
+				t.Fatalf("retained %s %q ran %v, want nothing", tc.action, tc.payload, got)
+			}
+			got := mqttCommandCalls(t, tc.action, tc.payload, false)
+			if len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("live %s %q ran %v, want [%s]", tc.action, tc.payload, got, tc.want)
+			}
+		})
+	}
+}
+
+// The switches are state: a retained ON or OFF keeps being applied exactly
+// like a live one (#1590 only filters the momentary commands).
+func TestMQTTRetainedSwitchStillApplies(t *testing.T) {
+	var live, retained []string
+	for _, payload := range []string{"ON", "OFF"} {
+		live = append(live, mqttCommandCalls(t, "banip", payload, false)...)
+		retained = append(retained, mqttCommandCalls(t, "banip", payload, true)...)
+	}
+	// Whatever the current state is, exactly one of ON and OFF changes it.
+	if len(live) != 1 {
+		t.Fatalf("live ON+OFF ran %v, want exactly one action", live)
+	}
+	if strings.Join(retained, ",") != strings.Join(live, ",") {
+		t.Fatalf("retained switch ran %v, live ran %v: must match", retained, live)
 	}
 }
 
