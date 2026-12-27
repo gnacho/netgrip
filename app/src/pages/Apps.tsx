@@ -195,13 +195,12 @@ export function AppsPage() {
 
       <Card index={1} icon={Package} title={t("apps.allTitle")} help="appsAll">
         <p className="mb-3 text-small text-muted">{t("apps.allBody")}</p>
-        <div className="relative mb-3">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+        <div className="mb-3">
           <Input
+            icon={Search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("apps.searchPlaceholder")}
-            className="pl-8"
             aria-label={t("apps.searchPlaceholder")}
           />
         </div>
