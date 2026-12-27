@@ -132,6 +132,10 @@ var (
 	fleetStatuses = make(map[string]FleetNodeStatus)
 )
 
+// fleetConfigMu serializes the load-modify-save cycles on fleet.json. Never
+// hold it while talking to a node: a slow one would block every fleet change.
+var fleetConfigMu sync.Mutex
+
 func LoadFleetConfig() (FleetConfig, error) {
 	data, err := os.ReadFile(fleetConfigPath)
 	if os.IsNotExist(err) && fileExists(legacyFleetConfigPath) {
@@ -172,7 +176,7 @@ func SaveFleetConfig(cfg FleetConfig) error {
 // cached preflight belongs to the previous fleet, so it is dropped here rather
 // than serving comparisons against nodes that are no longer configured.
 func SaveFleetConfigFromBytes(data []byte) error {
-	if err := os.WriteFile(fleetConfigPath, data, 0600); err != nil {
+	if err := writeFileAtomic(fleetConfigPath, data); err != nil {
 		return err
 	}
 	resetUsteerPreflightCache()
@@ -180,6 +184,8 @@ func SaveFleetConfigFromBytes(data []byte) error {
 }
 
 func AddFleetNode(node FleetNode) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -197,6 +203,8 @@ func AddFleetNode(node FleetNode) error {
 }
 
 func RemoveFleetNode(id string) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -304,6 +312,24 @@ func UpdateFleetNodeAddress(id, address string) error {
 	if id == "" || address == "" {
 		return fmt.Errorf("id and address required")
 	}
+	if err := saveFleetNodeAddress(id, address); err != nil {
+		return err
+	}
+	fleetMu.Lock()
+	delete(fleetStatuses, id)
+	fleetMu.Unlock()
+	fleetMonitorMu.Lock()
+	delete(fleetMonitorNodes, id)
+	fleetMonitorMu.Unlock()
+	return nil
+}
+
+// saveFleetNodeAddress is the fleet.json half of UpdateFleetNodeAddress. It
+// lets go of fleetConfigMu before the caller takes fleetMu, which a fleet
+// check holds while its nodes answer.
+func saveFleetNodeAddress(id, address string) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -319,16 +345,7 @@ func UpdateFleetNodeAddress(id, address string) error {
 	if !found {
 		return fmt.Errorf("node not found")
 	}
-	if err := SaveFleetConfig(cfg); err != nil {
-		return err
-	}
-	fleetMu.Lock()
-	delete(fleetStatuses, id)
-	fleetMu.Unlock()
-	fleetMonitorMu.Lock()
-	delete(fleetMonitorNodes, id)
-	fleetMonitorMu.Unlock()
-	return nil
+	return SaveFleetConfig(cfg)
 }
 
 // fleetHost strips any scheme the user typed: the address is host[:port].
