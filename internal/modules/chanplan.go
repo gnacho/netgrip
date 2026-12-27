@@ -116,16 +116,33 @@ func isPSC6(ch int) bool {
 // NetPulse: same channel is full weight in the power domain, a channel up to
 // two away counts a quarter. Returns the score, how many neighbours counted
 // and the loudest of them.
-func channelScoreDetailed(neighbors []WifiChanNeighbor, channel int) (score, count, strongest int) {
+//
+// span is blockSpanFor: a 40/80/160 MHz radio occupies every channel from
+// channel to channel+span*4, so a neighbour whose primary channel is
+// anywhere in that block is on the same channel, and "two away" is measured
+// from the block (#1609). With span 0 (20 MHz and all of 2.4 GHz) the block
+// is the channel itself.
+func channelScoreDetailed(neighbors []WifiChanNeighbor, channel, span int) (score, count, strongest int) {
 	total := 0.0
 	strongest = math.MinInt
+	last := channel + span*4
 	for _, n := range neighbors {
 		if n.Channel <= 0 {
 			continue
 		}
-		diff := n.Channel - channel
-		if diff < 0 {
-			diff = -diff
+		// A scan with no "signal:" line, or one in "45/100" instead of dBm,
+		// leaves Signal at 0, and 0 dBm would weigh a million neighbours at
+		// -60 (#1609). Zero or above is not a measurement: the neighbour
+		// stays in the list but is not scored.
+		if n.Signal >= 0 {
+			continue
+		}
+		diff := 0
+		switch {
+		case n.Channel < channel:
+			diff = channel - n.Channel
+		case n.Channel > last:
+			diff = n.Channel - last
 		}
 		var weight float64
 		switch {

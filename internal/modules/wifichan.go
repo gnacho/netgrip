@@ -183,8 +183,9 @@ func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
 	if len(scores) == 0 {
 		return nil
 	}
+	span := blockSpanFor(rec.Band, width)
 	for i := range scores {
-		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel)
+		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel, span)
 	}
 	sortScores(scores)
 
