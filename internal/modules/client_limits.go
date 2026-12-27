@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -81,17 +82,8 @@ type ClientLimitsProbe struct {
 }
 
 func isIPv4Literal(s string) bool {
-	parts := strings.Split(s, ".")
-	if len(parts) != 4 {
-		return false
-	}
-	for _, part := range parts {
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 0 || n > 255 {
-			return false
-		}
-	}
-	return true
+	ip, err := netip.ParseAddr(s)
+	return err == nil && ip.Is4()
 }
 
 // normalizeLimit validates and trims one row. It rejects an unknown direction

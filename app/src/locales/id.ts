@@ -2952,6 +2952,7 @@ export default {
     lease12h: "12 j",
     lease24h: "24 j",
     lease7d: "7 hari",
+    leaseInfinite: "tidak pernah",
     save: "Simpan perubahan",
     saved: "Perubahan disimpan.",
     rolledBack: "Tidak berhasil. Jaringan Anda tetap memakai alamat sebelumnya.",

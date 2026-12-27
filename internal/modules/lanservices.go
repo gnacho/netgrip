@@ -154,7 +154,7 @@ func validateLanService(s *LanService) error {
 		s.Alias = alias
 		// A cname target must be a resolvable name, not a full URL or a
 		// literal IP (a CNAME cannot point at an address).
-		if s.URL != "" || s.Host == "" || reIPv4.MatchString(s.Host) {
+		if s.URL != "" || s.Host == "" || isIPv4Literal(s.Host) {
 			return fmt.Errorf("alias requires a hostname (not a full url or ip)")
 		}
 	}
@@ -275,7 +275,7 @@ func resolveLanServiceIP(host string, leases []ubus.Lease, reservations []Reserv
 // literal IP, then lease/reservation table, then DNS. Empty when nothing
 // resolves.
 func resolveLanServiceHost(host string) string {
-	if reIPv4.MatchString(host) {
+	if isIPv4Literal(host) {
 		return host
 	}
 	leases, _, _ := leasesForClients()

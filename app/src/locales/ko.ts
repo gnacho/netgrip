@@ -2952,6 +2952,7 @@ export default {
     lease12h: "12시간",
     lease24h: "24시간",
     lease7d: "7일",
+    leaseInfinite: "무기한",
     save: "변경 사항 저장",
     saved: "변경 사항을 저장했습니다.",
     rolledBack: "적용되지 않았습니다. 네트워크는 이전 주소를 그대로 씁니다.",

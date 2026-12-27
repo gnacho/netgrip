@@ -2979,6 +2979,7 @@ export default {
     lease12h: "12 sa",
     lease24h: "24 sa",
     lease7d: "7 gün",
+    leaseInfinite: "hiçbir zaman",
     save: "Değişiklikleri kaydet",
     saved: "Değişiklikler kaydedildi.",
     rolledBack: "İşe yaramadı. Ağınız önceki adreslerini koruyor.",

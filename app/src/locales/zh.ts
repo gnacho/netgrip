@@ -2952,6 +2952,7 @@ export default {
     lease12h: "12 小时",
     lease24h: "24 小时",
     lease7d: "7 天",
+    leaseInfinite: "永不过期",
     save: "保存更改",
     saved: "更改已保存。",
     rolledBack: "没有成功。你的网络保留原来的地址。",

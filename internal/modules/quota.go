@@ -74,7 +74,7 @@ func validQuota(q *Quota) error {
 	if q.MAC == "" {
 		return fmt.Errorf("invalid mac")
 	}
-	if !reIPv4.MatchString(q.IP) {
+	if !isIPv4Literal(q.IP) {
 		return fmt.Errorf("invalid ip")
 	}
 	if q.Period != "daily" && q.Period != "monthly" {

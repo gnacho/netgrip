@@ -2952,6 +2952,7 @@ export default {
     lease12h: "12 giờ",
     lease24h: "24 giờ",
     lease7d: "7 ngày",
+    leaseInfinite: "không bao giờ",
     save: "Lưu thay đổi",
     saved: "Đã lưu thay đổi.",
     rolledBack: "Không thành công. Mạng của bạn giữ địa chỉ trước đó.",

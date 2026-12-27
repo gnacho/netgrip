@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,8 @@ const hostsFixture = "127.0.0.1 localhost\n" +
 	"192.168.8.5\tnas nas.lan media  # living room\n" +
 	"  192.168.8.6 cam\n"
 
+func reloadOK() error { return nil }
+
 func writeHostsFixture(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hosts")
@@ -30,7 +33,7 @@ func writeHostsFixture(t *testing.T, content string) string {
 
 func mustSetHostsFile(t *testing.T, path, ip, hostname string, remove bool) {
 	t.Helper()
-	rolledBack, err := setHostsFile(path, ip, hostname, remove)
+	rolledBack, err := setHostsFile(path, ip, hostname, remove, reloadOK)
 	if err != nil || rolledBack {
 		t.Fatalf("setHostsFile(%q, %q, remove=%v): rolledBack=%v err=%v", ip, hostname, remove, rolledBack, err)
 	}
@@ -233,6 +236,7 @@ func TestSetHostsFileRejectsInjection(t *testing.T) {
 		{"192.168.8.9\r", "printer"},
 		{"192.168.8.9\n", "printer"},
 		{"", "printer"},
+		{"999.999.999.999", "printer"},
 		{"192.168.8.9", "printer\n192.168.8.1 router"},
 		{"192.168.8.9", "printer router"},
 		{"192.168.8.9", "printer\trouter"},
@@ -245,7 +249,7 @@ func TestSetHostsFileRejectsInjection(t *testing.T) {
 	for _, tc := range cases {
 		for _, remove := range []bool{false, true} {
 			path := writeHostsFixture(t, hostsFixture)
-			rolledBack, err := setHostsFile(path, tc.ip, tc.hostname, remove)
+			rolledBack, err := setHostsFile(path, tc.ip, tc.hostname, remove, reloadOK)
 			if err == nil || rolledBack {
 				t.Errorf("setHostsFile(%q, %q, remove=%v): rolledBack=%v err=%v, want a plain rejection", tc.ip, tc.hostname, remove, rolledBack, err)
 			}
@@ -296,5 +300,82 @@ func TestSetHostsFileSetLeavesIPv6Lines(t *testing.T) {
 	mustSetHostsFile(t, path, "192.168.8.9", "printer", false)
 	if got, want := readHostsFixture(t, path), "fd00::9 printer printer6\n192.168.8.9 printer\n"; got != want {
 		t.Errorf("add next to an IPv6 line:\n%q\nwant:\n%q", got, want)
+	}
+}
+
+// The card lists IPv6 lines with a delete button. One row is one line: the
+// same name with another address stays.
+func TestSetHostsFileRemovesOneAddress(t *testing.T) {
+	for ip, line := range map[string]string{
+		"::1":       "::1     localhost ip6-localhost ip6-loopback\n",
+		"127.0.0.1": "127.0.0.1 localhost\n",
+	} {
+		path := writeHostsFixture(t, hostsFixture)
+		mustSetHostsFile(t, path, ip, "localhost", true)
+		if got, want := readHostsFixture(t, path), strings.Replace(hostsFixture, line, "", 1); got != want {
+			t.Errorf("remove %s:\n%q\nwant:\n%q", ip, got, want)
+		}
+	}
+	path := writeHostsFixture(t, hostsFixture)
+	if _, err := setHostsFile(path, "fd00::9", "printer", false, reloadOK); err == nil {
+		t.Error("an IPv6 address must not be written")
+	}
+}
+
+// A change dnsmasq did not load is undone, and a file that was not there is
+// not left behind (#1673).
+func TestSetHostsFileUndoesAFailedReload(t *testing.T) {
+	path := writeHostsFixture(t, hostsFixture)
+	missing := filepath.Join(t.TempDir(), "hosts")
+	for _, p := range []string{path, missing} {
+		reloads := 0
+		rolledBack, err := setHostsFile(p, "192.168.8.9", "printer", false, func() error {
+			reloads++
+			return errors.New("reload failed")
+		})
+		if err == nil || !rolledBack || reloads != 2 {
+			t.Errorf("%s: rolledBack=%v err=%v reloads=%d", p, rolledBack, err, reloads)
+		}
+	}
+	if got := readHostsFixture(t, path); got != hostsFixture {
+		t.Errorf("hosts file:\n%q", got)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Errorf("the missing file was left behind: %v", err)
+	}
+}
+
+// What cannot be read is not taken for an empty file and written over.
+func TestSetHostsFileReportsAnUnreadablePath(t *testing.T) {
+	if rolledBack, err := setHostsFile(t.TempDir(), "192.168.8.9", "printer", false, reloadOK); err == nil || rolledBack {
+		t.Errorf("rolledBack=%v err=%v", rolledBack, err)
+	}
+}
+
+func TestHostsInSeveralFiles(t *testing.T) {
+	dir := t.TempDir()
+	first, second := writeHostsFixture(t, "192.168.8.6 cam\n"), writeHostsFixture(t, "192.168.8.5 nas\nfd00::5 nas\n")
+	SetUciExecForTest(t, func(...string) ([]byte, error) {
+		return []byte(dir + " " + first + " " + second + "\n"), nil
+	})
+	paths := hostsPaths()
+	if got := hostsEntries(paths); len(got) != 3 || got[0].Hostname != "cam" || got[1].IP != "192.168.8.5" {
+		t.Errorf("entries: %v", got)
+	}
+	for _, c := range []struct {
+		ip, name string
+		remove   bool
+		want     string
+	}{
+		{"192.168.8.9", "printer", false, first},
+		{"192.168.8.50", "NAS", false, second},
+		{"fd00::5", "nas", true, second},
+	} {
+		if got, err := hostsFileFor(paths, c.ip, c.name, c.remove); err != nil || got != c.want {
+			t.Errorf("%s %s: %q, %v, want %q", c.ip, c.name, got, err, c.want)
+		}
+	}
+	if got, err := hostsFileFor([]string{dir}, "192.168.8.9", "printer", false); err == nil {
+		t.Errorf("only a directory: %q", got)
 	}
 }

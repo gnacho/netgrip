@@ -7,7 +7,9 @@ export const LEASES = [
   { value: "10080", labelKey: "lan.lease7d" },
 ];
 
+/** 0 is an infinite lease, set by hand: it reads that way and cannot be chosen. */
 export function fmtLease(t: (key: string) => string, minutes: number): string {
+  if (minutes === 0) return t("lan.leaseInfinite");
   const hit = LEASES.find((l) => l.value === String(minutes));
   if (hit) return t(hit.labelKey);
   return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;

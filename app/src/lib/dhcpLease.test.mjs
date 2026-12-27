@@ -35,3 +35,7 @@ test("the demo LAN uses one of the presets", () => {
   assert.ok(m, "demoLan.dhcp not found");
   assert.equal(fmtLease(t, Number(m[1])), "lan.lease12h");
 });
+
+test("an infinite lease set by hand has its own label", () => {
+  assert.equal(fmtLease(t, 0), "lan.leaseInfinite");
+});

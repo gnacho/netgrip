@@ -69,7 +69,7 @@ func TestPlanForceDNSOpsEnable(t *testing.T) {
 }
 
 func TestPlanForceDNSOpsDisable(t *testing.T) {
-	ops := planForceDNSOps([]string{"3,192.168.1.1", "6,192.168.1.1"}, "192.168.1.1", false)
+	ops := planForceDNSOps([]string{"3,192.168.1.1", "6,8.8.8.8", "6,192.168.1.1"}, "192.168.1.1", false)
 	want := []executor.Op{
 		{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", "6,192.168.1.1"}},
 	}

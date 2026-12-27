@@ -169,24 +169,26 @@ func unquoteUCI(v string) string {
 	return v
 }
 
+// dhcpLeaseMinutes reads leasetime the way dnsmasq does: a number with no unit
+// is in seconds. An infinite lease is 0, and an absent or unreadable one is the
+// 12 h that dnsmasq gets by default.
 func dhcpLeaseMinutes() int {
-	lt := uciGet("dhcp.lan.leasetime")
-	for _, unit := range []struct {
-		pfx  string
-		mult int
-	}{
-		{"m", 1}, {"h", 60}, {"d", 1440}, {"w", 10080},
-	} {
-		if strings.HasSuffix(lt, unit.pfx) {
-			if n, err := strconv.Atoi(strings.TrimSuffix(lt, unit.pfx)); err == nil {
-				return n * unit.mult
-			}
+	lt := strings.ToLower(uciGet("dhcp.lan.leasetime"))
+	if lt == "infinite" {
+		return 0
+	}
+	seconds := 1
+	for unit, s := range map[string]int{"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800} {
+		if n, ok := strings.CutSuffix(lt, unit); ok {
+			lt, seconds = n, s
+			break
 		}
 	}
-	if n, err := strconv.Atoi(lt); err == nil {
-		return n
+	n, err := strconv.Atoi(lt)
+	if err != nil || n <= 0 {
+		return 720
 	}
-	return 720
+	return max(n*seconds/60, 1)
 }
 
 // dhcpOptionServers extracts DHCP options 3 (gateway) and 6 (DNS) from
@@ -352,8 +354,12 @@ func dhcpSettingsOps(cfg DHCPConfig) ([]executor.Op, error) {
 		{Kind: "uci_set", Args: []string{"dhcp.lan.dhcpv4", dhcpv4State(cfg.Enabled)}},
 		{Kind: "uci_set", Args: []string{"dhcp.lan.start", strconv.Itoa(cfg.Start)}},
 		{Kind: "uci_set", Args: []string{"dhcp.lan.limit", strconv.Itoa(cfg.Limit)}},
-		{Kind: "uci_set", Args: []string{"dhcp.lan.leasetime", dhcpLeaseString(cfg.LeaseTime)}},
 	}
+	leaseOps, err := dhcpLeaseOps(cfg.LeaseTime)
+	if err != nil {
+		return nil, err
+	}
+	ops = append(ops, leaseOps...)
 	optionOps, err := dhcpServerOptions(dhcpOptionValues(), cfg)
 	if err != nil {
 		return nil, err
@@ -367,6 +373,19 @@ func dhcpv4State(enabled bool) string {
 		return "server"
 	}
 	return "disabled"
+}
+
+// dhcpLeaseOps plans the write of the lease time. The value the form already
+// shows is not written, so saving another field keeps "infinite" or a number of
+// seconds as they are. Zero is how an infinite lease reads, it cannot be set.
+func dhcpLeaseOps(minutes int) ([]executor.Op, error) {
+	if minutes == dhcpLeaseMinutes() {
+		return nil, nil
+	}
+	if minutes <= 0 {
+		return nil, fmt.Errorf("invalid lease time %d (minutes, 1 or more)", minutes)
+	}
+	return []executor.Op{{Kind: "uci_set", Args: []string{"dhcp.lan.leasetime", dhcpLeaseString(minutes)}}}, nil
 }
 
 func dhcpLeaseString(minutes int) string {
@@ -476,7 +495,7 @@ func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, erro
 		return ProbeLAN(), false, fmt.Errorf("reservations only apply on the gateway (static IP + dnsmasq)")
 	}
 	mac = strings.ToLower(mac)
-	if !reMac.MatchString(mac) || (reserved && ip != "" && !reIPv4.MatchString(ip)) {
+	if !reMac.MatchString(mac) || (reserved && ip != "" && !isIPv4Literal(ip)) {
 		return ProbeLAN(), false, fmt.Errorf("invalid mac/ip")
 	}
 	if reserved && ip == "" && strings.TrimSpace(name) == "" {
@@ -534,7 +553,7 @@ func UpdateReservation(oldMAC, mac, ip, name string) (*LANConfig, bool, error) {
 	}
 	oldMAC = strings.ToLower(strings.TrimSpace(oldMAC))
 	mac = strings.ToLower(strings.TrimSpace(mac))
-	if !reMac.MatchString(mac) || !reIPv4.MatchString(ip) || !reMac.MatchString(oldMAC) {
+	if !reMac.MatchString(mac) || !isIPv4Literal(ip) || !reMac.MatchString(oldMAC) {
 		return ProbeLAN(), false, fmt.Errorf("invalid mac/ip")
 	}
 	section := reservationSectionForMAC(oldMAC)

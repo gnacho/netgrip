@@ -2979,6 +2979,7 @@ export default {
     lease12h: "12 घं",
     lease24h: "24 घं",
     lease7d: "7 दिन",
+    leaseInfinite: "कभी नहीं",
     save: "बदलाव सेव करें",
     saved: "बदलाव सेव हो गए।",
     rolledBack: "यह नहीं हो पाया। आपके नेटवर्क के पिछले पते बने हुए हैं।",

@@ -135,7 +135,7 @@ func readCnameList() []string {
 // dnsHostNames returns the hostnames currently in the dnsmasq hosts file.
 func dnsHostNames() []string {
 	var names []string
-	for _, e := range parseHostsFile(hostsPath()) {
+	for _, e := range hostsEntries(hostsPaths()) {
 		if e.Hostname != "" {
 			names = append(names, e.Hostname)
 		}
