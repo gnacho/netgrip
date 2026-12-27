@@ -760,6 +760,9 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
   const canLimit = Boolean(limits?.applicable && client?.ip);
 
   useEffect(() => {
+    // The fields are reloaded from the stored limit, so a message about
+    // what was typed before no longer describes them.
+    setError("");
     if (limit) {
       setEnabled(true);
       setDownload(limit.down > 0 ? String(limit.down) : "");
