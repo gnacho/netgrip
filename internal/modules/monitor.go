@@ -178,5 +178,9 @@ func anyChannelEnabled() bool {
 		return true
 	}
 	nt := LoadNtfyConfig()
-	return nt.Enabled && nt.Topic != ""
+	if nt.Enabled && nt.Topic != "" {
+		return true
+	}
+	em := LoadEmailConfig()
+	return em.Enabled && em.Host != "" && em.To != ""
 }
