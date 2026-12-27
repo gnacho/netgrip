@@ -365,11 +365,28 @@ En OpenWrt 24.10 (`opkg`):
 opkg remove netgrip
 ```
 
-El `prerm` del paquete para el servicio y lo deshabilita, y se borran los ficheros del paquete (binario, init script, enlace rc.d). Tu configuración en `/etc/netgrip/` y las líneas que el paquete añadió a `/etc/sysupgrade.conf` se conservan al desinstalar; para dejarlo limpio, bórralas también:
+Al desinstalar el paquete se para el panel, se deshabilitan los dos servicios que habilitó la instalación (`netgrip` y `netgrip-parental`) y se borran los ficheros del paquete: binario e init scripts. Esto se queda en el router:
+
+- `/etc/netgrip/`, con tu configuración y el historial.
+- `/etc/config/netgrip`, si se ha modificado.
+- Las líneas que el paquete añadió a `/etc/sysupgrade.conf`.
+- Los ficheros de firewall que el panel escribe en `/etc/nftables.d/`: `90-netgrip-wireguard-inside.nft` con el servidor WireGuard y `91-netgrip-vpnout-inbound.nft` con la VPN de salida. El firewall los sigue incluyendo en cada recarga.
+- La tabla `inet netgrip` de nftables con los horarios parentales, que sigue filtrando hasta el siguiente reinicio.
+
+Para quitarlo también:
 
 ```sh
 rm -rf /etc/netgrip
+rm -f /etc/config/netgrip
 sed -i '/netgrip/d' /etc/sysupgrade.conf
+
+# Reglas del servidor WireGuard y de la VPN de salida
+rm -f /etc/nftables.d/90-netgrip-wireguard-inside.nft
+rm -f /etc/nftables.d/91-netgrip-vpnout-inbound.nft
+fw4 reload
+
+# Horarios parentales (un error aquí indica que la tabla ya no está)
+nft delete table inet netgrip
 ```
 
 ## La app Android
