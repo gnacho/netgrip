@@ -12,10 +12,15 @@ import (
 const monitorInterval = 15 * time.Second
 
 type Monitor struct {
-	mu        sync.Mutex
-	wanUp     *bool
-	knownMACs map[string]bool
-	stopCh    chan struct{}
+	mu    sync.Mutex
+	wanUp *bool
+	// seen is every device already announced or learned, the longest unseen
+	// first. Empty until it is loaded from seenDevicesPath.
+	seen []string
+	// relearn is set while no channel is on: nobody was watching, so the next
+	// reading is learned instead of announced.
+	relearn bool
+	stopCh  chan struct{}
 }
 
 var monitorInstance *Monitor
@@ -25,8 +30,7 @@ func StartMonitor() {
 		return
 	}
 	m := &Monitor{
-		knownMACs: make(map[string]bool),
-		stopCh:    make(chan struct{}),
+		stopCh: make(chan struct{}),
 	}
 	monitorInstance = m
 	go m.run()
@@ -55,6 +59,7 @@ func (m *Monitor) run() {
 
 func (m *Monitor) check() {
 	if !anyChannelEnabled() {
+		m.relearn = true
 		return
 	}
 
@@ -96,34 +101,31 @@ func (m *Monitor) checkWan() {
 	}
 }
 
+// checkNewClients announces the devices that were never seen before. One that
+// leaves and comes back is not new, not even after a restart.
 func (m *Monitor) checkNewClients() {
 	clients := ListClients("")
-
-	currentMACs := make(map[string]bool, len(clients))
-	for _, c := range clients {
-		if c.MAC != "" {
-			currentMACs[c.MAC] = true
-		}
-	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if len(m.knownMACs) == 0 {
-		m.knownMACs = currentMACs
-		return
+	if len(m.seen) == 0 {
+		m.seen = loadSeenDevices()
 	}
+	// With no list yet, everything connected would look new.
+	learn := m.relearn || len(m.seen) == 0
+	m.relearn = false
 
 	var newOnes []Client
-	for _, c := range clients {
-		if c.MAC != "" && !m.knownMACs[c.MAC] {
-			newOnes = append(newOnes, c)
-		}
-	}
-
-	m.knownMACs = currentMACs
-
+	m.seen, newOnes = markSeen(m.seen, clients)
 	if len(newOnes) == 0 {
+		return
+	}
+	// Only a new device is worth a write: this is flash.
+	if err := saveSeenDevices(m.seen); err != nil {
+		log.Printf("[monitor] save seen devices: %v", err)
+	}
+	if learn {
 		return
 	}
 
