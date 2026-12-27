@@ -131,6 +131,27 @@ func shortApplyGateWait(t *testing.T) {
 	t.Cleanup(func() { applyGateWait = old })
 }
 
+// holdApplyGate takes the gate as an apply in flight would, and returns how to
+// let go of it. Every wait here has a deadline: a handler that releases a gate
+// it never took empties the channel, and a plain receive would then hang until
+// the package times out instead of saying what went wrong.
+func holdApplyGate(t *testing.T, s *Server) (release func()) {
+	t.Helper()
+	select {
+	case s.applyGate <- struct{}{}:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the apply gate was never released")
+	}
+	return func() {
+		t.Helper()
+		select {
+		case <-s.applyGate:
+		default:
+			t.Error("a handler released the apply gate while another change held it")
+		}
+	}
+}
+
 func wantGateRefusal(t *testing.T, code int, body string) {
 	t.Helper()
 	var out map[string]string
@@ -163,8 +184,7 @@ func TestEveryWindowedApplyTakesTheGate(t *testing.T) {
 		return &modules.ModeProbe{Mode: target}, false, nil
 	})
 	s := newTokenServer(t)
-	s.applyGate <- struct{}{}
-	t.Cleanup(func() { <-s.applyGate })
+	t.Cleanup(holdApplyGate(t, s))
 
 	// A route wrapped in oneApplyAtATime refuses before reading the body, so
 	// a broken one is enough and changes nothing when the gate is missing. A
@@ -215,12 +235,7 @@ func TestModeApplyHoldsTheGateUntilTheWindowIsArmed(t *testing.T) {
 	second := doAs(t, s, http.MethodPost, "/api/wifi", "{", "")
 	close(release)
 
-	select {
-	case s.applyGate <- struct{}{}:
-		<-s.applyGate
-	case <-time.After(5 * time.Second):
-		t.Fatal("the job never released the gate")
-	}
+	holdApplyGate(t, s)()
 	if _, _, pending := s.confirmStatus(); !pending {
 		t.Fatal("the gate was free before the window was armed")
 	}
@@ -240,9 +255,9 @@ func TestModeApplyRefusedByTheGateCanBeRetried(t *testing.T) {
 	})
 	s := newTokenServer(t)
 
-	s.applyGate <- struct{}{}
+	letGo := holdApplyGate(t, s)
 	rec := doAs(t, s, http.MethodPost, "/api/mode/apply", `{"target":"ap","confirm":true}`, "")
-	<-s.applyGate
+	letGo()
 	wantGateRefusal(t, rec.Code, rec.Body.String())
 	if len(ran) != 0 {
 		t.Fatal("the mode was changed with another change in flight")
@@ -255,11 +270,15 @@ func TestModeApplyRefusedByTheGateCanBeRetried(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("retry = %d: %s", rec.Code, rec.Body.String())
 	}
-	if got := <-ran; got != "router" {
-		t.Fatalf("the retry applied %q", got)
+	select {
+	case got := <-ran:
+		if got != "router" {
+			t.Fatalf("the retry applied %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the retry was accepted but never ran")
 	}
-	s.applyGate <- struct{}{} // the job is over once this gets in
-	<-s.applyGate
+	holdApplyGate(t, s)() // the job is over once this gets in
 }
 
 // A snapshot that cannot be taken ends the job before the goroutine exists,
