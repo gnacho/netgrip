@@ -263,8 +263,12 @@ func pemEncodeCert(raw []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}))
 }
 
-// pemEncodeKey does the same for a private key, telling PKCS#1 from PKCS#8 by
-// asking the parser instead of sniffing the first bytes.
+// pemEncodeKey does the same for a private key, telling PKCS#1, PKCS#8 and
+// SEC1 apart by asking the parser instead of sniffing the first bytes.
+//
+// The label has to say what the bytes are. The panel's own import tries every
+// format whatever the label says, but OpenSSL and the standard parsers believe
+// it, and the export is for taking the pair somewhere else.
 func pemEncodeKey(raw []byte) string {
 	if strings.Contains(string(raw), "-----BEGIN") {
 		return string(raw)
@@ -276,6 +280,13 @@ func pemEncodeKey(raw []byte) string {
 		der, err := x509.MarshalPKCS8PrivateKey(key)
 		if err == nil {
 			return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+		}
+	}
+	// SEC1 is what the router's own /etc/uhttpd.key holds: EC, in DER.
+	if key, err := x509.ParseECPrivateKey(raw); err == nil {
+		der, err := x509.MarshalECPrivateKey(key)
+		if err == nil {
+			return string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))
 		}
 	}
 	// Unrecognised: hand it back encoded as-is rather than silently empty.
