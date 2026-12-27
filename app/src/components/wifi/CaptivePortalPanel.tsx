@@ -4,7 +4,7 @@ import { ImageUp, KeyRound, ShieldCheck, Timer, Trash2, Type } from "lucide-reac
 import { api } from "../../api";
 import type { CaptivePortalProbe } from "../../types";
 import {
-  ActionBanner, AdvancedDisclosure, Button, Field, Pill, SettingRow, SkeletonRows, Toggle,
+  ActionBanner, AdvancedDisclosure, Button, ConfirmDialog, Field, Pill, SettingRow, SkeletonRows, Toggle,
 } from "../ui";
 import { useActionCycle } from "./action";
 
@@ -26,6 +26,8 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const [accessCode, setAccessCode] = useState("");
   const [sessionMinutes, setSessionMinutes] = useState("0");
   const [customHtml, setCustomHtml] = useState("");
+  const [confirmCode, setConfirmCode] = useState(false);
+  const [confirmPage, setConfirmPage] = useState(false);
   const [imageErr, setImageErr] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -165,7 +167,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                 {probe.has_access_code && (
                   <div className="mt-2 flex items-center gap-2">
                     <Pill tone="ok">{t("captiveportal.codeSet")}</Pill>
-                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk} onClick={removeCode}>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk} onClick={() => setConfirmCode(true)}>
                       {t("captiveportal.codeRemove")}
                     </Button>
                   </div>
@@ -207,7 +209,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                 {probe.custom_html && (
                   <div className="mt-2 flex items-center gap-2">
                     <Pill tone="ok">{t("captiveportal.customSet")}</Pill>
-                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk || !codeOk} onClick={removePage}>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk || !codeOk} onClick={() => setConfirmPage(true)}>
                       {t("captiveportal.customRemove")}
                     </Button>
                   </div>
@@ -223,6 +225,23 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmCode}
+        onClose={() => setConfirmCode(false)}
+        onConfirm={() => { setConfirmCode(false); void removeCode(); }}
+        title={t("captiveportal.codeRemoveTitle")}
+        consequence={t("captiveportal.codeRemoveConsequence")}
+        confirmLabel={t("captiveportal.codeRemove")}
+      />
+      <ConfirmDialog
+        open={confirmPage}
+        onClose={() => setConfirmPage(false)}
+        onConfirm={() => { setConfirmPage(false); void removePage(); }}
+        title={t("captiveportal.customRemoveTitle")}
+        consequence={t("captiveportal.customRemoveConsequence")}
+        confirmLabel={t("captiveportal.customRemove")}
+      />
     </div>
   );
 }
