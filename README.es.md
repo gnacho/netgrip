@@ -146,6 +146,27 @@ otro cambio). Con TLS: el certificado se verifica contra las raíces del
 sistema, con una casilla para aceptar uno autofirmado. No se
 publica nada hasta que lo actives.
 
+Publica las órdenes sin `retain`, que es como lo hacen las entidades que NetGrip
+crea en Home Assistant. El broker vuelve a entregar una orden retenida cada vez
+que el router se conecta, también tras un reinicio. Un ON u OFF retenido de WiFi
+de invitados, banIP, IPv6 o SQM se aplica de nuevo cada vez y sustituye lo que
+hayas cambiado en el panel entretanto, así que ahí usa `retain` solo para fijar
+un estado. Un reinicio o una recarga de banIP retenidos que llegan al conectar
+se ignoran.
+
+Para borrar una orden retenida, desactiva "MQTT activo" en la tarjeta y pulsa
+"Guardar": el router sigue conectado hasta que guardas. Después publica un
+mensaje vacío y retenido en el mismo topic, vuelve a activarlo y guarda:
+
+```sh
+mosquitto_pub -h <broker> -r -n -t 'netgrip/<router>/command/<orden>'
+```
+
+`<orden>` es `guest_wifi`, `banip`, `ipv6`, `sqm` o `reboot`. Mientras el router
+está conectado también recibe ese mensaje vacío como una orden: en `reboot`
+reinicia el router, y en las demás no cambia nada y avisa de un error en
+`netgrip/<router>/result`.
+
 **Asistentes de IA (MCP), si los quieres.** NetGrip puede exponer un
 endpoint local de [MCP](https://modelcontextprotocol.io/) para que un
 asistente de IA consulte el estado del router en su propio vocabulario.

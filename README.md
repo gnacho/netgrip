@@ -140,6 +140,26 @@ saving, and a NetPulse server can push the broker settings to the router
 the certificate is checked against the system roots, with a checkbox to accept
 a self-signed one. Nothing is published until you enable it.
 
+Publish commands without `retain`, which is what the entities NetGrip creates in
+Home Assistant do. The broker delivers a retained command again every time the
+router connects, including after a reboot. A retained ON or OFF for guest Wi-Fi,
+banIP, IPv6 or SQM is applied again each time and replaces what you changed in
+the panel in between, so use `retain` there only to pin a state. A retained
+reboot or banIP reload delivered on connect is ignored.
+
+To clear a retained command, turn off "MQTT enabled" in the card and press
+"Save": the router stays connected until you save. Then publish an empty
+retained message on the same topic, turn the switch on again and save:
+
+```sh
+mosquitto_pub -h <broker> -r -n -t 'netgrip/<router>/command/<command>'
+```
+
+`<command>` is `guest_wifi`, `banip`, `ipv6`, `sqm` or `reboot`. While the router
+is connected it also receives that empty message as a command: on `reboot` it
+reboots the router, and on the others it changes nothing and reports an error on
+`netgrip/<router>/result`.
+
 **AI assistants (MCP), if you want them.** NetGrip can expose a local
 [MCP](https://modelcontextprotocol.io/) endpoint so an AI assistant can query
 the router's state in its own vocabulary. It is disabled by default and every
