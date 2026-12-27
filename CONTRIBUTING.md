@@ -70,7 +70,7 @@ Record the host key while you know which device it is:
   per commit, subject in imperative mood, in English.
 - Code and comments are in English; user-facing strings live in every
   language: a new key in `app/src/locales/en.ts` needs its entry in the other
-  nine catalogs, and `npm run test` fails by name until it has them.
+  fourteen catalogs, and `npm run test` fails by name until it has them.
 - PRs target `main` and merge as squash.
 - Reproducible before/after beats a long description: if you measured
   something (CPU, latency, a failing check), include the number.
@@ -80,8 +80,9 @@ Record the host key while you know which device it is:
 
 ## Translations
 
-The panel speaks ten languages: English, German, Spanish, French, Italian,
-Portuguese (European), Russian, Chinese, Japanese and Korean. Each one is a
+The panel speaks fifteen languages: English, German, Spanish, French,
+Indonesian, Italian, Portuguese (European), Turkish, Vietnamese, Russian,
+Chinese, Japanese, Korean, Hindi and Bengali. Each one is a
 module in `app/src/locales/` and only the active one is downloaded, so there
 is no fallback to another language: a key missing from the catalog in use is
 rendered as the raw key, in front of a user.
@@ -90,10 +91,16 @@ That is why the key sets are a gate and not a guideline. `npm run test` runs
 `src/locales/parity.test.mjs`, which fails with the exact key and language
 when a catalog drifts from `en.ts`, plus `plurals.test.mjs`, which asks each
 language for the plural forms its own grammar needs: three in Russian, two in
-the European ones, one in Chinese, Japanese and Korean. `Intl.PluralRules`
-decides that, not English.
+the European ones and in Hindi, Bengali and Turkish, one in Chinese, Japanese,
+Korean, Indonesian and Vietnamese. `Intl.PluralRules` decides that, not
+English.
 
-**Adding a string:** write it in `en.ts` and in the other nine. If you do not
+`translated.test.mjs` is the other half: it fails when a catalog is still
+mostly English. A catalog copied from `en.ts` as a placeholder passes every
+other gate, because its keys are perfect, and ships English text to somebody
+who chose another language.
+
+**Adding a string:** write it in `en.ts` and in the other fourteen. If you do not
 speak one of them, say so in the PR rather than leaving the key out; a
 machine-translated string that reads badly is fixable, a missing key is a
 visible bug.
@@ -115,7 +122,16 @@ Conventions that are not obvious from the files: `pt` is European
 Portuguese - "ecrã", "ficheiro", "telemóvel" - and formats as `pt-PT`.
 Register follows what each language expects in a device panel: informal in
 German, Italian and Portuguese, `vous` in French, lowercase `вы` in Russian,
-plain polite forms in Chinese, Japanese and Korean. Product names, protocol
+plain polite forms in Chinese, Japanese and Korean, `आप` in Hindi, `আপনি` in
+Bengali, `Anda` in Indonesian, the `siz` imperative in Turkish and `bạn` in
+Vietnamese.
+
+`{{machine}}` is the one to watch when adding a language. It interpolates a
+device noun - router, access point, switch, device - so a sentence carrying it
+has to read correctly with all four. That rules out agreement with it: no
+adjective whose gender depends on the noun (#1633), and in Turkish no case
+suffix glued to the placeholder, since vowel harmony differs between
+`router'a` and `switch'e`. Product names, protocol
 names, UCI paths and anything inside backticks stay in English.
 
 ## License
