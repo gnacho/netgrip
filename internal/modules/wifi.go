@@ -444,8 +444,8 @@ func waitWifiBroadcasting(sections []string) []string {
 }
 
 // validateRadioEdit checks the radio is set, something is changed, the
-// channel numeric/auto and the htmode token (HE/VHT/HT + 20/40/80/160),
-// keeping it permissive across bands.
+// channel numeric/auto and the htmode token (HE/VHT/HT + 20/40/80/160, or
+// EHT up to 320), keeping it permissive across bands.
 func validateRadioEdit(edit RadioEdit) error {
 	if edit.Radio == "" {
 		return fmt.Errorf("radio is required")
@@ -462,7 +462,7 @@ func validateRadioEdit(edit RadioEdit) error {
 		}
 	}
 	if edit.Htmode != "" {
-		re := regexp.MustCompile(`^(HE|VHT|HT)(20|40|80|160)$`)
+		re := regexp.MustCompile(`^((HE|VHT|HT)(20|40|80|160)|EHT(20|40|80|160|320))$`)
 		if !re.MatchString(edit.Htmode) {
 			return fmt.Errorf("unknown htmode: %q", edit.Htmode)
 		}
