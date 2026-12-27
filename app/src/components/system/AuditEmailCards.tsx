@@ -53,7 +53,7 @@ export function AuditCard({ index = 0 }: { index?: number }) {
                   <Pill tone={entry.subject === "owner" ? "muted" : "accent"}>{entry.subject}</Pill>
                   <code className="truncate text-xs">{entry.method} {entry.path}</code>
                 </div>
-                {entry.ip ? <p className="text-xs text-muted">{entry.ip}</p> : null}
+                {entry.ip ? <p className="pii text-xs text-muted">{entry.ip}</p> : null}
               </div>
               <Pill tone={entry.status < 400 ? "ok" : entry.status < 500 ? "warn" : "danger"}>{entry.status}</Pill>
             </li>
