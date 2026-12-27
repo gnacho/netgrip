@@ -493,8 +493,51 @@ func TestRoutineSyncFromAnotherManagerIsRefusedButARenameIsNot(t *testing.T) {
 	}
 }
 
+func TestLeavingRemovesTheManagersTokenOnly(t *testing.T) {
+	tempFleetConfig(t)
+	t.Cleanup(auth.SetTokensPathForTest(filepath.Join(t.TempDir(), "tokens.json")))
+	SetFleetGatewayForTest(t, func() bool { return false })
+	plain := map[string]string{}
+	for _, name := range []string{fleetManagerTokenPrefix + "gw-a1b2c3", fleetManagerTokenPrefix + "old-d4e5f6", "phone"} {
+		tok, err := auth.AddToken(name, auth.RoleOwner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain[name] = tok
+	}
+	member := FleetConfig{ManagedBy: "gw", Nodes: []FleetNode{{ID: "gw", Address: "a"}}}
+
+	// A former manager that becomes a member still has a manager.
+	superseded := member
+	superseded.Manager, superseded.ManagedBy, superseded.SupersededBy = true, "", "gw"
+	if err := SaveFleetConfig(superseded); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := LeaveFleet(); err != nil || res.Status != "member" {
+		t.Fatalf("leave on a superseded manager = %+v, %v", res, err)
+	}
+	for name, tok := range plain {
+		if _, ok := auth.LookupToken(tok); !ok {
+			t.Errorf("%s was removed from a node that is still in the fleet", name)
+		}
+	}
+
+	if err := SaveFleetConfig(member); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := LeaveFleet(); err != nil || res.Status != "detached" {
+		t.Fatalf("leave on a member = %+v, %v", res, err)
+	}
+	for name, tok := range plain {
+		if _, ok := auth.LookupToken(tok); ok != (name == "phone") {
+			t.Errorf("after leaving, %s works = %v", name, ok)
+		}
+	}
+}
+
 func TestLeaveDetachesAMemberButNotAnActiveManager(t *testing.T) {
 	tempFleetConfig(t)
+	t.Cleanup(auth.SetTokensPathForTest(filepath.Join(t.TempDir(), "tokens.json")))
 	SetFleetGatewayForTest(t, func() bool { return false })
 	if err := SaveFleetConfig(FleetConfig{ManagedBy: "gw", SelfToken: "ngt_self", Nodes: []FleetNode{{ID: "gw", Address: "a"}}}); err != nil {
 		t.Fatal(err)

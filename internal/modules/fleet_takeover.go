@@ -293,7 +293,8 @@ type FleetLeaveResult struct {
 
 // LeaveFleet is an owner action on this node. A superseded manager becomes a
 // member of the manager its fleet follows now, keeping no password. Any
-// other member detaches: its roster is cleared. An active manager with
+// other member detaches: its roster is cleared and the manager loses its
+// token, or its next sync would bring the node back. An active manager with
 // members refuses: it would orphan them, the handover is the way.
 func LeaveFleet() (FleetLeaveResult, error) {
 	fleetHandoverMu.Lock()
@@ -319,6 +320,10 @@ func LeaveFleet() (FleetLeaveResult, error) {
 	}
 	if (cfg.Manager || (cfg.ManagedBy == "" && FleetWritesAllowed())) && len(cfg.Nodes) > 0 {
 		return FleetLeaveResult{}, ErrFleetIsManager
+	}
+	// First, so that a node that says it left is out of the manager's reach.
+	if err := dropFleetManagerTokens(); err != nil {
+		return FleetLeaveResult{}, fmt.Errorf("remove the manager's token: %w", err)
 	}
 	if err := SaveFleetConfig(FleetConfig{SelfToken: cfg.SelfToken}); err != nil {
 		return FleetLeaveResult{}, err
