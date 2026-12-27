@@ -49,6 +49,8 @@ type SysUpdatePreflight struct {
 	VersionTo   string `json:"versionTo"`
 	// Release is DISTRIB_RELEASE as it read before the flash, which is how
 	// the next boot tells "the image changed" from "netgrip just restarted".
+	// It never moves between SNAPSHOT builds: there the revision inside
+	// VersionFrom decides.
 	Release string `json:"release"`
 	Kernel  string `json:"kernel,omitempty"`
 	// Packages are the installed package names. Names only: versions change
