@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -557,13 +558,14 @@ func wifiUIFIState(section string) *WifiUI {
 		Encryption: uciGet("wireless." + section + ".encryption"),
 		Hidden:     uciGet("wireless."+section+".hidden") == "1",
 		Disabled:   uciGet("wireless."+section+".disabled") == "1",
-		HasKey:     uciGet("wireless."+section+".key") != "",
-		Clients:    []ubus.WirelessClient{},
+		// Raw, so a key made of spaces is a key and not "no key set" (#1732).
+		HasKey:  uciGetRaw("wireless."+section+".key") != "",
+		Clients: []ubus.WirelessClient{},
 	}
 }
 
 func wifiHasKey(section string) bool {
-	return uciGet("wireless."+section+".key") != ""
+	return uciGetRaw("wireless."+section+".key") != ""
 }
 
 func wifiGetMAC(section string) string {
@@ -594,8 +596,8 @@ func wifiEditOpsFor(section string, edit WifiEdit) ([]executor.Op, error) {
 		set(base+".encryption", edit.Encryption)
 	}
 	if edit.Key != "" {
-		if len(edit.Key) < 8 || len(edit.Key) > 63 {
-			return nil, fmt.Errorf("WPA key must be between 8 and 63 characters")
+		if !validWPAKey(edit.Key) {
+			return nil, errWPAKey
 		}
 		set(base+".key", edit.Key)
 	}
@@ -632,6 +634,35 @@ func wifiEncryptionValid(e string) bool {
 		return true
 	}
 	return false
+}
+
+// errWPAKey is the one sentence for a key hostapd would not take, wherever
+// the panel is given one.
+var errWPAKey = errors.New("the Wi-Fi key must have 8 to 63 characters, or be 64 hexadecimal digits")
+
+// validWPAKey says whether hostapd will take this as the key of a WPA
+// network. Either a passphrase of 8 to 63 characters, or the 64 hex digits
+// of a raw PSK - the form hostapd keeps internally and accepts in place of a
+// passphrase, which is what `wpa_passphrase` prints and what another router's
+// config holds (#1732).
+//
+// A 64 character key that is not hexadecimal is neither: hostapd reads any
+// key of that length as a PSK, finds it is not one and refuses to bring the
+// radio up, which is a network that disappears rather than an error.
+func validWPAKey(key string) bool {
+	if len(key) == 64 {
+		for i := range len(key) {
+			if !isHexDigit(key[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return len(key) >= 8 && len(key) <= 63
+}
+
+func isHexDigit(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
 func wifiMACValid(m string) bool {
@@ -692,5 +723,7 @@ func WifiKey(section string) string {
 	if section == "" {
 		return ""
 	}
-	return uciGet("wireless." + section + ".key")
+	// Read without trimming: a key that begins or ends with a space is a key,
+	// and the one the clients need (#1732).
+	return uciGetRaw("wireless." + section + ".key")
 }
