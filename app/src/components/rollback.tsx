@@ -10,6 +10,11 @@ import { Button, IconTile, Modal, Pill } from "./ui";
 export interface PendingConfirm {
   id: string;
   expires: number;
+  /**
+   * The same moment on the browser's clock, when the router said how many
+   * seconds are left. It holds if the router sets its clock meanwhile.
+   */
+  deadline?: number;
   /** "config" is /api/config/confirm; "port" is the panel access marker. */
   kind: "config" | "port";
   /** Where the panel lives after the change, when it is known. */
@@ -79,6 +84,10 @@ function withHost(host: string): string {
   return `${window.location.protocol}//${host}${port}`;
 }
 
+function deadlineIn(remaining: number | undefined): number | undefined {
+  return remaining === undefined ? undefined : Date.now() / 1000 + remaining;
+}
+
 let pollTimer: number | undefined;
 let pollCount = 0;
 
@@ -95,6 +104,7 @@ async function refresh(force = false) {
   const counts = guard.start();
   try {
     const status = await api.confirmStatus().catch(() => undefined);
+    const deadline = deadlineIn(status?.remaining);
     if (status?.pending && status.id && status.expires) {
       if (status.id === closedId) return;
       let address = hintAddress;
@@ -106,7 +116,7 @@ async function refresh(force = false) {
         if (lan?.ipaddr && lan.ipaddr !== window.location.hostname) address = withHost(lan.ipaddr);
       }
       if (!counts()) return;
-      publish({ id: status.id, expires: status.expires, kind: "config", address, watched: hintWatched });
+      publish({ id: status.id, expires: status.expires, deadline, kind: "config", address, watched: hintWatched });
       return;
     }
     if (!counts()) return;
@@ -117,7 +127,7 @@ async function refresh(force = false) {
     const panel = access?.panel;
     if (panel?.pending_from && panel.pending_until) {
       const expires = Math.floor(Date.parse(panel.pending_until) / 1000);
-      if (!Number.isNaN(expires) && expires > routerNow()) {
+      if (!Number.isNaN(expires) && (panel.pending_remaining || expires > routerNow())) {
         // We are already on the new address: the page only exists here after
         // the restart, so the current origin is the place to point at. The
         // real pending id is carried so keep/revert confirm exactly this
@@ -125,6 +135,7 @@ async function refresh(force = false) {
         publish({
           id: panel.pending_id || "port",
           expires,
+          deadline: deadlineIn(panel.pending_remaining),
           kind: "port",
           address: window.location.origin,
           from: { port: panel.pending_from, https: Boolean(panel.pending_from_https) },
@@ -159,9 +170,10 @@ async function keepWindow(): Promise<void> {
     closedId = undefined;
     if (!(err instanceof HttpError) || err.status !== 404) return;
     // Not kept. With another window open the change is still in it, and the
-    // next poll shows it; with none, the router went back.
+    // next poll shows it. With none, or with this one past its deadline and
+    // waiting for another change to finish, the router goes back.
     const status = await api.confirmStatus().catch(() => undefined);
-    if (status?.pending) void refresh(true);
+    if (status?.pending && status.id !== current.id) void refresh(true);
     else setKeptTooLate(true);
   }
 }
@@ -202,14 +214,17 @@ function usePolledWindow(): { pending: PendingConfirm | null; seconds: number } 
 
   useEffect(() => {
     if (!snapshot) { setSeconds(0); return; }
-    const tick = () => setSeconds(secondsLeft(snapshot.expires));
+    const tick = () => setSeconds(secondsLeft(snapshot.expires, snapshot.deadline));
     tick();
     // Only the interval asks again once the time is up. Every answer publishes
     // a new snapshot and runs this effect, so asking from here as well would
     // loop as fast as the router answers (#1606).
     const timer = window.setInterval(() => {
       tick();
-      if (snapshot.expires <= routerNow()) void refresh();
+      const over = snapshot.deadline === undefined
+        ? snapshot.expires <= routerNow()
+        : snapshot.deadline <= Date.now() / 1000;
+      if (over) void refresh();
     }, 1000);
     return () => window.clearInterval(timer);
   }, [snapshot]);
@@ -286,7 +301,7 @@ export function GlobalConfirmRibbon() {
   // deadline because `seconds` is still 0 on the first render (#1677).
   useEffect(() => {
     setDialogDismissed(null);
-    if (current) setWindowSeconds(Math.max(1, secondsLeft(current.expires)));
+    if (current) setWindowSeconds(Math.max(1, secondsLeft(current.expires, current.deadline)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
 

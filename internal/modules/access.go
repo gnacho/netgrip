@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -82,6 +83,10 @@ type PanelAccess struct {
 	PendingFrom      int    `json:"pending_from,omitempty"`
 	PendingFromHTTPS bool   `json:"pending_from_https,omitempty"`
 	PendingUntil     string `json:"pending_until,omitempty"`
+	// PendingRemaining is the seconds left, which unlike PendingUntil hold
+	// when the router sets its clock with the window open. Absent for a
+	// change armed by an earlier version.
+	PendingRemaining int64 `json:"pending_remaining,omitempty"`
 	// PendingID names the pending change, so an old tab cannot confirm a
 	// newer one. PendingToPort/PendingToHTTPS is where the panel is headed.
 	PendingID      string `json:"pending_id,omitempty"`
@@ -120,6 +125,9 @@ func ProbeAccess() *AccessProbe {
 		panel.PendingFrom = p.FromPort
 		panel.PendingFromHTTPS = p.FromHTTPS
 		panel.PendingUntil = time.Unix(p.ExpiresUnix, 0).UTC().Format(time.RFC3339)
+		if left, ok := p.left(); ok {
+			panel.PendingRemaining = int64(math.Ceil(left.Seconds()))
+		}
 		panel.PendingID = p.ID
 		panel.PendingToPort = p.ToPort
 		panel.PendingToHTTPS = p.ToHTTPS
@@ -328,6 +336,10 @@ type PanelPending struct {
 	// previous state is no longer needed and is dropped.
 	SecureOff   bool  `json:"secure_off,omitempty"`
 	ExpiresUnix int64 `json:"expires_unix"`
+	// ExpiresUptime is the same deadline in seconds of uptime, the one clock
+	// the process that comes up next shares with this one and NTP does not
+	// touch. Only meaningful in the boot of BootID.
+	ExpiresUptime float64 `json:"expires_uptime,omitempty"`
 	// BootID is the kernel boot the change was armed in. On service restart
 	// the next process sees the same id and leaves the window alone; a real
 	// reboot has a different one, which is what tells the two apart.
@@ -385,6 +397,19 @@ func (p *PanelPending) valid() bool {
 		p.ToPort > 0 && p.ToPort <= 65535
 }
 
+// left is the time to the deadline by the uptime, false when the record does
+// not have one that can be compared with the current boot.
+func (p *PanelPending) left() (time.Duration, bool) {
+	if p.ExpiresUptime == 0 || p.BootID == "" || p.BootID != readBootID() {
+		return 0, false
+	}
+	up, err := systemUptime()
+	if err != nil {
+		return 0, false
+	}
+	return time.Duration(p.ExpiresUptime*float64(time.Second)) - up, true
+}
+
 func newPanelPendingID() string {
 	b := make([]byte, 6)
 	if _, err := rand.Read(b); err != nil {
@@ -432,10 +457,13 @@ func readPanelPendingRaw() (*PanelPending, bool) {
 // longer pending, but the file stays for the watchdog to revert.
 func readPanelPending() (*PanelPending, bool) {
 	p, ok := readPanelPendingRaw()
-	if !ok || time.Now().Unix() > p.ExpiresUnix {
+	if !ok {
 		return nil, false
 	}
-	return p, true
+	if left, ok := p.left(); ok {
+		return p, left > 0
+	}
+	return p, time.Now().Unix() <= p.ExpiresUnix
 }
 
 func removePanelPending() error {
@@ -474,6 +502,9 @@ func ArmPanelPendingWithWeb(from, to PanelState, fromWeb, toWeb *WebState, secur
 		SecureOff:   secureOff,
 		ExpiresUnix: time.Now().Add(panelConfirmTimeout).Unix(),
 		BootID:      readBootID(),
+	}
+	if up, err := systemUptime(); err == nil {
+		p.ExpiresUptime = (up + panelConfirmTimeout).Seconds()
 	}
 	if fromWeb != nil {
 		p.FromWeb = pendingFromWebState(*fromWeb)

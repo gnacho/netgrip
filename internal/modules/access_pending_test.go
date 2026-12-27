@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -301,5 +302,79 @@ func TestResolvePanelPendingOnBootUsesBootID(t *testing.T) {
 	}
 	if _, err := os.Stat(panelPendingPath); !os.IsNotExist(err) {
 		t.Error("marker must be gone after a reboot confirmation")
+	}
+}
+
+// setUptime rewrites the uptime file pinBoot installed.
+func setUptime(t *testing.T, value string) {
+	t.Helper()
+	if err := os.WriteFile(uptimePath, []byte(value+" 0.00\n"), 0o600); err != nil {
+		t.Fatalf("uptime: %v", err)
+	}
+}
+
+// NTP can set the clock with the window open. The process that armed it is
+// gone by then, so the time left comes from the uptime in the marker.
+func TestPanelPendingSurvivesAClockStep(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		step   int64 // what the wall clock moved, in seconds
+		uptime string
+		edit   func(marker map[string]any)
+		until  bool
+		left   any
+	}{
+		{"set an hour ahead", 3600, "500010.00", nil, true, 20.0},
+		{"set an hour back", -3600, "500010.00", nil, true, 20.0},
+		{"the last fraction is not 0", 0, "500029.50", nil, true, 1.0},
+		{"over, with the clock set back", -3600, "500031.00", nil, false, nil},
+		{"marker of an earlier version", 0, "500010.00",
+			func(m map[string]any) { delete(m, "expires_uptime") }, true, nil},
+		{"marker of another boot", 0, "10.00",
+			func(m map[string]any) { m["boot_id"] = "boot-z" }, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pinPendingPath(t)
+			noWatchdog(t)
+			pinBoot(t, "boot-a")
+			fakeUci(t, map[string]string{"netgrip.main.port": "443"})
+			if _, err := ArmPanelPending(PanelState{Port: 8090}, PanelState{Port: 443}); err != nil {
+				t.Fatal(err)
+			}
+			// Moving the deadline back is the same as moving the clock ahead.
+			raw, err := os.ReadFile(panelPendingPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var marker map[string]any
+			if err := json.Unmarshal(raw, &marker); err != nil {
+				t.Fatal(err)
+			}
+			marker["expires_unix"] = int64(marker["expires_unix"].(float64)) - tc.step
+			if tc.edit != nil {
+				tc.edit(marker)
+			}
+			if raw, err = json.Marshal(marker); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(panelPendingPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			setUptime(t, tc.uptime)
+
+			if raw, err = json.Marshal(ProbeAccess().Panel); err != nil {
+				t.Fatal(err)
+			}
+			var panel map[string]any
+			if err := json.Unmarshal(raw, &panel); err != nil {
+				t.Fatal(err)
+			}
+			if _, pending := panel["pending_until"]; pending != tc.until {
+				t.Errorf("pending = %v, want %v", pending, tc.until)
+			}
+			if panel["pending_remaining"] != tc.left {
+				t.Errorf("pending_remaining = %v, want %v", panel["pending_remaining"], tc.left)
+			}
+		})
 	}
 }

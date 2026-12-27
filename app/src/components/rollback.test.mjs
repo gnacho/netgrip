@@ -88,8 +88,14 @@ const settle = async () => {
  * a router whose clock reads `skew` seconds more than the browser's and whose
  * window closes in `left` seconds. `date` is what the Date header says: the
  * router's clock by default, null for none, or a number of seconds of error.
+ * `remaining` makes the router send the seconds left as well, and `step` sets
+ * its clock `by` seconds ahead at `at` ms. Keep is pressed at `keepAt`
+ * ms, and the router refuses it.
  */
-async function run({ skew = 0, left, ms, kind = "config", date = 0, start = 0, cards = 1 }) {
+async function run({
+  skew = 0, left, ms, kind = "config", date = 0, start = 0, cards = 1,
+  remaining = false, step = { at: Infinity, by: 0 }, keepAt,
+}) {
   for (const [file, modules] of vite.moduleGraph.fileToModulesMap) {
     if (STATEFUL.test(file)) for (const m of modules) vite.moduleGraph.invalidateModule(m);
   }
@@ -98,18 +104,22 @@ async function run({ skew = 0, left, ms, kind = "config", date = 0, start = 0, c
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   try {
     const begun = Date.now();
-    const routerNow = () => Date.now() / 1000 + skew;
-    const closes = routerNow() + left;
+    const routerNow = () => Date.now() / 1000 + skew + (Date.now() - begun >= step.at ? step.by : 0);
+    const closes = begun / 1000 + skew + left;
+    const secondsOpen = () => begun / 1000 + left - Date.now() / 1000;
     const calls = [];
-    globalThis.fetch = async (path) => {
+    globalThis.fetch = async (path, init) => {
       if (path === "/api/config/confirm") calls.push(Date.now() - begun);
       await new Promise((r) => setTimeout(r, RTT));
-      const open = routerNow() < closes;
+      if (init?.method === "POST") return new Response("{}", { status: 404 });
+      const open = secondsOpen() > 0;
       const expires = Math.floor(closes);
+      const secs = Math.ceil(secondsOpen());
       const body = path === "/api/config/confirm"
-        ? kind === "config" && open ? { pending: true, id: "w1", expires } : { pending: false }
+        ? kind === "config" && open ? { pending: true, id: "w1", expires, ...(remaining && { remaining: secs }) } : { pending: false }
         : { panel: kind === "port" && open
-          ? { pending_from: 8090, pending_id: "p1", pending_until: new Date(expires * 1000).toISOString() }
+          ? { pending_from: 8090, pending_id: "p1", pending_until: new Date(expires * 1000).toISOString(),
+            ...(remaining && { pending_remaining: secs }) }
           : {} };
       const headers = date === null ? {}
         : { Date: typeof date === "string" ? date : new Date((routerNow() + date) * 1000).toUTCString() };
@@ -126,12 +136,18 @@ async function run({ skew = 0, left, ms, kind = "config", date = 0, start = 0, c
     for (let t = RTT; t <= ms; t += RTT) {
       mock.timers.tick(RTT);
       await settle();
+      if (t === keepAt) {
+        const keep = document.body.find((n) => n.tagName === "BUTTON").at(-1);
+        keep[Object.keys(keep).find((k) => k.startsWith("__reactProps"))].onClick();
+        await settle();
+      }
       const bar = document.body.find((n) => n.attrs.role === "progressbar")[0];
       shown.push({ t, seconds: bar ? Number(bar.attrs["aria-valuenow"]) : null, left: left - t / 1000 });
     }
     return {
       calls,
       shown,
+      alerts: document.body.find((n) => n.attrs.role === "alert").length,
       buttons: document.body.find((n) => n.tagName === "BUTTON").length,
       at: (t) => shown.find((s) => s.t === t).seconds,
       trace: shown.map((s) => s.seconds).filter((s, i, all) => i === 0 || s !== all[i - 1]),
@@ -213,4 +229,33 @@ test("without a usable Date header the browser's clock decides, as before", asyn
     const portSame = await run({ date, kind: "port", left: 4.5, ms: 6000 });
     assert.deepEqual(portSame.trace, [null, 4, 3, 2, 1, 0, null]);
   }
+});
+
+test("the countdown survives the router setting its clock with the window open", async () => {
+  for (const kind of ["config", "port"]) {
+    for (const by of [-3600, 3600]) {
+      const { shown } = await run({ kind, left: 20, ms: 21500, remaining: true, step: { at: 4000, by } });
+      const wrong = shown.find((s) => s.t >= 100 && s.left > 0 && (s.seconds === null || Math.abs(s.seconds - s.left) > 1.1));
+      assert.equal(wrong, undefined, `${kind}, clock moved ${by} s: ${wrong?.seconds} s shown with ${wrong?.left} s left`);
+      assert.equal(shown.at(-1).seconds, null, `${kind}, clock moved ${by} s: still open after the revert`);
+    }
+  }
+});
+
+test("the seconds left win over a clock that never matched", async () => {
+  for (const date of [null, -3600, 3600]) {
+    const { at } = await run({ skew: -3600, left: 30, ms: 2000, date, remaining: true });
+    assert.ok([29, 30].includes(at(1000)), `Date ${date}: ${at(1000)} s shown with 29 s left`);
+  }
+});
+
+test("a window that waits past its deadline asks once a second per hook at most", async () => {
+  const { calls } = await run({ left: 4, ms: 5500, remaining: true, cards: 3 });
+  assert.ok(busiest(calls) <= 5, `${busiest(calls)} in one second`);
+});
+
+test("a refused Keep of the window still on screen says it was too late", async () => {
+  const { alerts, shown } = await run({ left: 4, ms: 6500, remaining: true, keepAt: 3500 });
+  assert.equal(shown.at(-1).seconds, null);
+  assert.equal(alerts, 1);
 });
