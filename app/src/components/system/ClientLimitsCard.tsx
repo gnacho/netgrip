@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Gauge } from "lucide-react";
 import { api } from "../../api";
 import type { ClientLimitsProbe } from "../../types";
+import { unappliedLimits } from "../../lib/clientLimit";
 import { Banner, Button, Card, EmptyState, HelpTip, Pill, SkeletonRows, useToast } from "../ui";
 import { InstallProgress, useInstallJob } from "../wizard/common";
 
@@ -14,11 +15,12 @@ import { InstallProgress, useInstallJob } from "../wizard/common";
  * points to where the per-device one is edited instead of offering a second
  * form that would drift from the device card.
  *
- * Two things it must not hide, both from the probe — but said in one line,
+ * Three things it must not hide, all from the probe - but said in one line,
  * with the technical detail behind a help chip and a button that fixes it
  * instead of a paragraph telling the operator to go and install something:
  *   - without tc there is no shaping at all (OpenWrt 25.12 ip-tiny lacks it).
  *   - with flow offload on, the fast path can bypass the cap.
+ *   - a limit is saved before tc runs, so it can be there and not be in place.
  */
 export function ClientLimitsCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
@@ -70,10 +72,11 @@ export function ClientLimitsCard({ index = 0 }: { index?: number }) {
   }
 
   const limits = probe.limits;
+  const unapplied = unappliedLimits(probe);
 
   return (
     <Card index={index} icon={Gauge} title={t("clientLimits.title")} help="clientLimits"
-      action={limits.length > 0 ? <Pill tone="ok">{t("clientLimits.count", { count: limits.length })}</Pill> : undefined}>
+      action={limits.length > 0 ? <Pill tone={unapplied.length > 0 ? "warn" : "ok"}>{t("clientLimits.count", { count: limits.length })}</Pill> : undefined}>
       <p className="mb-3 text-small text-muted">{t("clientLimits.intro")}</p>
 
       {!probe.tc_installed && (
@@ -95,6 +98,8 @@ export function ClientLimitsCard({ index = 0 }: { index?: number }) {
           {installing && <div className="mb-3"><InstallProgress job={job} /></div>}
         </>
       )}
+
+      {unapplied.length > 0 && <Banner tone="warn" className="mb-3">{t("clientLimits.notAppliedShort")}</Banner>}
 
       {probe.offload_bypasses && (
         <Banner
@@ -123,8 +128,11 @@ export function ClientLimitsCard({ index = 0 }: { index?: number }) {
                 <span className="block truncate text-small">{l.name || l.ip}</span>
                 <span className="block truncate font-mono text-caption text-muted">{l.mac || l.ip}</span>
               </span>
-              <span className="shrink-0 text-small text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
-                {t("clientLimits.summaryPair", { down: l.down || "-", up: l.up || "-" })}
+              <span className="flex shrink-0 items-center gap-2">
+                {unapplied.includes(l) && <Pill tone="warn">{t("clientLimits.notApplied")}</Pill>}
+                <span className="text-small text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {t("clientLimits.summaryPair", { down: l.down || "-", up: l.up || "-" })}
+                </span>
               </span>
             </li>
           ))}

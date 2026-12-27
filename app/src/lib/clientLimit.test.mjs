@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LIMIT_MAX_MBPS, parseLimitField } from "./clientLimit.ts";
+import { LIMIT_MAX_MBPS, parseLimitField, unappliedLimits } from "./clientLimit.ts";
 
 // What the field holds against what is sent for that direction. Zero is "not
 // capped" on the wire and undefined is "not a value the modal can save".
@@ -58,4 +58,17 @@ test("a refused field is never a zero, which would remove the limit", () => {
   for (const raw of ["0.5", "1e3", "10 Mbps", "-1"]) {
     assert.notEqual(parseLimitField(raw), 0, raw);
   }
+});
+
+test("a limit that is saved but not in place is reported", () => {
+  const on = { ip: "192.168.1.50", down: 10, up: 0, active: true };
+  const off = { ip: "192.168.1.51", down: 0, up: 5, active: false };
+  assert.deepEqual(unappliedLimits({ tc_installed: true, limits: [on, off] }), [off]);
+  assert.deepEqual(unappliedLimits({ tc_installed: true, limits: [on] }), []);
+  assert.deepEqual(unappliedLimits({ tc_installed: true, limits: [] }), []);
+});
+
+test("without tc the card has its own notice", () => {
+  const off = { ip: "192.168.1.51", down: 0, up: 5, active: false };
+  assert.deepEqual(unappliedLimits({ tc_installed: false, limits: [off] }), []);
 });

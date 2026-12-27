@@ -1,3 +1,5 @@
+import type { ClientLimit, ClientLimitsProbe } from "../types";
+
 /** Highest cap the router takes for one direction, in Mbit/s. */
 export const LIMIT_MAX_MBPS = 100000;
 
@@ -15,4 +17,12 @@ export function parseLimitField(raw: string): number | undefined {
   if (!/^\d+$/.test(text)) return undefined;
   const mbps = Number(text);
   return mbps <= LIMIT_MAX_MBPS ? mbps : undefined;
+}
+
+/**
+ * The limits that are saved but not in place on the router. Without tc none of
+ * them can be, and the card already says what is missing.
+ */
+export function unappliedLimits(probe: Pick<ClientLimitsProbe, "tc_installed" | "limits">): ClientLimit[] {
+  return probe.tc_installed ? probe.limits.filter((l) => !l.active) : [];
 }

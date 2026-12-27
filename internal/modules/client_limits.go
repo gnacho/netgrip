@@ -42,8 +42,11 @@ import (
 // var so tests can point it at a temporary file.
 var clientLimitsPath = "/etc/netgrip/client-limits.json"
 
-// prioClientUp is the priority of the first upload policer; the next ones count up.
-const prioClientUp = 20
+// The priority of the first filter in each direction; the next ones count up.
+const (
+	prioClientDown = 10
+	prioClientUp   = 20
+)
 
 // oldNftQoSFile is the file the removed nftables limiter wrote. It is read
 // once to migrate its devices to tc and then removed.
@@ -142,14 +145,42 @@ func ProbeClientLimits() ClientLimitsProbe {
 	if len(limits) > 0 && p.TcInstalled && !RestrictionsSuspended() {
 		show = tcQdiscShow(p.Bridge)
 	}
-	downOn, upOn := ourClientLimitRoot(show), strings.Contains(show, "qdisc ingress ffff:")
+	// The queue is shared, so each device is looked up by its own filter: one
+	// of them can fail with the queue in place.
+	var downPrefs, upPrefs map[int]bool
+	downs, ups := countLimits(limits)
+	if downs > 0 && ourClientLimitRoot(show) {
+		downPrefs = clientLimitPrefs(p.Bridge, "1:")
+	}
+	if ups > 0 && strings.Contains(show, "qdisc ingress ffff:") {
+		upPrefs = clientLimitPrefs(p.Bridge, "ffff:")
+	}
+	downPrio, upPrio := prioClientDown, prioClientUp
 	for _, l := range limits {
+		active := l.IP != ""
+		if active && l.Down > 0 {
+			active = downPrefs[downPrio]
+			downPrio++
+		}
+		if l.IP != "" && l.Up > 0 {
+			active = active && upPrefs[upPrio]
+			upPrio++
+		}
 		p.Limits = append(p.Limits, ClientLimit{
-			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up,
-			Active: show != "" && (l.Down == 0 || downOn) && (l.Up == 0 || upOn),
+			MAC: l.MAC, Name: l.Name, IP: l.IP, Down: l.Down, Up: l.Up, Active: active,
 		})
 	}
 	return p
+}
+
+// clientLimitPrefs lists the filter priorities under one parent of the bridge,
+// none when tc cannot read them.
+func clientLimitPrefs(bridge, parent string) map[int]bool {
+	out, err := tcRun("filter", "show", "dev", bridge, "parent", parent)
+	if err != nil {
+		return nil
+	}
+	return tcPrefs(string(out))
 }
 
 // hardwareOffloadOn reports whether the firewall was asked for hardware flow
@@ -220,27 +251,50 @@ func planClientLimits(bridge string, old, limits []clientLimit) ([]string, error
 			dels = append(dels, ours...)
 		}
 	}
-	return append(dels, clientLimitOps(bridge, limits)...), nil
+	return append(dels, clientLimitOps(bridge, defaultClassMbps(bridge), limits)...), nil
 }
 
 func foreignIngressError(bridge string) error {
 	return fmt.Errorf("%s already has ingress filters that NetGrip did not set: remove them first", bridge)
 }
 
+// defaultClassMbps is the rate of the class for everything without a download
+// cap: the speed of the fastest LAN port, or 10 Gbit when none can be read.
+// The bridge also carries Wi-Fi, which has no speed to read, so a slow wired
+// device alone on the LAN must not lower it below 1 Gbit.
+func defaultClassMbps(bridge string) int {
+	fastest := 0
+	ports, _ := os.ReadDir(filepath.Join(sysClassNet, bridge, "brif"))
+	for _, port := range ports {
+		data, err := os.ReadFile(filepath.Join(sysClassNet, port.Name(), "speed"))
+		if err != nil {
+			continue
+		}
+		if v, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+			fastest = max(fastest, v)
+		}
+	}
+	if fastest == 0 {
+		return 10000
+	}
+	return max(fastest, 1000)
+}
+
 // clientLimitOps builds the tc commands that add the whole set on a bridge
 // without caps. Pure, so the command shape is testable without a router.
-func clientLimitOps(bridge string, limits []clientLimit) []string {
+func clientLimitOps(bridge string, defaultMbps int, limits []clientLimit) []string {
 	var ops []string
 	downs, ups := countLimits(limits)
 	// Down: an htb root and one class per device. Without a download cap the
-	// root stays as it is, its default class would only be a 1000 Mbit shaper.
+	// root stays as it is, its default class would only be one more shaper.
 	if downs > 0 {
+		rate := strconv.Itoa(defaultMbps) + "mbit"
 		ops = append(ops,
 			"qdisc add dev "+bridge+" root handle 1: htb default 9999",
-			"class add dev "+bridge+" parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
+			"class add dev "+bridge+" parent 1: classid 1:9999 htb rate "+rate+" ceil "+rate,
 		)
 	}
-	prio := 10
+	prio := prioClientDown
 	for _, l := range limits {
 		if l.Down > 0 && l.IP != "" {
 			class := "1:" + strconv.Itoa(prio)
