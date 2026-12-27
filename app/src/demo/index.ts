@@ -1925,8 +1925,11 @@ export const demoApi: typeof api = {
     nodes: [
       {
         id: "gw", name: "casa", local: true, reachable: true, has_baseline: true,
-        snapshot_id: "20261221-120000", snapshot_ts: Math.floor(Date.now() / 1000), changes: 1,
-        configs: [{ config: "dhcp", lines: [{ kind: "added" as const, text: "option dns '1.1.1.1'" }] }],
+        snapshot_id: "20261221-120000", snapshot_ts: Math.floor(Date.now() / 1000), changes: 2,
+        configs: [
+          { config: "dhcp", lines: [{ kind: "added" as const, text: "option dns '1.1.1.1'" }] },
+          { config: "firewall", lines: [], order_changed: true },
+        ],
       },
       ...state.fleet.map((n) => ({
         id: n.id, name: n.name, local: false, reachable: n.reachable, error: n.error,

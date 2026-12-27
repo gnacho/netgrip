@@ -78,7 +78,7 @@ func redactDriftConfigs(configs []DriftConfig) []DriftConfig {
 			}
 			lines[j] = DriftLine{Kind: l.Kind, Text: redactUCIStatement(l.Text, marker)}
 		}
-		out[i] = DriftConfig{Config: c.Config, Lines: lines}
+		out[i] = DriftConfig{Config: c.Config, Lines: lines, OrderChanged: c.OrderChanged}
 	}
 	return out
 }

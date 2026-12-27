@@ -3791,6 +3791,7 @@ export default {
     changes_one: "Il y a {{count}} changement depuis l'instantané du {{date}}",
     changes_other: "Il y a {{count}} changements depuis l'instantané du {{date}}",
     viewChanges: "Voir ce qui a changé",
+    orderChanged: "Les lignes sont les mêmes, mais leur ordre a changé. La première règle qui correspond s'applique, le résultat peut donc être différent.",
     createNow: "Créer une sauvegarde maintenant",
   },
   wizard: {

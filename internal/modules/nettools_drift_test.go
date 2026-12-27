@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,10 +140,9 @@ func TestDiffLinesCountsRepeatedLines(t *testing.T) {
 	}
 }
 
-// Sections are not tracked, only how many times each line appears, so the
-// same lines in another order are not drift, as before #1589. Rule order does
-// matter to a firewall: reporting it needs a way to show it on the cards, and
-// this pins the current answer as a choice until then.
+// diffLines only counts how many times each line appears, so the same lines in
+// another order give no lines. The order of the firewall is reported apart,
+// see TestProbeDriftReportsTheOrderOfTheFirewall.
 func TestDiffLinesDoesNotReportTheSameLinesInAnotherOrder(t *testing.T) {
 	swapped := driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet)
 	if got := diffLines(driftFirewall, swapped); len(got) != 0 {
@@ -278,5 +278,138 @@ func TestProbeDriftIsCleanWhenTheExportMatchesTheSnapshot(t *testing.T) {
 	probe := ProbeDrift()
 	if !probe.HasBaseline || probe.Changes != 0 || probe.Configs == nil || len(probe.Configs) != 0 {
 		t.Fatalf("probe = %+v, want a baseline and no changes", probe)
+	}
+}
+
+// driftJSON probes with one config in the baseline and on the router, and
+// returns the reply of /api/drift, already redacted.
+func driftJSON(t *testing.T, config, before, after string) (DriftProbe, string) {
+	t.Helper()
+	writeDriftBaseline(t, map[string]string{config: before})
+	fakeUCIExport(t, map[string]string{config: after})
+	probe := ProbeDrift().Redacted()
+	raw, err := json.Marshal(probe.Configs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return probe, string(raw)
+}
+
+// The first matching rule wins, so the same sections in another order are a
+// change in the firewall even though no line was added or removed (#1775).
+func TestProbeDriftReportsTheOrderOfTheFirewall(t *testing.T) {
+	const (
+		redirectA = "config redirect\n\toption name 'web'\n\toption src_dport '80'\n\toption dest_ip '192.0.2.10'\n"
+		redirectB = "config redirect\n\toption name 'all'\n\toption src_dport '1-1024'\n\toption dest_ip '192.0.2.20'\n"
+		natA      = "config nat\n\toption name 'one'\n\toption src 'wan'\n\toption target 'MASQUERADE'\n"
+		natB      = "config nat\n\toption name 'two'\n\toption src 'wan'\n\toption target 'ACCEPT'\n"
+		named     = "config rule 'ng_block'\n\toption src 'lan'\n\toption target 'REJECT'\n"
+		// The value holds a line that looks like the start of a section.
+		multiline = "config rule\n\toption name 'one\nconfig rule\ntwo'\n\toption target 'DROP'\n"
+	)
+	const reordered = `[{"config":"firewall","lines":[],"order_changed":true}]`
+	base := driftExport(driftDefaults, driftZoneLan, driftZoneWan)
+	telnetShuffled := "config rule\n\toption target 'DROP'\n\toption dest_port '23'\n\toption name 'telnet-wan'\n\toption src 'wan'\n\toption proto 'tcp'\n"
+
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"two rules swap places", driftFirewall,
+			driftExport(base, driftSSH, driftPing, driftTelnet), reordered},
+		{"a named rule moves", driftExport(base, driftPing, named),
+			driftExport(base, named, driftPing), reordered},
+		{"two redirects swap places", driftExport(base, redirectA, redirectB),
+			driftExport(base, redirectB, redirectA), reordered},
+		{"two nat rules swap places", driftExport(base, natA, natB),
+			driftExport(base, natB, natA), reordered},
+		{"two rules trade their targets", driftFirewall,
+			driftExport(base, strings.Replace(driftPing, "'ACCEPT'", "'DROP'", 1), strings.Replace(driftSSH, "'DROP'", "'ACCEPT'", 1), driftTelnet), reordered},
+		{"two zones trade their input", driftFirewall,
+			driftExport(driftDefaults, strings.Replace(driftZoneLan, "input 'ACCEPT'", "input 'REJECT'", 1), strings.Replace(driftZoneWan, "input 'REJECT'", "input 'ACCEPT'", 1), driftPing, driftSSH, driftTelnet), reordered},
+
+		{"nothing changed", driftFirewall, driftFirewall, `[]`},
+		{"only blank lines differ", driftFirewall,
+			strings.ReplaceAll(driftFirewall, "\n\n", "\n") + "\n\n", `[]`},
+		{"the options of a rule are in another order", driftFirewall,
+			driftExport(base, driftPing, driftSSH, telnetShuffled), `[]`},
+		{"two zones swap places", driftFirewall,
+			driftExport(driftDefaults, driftZoneWan, driftZoneLan, driftPing, driftSSH, driftTelnet), `[]`},
+		{"the rules move above the zones", driftFirewall,
+			driftExport(driftDefaults, driftPing, driftSSH, driftTelnet, driftZoneLan, driftZoneWan), `[]`},
+		{"a rule moves past a redirect", driftExport(base, driftPing, redirectA),
+			driftExport(base, redirectA, driftPing), `[]`},
+		{"a value spans several lines", driftExport(base, multiline, driftPing),
+			driftExport(driftDefaults, driftZoneWan, driftZoneLan, multiline, driftPing), `[]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, got := driftJSON(t, "firewall", tc.before, tc.after)
+			if got != tc.want || probe.Changes != len(probe.Configs) {
+				t.Fatalf("changes = %d, configs = %s\nwant %s", probe.Changes, got, tc.want)
+			}
+		})
+	}
+}
+
+// uci numbers the anonymous sections by position, so deleting, adding or
+// naming one renumbers the rest. Those already show as lines and must not be
+// reported as a change of order too.
+func TestProbeDriftDoesNotCallARenumberedSectionReordered(t *testing.T) {
+	base := driftExport(driftDefaults, driftZoneLan, driftZoneWan)
+	for _, tc := range []struct{ name, after string }{
+		{"a rule is deleted above the others", driftExport(base, driftSSH, driftTelnet)},
+		{"a rule is added above the others", driftExport(base, "config rule\n\toption name 'new'\n", driftPing, driftSSH, driftTelnet)},
+		{"an anonymous rule gets a name", driftExport(base, strings.Replace(driftPing, "config rule", "config rule 'ping'", 1), driftSSH, driftTelnet)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, got := driftJSON(t, "firewall", driftFirewall, tc.after)
+			if len(probe.Configs) != 1 || len(probe.Configs[0].Lines) == 0 || strings.Contains(got, "order_changed") {
+				t.Fatalf("configs = %s, want lines and no order_changed", got)
+			}
+		})
+	}
+}
+
+// The order is only reported where it decides the result.
+func TestProbeDriftIgnoresTheOrderOfOtherConfigs(t *testing.T) {
+	const (
+		lan = "config interface 'lan'\n\toption proto 'static'\n"
+		wan = "config interface 'wan'\n\toption proto 'dhcp'\n"
+	)
+	if _, got := driftJSON(t, "network", driftExport("package network\n", lan, wan), driftExport("package network\n", wan, lan)); got != `[]` {
+		t.Fatalf("network = %s, want no drift", got)
+	}
+	// The rules of another package are not the firewall's.
+	if _, got := driftJSON(t, "dhcp", driftFirewall, driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet)); got != `[]` {
+		t.Fatalf("dhcp = %s, want no drift", got)
+	}
+}
+
+// The fleet report shows it for this node and for a member that sends it. A
+// member on an earlier version has no such field, which reads as no change.
+func TestFleetDriftReportsTheOrderOfTheFirewall(t *testing.T) {
+	const reordered = `[{"config":"firewall","lines":[],"order_changed":true}]`
+	configsOf := func(n FleetDriftNode) string {
+		raw, err := json.Marshal(n.Configs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	driftJSON(t, "firewall", driftFirewall, driftExport(driftDefaults, driftZoneLan, driftZoneWan, driftSSH, driftPing, driftTelnet))
+	if n := localFleetDriftNode("gw", "Gateway"); n.Changes != 1 || configsOf(n) != reordered {
+		t.Fatalf("local node: changes = %d, configs = %s", n.Changes, configsOf(n))
+	}
+
+	for reply, want := range map[string]string{
+		reordered: reordered,
+		`[{"config":"firewall","lines":[{"kind":"added","text":"config rule"}]}]`: `[{"config":"firewall","lines":[{"kind":"added","text":"config rule"}]}]`,
+	} {
+		var probe DriftProbe
+		if err := json.Unmarshal([]byte(`{"has_baseline":true,"changes":1,"configs":`+reply+`}`), &probe); err != nil {
+			t.Fatal(err)
+		}
+		n := FleetDriftNode{ID: "ap1", Reachable: true}
+		n.applyProbe(&probe)
+		if got := configsOf(n); got != want || n.Changes != 1 {
+			t.Errorf("member: changes = %d, configs = %s\nwant %s", n.Changes, got, want)
+		}
 	}
 }

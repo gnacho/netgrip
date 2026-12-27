@@ -3791,6 +3791,7 @@ export default {
     changes_one: "Há {{count}} alteração desde a cópia de {{date}}",
     changes_other: "Há {{count}} alterações desde a cópia de {{date}}",
     viewChanges: "Ver o que mudou",
+    orderChanged: "As linhas são as mesmas, mas a ordem mudou. Aplica-se a primeira regra que corresponde, por isso o resultado pode ser diferente.",
     createNow: "Criar cópia agora",
   },
   wizard: {

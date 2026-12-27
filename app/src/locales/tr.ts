@@ -3791,6 +3791,7 @@ export default {
     changes_one: "{{date}} tarihli anlık görüntüden beri {{count}} değişiklik var",
     changes_other: "{{date}} tarihli anlık görüntüden beri {{count}} değişiklik var",
     viewChanges: "Ne değişti, gör",
+    orderChanged: "Satırlar aynı, ancak sıraları değişti. Eşleşen ilk kural uygulanır, bu yüzden sonuç farklı olabilir.",
     createNow: "Şimdi yedek oluştur",
   },
   wizard: {

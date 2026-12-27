@@ -3757,6 +3757,7 @@ export default {
     sinceDate: "{{date}}부터",
     changes_other: "{{date}} 스냅샷 이후 변경 {{count}}개가 있어요",
     viewChanges: "바뀐 내용 보기",
+    orderChanged: "줄 내용은 같지만 순서가 바뀌었어요. 처음 일치하는 규칙이 적용되므로 결과가 달라질 수 있어요.",
     createNow: "지금 백업 만들기",
   },
   wizard: {

@@ -894,6 +894,8 @@ export interface DriftLine {
 export interface DriftConfig {
   config: string;
   lines: DriftLine[];
+  /** Same lines in another order. Only the firewall reports it, with no lines. */
+  order_changed?: boolean;
 }
 
 export interface DriftProbe {
