@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -77,6 +78,23 @@ type macACLEntry struct {
 }
 
 func (e macACLEntry) pending() bool { return e.Mode == "allow" && !e.Confirmed }
+
+// blocks tells whether the rules of this list drop what mac sends, by the same
+// criteria as macACLRules: a pending list, or one without a valid address, is
+// not applied.
+func (e macACLEntry) blocks(mac string) bool {
+	macs, _ := normalizeMACList(e.MACs)
+	if len(macs) == 0 || e.pending() {
+		return false
+	}
+	switch e.Mode {
+	case "allow":
+		return !slices.Contains(macs, mac)
+	case "deny":
+		return slices.Contains(macs, mac)
+	}
+	return false
+}
 
 // MACACLInputError is a request that cannot be saved as it is.
 type MACACLInputError struct{ msg string }
