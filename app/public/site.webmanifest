@@ -2,6 +2,7 @@
   "name": "NetGrip",
   "short_name": "NetGrip",
   "description": "Panel para tu router OpenWrt.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

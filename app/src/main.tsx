@@ -28,4 +28,10 @@ const mount = () =>
 // would paint a screen of raw keys and then replace it. initI18n handles a
 // failed fetch itself and still initialises i18next, so the panel comes up
 // either way.
+// iOS does not fully honour touch-action for pinch zoom in an installed app.
+// gesturestart is Safari-only; browser tabs keep their zoom.
+document.addEventListener("gesturestart", (e) => {
+  if (window.matchMedia("(display-mode: standalone)").matches) e.preventDefault();
+});
+
 void initI18n().then(mount);

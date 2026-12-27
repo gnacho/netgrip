@@ -62,7 +62,7 @@ export function Modal({ open, onClose, title, children, footer, wide = false, xl
             ? "md:w-[800px] md:max-w-[calc(100vw-2rem)] md:max-h-[calc(100vh-2rem)] md:flex md:flex-col md:overflow-hidden"
             : wide ? "md:max-w-2xl" : "md:max-w-[480px]"
         } max-h-[92vh] overflow-y-auto rounded-t-lg md:rounded-lg bg-surface border border-border shadow-elevated
-          p-4 md:p-5 animate-fade-up`}
+          p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-5 animate-fade-up`}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border-strong md:hidden" aria-hidden="true" />
         {/* Sin título no hay barra: el modal se cierra con Escape, con el
@@ -101,7 +101,7 @@ export function Drawer({ open, onClose, title, children }: {
       <div className="absolute inset-0 bg-bg/70 backdrop-blur-[4px]" onClick={onClose} />
       <div
         ref={ref}
-        className="relative w-full max-h-[88vh] overflow-y-auto rounded-t-lg bg-surface border-t border-border shadow-elevated p-4 pb-8 animate-banner-in"
+        className="relative w-full max-h-[88vh] overflow-y-auto rounded-t-lg bg-surface border-t border-border shadow-elevated p-4 pb-[calc(2rem+env(safe-area-inset-bottom))] animate-banner-in"
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border-strong" aria-hidden="true" />
         {title && <h2 className="text-h2 mb-3">{title}</h2>}

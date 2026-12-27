@@ -381,3 +381,24 @@ html[data-privacy="on"] .pii * {
 @media (prefers-reduced-motion: no-preference) {
   .pii { transition: filter 120ms ease-out; }
 }
+
+/* Installed app: behave like a native one. A browser tab keeps zoom and text
+   selection. In the base layer so utilities such as touch-none still win. */
+@layer base {
+  @media (display-mode: standalone) {
+    html { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+    * { touch-action: pan-x pan-y; }
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    /* What people type or copy out stays selectable. */
+    input, textarea, pre, code, .select-all { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  }
+}
+
+/* viewport-fit=cover: keep content clear of the notch in landscape. */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/* iOS zooms into a focused control whose text is under 16px. Unlayered on
+   purpose, so it beats the text-size utilities on touch devices. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+}

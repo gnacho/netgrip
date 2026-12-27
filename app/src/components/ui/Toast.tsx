@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={ctx}>
       {children}
       {createPortal(
-        <div aria-live="polite" className="fixed z-[60] bottom-20 md:bottom-5 inset-x-4 md:inset-x-auto md:right-5 md:w-80 flex flex-col gap-2 items-stretch">
+        <div aria-live="polite" className="fixed z-[60] bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-5 inset-x-4 md:inset-x-auto md:right-5 md:w-80 flex flex-col gap-2 items-stretch">
           {toasts.map((toast) => {
             const Icon = ICONS[toast.tone];
             return (
