@@ -431,6 +431,14 @@ function RuleRow({ r, onDelete, onEdit, busy }: {
           cabia. */}
       <span className="flex flex-wrap items-center gap-1 md:col-start-7 md:row-start-1">
         {!r.enabled && <Pill tone="muted">{t("trafficRules.disabled")}</Pill>}
+        {/* Sin zonas (#1698): fw4 solo la aplica al trafico del propio
+            router. Una de bloqueo antigua se arregla al guardarla desde el
+            editor; una de permitir se queda asi a proposito. */}
+        {r.unzoned && (
+          <span title={r.target === "ACCEPT" ? t("trafficRules.allowRouterOnlyHint") : t("trafficRules.unzonedHint")}>
+            <Pill tone="warn">{t("trafficRules.unzoned")}</Pill>
+          </span>
+        )}
         {!r.managed && (r.stock ? (
           <span title={t("trafficRules.factoryHint")}><Pill tone="muted">{t("trafficRules.factory")}</Pill></span>
         ) : !r.editable ? (
@@ -549,6 +557,12 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
 
   const risk = lockoutRisk(rule, mgmtCidr);
   const extras = editing?.extra_options ?? [];
+  // Los avisos de zonas salen de la accion elegida en el formulario, no de
+  // la guardada: es la que decide que se escribe (#1698). Una regla de
+  // permitir del panel va sin zonas; una de bloqueo sin zonas las gana.
+  const zoned = extras.some((o) => o.name === "src" || o.name === "dest");
+  const allowRouterOnly = target === "ACCEPT" && (!editing || (editing.managed && !zoned));
+  const gainsZones = !!editing?.unzoned && target !== "ACCEPT";
   const extrasHint = extras.map((o) => `${o.name}${o.value ? `=${o.value}` : ""}`).join(", ");
 
   const validName = name.trim() !== "";
@@ -584,6 +598,12 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
         </>
       }
     >
+      {gainsZones && (
+        <Banner tone="warn" className="mb-4">{t("trafficRules.unzonedWarning")}</Banner>
+      )}
+      {allowRouterOnly && (
+        <Banner tone="info" className="mb-4">{t("trafficRules.allowRouterOnlyWarning")}</Banner>
+      )}
       {extras.length > 0 && (
         <Banner tone="warn" className="mb-4">{t("trafficRules.unmodeledWarning", { options: extrasHint })}</Banner>
       )}

@@ -173,6 +173,8 @@ func TestTrafficRuleOpsFullSchedule(t *testing.T) {
 	want := []executor.Op{
 		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1", "rule"}},
 		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.name", "Block TV"}},
+		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.src", "*"}},
+		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.dest", "*"}},
 		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.proto", "tcp"}},
 		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.src_ip", "192.168.1.51"}},
 		{Kind: "uci_set", Args: []string{"firewall.netgrip_fw_1.dest_port", "443"}},
