@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -328,7 +329,7 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 			return abort(node.ID, node.Name, fmt.Errorf("usteer read: HTTP %d", resp.StatusCode)), nil
 		}
 		var profile UsteerProfile
-		if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&profile); err != nil {
 			resp.Body.Close()
 			return abort(node.ID, node.Name, fmt.Errorf("usteer decode: %w", err)), nil
 		}

@@ -97,7 +97,7 @@ func pairFleetNode(node FleetNode, tokenName, role string, replace bool) (link, 
 		if err != nil {
 			return "", "", "", err
 		}
-		data, _ := io.ReadAll(resp.Body)
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, fleetReplyMaxBytes))
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusOK {
 			var out struct {
@@ -138,7 +138,7 @@ func dropPeerToken(client *http.Client, base, name, role string) bool {
 			Role string `json:"role"`
 		} `json:"tokens"`
 	}
-	ok := resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&list) == nil
+	ok := resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&list) == nil
 	resp.Body.Close()
 	if !ok {
 		return false

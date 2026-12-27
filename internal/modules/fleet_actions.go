@@ -100,7 +100,7 @@ func rebootFleetNode(node FleetNode) FleetActionRow {
 		return row
 	}
 	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
+	io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusAccepted {
 		row.State = fleetApplied
 		return row
@@ -260,7 +260,7 @@ func fleetSQMPreflight(s fleetSession, cfg SQMConfig) error {
 	var probe struct {
 		HasWan bool `json:"has_wan"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&probe); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&probe); err != nil {
 		return fmt.Errorf("sqm decode: %w", err)
 	}
 	if cfg.Enabled && !probe.HasWan {

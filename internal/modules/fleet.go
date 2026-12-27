@@ -132,6 +132,10 @@ var (
 	fleetStatuses = make(map[string]FleetNodeStatus)
 )
 
+// fleetConfigMu serializes the load-modify-save cycles on fleet.json. Never
+// hold it while talking to a node: a slow one would block every fleet change.
+var fleetConfigMu sync.Mutex
+
 func LoadFleetConfig() (FleetConfig, error) {
 	data, err := os.ReadFile(fleetConfigPath)
 	if os.IsNotExist(err) && fileExists(legacyFleetConfigPath) {
@@ -172,7 +176,7 @@ func SaveFleetConfig(cfg FleetConfig) error {
 // cached preflight belongs to the previous fleet, so it is dropped here rather
 // than serving comparisons against nodes that are no longer configured.
 func SaveFleetConfigFromBytes(data []byte) error {
-	if err := os.WriteFile(fleetConfigPath, data, 0600); err != nil {
+	if err := writeFileAtomic(fleetConfigPath, data); err != nil {
 		return err
 	}
 	resetUsteerPreflightCache()
@@ -180,6 +184,8 @@ func SaveFleetConfigFromBytes(data []byte) error {
 }
 
 func AddFleetNode(node FleetNode) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -197,6 +203,8 @@ func AddFleetNode(node FleetNode) error {
 }
 
 func RemoveFleetNode(id string) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -304,6 +312,24 @@ func UpdateFleetNodeAddress(id, address string) error {
 	if id == "" || address == "" {
 		return fmt.Errorf("id and address required")
 	}
+	if err := saveFleetNodeAddress(id, address); err != nil {
+		return err
+	}
+	fleetMu.Lock()
+	delete(fleetStatuses, id)
+	fleetMu.Unlock()
+	fleetMonitorMu.Lock()
+	delete(fleetMonitorNodes, id)
+	fleetMonitorMu.Unlock()
+	return nil
+}
+
+// saveFleetNodeAddress is the fleet.json half of UpdateFleetNodeAddress. It
+// lets go of fleetConfigMu before the caller takes fleetMu, which a fleet
+// check holds while its nodes answer.
+func saveFleetNodeAddress(id, address string) error {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
 	if err != nil {
 		return err
@@ -319,16 +345,7 @@ func UpdateFleetNodeAddress(id, address string) error {
 	if !found {
 		return fmt.Errorf("node not found")
 	}
-	if err := SaveFleetConfig(cfg); err != nil {
-		return err
-	}
-	fleetMu.Lock()
-	delete(fleetStatuses, id)
-	fleetMu.Unlock()
-	fleetMonitorMu.Lock()
-	delete(fleetMonitorNodes, id)
-	fleetMonitorMu.Unlock()
-	return nil
+	return SaveFleetConfig(cfg)
 }
 
 // fleetHost strips any scheme the user typed: the address is host[:port].
@@ -338,6 +355,22 @@ func fleetHost(address string) string {
 	address = strings.TrimPrefix(address, "http://")
 	return strings.TrimSuffix(address, "/")
 }
+
+// fleetIdleConnTimeout closes a kept-alive connection soon after its last
+// request. The client is dropped by then, so nothing else would close it.
+var fleetIdleConnTimeout = 30 * time.Second
+
+// fleetPlainTransport carries every plain HTTP fleet call.
+var fleetPlainTransport = newFleetPlainTransport()
+
+func newFleetPlainTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.IdleConnTimeout = fleetIdleConnTimeout
+	return tr
+}
+
+// fleetReplyMaxBytes bounds what is read of any node's reply.
+const fleetReplyMaxBytes = 1 << 20
 
 func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) {
 	jar, err := cookiejar.New(nil)
@@ -349,9 +382,10 @@ func newFleetClients(timeout time.Duration) (*http.Client, *http.Client, error) 
 		Jar:     jar,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // autofirmado por diseño
+			IdleConnTimeout: fleetIdleConnTimeout,
 		},
 	}
-	plain := &http.Client{Timeout: timeout, Jar: jar}
+	plain := &http.Client{Timeout: timeout, Jar: jar, Transport: fleetPlainTransport}
 	return insecureTLS, plain, nil
 }
 
@@ -361,7 +395,7 @@ func fleetPostLogin(client *http.Client, base, password string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	io.Copy(io.Discard, resp.Body)
+	io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
 	resp.Body.Close()
 	return resp.StatusCode, nil
 }
@@ -560,7 +594,7 @@ func fleetTokenLogin(address, token string, timeout time.Duration) (*http.Client
 			lastProblem = fleetNetworkProblem(err)
 			continue
 		}
-		io.Copy(io.Discard, resp.Body)
+		io.Copy(io.Discard, io.LimitReader(resp.Body, fleetReplyMaxBytes))
 		resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK, http.StatusNoContent:
@@ -606,7 +640,7 @@ func checkNodeUpdate(node FleetNode) FleetNodeStatus {
 	}
 
 	var update SelfUpdateCheck
-	if err := json.NewDecoder(checkResp.Body).Decode(&update); err != nil {
+	if err := json.NewDecoder(io.LimitReader(checkResp.Body, fleetReplyMaxBytes)).Decode(&update); err != nil {
 		status.Problem = fleetProblemHTTP
 		status.Error = "check decode"
 		return status

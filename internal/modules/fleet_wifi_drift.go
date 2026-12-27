@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"sort"
 	"strings"
@@ -122,7 +123,7 @@ func fetchFleetWifiMember(node FleetNode) fleetWifiGroup {
 			Disabled   bool   `json:"disabled"`
 		} `json:"interfaces"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&probe); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&probe); err != nil {
 		g.Error = "wifi decode"
 		return g
 	}
@@ -143,7 +144,7 @@ func fetchFleetWifiMember(node FleetNode) fleetWifiGroup {
 				var k struct {
 					Key string `json:"key"`
 				}
-				if kr.StatusCode == 200 && json.NewDecoder(kr.Body).Decode(&k) == nil {
+				if kr.StatusCode == 200 && json.NewDecoder(io.LimitReader(kr.Body, fleetReplyMaxBytes)).Decode(&k) == nil {
 					n.KeyKnown = true
 					n.KeyHash = keyHash(k.Key)
 				}

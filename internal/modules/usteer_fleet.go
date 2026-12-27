@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -311,7 +312,7 @@ func fetchUsteerPeer(node FleetNode) UsteerFleetNode {
 		return status
 	}
 	var profile UsteerProfile
-	if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&profile); err != nil {
 		status.Problem = fleetProblemHTTP
 		status.Error = "profile decode"
 		return status
@@ -341,7 +342,7 @@ func fetchFleetPeerRole(client *http.Client, base string) string {
 		Role          string `json:"role"`
 		HardwareClass string `json:"hardware_class"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&mode); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&mode); err != nil {
 		return ""
 	}
 	if mode.Role != "" {
