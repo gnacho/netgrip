@@ -355,10 +355,10 @@ On OpenWrt 24.10 (`opkg`):
 opkg remove netgrip
 ```
 
-Removing the package stops the panel, disables its two services (`netgrip` and `netgrip-parental`) and deletes the package files: binary, init scripts and rc.d links. This stays on the router:
+Removing the package stops the panel, disables the two services the install enabled (`netgrip` and `netgrip-parental`) and deletes the package files: binary and init scripts. This stays on the router:
 
 - `/etc/netgrip/`, with your configuration and history.
-- `/etc/config/netgrip`, if you changed it.
+- `/etc/config/netgrip`, if it was changed.
 - The lines the package added to `/etc/sysupgrade.conf`.
 - The firewall files the panel writes under `/etc/nftables.d/`: `90-netgrip-wireguard-inside.nft` with the WireGuard server and `91-netgrip-vpnout-inbound.nft` with the outgoing VPN. The firewall keeps including them on every reload.
 - The `inet netgrip` nftables table with the parental schedules, which keeps filtering until the next reboot.
