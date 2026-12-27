@@ -179,7 +179,7 @@ func loadedRouter(t *testing.T, postinst string) fakeRouter {
 	return r
 }
 
-var loadedTables = []string{"bridge.netgrip_acl", "inet.fw4", "inet.netgrip", "inet.netgrip_quota"}
+var loadedTables = []string{"bridge.netgrip_acl", "inet.fw4", "inet.netgrip", "inet.netgrip_quota", "netdev.netgrip_acl"}
 
 func TestRemovalUnloadsTheTablesAndDisablesWebDAV(t *testing.T) {
 	for name, scripts := range maintainerScripts(t) {
