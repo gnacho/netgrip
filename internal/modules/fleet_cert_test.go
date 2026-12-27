@@ -356,6 +356,41 @@ func TestFleetMembersWithoutHTTPSStayAsTheyWere(t *testing.T) {
 	wantOperable(t, "ap")
 }
 
+// A member saved with https:// is not contacted over HTTP (#1703), so one that
+// only serves HTTP has to say why it stopped answering (#1722).
+func TestFleetSaysWhenAMemberHasNoHTTPS(t *testing.T) {
+	path := fleetTokenWorld(t)
+	var mu sync.Mutex
+	reached := 0
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		reached++
+		mu.Unlock()
+	}))
+	t.Cleanup(plain.Close)
+	host := strings.TrimPrefix(plain.URL, "http://")
+	for name, node := range map[string]string{
+		"token":             `{"id":"ap","name":"AP","address":"https://` + host + `","password":"ngt_owner"}`,
+		"password":          `{"id":"ap","name":"AP","address":"https://` + host + `","password":"root-secret"}`,
+		"known certificate": `{"id":"ap","name":"AP","address":"` + host + `","password":"ngt_owner","cert_sha256":"` + fingerprint([]byte("ap")) + `"}`,
+	} {
+		writeFleet(t, path, node)
+		if st, _ := CheckFleetNode("ap"); st.Reachable || st.Problem != fleetProblemNoHTTPS {
+			t.Errorf("%s: status = %+v", name, st)
+		}
+	}
+	if reached != 0 {
+		t.Errorf("%d requests went over plain HTTP", reached)
+	}
+
+	// Nothing listening is still another problem.
+	plain.Close()
+	writeFleet(t, path, `{"id":"ap","name":"AP","address":"https://`+host+`","password":"ngt_owner"}`)
+	if st, _ := CheckFleetNode("ap"); st.Problem != fleetProblemUnreachable {
+		t.Errorf("status = %+v", st)
+	}
+}
+
 func TestHandoverMovesTheCertificates(t *testing.T) {
 	p := newHandoverPair(t)
 	known := fingerprint([]byte("ap1"))

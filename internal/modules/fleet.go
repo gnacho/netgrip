@@ -31,6 +31,9 @@ const (
 	// fleetProblemCertificateChanged: the member's certificate is not the one
 	// stored for it, so it was sent nothing (#1737).
 	fleetProblemCertificateChanged = "certificate_changed"
+	// fleetProblemNoHTTPS: the member answers, but over plain HTTP, and it is
+	// only contacted over HTTPS. It was sent nothing (#1722).
+	fleetProblemNoHTTPS = "no_https"
 )
 
 type fleetLoginError struct {
@@ -559,6 +562,10 @@ func fleetNetworkProblem(err error) string {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fleetProblemTimeout
+	}
+	// The client says so during the TLS handshake, before any request.
+	if errors.Is(err, http.ErrSchemeMismatch) {
+		return fleetProblemNoHTTPS
 	}
 	return fleetProblemUnreachable
 }

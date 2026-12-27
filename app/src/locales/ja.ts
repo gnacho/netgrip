@@ -4373,6 +4373,7 @@ export default {
     problemOldPanel: "{{name}} は古いバージョンの NetGrip で動いています。そのパネルから更新してください。",
     problemHttpError: "{{name}} が想定外のエラーを返しました。",
     problemCertificateChanged: "{{name}} が別の証明書で応答したため、NetGrip はログインしていません。証明書を更新したか機器を再インストールした場合は、「機器群」で新しい証明書を承認してください。",
+    problemNoHttps: "{{name}} は HTTPS なしで応答していますが、NetGrip はこの機器に HTTPS でのみ接続します。その機器で HTTPS を有効にするか、暗号化されない接続でよければ「機器群」でアドレスを http:// に変更してください。",
     useSuggestedAddress: "アドレスを更新",
     addressUpdatedOk: "{{name}} のアドレスを更新しました。",
     addressUpdateFailed: "{{name}} のアドレスを更新できませんでした。",

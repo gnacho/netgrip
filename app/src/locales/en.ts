@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "{{name}} runs an older NetGrip version. Update it from its panel.",
     problemHttpError: "{{name}} answered with an unexpected error.",
     problemCertificateChanged: "{{name}} answers with a different certificate, so NetGrip does not log in to it. If you renewed the certificate or reinstalled the device, accept the new one in Fleet.",
+    problemNoHttps: "{{name}} answers without HTTPS, and NetGrip only connects to it over HTTPS. Turn HTTPS on in that device, or change its address in Fleet to http:// if you accept an unencrypted connection.",
     useSuggestedAddress: "Update address",
     addressUpdatedOk: "{{name}} address updated.",
     addressUpdateFailed: "Could not update the address for {{name}}.",

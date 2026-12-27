@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "Auf {{name}} läuft eine ältere NetGrip-Version. Aktualisiere es über sein Panel.",
     problemHttpError: "{{name}} hat mit einem unerwarteten Fehler geantwortet.",
     problemCertificateChanged: "{{name}} antwortet mit einem anderen Zertifikat, deshalb meldet sich NetGrip dort nicht an. Wenn du das Zertifikat erneuert oder das Gerät neu installiert hast, akzeptiere das neue unter Flotte.",
+    problemNoHttps: "{{name}} antwortet ohne HTTPS, und NetGrip verbindet sich dort nur über HTTPS. Aktiviere HTTPS auf diesem Gerät oder ändere seine Adresse unter Flotte auf http://, wenn du eine unverschlüsselte Verbindung akzeptierst.",
     useSuggestedAddress: "Adresse aktualisieren",
     addressUpdatedOk: "Adresse von {{name}} aktualisiert.",
     addressUpdateFailed: "Die Adresse von {{name}} konnte nicht aktualisiert werden.",

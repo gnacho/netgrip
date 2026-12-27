@@ -4408,6 +4408,7 @@ export default {
     problemOldPanel: "{{name}} usa una versión antigua de NetGrip. Actualízalo desde su panel.",
     problemHttpError: "{{name}} respondió con un error inesperado.",
     problemCertificateChanged: "{{name}} responde con un certificado distinto y NetGrip no entra en él. Si has renovado el certificado o reinstalado el equipo, acepta el nuevo en Flota.",
+    problemNoHttps: "{{name}} responde sin HTTPS, y NetGrip solo entra en él por HTTPS. Activa HTTPS en ese equipo o, si aceptas una conexión sin cifrar, cambia su dirección en Flota a http://.",
     useSuggestedAddress: "Actualizar dirección",
     addressUpdatedOk: "Dirección de {{name}} actualizada.",
     addressUpdateFailed: "No se pudo actualizar la dirección de {{name}}.",

@@ -655,6 +655,8 @@ func unreachableDetail(n UsteerFleetNode) string {
 		return fmt.Sprintf("%s rejected the saved root password (check it in Fleet)", label)
 	case fleetProblemOldPanel:
 		return fmt.Sprintf("%s runs an older NetGrip without the steering check (update that node)", label)
+	case fleetProblemNoHTTPS:
+		return fmt.Sprintf("%s answers without HTTPS at %s (turn HTTPS on there, or change its address in Fleet)", label, n.Address)
 	case fleetProblemTimeout:
 		return fmt.Sprintf("%s did not answer in time at %s", label, n.Address)
 	}

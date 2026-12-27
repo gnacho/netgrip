@@ -4410,6 +4410,7 @@ export default {
     problemOldPanel: "{{name}} daha eski bir NetGrip sürümü çalıştırıyor. Kendi panelinden güncelleyin.",
     problemHttpError: "{{name}} beklenmeyen bir hatayla yanıt verdi.",
     problemCertificateChanged: "{{name}} farklı bir sertifikayla yanıt veriyor, bu yüzden NetGrip oturum açmıyor. Sertifikayı yenilediyseniz veya cihazı yeniden kurduysanız Filo bölümünde yenisini kabul edin.",
+    problemNoHttps: "{{name}} HTTPS olmadan yanıt veriyor, NetGrip ise ona yalnızca HTTPS ile bağlanıyor. O cihazda HTTPS'i açın veya şifresiz bağlantıyı kabul ediyorsanız Filo bölümünde adresini http:// olarak değiştirin.",
     useSuggestedAddress: "Adresi güncelle",
     addressUpdatedOk: "{{name}} adresi güncellendi.",
     addressUpdateFailed: "{{name}} için adres güncellenemedi.",
