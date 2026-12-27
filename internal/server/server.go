@@ -3303,7 +3303,7 @@ func (s *Server) handleLANSet(w http.ResponseWriter, r *http.Request) {
 	// so when confirm is requested we snapshot before applying and, on
 	// success, arm a revert timer that auto-restores unless the UI confirms.
 	configs, reloads := []string{"network", "wireless"}, []string{"network"}
-	if req.Dhcp != nil {
+	if req.Dhcp != nil || modules.LANMoveChangesDHCP(req.IpAddr) {
 		configs = append(configs, "dhcp")
 		// Undoing it later from the history snapshots what it reloads.
 		reloads = append(reloads, "dhcp")

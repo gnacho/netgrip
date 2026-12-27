@@ -250,3 +250,45 @@ func TestDHCPOptionListOpsScalar(t *testing.T) {
 		t.Fatalf("a list needs no conversion: %v", got)
 	}
 }
+
+func TestDHCPOptionsFollowTheRouterAddress(t *testing.T) {
+	const from, to = "192.168.1.1", "192.168.5.1"
+	stored := []string{"3," + from, "42,192.168.1.10", "tag:iot,6," + from, "6," + from + ",1.1.1.1", "119,casa.lan"}
+	moved := []string{"3," + to, "42,192.168.1.10", "tag:iot,6," + to, "6," + to + ",1.1.1.1", "119,casa.lan"}
+	for _, tc := range []struct {
+		name string
+		list []string
+		form *DHCPConfig
+		want []string
+	}{
+		{"every option that held it, in place", stored, nil, moved},
+		{"none held it", []string{"3,192.168.1.10", "6,192.168.1.11"}, nil, []string{"3,192.168.1.10", "6,192.168.1.11"}},
+		{"empty list", nil, nil, nil},
+		{"repeated entries", []string{"3," + from, "6,1.1.1.1", "3," + from}, nil, []string{"3," + to, "6,1.1.1.1", "3," + to}},
+		{"next to one that cannot be written back", []string{"3," + from, "43,a;b"}, nil, []string{"43,a;b", "3," + to}},
+		{"form saved with the values it showed", stored, &DHCPConfig{Gateway: from, DNS1: from, DNS2: "1.1.1.1"}, moved},
+		{"form changes another server", []string{"3," + from, "6,1.1.1.1"}, &DHCPConfig{Gateway: from, DNS1: "9.9.9.9"},
+			[]string{"3," + to, "6,9.9.9.9"}},
+		{"old address typed as the gateway", []string{"6," + from}, &DHCPConfig{Gateway: from, DNS1: from},
+			[]string{"6," + to, "3," + from}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			move := lanMove{from, to}
+			list, ops := moveDHCPOptions(tc.list, move)
+			got := applyDHCPOptionOps(t, tc.list, ops)
+			if !slices.Equal(got, list) {
+				t.Errorf("the ops leave %q, the plan says %q", got, list)
+			}
+			if tc.form != nil {
+				ops, err := dhcpServerOptions(list, moveDHCPForm(*tc.form, tc.list, move))
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = applyDHCPOptionOps(t, got, ops)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("\n got %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -229,7 +229,8 @@ func dhcpDNSServers(values []string) (servers, entries []string) {
 }
 
 // SetLAN applies ipaddr/netmask, AP isolation and/or the DHCP settings (gateway
-// only). Whatever fails, all of it goes back.
+// only). A new address also goes into the DHCP options that held the old one.
+// Whatever fails, all of it goes back.
 func SetLAN(cfg struct {
 	IpAddr      *string `json:"ipaddr,omitempty"`
 	Netmask     *string `json:"netmask,omitempty"`
@@ -247,11 +248,20 @@ func SetLAN(cfg struct {
 	snapWifi, _ := executor.Snapshot("wireless")
 	var snapDHCP string
 	var dhcpOps []executor.Op
-	if cfg.Dhcp != nil {
+	moved := movedLANAddress(cfg.IpAddr)
+	if cfg.Dhcp != nil || LANMoveChangesDHCP(cfg.IpAddr) {
 		if snapDHCP, err = executor.Snapshot("dhcp"); err != nil {
 			return ProbeLAN(), false, fmt.Errorf("snapshot dhcp: %w", err)
 		}
-		if dhcpOps, err = dhcpSettingsOps(*cfg.Dhcp); err != nil {
+		if cfg.Dhcp != nil {
+			dhcpOps, err = dhcpSettingsOps(*cfg.Dhcp, moved)
+		} else {
+			current, scalar := dhcpOptionValues()
+			_, optionOps := moveDHCPOptions(current, moved)
+			dhcpOps = append(dhcpOptionListOps(current, scalar, optionOps),
+				executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}})
+		}
+		if err != nil {
 			return ProbeLAN(), false, err
 		}
 	}
@@ -260,11 +270,11 @@ func SetLAN(cfg struct {
 		if snapWifi != "" {
 			_ = executor.Restore("wireless", snapWifi)
 		}
-		if cfg.Dhcp != nil {
+		if len(dhcpOps) > 0 {
 			_ = executor.Restore("dhcp", snapDHCP)
 		}
 		_ = lanReload("network")
-		if cfg.Dhcp != nil {
+		if len(dhcpOps) > 0 {
 			_ = lanReload("dnsmasq")
 		}
 	}
@@ -298,7 +308,7 @@ func SetLAN(cfg struct {
 	if changed {
 		_ = lanReload("network")
 	}
-	if cfg.Dhcp != nil {
+	if len(dhcpOps) > 0 {
 		// After the network: dnsmasq works out the range from the LAN address.
 		if err := lanReload("dnsmasq"); err != nil {
 			rollback()
@@ -338,7 +348,7 @@ func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
-	ops, err := dhcpSettingsOps(cfg)
+	ops, err := dhcpSettingsOps(cfg, lanMove{})
 	if err != nil {
 		return ProbeLAN(), false, err
 	}
@@ -350,8 +360,111 @@ func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
 	return ProbeLAN(), false, nil
 }
 
+// lanMove is a change of the router's LAN address. Both are empty without one.
+type lanMove struct{ from, to string }
+
+func movedLANAddress(ipaddr *string) lanMove {
+	if ipaddr == nil || !isIPv4Literal(*ipaddr) {
+		return lanMove{}
+	}
+	// It can carry the prefix length, and be a list.
+	from, _, _ := strings.Cut(uciGet("network.lan.ipaddr"), " ")
+	from, _, _ = strings.Cut(from, "/")
+	if !isIPv4Literal(from) || from == *ipaddr {
+		return lanMove{}
+	}
+	return lanMove{from, *ipaddr}
+}
+
+// LANMoveChangesDHCP reports whether moving the router to ipaddr also rewrites
+// DHCP options, so that the caller can undo both.
+func LANMoveChangesDHCP(ipaddr *string) bool {
+	move := movedLANAddress(ipaddr)
+	if move.from == "" {
+		return false
+	}
+	current, _ := dhcpOptionValues()
+	_, ops := moveDHCPOptions(current, move)
+	return len(ops) > 0
+}
+
+// moveDHCPOptions points the options that announce the router's old address
+// (gateway, DNS, NTP...) at the new one: with the old one, clients lose their
+// gateway when the lease renews (#1718). uci can only append, so everything
+// from the first change on is written again to keep the order, unless an entry
+// could not be written back.
+func moveDHCPOptions(current []string, move lanMove) (list []string, ops []executor.Op) {
+	if move.from == "" {
+		return current, nil
+	}
+	list = slices.Clone(current)
+	first := -1
+	for i, v := range list {
+		parts := strings.Split(v, ",")
+		for j := 1; j < len(parts); j++ {
+			if parts[j] == move.from {
+				parts[j] = move.to
+			}
+		}
+		if list[i] = strings.Join(parts, ","); list[i] != v && first < 0 {
+			first = i
+		}
+	}
+	if first < 0 {
+		return current, nil
+	}
+	var del, add []executor.Op
+	for i, v := range list[first:] {
+		op := executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", v}}
+		if executor.Validate(op) != nil {
+			return moveDHCPOptionsAppending(current, list)
+		}
+		add = append(add, op)
+		if old := current[first+i]; !slices.Contains(current[first:first+i], old) {
+			del = append(del, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", old}})
+		}
+	}
+	return list, append(del, add...)
+}
+
+// moveDHCPOptionsAppending replaces only the entries that differ between
+// current and moved. They end up last.
+func moveDHCPOptionsAppending(current, moved []string) (list []string, ops []executor.Op) {
+	var changed []string
+	for i, v := range current {
+		if moved[i] == v {
+			list = append(list, v)
+		} else if !slices.Contains(changed, moved[i]) {
+			changed = append(changed, moved[i])
+			ops = append(ops,
+				executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}},
+				executor.Op{Kind: "uci_add_list", Args: []string{"dhcp.lan.dhcp_option", moved[i]}})
+		}
+	}
+	return append(list, changed...), ops
+}
+
+// moveDHCPForm does the same for the servers in the form that still show what
+// was stored. The old address typed on purpose stays: another router can be
+// taking it over.
+func moveDHCPForm(cfg DHCPConfig, current []string, move lanMove) DHCPConfig {
+	if move.from == "" {
+		return cfg
+	}
+	dns1, dns2, gw := parseDHCPOptionServers(current)
+	for _, f := range []struct {
+		value  *string
+		stored string
+	}{{&cfg.DNS1, dns1}, {&cfg.DNS2, dns2}, {&cfg.Gateway, gw}} {
+		if *f.value == move.from && f.stored == move.from {
+			*f.value = move.to
+		}
+	}
+	return cfg
+}
+
 // dhcpSettingsOps plans the write of the DHCP server settings, commit included.
-func dhcpSettingsOps(cfg DHCPConfig) ([]executor.Op, error) {
+func dhcpSettingsOps(cfg DHCPConfig, move lanMove) ([]executor.Op, error) {
 	if cfg.Start < 0 || cfg.Start > 254 || cfg.Limit < 0 || cfg.Limit > 255 || cfg.Start+cfg.Limit > 255 {
 		return nil, fmt.Errorf("invalid DHCP range (start 0-254, limit, start+limit <= 255)")
 	}
@@ -366,11 +479,12 @@ func dhcpSettingsOps(cfg DHCPConfig) ([]executor.Op, error) {
 	}
 	ops = append(ops, leaseOps...)
 	current, scalar := dhcpOptionValues()
-	optionOps, err := dhcpServerOptions(current, cfg)
+	list, optionOps := moveDHCPOptions(current, move)
+	formOps, err := dhcpServerOptions(list, moveDHCPForm(cfg, current, move))
 	if err != nil {
 		return nil, err
 	}
-	ops = append(ops, dhcpOptionListOps(current, scalar, optionOps)...)
+	ops = append(ops, dhcpOptionListOps(current, scalar, append(optionOps, formOps...))...)
 	return append(ops, executor.Op{Kind: "uci_commit", Args: []string{"dhcp"}}), nil
 }
 
