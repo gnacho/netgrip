@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ImageUp, KeyRound, ShieldCheck, Timer, Type } from "lucide-react";
+import { ImageUp, KeyRound, ShieldCheck, Timer, Trash2, Type } from "lucide-react";
 import { api } from "../../api";
 import type { CaptivePortalProbe } from "../../types";
 import {
@@ -13,7 +13,8 @@ const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
 /**
  * Portal cautivo del WiFi de invitados (issue #309), renderizado dentro de la
  * tarjeta Guest WiFi. El código de acceso y el HTML personalizado son
- * write-only: la sonda devuelve solo su presencia, no su contenido.
+ * write-only: la sonda devuelve solo su presencia, no su contenido. Por eso
+ * un campo vacío conserva lo guardado y quitarlo es una acción aparte.
  */
 export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const { t } = useTranslation();
@@ -48,7 +49,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const sessionOk = Number.isFinite(minutes) && minutes >= 0;
   const codeOk = accessCode === "" || /^[A-Za-z0-9_-]{4,32}$/.test(accessCode);
 
-  const apply = async (enabled: boolean, fields?: Record<string, unknown>) => {
+  const apply = async (enabled: boolean, fields?: Partial<Parameters<typeof api.setCaptiveportal>[0]>, done?: string) => {
     setDoneMsg(undefined);
     const res = await run(() => api.setCaptiveportal(enabled
       ? { enabled, title, message, access_code: accessCode, session_minutes: minutes, custom_html: customHtml, ...fields }
@@ -56,13 +57,23 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
     ));
     if (res) {
       setProbe(res.state);
-      if (res.status === "applied") setDoneMsg(enabled ? t("captiveportal.doneOn") : t("captiveportal.doneOff"));
+      if (res.status === "applied") setDoneMsg(done ?? (enabled ? t("captiveportal.doneOn") : t("captiveportal.doneOff")));
     } else {
       setProbe(await api.captiveportal().catch(() => probe));
     }
   };
 
   const save = () => apply(true);
+
+  const removeCode = () => {
+    setAccessCode("");
+    return apply(true, { access_code: "", clear_access_code: true }, t("captiveportal.codeRemoved"));
+  };
+
+  const removePage = () => {
+    setCustomHtml("");
+    return apply(true, { custom_html: "", clear_custom_html: true }, t("captiveportal.customRemoved"));
+  };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -146,9 +157,20 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                 />
               </label>
 
-              <Field label={t("captiveportal.codeLabel")} icon={KeyRound} hint={t("captiveportal.codeHint")}
-                error={!codeOk ? t("captiveportal.codeBad") : undefined}
-                inputProps={{ value: accessCode, onChange: (e) => setAccessCode(e.target.value), maxLength: 32, placeholder: t("captiveportal.codePlaceholder"), autoComplete: "off" }} />
+              <div>
+                <Field label={t("captiveportal.codeLabel")} icon={KeyRound}
+                  hint={probe.has_access_code ? t("captiveportal.codeKeepHint") : t("captiveportal.codeHint")}
+                  error={!codeOk ? t("captiveportal.codeBad") : undefined}
+                  inputProps={{ value: accessCode, onChange: (e) => setAccessCode(e.target.value), maxLength: 32, placeholder: t("captiveportal.codePlaceholder"), autoComplete: "off" }} />
+                {probe.has_access_code && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <Pill tone="ok">{t("captiveportal.codeSet")}</Pill>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk} onClick={removeCode}>
+                      {t("captiveportal.codeRemove")}
+                    </Button>
+                  </div>
+                )}
+              </div>
 
               <Field label={t("captiveportal.sessionLabel")} icon={Timer} hint={t("captiveportal.sessionHint")}
                 error={!sessionOk ? t("captiveportal.sessionBad") : undefined}
@@ -169,8 +191,10 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                   : <p className="mt-1 text-caption text-muted">{t("captiveportal.imageHint")}</p>}
               </div>
 
-              <AdvancedDisclosure label={t("captiveportal.customTitle")}>
-                <p className="text-caption text-muted mb-2">{t("captiveportal.customHint")}</p>
+              <AdvancedDisclosure label={t("captiveportal.customTitle")} defaultOpen={probe.custom_html}>
+                <p className="text-caption text-muted mb-2">
+                  {probe.custom_html ? t("captiveportal.customKeepHint") : t("captiveportal.customHint")}
+                </p>
                 <textarea
                   value={customHtml}
                   onChange={(e) => setCustomHtml(e.target.value)}
@@ -180,6 +204,14 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                     placeholder:text-faint transition-[background-color,border-color,box-shadow] duration-[var(--dur-fast)]
                     hover:border-border-strong focus:bg-surface focus:shadow-[0_0_0_2px_var(--color-accent)]"
                 />
+                {probe.custom_html && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <Pill tone="ok">{t("captiveportal.customSet")}</Pill>
+                    <Button variant="secondary" size="sm" icon={Trash2} disabled={busy || !sessionOk || !codeOk} onClick={removePage}>
+                      {t("captiveportal.customRemove")}
+                    </Button>
+                  </div>
+                )}
               </AdvancedDisclosure>
 
               <div className="flex gap-2">

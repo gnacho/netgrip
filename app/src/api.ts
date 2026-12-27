@@ -722,8 +722,10 @@ const realApi = {
     title?: string;
     message?: string;
     access_code?: string;
+    clear_access_code?: boolean;
     session_minutes?: number;
     custom_html?: string;
+    clear_custom_html?: boolean;
   }) =>
     request<import("./types").ModuleResult<import("./types").CaptivePortalProbe>>("/api/captiveportal", {
       method: "POST",

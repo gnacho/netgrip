@@ -27,6 +27,8 @@ func TestValidateCaptivePortal(t *testing.T) {
 		{"code too short", func(c *CaptivePortalConfig) { c.AccessCode = "abc" }, "access code"},
 		{"code too long", func(c *CaptivePortalConfig) { c.AccessCode = strings.Repeat("a", cpCodeMax+1) }, "access code"},
 		{"code bad charset", func(c *CaptivePortalConfig) { c.AccessCode = "guest code" }, "access code"},
+		{"code sent and cleared", func(c *CaptivePortalConfig) { c.ClearAccessCode = true }, "clear_access_code"},
+		{"page sent and cleared", func(c *CaptivePortalConfig) { c.CustomHTML, c.ClearCustomHTML = "<p>hi</p>", true }, "clear_custom_html"},
 		{"negative session", func(c *CaptivePortalConfig) { c.SessionMinutes = -1 }, "session duration"},
 		{"session too long", func(c *CaptivePortalConfig) { c.SessionMinutes = cpSessionMax + 1 }, "session duration"},
 	}
