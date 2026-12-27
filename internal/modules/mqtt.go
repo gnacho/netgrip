@@ -24,9 +24,10 @@ import (
 	"github.com/gonzalop/mq"
 )
 
-const (
-	mqttEnvFile = "/etc/netgrip/mqtt.env"
+// mqttEnvFile is a variable so the tests can point it at a temp file.
+var mqttEnvFile = "/etc/netgrip/mqtt.env"
 
+const (
 	mqttDefaultPort     = 1883
 	mqttDefaultTLSPort  = 8883
 	mqttDefaultInterval = 60 // seconds between state publishes
@@ -66,6 +67,7 @@ type MQTTInfo struct {
 }
 
 var (
+	mqttApplyMu    sync.Mutex
 	mqttMu         sync.Mutex
 	mqttBaseCtx    context.Context
 	mqttBaseCancel context.CancelFunc
@@ -235,7 +237,14 @@ func MQTTInfoNow() MQTTInfo {
 
 // applyMQTT reads the config and (re)starts the connection loop. Always call
 // it after changing the config: it cancels the running loop first.
+//
+// mqttApplyMu serialises the whole call. Without it two calls could each
+// cancel the old loop and then both start one, and the cancel func stored
+// first was overwritten: a loop nothing could stop. It is a separate lock,
+// always taken before mqttMu, so mqttMu is never held while reading the file.
 func applyMQTT() {
+	mqttApplyMu.Lock()
+	defer mqttApplyMu.Unlock()
 	mqttMu.Lock()
 	if mqttCancel != nil {
 		mqttCancel()
@@ -407,10 +416,27 @@ func stateLoop(ctx context.Context, client *mq.Client, node, version string, int
 	}
 }
 
+// Seams for the tests: the real ones reboot the router and drive banIP.
+var (
+	mqttReboot      = RebootRouter
+	mqttBanipAction = BanipAction
+)
+
 // handleMQTTCommand runs one command on the "command/#" subscription.
 func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) {
 	action := strings.TrimPrefix(msg.Topic, "netgrip/"+node+"/command/")
 	payload := strings.ToUpper(strings.TrimSpace(string(msg.Payload)))
+	// The broker replays a retained message on every (re)subscribe. For the
+	// momentary commands that means again after each reconnect, and for
+	// reboot right after the reboot it caused. The switches are left alone:
+	// a retained ON or OFF is a state. A live command is not caught even if
+	// it was published with retain, because the client speaks MQTT 3.1.1 and
+	// the broker clears the flag for a subscription that already exists. A
+	// move to MQTT 5 has to keep "retain as published" off for this to hold.
+	if msg.Retained && (action == "reboot" || action == "banip" && payload == "RELOAD") {
+		log.Printf("mqtt: ignoring retained command %q payload %q", action, payload)
+		return
+	}
 	log.Printf("mqtt: command %q payload %q", action, payload)
 
 	var err error
@@ -424,7 +450,7 @@ func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) 
 	case "sqm":
 		err = mqttSQM(payload)
 	case "reboot":
-		err = RebootRouter()
+		err = mqttReboot()
 	default:
 		err = fmt.Errorf("unsupported command %q", action)
 	}
@@ -462,19 +488,19 @@ func mqttGuestWifi(payload string) error {
 func mqttBanip(payload string) error {
 	switch payload {
 	case "RELOAD":
-		_, _, err := BanipAction("reload")
+		_, _, err := mqttBanipAction("reload")
 		return err
 	case "ON":
 		if ProbeBanipStatusCached().Enabled {
 			return nil
 		}
-		_, _, err := BanipAction("enable")
+		_, _, err := mqttBanipAction("enable")
 		return err
 	case "OFF":
 		if !ProbeBanipStatusCached().Enabled {
 			return nil
 		}
-		_, _, err := BanipAction("disable")
+		_, _, err := mqttBanipAction("disable")
 		return err
 	}
 	return fmt.Errorf("banip expects ON, OFF or RELOAD, got %q", payload)
