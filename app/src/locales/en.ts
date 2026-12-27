@@ -1531,6 +1531,7 @@ export default {
     limitDownload: "Download (Mbps)",
     limitUpload: "Upload (Mbps)",
     limitPlaceholder: "No limit",
+    limitInvalid: "Leave a field empty for no limit, or type a whole number from 1 to 100000.",
     limitReservationHint: "Reserve the device IP so the limit survives IP changes.",
     limitNotApplicable: "Per-device limits only apply in router (gateway) mode.",
     parentalTitle: "Parental schedule",

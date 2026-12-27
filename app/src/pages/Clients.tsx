@@ -13,6 +13,7 @@ import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 import { reservationChanged } from "../lib/clientEdit";
+import { parseLimitField } from "../lib/clientLimit";
 import type { TFunction } from "i18next";
 
 /** Quick filters above the list. Counts are totals, so the numbers do not
@@ -773,11 +774,15 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
 
   const saveLimit = async () => {
     if (!client.ip || !onUpdateLimits) return;
+    const down = enabled ? parseLimitField(download) : 0;
+    const up = enabled ? parseLimitField(upload) : 0;
+    if (down === undefined || up === undefined) {
+      setError(t("clients.limitInvalid"));
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const down = enabled ? parseInt(download || "0", 10) : 0;
-      const up = enabled ? parseInt(upload || "0", 10) : 0;
       if (down <= 0 && up <= 0) { await removeLimit(); return; }
       // The API replaces the whole set, so keep every other device and swap
       // this one in. Keyed by MAC when known, else by IP.
@@ -858,12 +863,12 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-32">
                 <Field label={t("clients.limitDownload")}>
-                  <Input type="number" min={0} value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                  <Input inputMode="numeric" value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
                 </Field>
               </div>
               <div className="w-32">
                 <Field label={t("clients.limitUpload")}>
-                  <Input type="number" min={0} value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                  <Input inputMode="numeric" value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
                 </Field>
               </div>
               <div className="ml-auto flex gap-2">

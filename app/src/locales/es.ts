@@ -1530,6 +1530,7 @@ export default {
     limitDownload: "Descarga (Mbps)",
     limitUpload: "Subida (Mbps)",
     limitPlaceholder: "Sin límite",
+    limitInvalid: "Deja un campo vacío para no limitarlo, o escribe un número entero entre 1 y 100000.",
     limitReservationHint: "Para que el límite sobreviva a cambios de IP, reserva la IP del dispositivo.",
     limitNotApplicable: "El límite por dispositivo solo aplica en modo router (gateway).",
     parentalTitle: "Horario parental",
