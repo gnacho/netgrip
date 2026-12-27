@@ -120,3 +120,40 @@ func TestRemoteTunnelLifecycle(t *testing.T) {
 		t.Errorf("still open: doors = %d, stat = %v", open, err)
 	}
 }
+
+// The supervisor reports its state through the state lock while the stop waits
+// for it, so applyRemoteTunnel must not hold that lock across the stop.
+func TestApplyRemoteTunnelStopDoesNotHoldState(t *testing.T) {
+	oldPath := remoteTunnelPath
+	remoteTunnelPath = filepath.Join(t.TempDir(), "t.json")
+	remoteTunnel.Lock()
+	oldStop := remoteTunnel.stop
+	remoteTunnel.stop = func() {
+		done := make(chan struct{})
+		go func() {
+			setRemoteTunnelState(0, "connected", "")
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+	}
+	remoteTunnel.Unlock()
+	t.Cleanup(func() {
+		remoteTunnelPath = oldPath
+		remoteTunnel.Lock()
+		remoteTunnel.stop = oldStop
+		remoteTunnel.Unlock()
+	})
+	returned := make(chan struct{})
+	go func() {
+		applyRemoteTunnel()
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("applyRemoteTunnel waited for the stop while holding the state lock")
+	}
+}

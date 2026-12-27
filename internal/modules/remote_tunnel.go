@@ -85,6 +85,10 @@ var remoteTunnel struct {
 	err   string
 }
 
+// remoteTunnelApply serializes applyRemoteTunnel. It is separate from the
+// state lock because the supervisor it stops needs that lock to finish.
+var remoteTunnelApply sync.Mutex
+
 func loadRemoteTunnel() RemoteTunnelConfig {
 	cfg := RemoteTunnelConfig{Port: 7000}
 	if data, err := os.ReadFile(remoteTunnelPath); err == nil {
@@ -249,16 +253,24 @@ func StartRemoteTunnel(door func() (int, func(), error)) {
 	applyRemoteTunnel()
 }
 
-// applyRemoteTunnel stops what runs and starts what is configured.
+// applyRemoteTunnel stops what runs and starts what is configured. The state
+// lock is not held while the supervisor is stopped, since the supervisor
+// reports its state through that lock and would otherwise wait out the stop's
+// timeout.
 func applyRemoteTunnel() {
+	remoteTunnelApply.Lock()
+	defer remoteTunnelApply.Unlock()
 	remoteTunnel.Lock()
-	defer remoteTunnel.Unlock()
-	if remoteTunnel.stop != nil {
-		remoteTunnel.stop()
-		remoteTunnel.stop = nil
-	}
+	stop := remoteTunnel.stop
+	remoteTunnel.stop = nil
 	remoteTunnel.run++
 	remoteTunnel.state, remoteTunnel.err = "", ""
+	remoteTunnel.Unlock()
+	if stop != nil {
+		stop()
+	}
+	remoteTunnel.Lock()
+	defer remoteTunnel.Unlock()
 	cfg := loadRemoteTunnel()
 	if !cfg.Enabled || remoteTunnel.door == nil {
 		return
