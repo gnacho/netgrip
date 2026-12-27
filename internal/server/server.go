@@ -255,7 +255,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/upnp/rule", s.requireAuth(s.handleUpnpRuleAdd))
 	s.mux.HandleFunc("DELETE /api/upnp/rule", s.requireAuth(s.handleUpnpRuleDelete))
 	s.mux.HandleFunc("GET /api/sqm", s.requireAuth(s.handleSQMGet))
-	s.mux.HandleFunc("POST /api/sqm", s.requireAuth(s.handleSQMSet))
+	s.mux.HandleFunc("POST /api/sqm", s.requireAuth(s.oneApplyAtATime(s.handleSQMSet)))
 	s.mux.HandleFunc("POST /api/sqm/test", s.requireAuth(s.handleBufferbloatTest))
 	s.mux.HandleFunc("GET /api/sqm/history", s.requireAuth(s.handleBufferbloatHistory))
 	s.mux.HandleFunc("GET /api/openvpn", s.requireAuth(s.handleOVPNGet))
@@ -291,6 +291,8 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/mode", s.requireAuth(s.oneApplyAtATime(s.handleModeSet)))
 	// Same change, answered at once: a mode swap restarts the network, and a
 	// held POST dies with it (#819). Additive, discovered via async_apply.
+	// Not wrapped in oneApplyAtATime: the answer goes out before the work is
+	// done, so the job takes the gate itself (#1597).
 	s.mux.HandleFunc("POST /api/mode/apply", s.requireAuth(s.handleModeApplySet))
 	s.mux.HandleFunc("GET /api/mode/apply", s.requireAuth(s.handleModeApplyGet))
 	s.mux.HandleFunc("GET /api/access", s.requireAuth(s.handleAccessGet))
@@ -360,7 +362,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/topology", s.requireAuth(s.handleTopologyGet))
 	s.mux.HandleFunc("GET /api/usteer", s.requireAuth(s.handleUsteer))
 	s.mux.HandleFunc("GET /api/usteer/profile", s.requireAuth(s.handleUsteerProfile))
-	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.handleUsteerSetConfig))
+	s.mux.HandleFunc("POST /api/usteer/config", s.requireAuth(s.oneApplyAtATime(s.handleUsteerSetConfig)))
 	s.mux.HandleFunc("POST /api/usteer/start", s.requireAuth(s.handleUsteerStart))
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
@@ -393,7 +395,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/ports/block", s.requireAuth(s.handlePortBlock))
 	s.mux.HandleFunc("GET /api/ports/roles", s.requireAuth(s.handlePortRolesGet))
 	s.mux.HandleFunc("POST /api/ports/role", s.requireAuth(s.oneApplyAtATime(s.handlePortRoleSet)))
-	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.handlePortMACSet))
+	s.mux.HandleFunc("POST /api/ports/mac", s.requireAuth(s.oneApplyAtATime(s.handlePortMACSet)))
 	s.mux.HandleFunc("GET /api/vlans", s.requireAuth(s.handleVLANsGet))
 	s.mux.HandleFunc("POST /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsSet)))
 	s.mux.HandleFunc("DELETE /api/vlans", s.requireAuth(s.oneApplyAtATime(s.handleVLANsDelete)))
