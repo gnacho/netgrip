@@ -307,10 +307,9 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 	if !validPort(srcDport) || !validPort(destPort) || !reIPv4.MatchString(destIP) || !validProto(proto) {
 		return ProbeFwd(), false, fmt.Errorf("invalid rule data (ports 1-65535, IPv4 dest, proto tcp/udp)")
 	}
-	for _, r := range ProbeFwd().Rules {
-		if r.SrcDport == srcDport && (r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp") {
-			return ProbeFwd(), false, fmt.Errorf("a rule for external port %s already exists", srcDport)
-		}
+	section := fwdSection(srcDport, destIP)
+	if err := fwdCheckConflict(ProbeFwd().Rules, "", section, srcDport, proto); err != nil {
+		return ProbeFwd(), false, err
 	}
 	snap, err := executor.Snapshot("firewall")
 	if err != nil {
@@ -321,7 +320,6 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
-	section := fwdSection(srcDport, destIP)
 	base := "firewall." + section
 	proto = strings.ReplaceAll(proto, "tcpudp", "tcp udp")
 	ops := []executor.Op{
@@ -347,6 +345,85 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 	}
 	rollback()
 	return ProbeFwd(), true, fmt.Errorf("rule not present after reload, rolled back")
+}
+
+// fwdProtoCovers reports which transports a rule's protocol covers. Exactly
+// "tcp" or "udp" is one transport. An empty value is what the firewall reads
+// as both, and any other value is treated as both too, so an unknown value
+// cannot slip past the conflict check.
+func fwdProtoCovers(proto string) (tcp, udp bool) {
+	switch strings.TrimSpace(proto) {
+	case "tcp":
+		return true, false
+	case "udp":
+		return false, true
+	default:
+		return true, true
+	}
+}
+
+// fwdProtosOverlap reports whether two protocols match some of the same
+// traffic. TCP and UDP do not overlap each other; TCP+UDP overlaps both.
+func fwdProtosOverlap(a, b string) bool {
+	aTCP, aUDP := fwdProtoCovers(a)
+	bTCP, bUDP := fwdProtoCovers(b)
+	return (aTCP && bTCP) || (aUDP && bUDP)
+}
+
+// fwdProtoLabel is the protocol as the person sees it in an error message.
+func fwdProtoLabel(proto string) string {
+	tcp, udp := fwdProtoCovers(proto)
+	switch {
+	case tcp && udp:
+		return "TCP+UDP"
+	case tcp:
+		return "TCP"
+	default:
+		return "UDP"
+	}
+}
+
+// fwdRuleConflict says why a forward cannot be written, or returns nil when
+// it can. rules is what the panel lists, self is the section of the rule
+// being edited ("" when adding) and target is the section the write would
+// use. Pure, so it can be tested without uci.
+//
+// Two things are refused. Another rule already uses the target section: the
+// section name encodes the external port and the destination but not the
+// protocol, so a second protocol to the same host would land in the first
+// rule's section and silently change its proto. And another rule already has
+// the same external port with an overlapping protocol, whatever its
+// destination: TCP+UDP overlaps both TCP and UDP.
+func fwdRuleConflict(rules []FwdRule, self, target, srcDport, proto string) error {
+	for _, r := range rules {
+		if self != "" && r.Section == self {
+			continue
+		}
+		if r.Section == target {
+			return fmt.Errorf("a rule for external port %s to %s over %s already uses this section: edit that rule and choose TCP+UDP instead of adding a second one",
+				srcDport, r.DestIP, fwdProtoLabel(r.Proto))
+		}
+		if r.SrcDport == srcDport && fwdProtosOverlap(r.Proto, proto) {
+			return fmt.Errorf("external port %s is already forwarded to %s over %s: edit that rule and choose TCP+UDP there if both protocols should go to it, or use another external port",
+				srcDport, r.DestIP, fwdProtoLabel(r.Proto))
+		}
+	}
+	return nil
+}
+
+// fwdCheckConflict runs fwdRuleConflict on the listed rules, then asks uci
+// about the target section. uci can hold a section the panel does not list
+// (a redirect with another target, say), and writing over it would change
+// something the panel never showed. A target that is the rule's own section
+// is not a clash.
+func fwdCheckConflict(rules []FwdRule, self, target, srcDport, proto string) error {
+	if err := fwdRuleConflict(rules, self, target, srcDport, proto); err != nil {
+		return err
+	}
+	if target != self && uciSectionExists("firewall."+target) {
+		return fmt.Errorf("firewall section %s is already in use: edit the rule that owns it instead of adding a second one", target)
+	}
+	return nil
 }
 
 // fwdSection is the UCI section name a redirect created by NetGrip gets for
@@ -429,13 +506,13 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 	if current.Kind != "forward" {
 		return ProbeFwd(), false, fmt.Errorf("only port forwards can be edited")
 	}
-	for _, r := range ProbeFwd().Rules {
-		if r.Section == section || r.SrcDport != srcDport {
-			continue
-		}
-		if proto == "tcpudp" || r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp" {
-			return ProbeFwd(), false, fmt.Errorf("a rule for external port %s already exists", srcDport)
-		}
+	managed := reFwdSection.MatchString(section)
+	target := section
+	if managed {
+		target = fwdSection(srcDport, destIP)
+	}
+	if err := fwdCheckConflict(ProbeFwd().Rules, section, target, srcDport, proto); err != nil {
+		return ProbeFwd(), false, err
 	}
 
 	snap, err := executor.Snapshot("firewall")
@@ -447,12 +524,7 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
-	managed := reFwdSection.MatchString(section)
 	resolved := resolveFwdName(name, current.Name, managed, srcDport)
-	target := section
-	if managed {
-		target = fwdSection(srcDport, destIP)
-	}
 	ops := fwdUpdateOps(section, target, resolved, current.Name, srcDport, destIP, destPort, strings.ReplaceAll(proto, "tcpudp", "tcp udp"))
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()

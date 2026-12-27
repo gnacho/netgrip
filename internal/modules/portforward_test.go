@@ -120,6 +120,55 @@ func TestFwdUpdateOpsPassTheAllowlist(t *testing.T) {
 	}
 }
 
+// TestFwdRuleConflicts pins which add and edit requests are refused before
+// anything is written. The section name encodes the port and the host but not
+// the protocol, so a second protocol to the same host targets the first rule's
+// section; and TCP+UDP overlaps both TCP and UDP on its port.
+func TestFwdRuleConflicts(t *testing.T) {
+	rules := []FwdRule{
+		{Section: fwdSection("8080", "192.168.1.10"), Name: "netgrip-fwd-8080", SrcDport: "8080", DestIP: "192.168.1.10", DestPort: "8080", Proto: "tcp", Kind: "forward", Managed: true},
+		{Section: fwdSection("8443", "192.168.1.20"), Name: "netgrip-fwd-8443", SrcDport: "8443", DestIP: "192.168.1.20", DestPort: "8443", Proto: "udp", Kind: "forward", Managed: true},
+		{Section: "mi_regla", Name: "Mi regla", SrcDport: "443", DestIP: "192.168.1.30", DestPort: "443", Proto: "", Kind: "forward"},
+	}
+	const (
+		own8080 = "netgrip_fwd_8080_192_168_1_10"
+		own8443 = "netgrip_fwd_8443_192_168_1_20"
+	)
+	cases := []struct {
+		name     string
+		self     string // section of the rule being edited; "" when adding
+		target   string // section the write would use
+		srcDport string
+		proto    string
+		clash    bool
+	}{
+		{"add: same host, other protocol shares the section", "", fwdSection("8080", "192.168.1.10"), "8080", "udp", true},
+		{"add: same host, TCP+UDP over an existing TCP rule", "", fwdSection("8080", "192.168.1.10"), "8080", "tcp udp", true},
+		{"add: other host, UDP beside TCP on the same port is free", "", fwdSection("8080", "192.168.1.20"), "8080", "udp", false},
+		{"add: other host, TCP+UDP beside TCP on the same port clashes", "", fwdSection("8080", "192.168.1.20"), "8080", "tcpudp", true},
+		{"add: other host, TCP beside TCP on the same port clashes", "", fwdSection("8080", "192.168.1.20"), "8080", "tcp", true},
+		{"add: a different port never clashes", "", fwdSection("9090", "192.168.1.10"), "9090", "tcpudp", false},
+		{"add: UDP over an existing UDP rule on the same port clashes", "", fwdSection("8443", "192.168.1.10"), "8443", "udp", true},
+		{"add: an empty proto counts as TCP+UDP", "", fwdSection("443", "192.168.1.40"), "443", "udp", true},
+		{"edit: keeps its own section and protocol", own8080, own8080, "8080", "tcp", false},
+		{"edit: TCP+UDP on its own port and host is free", own8080, own8080, "8080", "tcpudp", false},
+		{"edit: moving onto a section another rule holds clashes", own8080, own8443, "8443", "tcp", true},
+		{"edit: a foreign rule keeps its name and section", "mi_regla", "mi_regla", "443", "udp", false},
+		{"edit: a foreign rule onto a port another rule forwards clashes", "mi_regla", "mi_regla", "8080", "tcp", true},
+		{"edit: the rule's own old entry is not a clash", own8443, own8443, "8443", "tcp udp", false},
+	}
+	for _, c := range cases {
+		err := fwdRuleConflict(rules, c.self, c.target, c.srcDport, c.proto)
+		if (err != nil) != c.clash {
+			t.Errorf("%s: fwdRuleConflict() error = %v, want clash %v", c.name, err, c.clash)
+			continue
+		}
+		if c.clash && !strings.Contains(err.Error(), "TCP+UDP") {
+			t.Errorf("%s: the error must say what to do (choose TCP+UDP): %v", c.name, err)
+		}
+	}
+}
+
 // The delete gate accepts any section the card lists, not just NetGrip's own:
 // the person administering the router can remove a forward or an input rule
 // created elsewhere. An arbitrary string is refused so this stays a rule
