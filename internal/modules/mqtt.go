@@ -429,7 +429,10 @@ func handleMQTTCommand(client *mq.Client, node, version string, msg mq.Message) 
 	// The broker replays a retained message on every (re)subscribe. For the
 	// momentary commands that means again after each reconnect, and for
 	// reboot right after the reboot it caused. The switches are left alone:
-	// a retained ON or OFF is a state.
+	// a retained ON or OFF is a state. A live command is not caught even if
+	// it was published with retain, because the client speaks MQTT 3.1.1 and
+	// the broker clears the flag for a subscription that already exists. A
+	// move to MQTT 5 has to keep "retain as published" off for this to hold.
 	if msg.Retained && (action == "reboot" || action == "banip" && payload == "RELOAD") {
 		log.Printf("mqtt: ignoring retained command %q payload %q", action, payload)
 		return
