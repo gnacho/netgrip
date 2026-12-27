@@ -2957,9 +2957,9 @@ export default {
     phaseTiming: "{{total}} insgesamt: {{queue}} in der Warteschlange und {{build}} beim Bauen.",
   },
   error: {
-    network: "Wir konnten den {{machine}} nicht erreichen. Neuer Versuch…",
+    network: "Keine Verbindung zum {{machine}}. Neuer Versuch…",
     crashTitle: "Im Panel ist etwas schiefgelaufen",
-    crashBody: "Die Oberfläche ist auf einen unerwarteten Fehler gestoßen. Lade die Seite neu; wenn der {{machine}} kürzlich aktualisiert wurde, hilft das meistens.",
+    crashBody: "Die Oberfläche ist auf einen unerwarteten Fehler gestoßen. Lade die Seite neu; wenn es am {{machine}} kürzlich ein Update gab, hilft das meistens.",
     reload: "Seite neu laden",
   },
   lan: {
