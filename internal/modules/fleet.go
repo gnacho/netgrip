@@ -138,6 +138,22 @@ var (
 // hold it while talking to a node: a slow one would block every fleet change.
 var fleetConfigMu sync.Mutex
 
+// fleetMembersMu keeps the membership still during a handover: the new
+// manager gets the members and their credentials as they are when it starts,
+// and what changes here afterwards is lost when this node steps down. Changes
+// to a member hold it for reading, a handover for writing. Take it before any
+// other fleet lock.
+var fleetMembersMu sync.RWMutex
+
+// holdFleetMembers lets a change to a member go on, or refuses it during a
+// handover.
+func holdFleetMembers() (release func(), err error) {
+	if !fleetMembersMu.TryRLock() {
+		return nil, ErrFleetHandoverBusy
+	}
+	return fleetMembersMu.RUnlock, nil
+}
+
 func LoadFleetConfig() (FleetConfig, error) {
 	data, err := os.ReadFile(fleetConfigPath)
 	if os.IsNotExist(err) && fileExists(legacyFleetConfigPath) {
@@ -186,6 +202,11 @@ func SaveFleetConfigFromBytes(data []byte) error {
 }
 
 func AddFleetNode(node FleetNode) error {
+	release, err := holdFleetMembers()
+	if err != nil {
+		return err
+	}
+	defer release()
 	mu := fleetMemberLock(node.ID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -256,6 +277,11 @@ func RemoveFleetNode(id string) error {
 }
 
 func dropFleetNode(id string) (removed []FleetNode, err error) {
+	release, err := holdFleetMembers()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()
@@ -383,6 +409,11 @@ func UpdateFleetNodeAddress(id, address string) error {
 // lets go of fleetConfigMu before the caller takes fleetMu, which a fleet
 // check holds while its nodes answer.
 func saveFleetNodeAddress(id, address string) error {
+	release, err := holdFleetMembers()
+	if err != nil {
+		return err
+	}
+	defer release()
 	fleetConfigMu.Lock()
 	defer fleetConfigMu.Unlock()
 	cfg, err := LoadFleetConfig()

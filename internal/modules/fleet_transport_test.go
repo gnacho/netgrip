@@ -168,7 +168,7 @@ func TestFleetReadersRefuseOversizedReplies(t *testing.T) {
 			if err := SaveFleetConfig(FleetConfig{Nodes: []FleetNode{node}}); err != nil {
 				t.Fatal(err)
 			}
-			report, err := ApplyFleetUsteer([]string{"ap"}, UsteerSettings{})
+			report, err := ApplyFleetUsteer([]string{"ap"}, UsteerSettings{}, nil)
 			if err != nil || len(report.Results) != 1 {
 				t.Fatalf("report = %+v err = %v", report, err)
 			}

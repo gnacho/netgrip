@@ -115,7 +115,7 @@ func TestApplyFleetUsteerPostsTheSettingsAndKeepsTheConfirm(t *testing.T) {
 	defer srv.Close()
 
 	seedFleet(t, []FleetNode{{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}})
-	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)}, nil)
 	if err != nil {
 		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestApplyFleetUsteerReportsOldPanels(t *testing.T) {
 	defer srv.Close()
 
 	seedFleet(t, []FleetNode{{ID: "n1", Name: "rt3", Address: strings.TrimPrefix(srv.URL, "http://"), Password: "x"}})
-	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)})
+	report, err := ApplyFleetUsteer([]string{"n1"}, UsteerSettings{Aggressiveness: intPtr(2)}, nil)
 	if err != nil {
 		t.Fatalf("ApplyFleetUsteer: %v", err)
 	}

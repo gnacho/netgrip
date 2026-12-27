@@ -28,7 +28,7 @@ func TestFleetConfigWritersWaitForTheMutex(t *testing.T) {
 			return func() { restoreFleetNodeCredentials(FleetNode{ID: "ap", Address: "ap.example"}) }
 		}},
 		{"minted tokens", FleetConfig{}, func(*testing.T) func() {
-			return func() { _ = saveMintedFleetTokens("", map[string]string{"ap": "ngt_x"}) }
+			return func() { _ = saveMintedFleetTokens(map[string]string{"ap": "ngt_x"}) }
 		}},
 		{"end of a sync", FleetConfig{Manager: true}, func(t *testing.T) func() {
 			tok, err := MintFleetReadToken()

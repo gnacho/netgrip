@@ -534,6 +534,12 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 		return FleetHandoverResult{}, ErrFleetHandoverBusy
 	}
 	defer fleetHandoverMu.Unlock()
+	// Nothing about the members changes until this ends: what the new manager
+	// receives is what this node had.
+	fleetMembersMu.Lock()
+	defer fleetMembersMu.Unlock()
+	fleetSyncMu.Lock()
+	defer fleetSyncMu.Unlock()
 
 	cfg, err := LoadFleetConfig()
 	if err != nil {
@@ -589,7 +595,14 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 	nodes = append(nodes, FleetNode{
 		ID: result.Manager.ID, Name: result.Manager.Name, Address: result.Manager.Address, FleetToken: result.FleetToken,
 	})
-	if err := SaveFleetConfig(FleetConfig{Nodes: nodes, ManagedBy: result.Manager.ID, SelfToken: cfg.SelfToken}); err != nil {
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	member := FleetConfig{Nodes: nodes, ManagedBy: result.Manager.ID}
+	if cur, err := LoadFleetConfig(); err == nil && cur.ManagedBy == result.Manager.ID {
+		member = cur // its first roster got here before: newer than ours
+	}
+	member.SelfToken = cfg.SelfToken
+	if err := SaveFleetConfig(member); err != nil {
 		return result, &FleetHandoverError{
 			Problem: FleetHandoverLocalSave,
 			Msg:     fmt.Sprintf("%s is now the manager, but this node could not record it (%v): retry with the same code", result.Manager.Name, err),

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -166,7 +167,7 @@ func SetUsteerConfig(s UsteerSettings) (UsteerProfile, bool, error) {
 func restartUsteerService() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/etc/init.d/usteer", "restart").CombinedOutput()
+	out, err := exec.CommandContext(ctx, usteerInitScript, "restart").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -181,8 +182,24 @@ func recoverUsteer(restore func()) {
 }
 
 func usteerInstalledHere() bool {
-	return fileExists("/etc/init.d/usteer")
+	return fileExists(usteerInitScript)
 }
+
+// usteerInitScript is a variable so tests can stand in for the service.
+var usteerInitScript = "/etc/init.d/usteer"
+
+// SetUsteerInitScriptForTest points the service at a script of the test.
+func SetUsteerInitScriptForTest(t testT, path string) {
+	t.Helper()
+	old := usteerInitScript
+	usteerInitScript = path
+	t.Cleanup(func() { usteerInitScript = old })
+}
+
+// UsteerWindow opens a revert window over a change already applied to this
+// node, whose config before it was snapshot. keep closes it and reports
+// whether the change is still there; revert undoes the change.
+type UsteerWindow func(snapshot string) (keep func() bool, revert func())
 
 // FleetUsteerApplyResult is what happened on one node.
 type FleetUsteerApplyResult struct {
@@ -228,11 +245,18 @@ type preparedUsteerPeer struct {
 	profile UsteerProfile
 }
 
+// FleetUsteerTouchesLocal reports whether a selection includes this node. An
+// empty one is the whole fleet.
+func FleetUsteerTouchesLocal(ids []string) bool {
+	return len(ids) == 0 || slices.Contains(ids, "local")
+}
+
 // ApplyFleetUsteer sends the same settings to the selected nodes as one
 // change: every peer is read first, the peers arm a confirm window and are
 // not kept until the local node also applied, and any failure restores what
-// was already applied (#1356).
-func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, error) {
+// was already applied (#1356). The local node goes through window, so it
+// goes back too if this process dies halfway.
+func ApplyFleetUsteer(ids []string, s UsteerSettings, window UsteerWindow) (FleetUsteerApplyReport, error) {
 	if err := s.validate(); err != nil {
 		return FleetUsteerApplyReport{}, err
 	}
@@ -244,7 +268,7 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 	for _, id := range ids {
 		wanted[id] = true
 	}
-	applyLocal := len(ids) == 0 || wanted["local"]
+	applyLocal := FleetUsteerTouchesLocal(ids)
 	all := len(ids) == 0
 
 	selectedPeers := []FleetNode{}
@@ -439,6 +463,7 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 	}
 
 	// All peers are applied and armed. Now the local node, if selected.
+	keepLocal, revertLocal := func() bool { return true }, func() {}
 	if applyLocal {
 		profile, restarted, err := SetUsteerConfig(s)
 		if err != nil {
@@ -455,6 +480,33 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 		}
 		localResult.Profile = &profile
 		localResult.Restarted = restarted
+		keepLocal, revertLocal = window(localSnap)
+	}
+
+	// undoPeers takes back every peer but skip: the first kept ones through
+	// their journal, the rest by closing their window.
+	undoPeers := func(kept, skip int, why string) {
+		for j := range prepared {
+			if j == skip {
+				continue
+			}
+			peerResults[j].OK = false
+			if j < kept {
+				if changeIDs[j] == "" {
+					peerResults[j].Error = "kept, but could not undo: the node returned no change id"
+				} else if err := fleetUndoKeptChange(prepared[j].session, changeIDs[j]); err != nil {
+					peerResults[j].Error = "kept, but undoing failed: " + err.Error()
+				} else {
+					peerResults[j].Error = "reverted because " + why
+				}
+				continue
+			}
+			if err := fleetConfirmRollback(prepared[j].session, confirmIDs[j]); err != nil {
+				peerResults[j].Error = "rollback failed after " + why + ": " + err.Error()
+			} else {
+				peerResults[j].Error = "reverted because " + why
+			}
+		}
 	}
 
 	// Keep the peers only after everything applied. A keep failure undoes
@@ -468,32 +520,9 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 			} else {
 				peerResults[i].Error += "; rollback failed: " + rbErr.Error()
 			}
-			for j := range prepared {
-				if j == i {
-					continue
-				}
-				if j < i {
-					peerResults[j].OK = false
-					if changeIDs[j] == "" {
-						peerResults[j].Error = "kept, but could not undo: the node returned no change id"
-						continue
-					}
-					if undoErr := fleetUndoKeptChange(prepared[j].session, changeIDs[j]); undoErr != nil {
-						peerResults[j].Error = "kept, but undoing failed: " + undoErr.Error()
-					} else {
-						peerResults[j].Error = "reverted because keeping failed on " + failName
-					}
-					continue
-				}
-				peerResults[j].OK = false
-				if rbErr := fleetConfirmRollback(prepared[j].session, confirmIDs[j]); rbErr != nil {
-					peerResults[j].Error = "rollback failed after keeping failed on " + failName + ": " + rbErr.Error()
-				} else {
-					peerResults[j].Error = "reverted because keeping failed on " + failName
-				}
-			}
+			undoPeers(i, i, "keeping failed on "+failName)
 			if applyLocal {
-				restoreLocal()
+				revertLocal()
 				localResult.OK = false
 				localResult.Error = "reverted because keeping failed on " + failName
 			}
@@ -502,6 +531,11 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings) (FleetUsteerApplyReport, e
 		peerResults[i].OK = true
 	}
 	if applyLocal {
+		if !keepLocal() {
+			localResult.Error = "the change was undone before the rest of the fleet was ready"
+			undoPeers(len(prepared), -1, localName+" went back to its previous settings")
+			return buildReport(false), nil
+		}
 		localResult.OK = true
 	}
 	return buildReport(true), nil
@@ -519,7 +553,7 @@ func StartUsteer() (UsteerProfile, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/etc/init.d/usteer", "start").CombinedOutput()
+	out, err := exec.CommandContext(ctx, usteerInitScript, "start").CombinedOutput()
 	if err != nil {
 		return ProbeUsteerProfile(), fmt.Errorf("start usteer: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
