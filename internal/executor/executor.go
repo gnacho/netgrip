@@ -165,8 +165,16 @@ var (
 	// reWifiText are the options whose text follows the 802.11 rules: any
 	// printable character is valid in a passphrase or a network name, and for
 	// an uplink somebody else chose it. Only a line break is refused there.
-	reWifiText  = regexp.MustCompile(`^wireless\.[^.]+\.(key|ssid)$`)
-	reLineBreak = regexp.MustCompile(`[\n\r]`)
+	// travelmate holds the name of the network the repeater connects to, so it
+	// is the same name as the wireless one and was refused where the station
+	// was accepted (#1738).
+	reWifiText = regexp.MustCompile(`^(wireless\.[^.]+\.(key|ssid)|travelmate\.[^.]+\.ssid)$`)
+	// reWifiTextList is the same text held as a list: usteer keeps the names
+	// of the networks it steers in ssid_list, written one uci_add_list at a
+	// time. No option of wireless is a list, which is why the exception
+	// started with uci_set alone.
+	reWifiTextList = regexp.MustCompile(`^usteer\.[^.]+\.ssid_list$`)
+	reLineBreak    = regexp.MustCompile(`[\n\r]`)
 )
 
 var initdActions = map[string]bool{
@@ -186,7 +194,11 @@ func Validate(op Op) error {
 		return validateUCIValue(op, bad)
 	case "uci_add_list", "uci_del_list":
 		// Args: <config.section.option> <value>
-		return validateUCIValue(op, reBadChars)
+		bad := reBadChars
+		if len(op.Args) == 2 && reWifiTextList.MatchString(op.Args[0]) {
+			bad = reLineBreak
+		}
+		return validateUCIValue(op, bad)
 	case "uci_delete":
 		if len(op.Args) != 1 || !reUCIKey.MatchString(op.Args[0]) {
 			return fmt.Errorf("invalid uci_delete args: %v", op.Args)

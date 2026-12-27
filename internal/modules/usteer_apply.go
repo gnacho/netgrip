@@ -56,7 +56,12 @@ func (s UsteerSettings) validate() error {
 	}
 	if s.SSIDList != nil {
 		for _, ssid := range *s.SSIDList {
-			if strings.TrimSpace(ssid) == "" || len(ssid) > 32 || strings.ContainsAny(ssid, "'\"") {
+			// The rule of a network name, which is the rule of 802.11: up to
+			// 32 bytes of anything that is not a line break. The quotes used
+			// to be refused here and they are valid in a name; nothing is
+			// pasted into a shell, the value travels as one argument of uci
+			// (#1727, #1738).
+			if strings.TrimSpace(ssid) == "" || len(ssid) > 32 || strings.ContainsAny(ssid, "\n\r") {
 				return fmt.Errorf("invalid ssid %q", ssid)
 			}
 		}

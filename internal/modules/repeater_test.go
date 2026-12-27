@@ -173,6 +173,33 @@ func TestRepeaterUplinkOps(t *testing.T) {
 	}
 }
 
+// An upstream network is named by whoever set it up, so its name may hold a
+// semicolon or a backtick - every printable character is a valid one. Since
+// #1727 the station accepted them and the travelmate copy of the same name
+// did not, and Apply checks every op before running any of them, so saving
+// such an uplink failed as a whole (#1738).
+func TestRepeaterSavesAnUplinkWhoseNameLooksLikeAShell(t *testing.T) {
+	probe := RepeaterProbe{Iface: "trm_wwan", Uplinks: repeaterUplinks(travelmateShow, repeaterWirelessShow)}
+	for _, ssid := range []string{"Caf; e", "Caf`e", `Caf"e`, "Caf'e", "Café; `niño`"} {
+		n := RepeaterNetwork{SSID: ssid, Key: "pass;`word", Radio: "radio1", Encryption: "psk2", Enabled: true}
+		ops := repeaterUplinkOps(probe, n)
+		for i, op := range ops {
+			if err := executor.Validate(op); err != nil {
+				t.Errorf("ssid %q: op %d (%s %v) rejected: %v", ssid, i, op.Kind, op.Args, err)
+			}
+		}
+		// Both copies of the name are written, or the test would pass by
+		// writing fewer of them.
+		sec := uplinkSectionName(ssid)
+		got := uciSets(ops)
+		for _, key := range []string{"wireless." + sec + ".ssid", "travelmate." + sec + ".ssid"} {
+			if got[key] != ssid {
+				t.Errorf("ssid %q: %s = %q", ssid, key, got[key])
+			}
+		}
+	}
+}
+
 func TestRepeaterNetworkCheck(t *testing.T) {
 	radios := []string{"radio0", "radio1"}
 	for _, tc := range []struct {
