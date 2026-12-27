@@ -529,8 +529,8 @@ func parentalTick() {
 	rules := loadParentalRules()
 
 	// A schedule belongs to the clock, so the kernel enforces it (#1225):
-	// the table is written once here (and reloaded only when the rules
-	// change), and the window boundaries happen inside nftables whether this
+	// the table is written once here (and reloaded only when the rules or
+	// the zone offset change), and the window boundaries happen inside nftables whether this
 	// process is alive at 22:00 or not.
 	if err := SyncParentalNft(parentalRuleList(rules)); err != nil {
 		log.Printf("netgrip: parental nft sync: %v", err)

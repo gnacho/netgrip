@@ -76,6 +76,9 @@ esac
 esac
 `,
 		"wifi": "",
+		// The rest of PATH is the real one: no offset, and never a real hwclock.
+		"date":    "exit 1\n",
+		"hwclock": "",
 		"ubus": `echo '{"interface":[{"interface":"wan","up":true,"device":"eth1","l3_device":"eth1"}]}'
 `,
 	} {
