@@ -53,6 +53,23 @@ func TestOVPNMissingPkgsGLFirmwareShape(t *testing.T) {
 	assertPkgs(t, ovpnMissingPkgs(), nil)
 }
 
+// easy-rsa gives server and client certificates 825 days unless told
+// otherwise, and the day they run out no client connects (#1729).
+func TestEasyrsaIssuesCertificatesForTenYears(t *testing.T) {
+	t.Setenv("EASYRSA_CERT_EXPIRE", "7")
+	pki := fakeEasyrsa(t, `printf '%s|%s' "$*" "$EASYRSA_CERT_EXPIRE" > "$EASYRSA_PKI/call"`)
+	if err := easyrsa("sign-req", "client", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(pki, "call"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "--batch sign-req client alice|3650"; string(got) != want {
+		t.Fatalf("easyrsa ran with %q, want %q", got, want)
+	}
+}
+
 func assertPkgs(t *testing.T, got, want []string) {
 	t.Helper()
 	if strings.Join(got, ",") != strings.Join(want, ",") {

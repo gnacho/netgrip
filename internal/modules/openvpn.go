@@ -27,6 +27,10 @@ const (
 	// ovpnCRLDays is easy-rsa's default CA validity. The CRL default is 180
 	// days, and OpenVPN rejects every client once the CRL expires.
 	ovpnCRLDays = "3650"
+	// ovpnCertDays replaces the 825 days easy-rsa gives server and client
+	// certificates: the day they run out no client connects until each device
+	// gets a new profile. A certificate still ends with the CA that signed it.
+	ovpnCertDays = "3650"
 )
 
 // Vars so tests can point them at a temporary PKI.
@@ -38,6 +42,9 @@ var (
 // OVPNClient is one issued client certificate.
 type OVPNClient struct {
 	Name string `json:"name"`
+	// NotAfter is when the certificate expires, in unix seconds; left out
+	// when the file cannot be read.
+	NotAfter int64 `json:"not_after,omitempty"`
 }
 
 // OVPNProbe is the read-only OpenVPN state.
@@ -56,6 +63,15 @@ type OVPNProbe struct {
 	PublicHost  string   `json:"public_host"`
 	WanIP       string   `json:"wan_ip"`
 	DdnsDomains []string `json:"ddns_domains"`
+	// CANotAfter, ServerNotAfter and CRLNotAfter are when the CA, the server
+	// certificate and the revocation list expire, in unix seconds; each is
+	// left out when its file is missing or cannot be read. Past any of the
+	// three OpenVPN turns every client away. CRLUnreadable is a crl.pem that
+	// is there and does not parse.
+	CANotAfter     int64 `json:"ca_not_after,omitempty"`
+	ServerNotAfter int64 `json:"server_not_after,omitempty"`
+	CRLNotAfter    int64 `json:"crl_not_after,omitempty"`
+	CRLUnreadable  bool  `json:"crl_unreadable,omitempty"`
 }
 
 func ovpnInstalled() bool {
@@ -140,10 +156,16 @@ func ProbeOVPN() *OVPNProbe {
 		for _, e := range entries {
 			name := strings.TrimSuffix(e.Name(), ".crt")
 			if name != "server" && !e.IsDir() {
-				p.Clients = append(p.Clients, OVPNClient{Name: name})
+				p.Clients = append(p.Clients, OVPNClient{
+					Name:     name,
+					NotAfter: ovpnCertNotAfter(filepath.Join(ovpnPkiDir, "issued", e.Name())),
+				})
 			}
 		}
 	}
+	p.CANotAfter = ovpnCertNotAfter(filepath.Join(ovpnPkiDir, "ca.crt"))
+	p.ServerNotAfter = ovpnCertNotAfter(filepath.Join(ovpnPkiDir, "issued", "server.crt"))
+	p.CRLNotAfter, p.CRLUnreadable = ovpnCRLNotAfter(filepath.Join(ovpnPkiDir, "crl.pem"))
 	p.PublicHost = GetVPNPublicHost()
 	p.WanIP = wanIPv4()
 	p.DdnsDomains = ddnsDomains()
@@ -164,7 +186,8 @@ func easyrsa(args ...string) error {
 	}
 	full := append([]string{"--batch"}, args...)
 	out, err := ovpnCombined(ovpnActionTimeout, ovpnEasyrsaDir,
-		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir, "EASYRSA_CRL_DAYS="+ovpnCRLDays), bin, full...)
+		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir, "EASYRSA_CRL_DAYS="+ovpnCRLDays,
+			"EASYRSA_CERT_EXPIRE="+ovpnCertDays), bin, full...)
 	if err != nil {
 		return fmt.Errorf("easyrsa %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
