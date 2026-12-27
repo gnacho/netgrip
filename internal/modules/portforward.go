@@ -205,6 +205,10 @@ func hasUplink() bool {
 	return uciSectionExists("network." + ubus.ActiveWANInterfaceName())
 }
 
+// firewallEnabled is a seam (like uciExec): the boot symlinks it reads only
+// exist on a router, and the write paths refuse to run without the firewall.
+var firewallEnabled = func() bool { return executor.ServiceEnabled("firewall") }
+
 // ProbeFwd reads what is reachable from the Internet.
 //
 // It used to list only redirects whose section name carried NetGrip's own
@@ -215,7 +219,7 @@ func hasUplink() bool {
 func ProbeFwd() *FwdProbe {
 	p := &FwdProbe{
 		HasWan:   hasUplink(),
-		Firewall: executor.ServiceEnabled("firewall"),
+		Firewall: firewallEnabled(),
 		Rules:    []FwdRule{},
 		RouterIP: uciGet("network.lan.ipaddr"),
 	}
@@ -297,6 +301,56 @@ func validProto(p string) bool {
 	return p == "tcp" || p == "udp" || p == "tcpudp" || p == "tcp udp"
 }
 
+// fwdConflict reports why a forward of srcDport to destIP, written at the
+// section target, cannot be added next to the rules listed. editing is the
+// section being edited, which does not conflict with itself; empty on an add.
+// Pure, so the table can be tested without uci.
+//
+// The section name carries the port and the destination but not the
+// protocol, so the other protocol for the same pair resolves to the section
+// of the rule already there: `uci set` on it replaces that rule and the first
+// forward is gone. The names are deployed and stay as they are, so the write
+// is refused and the person is pointed at the one rule that can carry both.
+func fwdConflict(rules []FwdRule, editing, target, srcDport, destIP, proto string) error {
+	both := proto == "tcpudp" || proto == "tcp udp"
+	covers := func(r FwdRule) bool {
+		return r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp"
+	}
+	for _, r := range rules {
+		if r.Section == editing || r.Section != target {
+			continue
+		}
+		if r.SrcDport != srcDport || r.DestIP != destIP {
+			return fmt.Errorf("firewall section %s is already in use by another rule: change or remove that one first", target)
+		}
+		if !covers(r) {
+			return fmt.Errorf("external port %s is already forwarded to %s: edit that rule and choose TCP+UDP", srcDport, destIP)
+		}
+	}
+	for _, r := range rules {
+		if r.Section == editing || r.SrcDport != srcDport {
+			continue
+		}
+		if both || covers(r) {
+			return fmt.Errorf("a rule for external port %s already exists", srcDport)
+		}
+	}
+	return nil
+}
+
+// fwdWriteConflict is fwdConflict against the live rules, plus the sections
+// the card does not list: a redirect that is disabled, or not from the
+// Internet, still owns its name and would be written over just the same.
+func fwdWriteConflict(editing, target, srcDport, destIP, proto string) error {
+	if err := fwdConflict(ProbeFwd().Rules, editing, target, srcDport, destIP, proto); err != nil {
+		return err
+	}
+	if target != editing && uciSectionExists("firewall."+target) {
+		return fmt.Errorf("firewall section %s already exists and is not an active forward: rename or remove it first", target)
+	}
+	return nil
+}
+
 // AddFwdRule creates a redirect rule with snapshot, reload and rollback.
 func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, error) {
 	InvalidateKey("ucishow|firewall")
@@ -307,10 +361,9 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 	if !validPort(srcDport) || !validPort(destPort) || !reIPv4.MatchString(destIP) || !validProto(proto) {
 		return ProbeFwd(), false, fmt.Errorf("invalid rule data (ports 1-65535, IPv4 dest, proto tcp/udp)")
 	}
-	for _, r := range ProbeFwd().Rules {
-		if r.SrcDport == srcDport && (r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp") {
-			return ProbeFwd(), false, fmt.Errorf("a rule for external port %s already exists", srcDport)
-		}
+	section := fwdSection(srcDport, destIP)
+	if err := fwdWriteConflict("", section, srcDport, destIP, proto); err != nil {
+		return ProbeFwd(), false, err
 	}
 	snap, err := executor.Snapshot("firewall")
 	if err != nil {
@@ -321,10 +374,25 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
-	section := fwdSection(srcDport, destIP)
+	if err := executor.Apply(fwdAddOps(section, srcDport, destIP, destPort, proto), nil); err != nil {
+		rollback()
+		return ProbeFwd(), true, err
+	}
+	for _, r := range ProbeFwd().Rules {
+		if r.Section == section {
+			return ProbeFwd(), false, nil
+		}
+	}
+	rollback()
+	return ProbeFwd(), true, fmt.Errorf("rule not present after reload, rolled back")
+}
+
+// fwdAddOps builds the batch that creates the redirect at section. Pure, so
+// the ops a new forward writes can be pinned without uci.
+func fwdAddOps(section, srcDport, destIP, destPort, proto string) []executor.Op {
 	base := "firewall." + section
 	proto = strings.ReplaceAll(proto, "tcpudp", "tcp udp")
-	ops := []executor.Op{
+	return []executor.Op{
 		{Kind: "uci_set", Args: []string{base, "redirect"}},
 		{Kind: "uci_set", Args: []string{base + ".name", "netgrip-fwd-" + srcDport}},
 		{Kind: "uci_set", Args: []string{base + ".src", internetZone()}},
@@ -336,17 +404,6 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 		{Kind: "uci_commit", Args: []string{"firewall"}},
 		{Kind: "initd", Args: []string{"firewall", "reload"}},
 	}
-	if err := executor.Apply(ops, nil); err != nil {
-		rollback()
-		return ProbeFwd(), true, err
-	}
-	for _, r := range ProbeFwd().Rules {
-		if r.Section == section {
-			return ProbeFwd(), false, nil
-		}
-	}
-	rollback()
-	return ProbeFwd(), true, fmt.Errorf("rule not present after reload, rolled back")
 }
 
 // fwdSection is the UCI section name a redirect created by NetGrip gets for
@@ -429,13 +486,13 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 	if current.Kind != "forward" {
 		return ProbeFwd(), false, fmt.Errorf("only port forwards can be edited")
 	}
-	for _, r := range ProbeFwd().Rules {
-		if r.Section == section || r.SrcDport != srcDport {
-			continue
-		}
-		if proto == "tcpudp" || r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp" {
-			return ProbeFwd(), false, fmt.Errorf("a rule for external port %s already exists", srcDport)
-		}
+	managed := reFwdSection.MatchString(section)
+	target := section
+	if managed {
+		target = fwdSection(srcDport, destIP)
+	}
+	if err := fwdWriteConflict(section, target, srcDport, destIP, proto); err != nil {
+		return ProbeFwd(), false, err
 	}
 
 	snap, err := executor.Snapshot("firewall")
@@ -447,12 +504,7 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
-	managed := reFwdSection.MatchString(section)
 	resolved := resolveFwdName(name, current.Name, managed, srcDport)
-	target := section
-	if managed {
-		target = fwdSection(srcDport, destIP)
-	}
 	ops := fwdUpdateOps(section, target, resolved, current.Name, srcDport, destIP, destPort, strings.ReplaceAll(proto, "tcpudp", "tcp udp"))
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()
