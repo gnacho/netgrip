@@ -104,9 +104,9 @@ func withAPI(t *testing.T, body string) *httptest.Server {
 	t.Cleanup(func() { githubAPIURL = orig })
 	// The package architecture comes from the host's apk in real builds;
 	// keep the release tests independent of what is installed in the runner.
-	origArch := apkPrintArch
-	apkPrintArch = func() string { return "" }
-	t.Cleanup(func() { apkPrintArch = origArch })
+	origArch := apkPackageArch
+	apkPackageArch = func() string { return "" }
+	t.Cleanup(func() { apkPackageArch = origArch })
 	return srv
 }
 
@@ -296,10 +296,10 @@ func TestStartSelfUpdateSimultaneousStartsLaunchOnce(t *testing.T) {
 		_, _ = w.Write([]byte(releaseWithAsset))
 	}))
 	t.Cleanup(srv.Close)
-	origURL, origArch := githubAPIURL, apkPrintArch
+	origURL, origArch := githubAPIURL, apkPackageArch
 	githubAPIURL = srv.URL
-	apkPrintArch = func() string { return "" }
-	t.Cleanup(func() { githubAPIURL, apkPrintArch = origURL, origArch })
+	apkPackageArch = func() string { return "" }
+	t.Cleanup(func() { githubAPIURL, apkPackageArch = origURL, origArch })
 
 	launched := make(chan struct{}, starts)
 	origRun := runSelfUpdateF

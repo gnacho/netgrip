@@ -35,9 +35,9 @@ const releaseWithUnsignedApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` 
 
 func TestCheckSelfUpdatePicksApkAssetForPackageArch(t *testing.T) {
 	withAPI(t, releaseWithApk)
-	orig := apkPrintArch
-	apkPrintArch = func() string { return "aarch64_cortex-a53" }
-	t.Cleanup(func() { apkPrintArch = orig })
+	orig := apkPackageArch
+	apkPackageArch = func() string { return "aarch64_cortex-a53" }
+	t.Cleanup(func() { apkPackageArch = orig })
 
 	ck := CheckSelfUpdate("0.62.0")
 	if want := "http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk"; ck.ApkURL != want {
@@ -65,9 +65,9 @@ func TestCheckSelfUpdateWithoutPackageManagerHasNoApkAsset(t *testing.T) {
 
 func TestCheckSelfUpdateUnknownPackageArchHasNoApkAsset(t *testing.T) {
 	withAPI(t, releaseWithApk)
-	orig := apkPrintArch
-	apkPrintArch = func() string { return "mips_24kc" }
-	t.Cleanup(func() { apkPrintArch = orig })
+	orig := apkPackageArch
+	apkPackageArch = func() string { return "mips_24kc" }
+	t.Cleanup(func() { apkPackageArch = orig })
 
 	ck := CheckSelfUpdate("0.62.0")
 	if ck.ApkURL != "" {
@@ -77,9 +77,9 @@ func TestCheckSelfUpdateUnknownPackageArchHasNoApkAsset(t *testing.T) {
 
 func TestCheckSelfUpdateUnsignedPackageIsNotUsed(t *testing.T) {
 	withAPI(t, releaseWithUnsignedApk)
-	orig := apkPrintArch
-	apkPrintArch = func() string { return "aarch64_cortex-a53" }
-	t.Cleanup(func() { apkPrintArch = orig })
+	orig := apkPackageArch
+	apkPackageArch = func() string { return "aarch64_cortex-a53" }
+	t.Cleanup(func() { apkPackageArch = orig })
 
 	ck := CheckSelfUpdate("0.62.0")
 	if ck.ApkURL != "" {
@@ -120,12 +120,14 @@ func apkTarget(base string) selfUpdateTarget {
 
 func stubAPK(t *testing.T) {
 	t.Helper()
-	origAdd, origPrev, origVerify := apkAddInstall, prevBinaryPath, verifyPackageRelease
+	origAdd, origUnpin, origPrev, origVerify := apkAddInstall, apkUnpin, prevBinaryPath, verifyPackageRelease
 	t.Cleanup(func() {
 		apkAddInstall = origAdd
+		apkUnpin = origUnpin
 		prevBinaryPath = origPrev
 		verifyPackageRelease = origVerify
 	})
+	apkUnpin = func() ([]byte, error) { return nil, nil }
 }
 
 func TestInstallViaApkVerifiesPackageAndInstallsIt(t *testing.T) {
@@ -231,3 +233,64 @@ func TestInstallViaApkReportsPackageManagerFailure(t *testing.T) {
 }
 
 var errUnexpectedApk = errors.New("unexpected apk payload")
+
+// `apk --print-arch` answers "aarch64" on a router whose packages are
+// aarch64_cortex-a53, so the release package was never found (#1804).
+func TestApkPackageArch(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "apk"), []byte("#!/bin/sh\necho aarch64\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := apkArchFile
+	t.Cleanup(func() { apkArchFile = old })
+	for _, tc := range []struct{ name, file, path, want string }{
+		{"the file wins", "aarch64_cortex-a53\n", bin, "aarch64_cortex-a53"},
+		{"generic entries are skipped", "all\nnoarch\nmipsel_24kc\n", bin, "mipsel_24kc"},
+		{"empty file falls back to apk", "", bin, "aarch64"},
+		{"no apk at all", "", t.TempDir(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PATH", tc.path)
+			apkArchFile = filepath.Join(t.TempDir(), "arch")
+			if tc.file != "" {
+				if err := os.WriteFile(apkArchFile, []byte(tc.file), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := apkPackageArch(); got != tc.want {
+				t.Errorf("apkPackageArch() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// apk pins a package installed from a file to that exact file, and a feed
+// user would stop getting NetGrip from `apk upgrade` (#1804). The package is
+// already in place by then, so a failure there must not fail the update.
+func TestInstallViaApkUnpinsAfterInstalling(t *testing.T) {
+	dir := t.TempDir()
+	currentBin := filepath.Join(dir, "netgrip")
+	if err := os.WriteFile(currentBin, []byte("old-binary"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := apkTestServer(t)
+	stubAPK(t)
+	prevBinaryPath = filepath.Join(dir, "prev")
+	verifyPackageRelease = func(string, []byte, []byte) error { return nil }
+
+	var calls []string
+	apkAddInstall = func(string) ([]byte, error) {
+		calls = append(calls, "add")
+		return nil, nil
+	}
+	apkUnpin = func() ([]byte, error) {
+		calls = append(calls, "unpin")
+		return nil, errUnexpectedApk
+	}
+	if err := installViaApk(apkTarget(srv.URL), currentBin, ""); err != nil {
+		t.Fatalf("installViaApk: %v", err)
+	}
+	if len(calls) != 2 || calls[0] != "add" || calls[1] != "unpin" {
+		t.Fatalf("calls = %v, want add and then unpin", calls)
+	}
+}
