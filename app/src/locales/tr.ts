@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Eşleşen dilim yok.",
     ntpLabel: "Zaman sunucusu",
     ntpHint: "Boş bırakılırsa sistem sunucusu kullanılır. Bir tane yazarsanız sizinki geçerli olur.",
+    ntpWillStartHint: "Zaman istemcisi kapalı. Buraya bir sunucu kaydetmek onu açar.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Saat eşitlenmedi",
     preview: "{{zone}} ile saat bunu gösterirdi. Şu an {{machine}} saati {{utc}} UTC.",

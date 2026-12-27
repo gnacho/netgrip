@@ -1233,6 +1233,7 @@ export default {
     noMatches: "일치하는 시간대가 없습니다.",
     ntpLabel: "시간 서버",
     ntpHint: "비워 두면 시스템 서버를 사용합니다. 직접 입력하면 입력한 쪽이 우선합니다.",
+    ntpWillStartHint: "시간 동기화 클라이언트가 꺼져 있습니다. 여기에 서버를 저장하면 켜집니다.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "시계 동기화 안 됨",
     preview: "{{zone}}으로 두면 시계가 그 시각을 가리킵니다. 지금 {{machine}}은 {{utc}} UTC입니다.",

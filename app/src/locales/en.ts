@@ -1241,6 +1241,7 @@ export default {
     noMatches: "No zone matches.",
     ntpLabel: "Time server",
     ntpHint: "Empty uses the system server. If you type one, yours wins.",
+    ntpWillStartHint: "The time client is off. Saving a server here turns it on.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Clock not synchronised",
     preview: "With {{zone}} the clock would read that time. Right now the {{machine}} is at {{utc}} UTC.",

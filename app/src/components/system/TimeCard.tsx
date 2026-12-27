@@ -182,6 +182,14 @@ export function TimeCard({ index = 0 }: { index?: number }) {
                       aria-label={t("clock.ntpLabel")}
                     />
                   </Field>
+                  {/* Saving a server turns the client on, which is on purpose
+                      and was nowhere on screen. Said only when it is off,
+                      because that is when it is news (#1788). */}
+                  {!probe.ntp_enabled && (
+                    <p className="text-caption text-warn" data-testid="ntp-will-start">
+                      {t("clock.ntpWillStartHint")}
+                    </p>
+                  )}
                   <p className="text-caption text-muted">
                     {t("clock.preview", { zone: zone ? zoneLabel(zone) : t("clock.noZone"), utc: utcLabel })}
                   </p>
