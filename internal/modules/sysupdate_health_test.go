@@ -58,7 +58,11 @@ func newHealthHarness(t *testing.T) *healthHarness {
 	oldRuns, oldRelease, oldKernel := healthServiceRuns, healthRelease, healthKernel
 	oldNotify, oldNow, oldSleep := healthNotify, healthNow, healthSleep
 	oldGrace, oldStep := sysUpdateHealthGrace, sysUpdateHealthStep
+	oldRevision := healthRevision
 
+	// No readable revision unless a test sets one: the machine running the
+	// tests must not decide the answer.
+	healthRevision = func() string { return "" }
 	healthInstalled = func() map[string]bool { return h.installed }
 	healthEnabledSvcs = func() []string { return h.enabled }
 	healthWANLink = func() WANLink {
@@ -104,6 +108,7 @@ func newHealthHarness(t *testing.T) *healthHarness {
 		healthServiceRuns, healthRelease, healthKernel = oldRuns, oldRelease, oldKernel
 		healthNotify, healthNow, healthSleep = oldNotify, oldNow, oldSleep
 		sysUpdateHealthGrace, sysUpdateHealthStep = oldGrace, oldStep
+		healthRevision = oldRevision
 	})
 	return h
 }
@@ -111,6 +116,11 @@ func newHealthHarness(t *testing.T) *healthHarness {
 // setRelease fixes what the router reports as its running image.
 func (h *healthHarness) setRelease(v string) {
 	healthRelease = func() string { return v }
+}
+
+// setRevision fixes DISTRIB_REVISION of the running image.
+func (h *healthHarness) setRevision(v string) {
+	healthRevision = func() string { return v }
 }
 
 // writePreflight drops a snapshot as StartUpgrade would have.
@@ -184,6 +194,177 @@ func TestVerifySkipsWhenTheImageDidNotChange(t *testing.T) {
 	}
 	if _, err := os.Stat(sysUpdateHealthFiles.preflight); !os.IsNotExist(err) {
 		t.Fatal("the snapshot must be consumed, or every restart re-runs the check")
+	}
+}
+
+// A SNAPSHOT build reads "SNAPSHOT" before and after every upgrade, so the
+// release alone took a real flash for a restart and the check never ran
+// there (#1669). The revision is the part that moves.
+func TestVerifyRunsAfterASnapshotUpgrade(t *testing.T) {
+	h := newHealthHarness(t)
+	h.setRelease("SNAPSHOT")
+	h.setRevision("r28200-0123abcdef")
+	h.wanSeq = []WANLink{{Up: false}}
+	h.dnsSeq = []bool{false}
+	h.writePreflight(SysUpdatePreflight{
+		Release:     "SNAPSHOT",
+		VersionFrom: "SNAPSHOT r28100-abcdef0123 (kernel 6.12.100)",
+		VersionTo:   "SNAPSHOT r28200-0123abcdef (kernel 6.12.122)",
+		Unattended:  true,
+	})
+
+	got := VerifySysUpdate()
+	if got == nil {
+		t.Fatalf("flashed r28100 -> r28200 with the uplink down and no verdict was produced (notices=%d)", len(h.notices))
+	}
+	if got.OK || got.WAN {
+		t.Fatalf("verdict = %+v, want a failure", got)
+	}
+	if len(h.notices) != 1 || !h.notices[0].urgent {
+		t.Fatalf("notices = %+v, want one urgent notification", h.notices)
+	}
+	if _, err := os.Stat(sysUpdateHealthFiles.preflight); !os.IsNotExist(err) {
+		t.Fatal("the snapshot must be consumed, or every restart re-runs the check")
+	}
+}
+
+// The other half: owut gave up before flashing and netgrip restarted on the
+// very same SNAPSHOT with the uplink down. Nothing was upgraded, so an
+// urgent "left the router unhealthy" here would be inventing an outage.
+func TestVerifySkipsARestartOnTheSameSnapshot(t *testing.T) {
+	h := newHealthHarness(t)
+	h.setRelease("SNAPSHOT")
+	h.setRevision("r28100-abcdef0123")
+	h.wanSeq = []WANLink{{Up: false}}
+	h.dnsSeq = []bool{false}
+	h.writePreflight(SysUpdatePreflight{
+		Release:     "SNAPSHOT",
+		VersionFrom: "SNAPSHOT r28100-abcdef0123 (kernel 6.12.100)",
+		VersionTo:   "SNAPSHOT r28200-0123abcdef (kernel 6.12.122)",
+		Unattended:  true,
+	})
+
+	if got := VerifySysUpdate(); got != nil {
+		t.Fatalf("verdict = %+v, want none when the revision is unchanged", got)
+	}
+	if len(h.notices) != 0 {
+		t.Fatalf("notified %d times about an upgrade that never happened", len(h.notices))
+	}
+	if _, err := os.Stat(sysUpdateHealthFiles.preflight); !os.IsNotExist(err) {
+		t.Fatal("the snapshot must be consumed, or every restart re-runs the check")
+	}
+}
+
+// A stable release changes its release string with every upgrade, so that
+// string stays the whole answer there: the revision has no say, even when
+// it disagrees.
+func TestVerifySkipsAStableReleaseWhateverTheRevision(t *testing.T) {
+	h := newHealthHarness(t)
+	h.setRelease("25.12.6")
+	h.setRevision("r33553-be3d18fc70")
+	h.wanSeq = []WANLink{{Up: false}}
+	h.dnsSeq = []bool{false}
+	h.writePreflight(SysUpdatePreflight{
+		Release:     "25.12.6",
+		VersionFrom: "25.12.6 r33311-981c978eff (kernel 6.12.112)",
+		VersionTo:   "25.12.7 r33553-be3d18fc70 (kernel 6.12.122)",
+	})
+
+	if got := VerifySysUpdate(); got != nil {
+		t.Fatalf("verdict = %+v, want none when a stable release is unchanged", got)
+	}
+	if len(h.notices) != 0 {
+		t.Fatalf("notified %d times about an upgrade that never happened", len(h.notices))
+	}
+}
+
+// On a SNAPSHOT the check runs only on evidence: a revision recorded before
+// the flash, a revision running now, and the two being different. Whenever
+// either side cannot be read as a revision the release keeps deciding, as
+// it always did.
+func TestVerifyOnASnapshotJudgesByTheRevision(t *testing.T) {
+	const recorded = "SNAPSHOT r28100-abcdef0123 (kernel 6.12.100)"
+	cases := []struct {
+		name        string
+		release     string
+		versionFrom string
+		revision    string
+		wantVerdict bool
+	}{
+		{"another revision", "SNAPSHOT", recorded, "r28200-0123abcdef", true},
+		{"the same revision", "SNAPSHOT", recorded, "r28100-abcdef0123", false},
+		// Compared whole: this one is a substring of the recorded revision
+		// and still a different build.
+		{"a revision the recorded one merely starts with", "SNAPSHOT", recorded, "r28100-abc", true},
+		{"version without the kernel suffix", "SNAPSHOT", "SNAPSHOT r28100-abcdef0123", "r28200-0123abcdef", true},
+		// What getver.sh prints for a tree with local commits on top.
+		{"local build, more commits on top", "SNAPSHOT", "SNAPSHOT r28100+3-abcdef0123 (kernel 6.12.100)", "r28100+5-abcdef0123", true},
+		{"local build, the same one", "SNAPSHOT", "SNAPSHOT r28100+3-abcdef0123 (kernel 6.12.100)", "r28100+3-abcdef0123", false},
+		{"snapshot of a release branch", "24.10-SNAPSHOT", "24.10-SNAPSHOT r28900-aaaaaaaaaa (kernel 6.6.110)", "r28950-bbbbbbbbbb", true},
+
+		{"preflight without a version", "SNAPSHOT", "", "r28200-0123abcdef", false},
+		{"version without a revision", "SNAPSHOT", "SNAPSHOT (kernel 6.12.100)", "r28200-0123abcdef", false},
+		{"version with an unknown revision", "SNAPSHOT", "SNAPSHOT unknown (kernel 6.12.100)", "r28200-0123abcdef", false},
+		{"no readable revision", "SNAPSHOT", recorded, "", false},
+		// getver.sh falls back to this outside a git tree.
+		{"revision the build could not work out", "SNAPSHOT", recorded, "unknown", false},
+		{"revision without the commit", "SNAPSHOT", recorded, "r28200", false},
+		{"revision in some other shape", "SNAPSHOT", recorded, "git-0123abcdef", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHealthHarness(t)
+			h.setRelease(c.release)
+			h.setRevision(c.revision)
+			h.wanSeq = []WANLink{{Up: true, Gateway: "10.0.0.1"}}
+			h.dnsSeq = []bool{true}
+			h.writePreflight(SysUpdatePreflight{Release: c.release, VersionFrom: c.versionFrom})
+
+			got := VerifySysUpdate()
+			if (got != nil) != c.wantVerdict {
+				t.Fatalf("verdict = %+v, want one: %v (from %q, running %q)", got, c.wantVerdict, c.versionFrom, c.revision)
+			}
+			wantNotices := 0
+			if c.wantVerdict {
+				wantNotices = 1
+			}
+			if len(h.notices) != wantNotices {
+				t.Fatalf("notified %d times, want %d", len(h.notices), wantNotices)
+			}
+			if _, err := os.Stat(sysUpdateHealthFiles.preflight); !os.IsNotExist(err) {
+				t.Fatal("the snapshot must be consumed, or every restart re-runs the check")
+			}
+		})
+	}
+}
+
+// The running revision comes from the same file as the release, in the
+// shape OpenWrt writes it. The description carries the revision too and
+// must not be the line that answers.
+func TestHealthRevisionReadsOpenwrtRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "openwrt_release")
+	body := "DISTRIB_ID='OpenWrt'\n" +
+		"DISTRIB_RELEASE='SNAPSHOT'\n" +
+		"DISTRIB_DESCRIPTION='OpenWrt SNAPSHOT r28100-abcdef0123'\n" +
+		"DISTRIB_REVISION='r28100-abcdef0123'\n" +
+		"DISTRIB_TARGET='mediatek/filogic'\n" +
+		"DISTRIB_ARCH='aarch64_cortex-a53'\n" +
+		"DISTRIB_TAINTS=''\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := openwrtReleasePath
+	openwrtReleasePath = path
+	t.Cleanup(func() { openwrtReleasePath = old })
+
+	if got := healthRevision(); got != "r28100-abcdef0123" {
+		t.Fatalf("revision = %q, want the DISTRIB_REVISION value without its quotes", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := healthRevision(); got != "" {
+		t.Fatalf("revision = %q, want empty when the file is gone", got)
 	}
 }
 

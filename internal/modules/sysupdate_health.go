@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -121,6 +122,7 @@ var (
 	healthEnableSvc   = enableInitService
 	healthServiceRuns = initServiceRunning
 	healthRelease     = func() string { return readDistribRelease() }
+	healthRevision    = func() string { return distribField("DISTRIB_REVISION") }
 	healthKernel      = kernelReleaseString
 	healthNotify      = notifyAll
 	healthNow         = time.Now
@@ -248,6 +250,35 @@ func SysUpdateHealthOf() *SysUpdateHealth {
 // that mistake is how a working router gets declared broken.
 func sysUpdateBlockingOK(wan, dns bool) bool { return wan && dns }
 
+// reBuildRevision is a revision the way OpenWrt's getver.sh prints it:
+// r28100-abcdef0123, or r28100+3-abcdef0123 for a tree with local commits.
+var reBuildRevision = regexp.MustCompile(`^r\d+(\+\d+)?-[0-9a-f]+$`)
+
+// snapshotRevisionChanged reports whether an unchanged release still hides
+// a new image, which only a SNAPSHOT build can do (#1669): its release reads
+// "SNAPSHOT" before and after every upgrade, so comparing it called each
+// flash a restart and the check never ran there.
+//
+// The revision does move, and the preflight already holds the old one inside
+// the version owut printed: "SNAPSHOT r28100-abcdef0123 (kernel 6.12.100)".
+// running is DISTRIB_REVISION now. The answer is yes only on evidence, both
+// sides carrying a revision and the two being different. They are compared
+// whole: r28100-abc is a substring of r28100-abcdef0123 and still another
+// build. A preflight without a version, a version without a revision and a
+// revision in any other shape all answer no, which leaves the release
+// deciding exactly as it does for a stable one.
+func snapshotRevisionChanged(release, versionFrom, running string) bool {
+	if !strings.Contains(release, "SNAPSHOT") || !reBuildRevision.MatchString(running) {
+		return false
+	}
+	for _, field := range strings.Fields(coreVersion(versionFrom)) {
+		if reBuildRevision.MatchString(field) {
+			return field != running
+		}
+	}
+	return false
+}
+
 // VerifySysUpdate runs the post-boot check when a preflight snapshot is
 // waiting. It blocks, so callers start it in a goroutine; it returns the
 // verdict for the tests.
@@ -261,7 +292,8 @@ func VerifySysUpdate() *SysUpdateHealth {
 	defer os.Remove(sysUpdateHealthFiles.preflight)
 
 	release := healthRelease()
-	if release != "" && pre.Release != "" && release == pre.Release {
+	if release != "" && pre.Release != "" && release == pre.Release &&
+		!snapshotRevisionChanged(release, pre.VersionFrom, healthRevision()) {
 		// Same image as before the attempt: owut never got to flash, or
 		// netgrip simply restarted. There is no upgrade to judge, and
 		// reporting a failure here would be a lie.
