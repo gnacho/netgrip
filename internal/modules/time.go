@@ -65,14 +65,54 @@ func systemSection() string {
 	return "system.@system[0]"
 }
 
+// ntpSection is the `timeserver` section sysntpd loads. Its init script
+// validates exactly this one (`validate_ntp_section ntp ...`) and takes
+// `server` (a list) and `enabled` from it; nothing under @system[0] reaches
+// ntpd (#1591).
+const ntpSection = "system.ntp"
+
+// factoryNTPServers is the list config_generate writes on first boot.
+var factoryNTPServers = []string{
+	"0.openwrt.pool.ntp.org",
+	"1.openwrt.pool.ntp.org",
+	"2.openwrt.pool.ntp.org",
+	"3.openwrt.pool.ntp.org",
+}
+
+// customNTPServers turns the server list, as `uci get` prints it (one line,
+// space separated), into what the card shows. The factory list in any order
+// reads as "", because the card only suggests the pool of the time zone when
+// nothing custom is set (#911). Any other list is shown whole.
+func customNTPServers(list string) string {
+	servers := strings.Fields(list)
+	if len(servers) == len(factoryNTPServers) {
+		sorted := append([]string(nil), servers...)
+		sort.Strings(sorted)
+		if strings.Join(sorted, " ") == strings.Join(factoryNTPServers, " ") {
+			return ""
+		}
+	}
+	return strings.Join(servers, " ")
+}
+
+// ntpClientEnabled reads `enabled` the way sysntpd validates it: a bool that
+// defaults to on, so only an explicit "no" turns the client off.
+func ntpClientEnabled(v string) bool {
+	switch v {
+	case "0", "off", "false", "no", "disabled":
+		return false
+	}
+	return true
+}
+
 // ProbeTime reads the clock state.
 func ProbeTime() *TimeProbe {
 	p := &TimeProbe{
 		Applicable: true,
 		Zone:       uciGet(systemSection() + ".zonename"),
 		PosixTZ:    uciGet(systemSection() + ".timezone"),
-		NTPServer:  uciGet(systemSection() + ".ntpserver"),
-		NTPEnabled: uciGet(systemSection()+".ntpserver") != "" || uciGet(systemSection()+".ntp") != "0",
+		NTPServer:  customNTPServers(uciGet(ntpSection + ".server")),
+		NTPEnabled: ntpClientEnabled(uciGet(ntpSection + ".enabled")),
 		NTPSynced:  executor.ServiceRunning("sysntpd"),
 		Zones:      timeZones(),
 	}
@@ -276,16 +316,34 @@ func linkLocaltime(zone string) error {
 }
 
 // SetNTPServer points the router clock at an NTP server ("" keeps the pool).
+// The list is replaced rather than appended to: with "" it goes back to the
+// factory pool, since an empty list leaves sysntpd without a server to start
+// with. `enabled` is only forced on when a server is named.
 func SetNTPServer(server string) (*TimeProbe, error) {
 	server = strings.TrimSpace(server)
 	if server != "" && !reHostnameOrIP(server) {
 		return ProbeTime(), fmt.Errorf("%q is not a valid server name or address", server)
 	}
-	ops := []executor.Op{{Kind: "uci_set", Args: []string{systemSection() + ".ntpserver", server}}}
+	servers := factoryNTPServers
 	if server != "" {
-		ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{systemSection() + ".ntp"}})
+		servers = []string{server}
+	}
+	ops := []executor.Op{
+		// Declares the section on a config that lost it; a no-op otherwise.
+		{Kind: "uci_set", Args: []string{ntpSection, "timeserver"}},
+		{Kind: "uci_delete", Args: []string{ntpSection + ".server"}},
+	}
+	for _, s := range servers {
+		ops = append(ops, executor.Op{Kind: "uci_add_list", Args: []string{ntpSection + ".server", s}})
+	}
+	if server != "" {
+		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{ntpSection + ".enabled", "1"}})
 	}
 	ops = append(ops,
+		// Earlier versions wrote the server here, where OpenWrt never read
+		// it. It is not carried over (that would change the router's NTP on
+		// its own); it is just dropped.
+		executor.Op{Kind: "uci_delete", Args: []string{systemSection() + ".ntpserver"}},
 		executor.Op{Kind: "uci_commit", Args: []string{"system"}},
 		executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}},
 	)
