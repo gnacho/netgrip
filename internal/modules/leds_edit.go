@@ -49,6 +49,7 @@ var ledSysfsDir = "/sys/class/leds"
 // changes the on/off of a LED that keeps its trigger.
 type LEDPatch struct {
 	Section  string  `json:"section"`
+	Name     *string `json:"name,omitempty"`
 	Trigger  *string `json:"trigger,omitempty"`
 	Default  *string `json:"default,omitempty"`
 	Dev      *string `json:"dev,omitempty"`
@@ -159,6 +160,17 @@ func SetLEDs(patches []LEDPatch, turnOff *bool) (*LEDEditProbe, bool, error) {
 		}
 		if sysfs != "" {
 			creating[section] = sysfs
+		}
+		if patch.Name != nil {
+			name := strings.TrimSpace(*patch.Name)
+			if !validLEDLabel(name) {
+				return ProbeLEDEdit(), false, fmt.Errorf("the name of a LED takes up to %d letters, digits, spaces and -_.:()", ledMaxLabelLen)
+			}
+			if name != "" {
+				set(section, "name", name)
+			} else if uciSectionExists("system." + section + ".name") {
+				ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"system." + section + ".name"}})
+			}
 		}
 		if patch.Trigger != nil {
 			trig := strings.TrimSpace(*patch.Trigger)

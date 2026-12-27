@@ -8,6 +8,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -704,16 +705,25 @@ func netPulseUpgradeTrigger(data string) {
 	if err != nil {
 		cfg = NetPulseConfig{}
 	}
-	setSelfUpdateOutcomeHook(func(ok bool, errMsg string) {
-		npReportUpgradeResult(cfg, ok, errMsg)
-	})
-	npReportUpgradeProgress(cfg, "downloading", 0)
-	log.Printf("netpulse: upgrade solicitado por el servidor → %s", check.Latest)
-	if err := StartSelfUpdate(npVersion); err != nil {
-		// Consume el hook: el arranque no llegó a producir un resultado
-		// terminal (p. ej. "update already in progress") y NetPulse debe
-		// ver el fallo en vez de quedarse esperando.
-		reportSelfUpdateOutcome(false, err.Error())
+	upgradeForNetPulse(cfg, check.Latest)
+}
+
+// upgradeForNetPulse starts the update and tells NetPulse how it goes.
+func upgradeForNetPulse(cfg NetPulseConfig, latest string) {
+	report := func(ok bool, errMsg string) { npReportUpgradeResult(cfg, ok, errMsg) }
+	if !updateBusy(GetSelfUpdateStatus().Phase) {
+		npReportUpgradeProgress(cfg, "downloading", 0)
+	}
+	log.Printf("netpulse: upgrade solicitado por el servidor → %s", latest)
+	err := startSelfUpdate(npVersion, report)
+	if errors.Is(err, errUpdateRunning) {
+		// Not a failure: NetPulse gets the result of the one that is running.
+		log.Printf("netpulse: upgrade requested while another one is running, waiting for its result")
+		return
+	}
+	if err != nil {
+		// It never started, so nothing else is going to report it.
+		report(false, err.Error())
 		log.Printf("netpulse: self-update falló: %v", err)
 	}
 }

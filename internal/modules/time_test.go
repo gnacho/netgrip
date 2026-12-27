@@ -283,6 +283,7 @@ func TestProbeTimeReadsTheTimeserverSection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			stubSystemUCI(t, tc.uci)
+			stubNTPBoot(t, true)
 			p := ProbeTime()
 			if p.NTPServer != tc.wantServer {
 				t.Errorf("NTPServer = %q, want %q", p.NTPServer, tc.wantServer)
@@ -291,6 +292,23 @@ func TestProbeTimeReadsTheTimeserverSection(t *testing.T) {
 				t.Errorf("NTPEnabled = %v, want %v", p.NTPEnabled, tc.wantEnabled)
 			}
 		})
+	}
+}
+
+func stubNTPBoot(t *testing.T, on bool) {
+	t.Helper()
+	old := ntpStartsAtBoot
+	ntpStartsAtBoot = func() bool { return on }
+	t.Cleanup(func() { ntpStartsAtBoot = old })
+}
+
+// LuCI turns the client off by disabling the service: the option still says 1.
+func TestProbeTimeSeesNTPTurnedOffFromLuCI(t *testing.T) {
+	writeZoneTab(t, sampleZoneTab)
+	stubSystemUCI(t, map[string]string{"system.ntp.enabled": "1"})
+	stubNTPBoot(t, false)
+	if ProbeTime().NTPEnabled {
+		t.Error("NTP shows as enabled with its service disabled")
 	}
 }
 
@@ -317,6 +335,7 @@ func TestSetNTPServerWritesTheTimeserverSection(t *testing.T) {
 		"uci_set system.ntp.enabled 1",
 		"uci_delete system.@system[0].ntpserver",
 		"uci_commit system",
+		"initd sysntpd enable",
 		"initd sysntpd restart",
 	}, "\n")
 	if got := ntpOpLines(*ops); got != want {

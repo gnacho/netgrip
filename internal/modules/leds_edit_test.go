@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -828,5 +829,37 @@ func TestLEDWritersBoundTheLengths(t *testing.T) {
 		if !tc.ok && len(*ops) != 0 {
 			t.Errorf("%s reached the executor: %+v", tc.name, *ops)
 		}
+	}
+}
+
+// The card has a field for the name: what is typed there has to be saved.
+func TestSetLEDsSavesTheName(t *testing.T) {
+	named := systemUCI + "\nsystem.led_wan_port_link.name='WAN'"
+	for _, tc := range []struct{ name, kind, value string }{
+		{" Salón (izq.) ", "uci_set", "Salón (izq.)"},
+		{"", "uci_delete", ""},
+	} {
+		ops := ledFixture(t, named)
+		if _, _, err := SetLEDs([]LEDPatch{{Section: "led_wan_port_link", Name: &tc.name}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(*ops, func(op executor.Op) bool {
+			return len(op.Args) > 0 && op.Args[0] == "system.led_wan_port_link.name"
+		})
+		if i < 0 {
+			t.Fatalf("name %q was dropped: %+v", tc.name, *ops)
+		}
+		op := (*ops)[i]
+		if op.Kind != tc.kind || (tc.value != "" && op.Args[1] != tc.value) {
+			t.Errorf("name %q wrote %+v", tc.name, op)
+		}
+		if err := executor.Validate(op); err != nil {
+			t.Errorf("executor refuses %+v: %v", op, err)
+		}
+	}
+	ops := ledFixture(t, named)
+	bad := "x'\nreboot"
+	if _, _, err := SetLEDs([]LEDPatch{{Section: "led_wan_port_link", Name: &bad}}, nil); err == nil || len(*ops) != 0 {
+		t.Errorf("a name with a quote was accepted: %+v", *ops)
 	}
 }

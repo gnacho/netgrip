@@ -269,28 +269,53 @@ func pemEncodeCert(raw []byte) string {
 // The label has to say what the bytes are. The panel's own import tries every
 // format whatever the label says, but OpenSSL and the standard parsers believe
 // it, and the export is for taking the pair somewhere else.
+//
+// A file that is already PEM is held to the same: earlier versions saved keys
+// under the wrong label. One that is right, or that cannot be read (it may
+// have a passphrase), comes back as it is.
 func pemEncodeKey(raw []byte) string {
 	if strings.Contains(string(raw), "-----BEGIN") {
-		return string(raw)
+		for rest := raw; ; {
+			var blk *pem.Block
+			if blk, rest = pem.Decode(rest); blk == nil {
+				return string(raw)
+			}
+			// An EC file may carry its curve in a block before the key.
+			if out := pemLabelKey(blk.Bytes); out != nil {
+				if out.Type == blk.Type {
+					return string(raw)
+				}
+				return string(pem.EncodeToMemory(out))
+			}
+		}
 	}
+	if blk := pemLabelKey(raw); blk != nil {
+		return string(pem.EncodeToMemory(blk))
+	}
+	// Unrecognised: hand it back encoded as-is rather than silently empty.
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw}))
+}
+
+// pemLabelKey returns the key in a block with the label its format has, or nil
+// when the bytes are not a key.
+func pemLabelKey(raw []byte) *pem.Block {
 	if key, err := x509.ParsePKCS1PrivateKey(raw); err == nil {
-		return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+		return &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}
 	}
 	if key, err := x509.ParsePKCS8PrivateKey(raw); err == nil {
 		der, err := x509.MarshalPKCS8PrivateKey(key)
 		if err == nil {
-			return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+			return &pem.Block{Type: "PRIVATE KEY", Bytes: der}
 		}
 	}
 	// SEC1 is what the router's own /etc/uhttpd.key holds: EC, in DER.
 	if key, err := x509.ParseECPrivateKey(raw); err == nil {
 		der, err := x509.MarshalECPrivateKey(key)
 		if err == nil {
-			return string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))
+			return &pem.Block{Type: "EC PRIVATE KEY", Bytes: der}
 		}
 	}
-	// Unrecognised: hand it back encoded as-is rather than silently empty.
-	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw}))
+	return nil
 }
 
 // acmeClientAvailable reports whether an ACME client is installed. Only the

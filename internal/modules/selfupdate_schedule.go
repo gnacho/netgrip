@@ -203,7 +203,7 @@ func scheduledSelfUpdateTick(version string) {
 	if st.LastCheck > 0 && now-st.LastCheck < int64(cfg.IntervalH)*3600 {
 		return
 	}
-	if u := GetSelfUpdateStatus(); u.Phase == "downloading" || u.Phase == "installing" {
+	if u := GetSelfUpdateStatus(); updateBusy(u.Phase) {
 		return
 	}
 	// Jitter so a fleet of routers does not stampede GitHub on release day.
