@@ -97,16 +97,26 @@ func (s *Server) handleModeApplySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "a mode change is already running")
 		return
 	}
+	// After begin(), so a poll during the wait sees this change and not the
+	// result of the previous one. A job that cannot get in is closed here, or
+	// it would stay "running" and refuse every later attempt.
+	if !s.takeApplyGate(w, r) {
+		modeApply.finish(false, errors.New("another change was being applied"))
+		return
+	}
 	// Captured before the change and used by the window if nobody confirms:
 	// the same snapshots the synchronous path takes.
 	snapshots, ok := s.snapshotOrFail(w, "network", "dhcp", "firewall")
 	if !ok {
 		// begin() already marked a change as running; it has to be let go of
 		// or the next attempt is refused with 409 forever.
+		s.releaseApplyGate()
 		modeApply.finish(false, errors.New("could not snapshot the configs this change would be undone with"))
 		return
 	}
 	go func() {
+		// Held until the window is armed, which is after the 202 went out.
+		defer s.releaseApplyGate()
 		_, rolledBack, err := setModeFn(req.Target)
 		modeApply.finish(rolledBack, err)
 		if err == nil {

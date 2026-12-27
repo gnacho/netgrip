@@ -76,21 +76,36 @@ var applyGateWait = 20 * time.Second
 // could expire while their click sits in a queue.
 func (s *Server) oneApplyAtATime(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.applyGate == nil { // a Server built without New, as some tests do
-			next(w, r)
+		if !s.takeApplyGate(w, r) {
 			return
 		}
-		select {
-		case s.applyGate <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		case <-time.After(applyGateWait):
-			writeError(w, http.StatusConflict,
-				"another change is being applied, try again in a moment")
-			return
-		}
-		defer func() { <-s.applyGate }()
+		defer s.releaseApplyGate()
 		next(w, r)
+	}
+}
+
+// takeApplyGate waits for the gate and answers the caller when it cannot be
+// had. Only for a handler whose work outlives its answer, which has to hold
+// the gate past its own return; the rest go through oneApplyAtATime.
+func (s *Server) takeApplyGate(w http.ResponseWriter, r *http.Request) bool {
+	if s.applyGate == nil { // a Server built without New, as some tests do
+		return true
+	}
+	select {
+	case s.applyGate <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+		return false
+	case <-time.After(applyGateWait):
+		writeError(w, http.StatusConflict,
+			"another change is being applied, try again in a moment")
+		return false
+	}
+}
+
+func (s *Server) releaseApplyGate() {
+	if s.applyGate != nil {
+		<-s.applyGate
 	}
 }
 
