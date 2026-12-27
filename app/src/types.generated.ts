@@ -550,6 +550,7 @@ export interface LEDEditProbe {
   leds: DeviceLED[];
   triggers: Record<string, string[]>;
   devices: string[];
+  all_off: boolean;
 }
 
 export interface MACACLPort {

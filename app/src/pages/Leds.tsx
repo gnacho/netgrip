@@ -38,14 +38,10 @@ export function LedsPage() {
   const [probe, setProbe] = useState<LEDEditProbe>();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
-  const [allOff, setAllOff] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
 
   const load = useCallback(() => {
-    api.ledsEdit().then((p) => {
-      setProbe(p);
-      setAllOff(p.leds.length > 0 && p.leds.every((l) => l.on === false));
-    }).catch(() => setProbe(undefined));
+    api.ledsEdit().then(setProbe).catch(() => setProbe(undefined));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -63,11 +59,7 @@ export function LedsPage() {
     setBusy("save"); setError(undefined);
     try {
       const res = await api.setLeds({ patches, off });
-      if (res?.state) {
-        setProbe(res.state);
-        if (typeof off === "boolean") setAllOff(off);
-        else setAllOff(res.state.leds.length > 0 && res.state.leds.every((l) => l.on === false));
-      }
+      if (res?.state) setProbe(res.state);
       if (res.status === "applied") push({ tone: "ok", text: t("leds.saved") });
       else setError(t("leds.failed"));
     } catch (e) {
@@ -107,12 +99,14 @@ export function LedsPage() {
     );
   }
 
+  const allOff = probe.all_off;
+
   return (
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card index={0} icon={Lightbulb} title={t("leds.title")} help="leds"
         action={
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" loading={busy === "save"} onClick={() => void apply([], false)}>
+            <Button size="sm" variant="secondary" loading={busy === "save"} disabled={!allOff} onClick={() => void apply([], false)}>
               <Power size={14} aria-hidden="true" />{t("leds.allOn")}
             </Button>
             <Button size="sm" variant="secondary" loading={busy === "save"} onClick={() => void apply([], true)}>
