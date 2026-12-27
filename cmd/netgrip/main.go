@@ -155,6 +155,9 @@ func main() {
 	// an older boot script brought back is lifted here (#1684).
 	modules.EnforceSuspension()
 	modules.CloseVPNOutAtBoot()
+	// A panel killed outright leaves its ttyd running, and this start is the
+	// first chance anyone has to end it (#1762).
+	modules.ReapOrphanTerminalAtBoot()
 
 	// A client at home can use the same WireGuard profile as outside (#1514).
 	go modules.SyncWGInside()
