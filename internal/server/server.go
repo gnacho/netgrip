@@ -739,7 +739,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if req.Username == "" {
 		req.Username = "root"
 	}
-	ok, err := s.rpcd.ValidatePassword(req.Username, req.Password)
+	// Root is the only account of the panel (ADR-002). Any other name is
+	// refused like a wrong password.
+	var err error
+	if ok = req.Username == "root"; ok {
+		ok, err = s.rpcd.ValidatePassword(req.Username, req.Password)
+	}
 	if err != nil {
 		log.Printf("login: rpcd validation error: %v", err)
 		writeError(w, http.StatusBadGateway, "rpcd unreachable")
