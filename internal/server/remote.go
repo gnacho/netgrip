@@ -69,18 +69,29 @@ func (s *Server) openRemoteDoor(cfg *tls.Config) (int, func(), error) {
 // the ones that give out or change credentials, and the ones that run
 // commands. A phone that is lost can then be revoked, and that is the end of
 // it.
+//
+// VPN access and the services the router reports to are set up at home too
+// (#1692). Their status can still be read, and the mobile app does.
+//
+// DELETE /api/tokens/<name> is not here on purpose: revoking from outside is
+// how a lost phone is cut off while travelling.
 func remoteBlocked(method, p string) bool {
-	for _, prefix := range []string{
-		"/api/login", "/api/password", "/api/pair", "/api/terminal", "/api/executor", "/api/mcp",
-		"/api/fleet/pair", "/api/fleet/claim", "/api/fleet/handover", "/api/fleet/takeover",
-	} {
-		if p == prefix || strings.HasPrefix(p, prefix+"/") {
-			return true
+	under := func(prefixes ...string) bool {
+		for _, prefix := range prefixes {
+			if p == prefix || strings.HasPrefix(p, prefix+"/") {
+				return true
+			}
 		}
+		return false
+	}
+	if under("/api/login", "/api/password", "/api/pair", "/api/terminal", "/api/executor", "/api/mcp",
+		"/api/fleet/pair", "/api/fleet/claim", "/api/fleet/handover", "/api/fleet/takeover") {
+		return true
 	}
 	read := method == http.MethodGet || method == http.MethodHead
 	return !read && (p == "/api/tokens" || strings.HasPrefix(p, "/api/remote-tunnel") ||
-		p == "/api/cron" || strings.HasPrefix(p, "/api/cron/"))
+		under("/api/cron", "/api/wireguard", "/api/openvpn", "/api/storage/webdav", "/api/netpulse",
+			"/api/mqtt", "/api/push-config", "/api/tls/import", "/api/fleet/address"))
 }
 
 // remoteHandler lets through API requests with a valid token, and nothing

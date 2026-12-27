@@ -105,6 +105,110 @@ func TestRemoteAcceptsOnlyTokensAndOnlyWhatIsNotACredential(t *testing.T) {
 	}
 }
 
+// remoteDo sends one request through the remote door. The body is not JSON on
+// purpose: a route that gets past the door stops at its own decoder instead of
+// changing anything on the machine that runs the test.
+func remoteDo(h http.Handler, route, bearer string) *httptest.ResponseRecorder {
+	method, target, _ := strings.Cut(route, " ")
+	r := httptest.NewRequest(method, "http://router.example.com"+target, strings.NewReader("not json"))
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// VPN access and the services the router reports to are set up at home
+// (#1692). The answer is checked by its text: a 403 can also come from the
+// handler behind the door.
+func TestRemoteKeepsVPNAndIntegrationsAtHome(t *testing.T) {
+	s, h, token := remoteFixture(t)
+	for family, routes := range map[string][]string{
+		"wireguard": {
+			"POST /api/wireguard", "POST /api/wireguard/endpoint", "POST /api/wireguard/peers",
+			"POST /api/wireguard/peers/qr", "POST /api/wireguard/peers/delete", "POST /api/wireguard/peers/rename",
+			"POST /api/wireguard/peers/routing", "POST /api/wireguard/peers/config", "POST /api/wireguard/peers/rotate",
+		},
+		"openvpn": {
+			"POST /api/openvpn", "POST /api/openvpn/clients", "POST /api/openvpn/clients/delete", "POST /api/openvpn/host",
+		},
+		"webdav":       {"POST /api/storage/webdav", "POST /api/storage/webdav/password"},
+		"netpulse":     {"POST /api/netpulse", "POST /api/netpulse/agent/restart"},
+		"mqtt":         {"PUT /api/mqtt", "POST /api/mqtt/test"},
+		"push-config":  {"POST /api/push-config", "POST /api/push-config/push"},
+		"certificate":  {"POST /api/tls/import"},
+		"fleet member": {"POST /api/fleet/address"},
+	} {
+		t.Run(family, func(t *testing.T) {
+			for _, route := range routes {
+				method, target, _ := strings.Cut(route, " ")
+				if _, pattern := s.mux.Handler(httptest.NewRequest(method, target, nil)); pattern != route {
+					t.Errorf("%s is served by %q: the table is out of date", route, pattern)
+				}
+				if w := remoteDo(h, route, token); w.Code != 403 || !strings.Contains(w.Body.String(), "not available from outside") {
+					t.Errorf("%s = %d %s, want the door's 403", route, w.Code, strings.TrimSpace(w.Body.String()))
+				}
+			}
+		})
+	}
+	for _, route := range []string{
+		"GET /api/wireguard", "GET /api/openvpn", "GET /api/netpulse", "GET /api/mqtt", "GET /api/tls", "GET /api/storage",
+	} {
+		if w := remoteDo(h, route, token); w.Code == 403 {
+			t.Errorf("%s = 403 %s, reading stays available", route, w.Body.String())
+		}
+	}
+}
+
+// What the mobile app calls away from home. Only the rule is asked, because
+// many of these act on the router.
+func TestRemoteLeavesTheMobileAppItsRoutes(t *testing.T) {
+	for _, route := range []string{
+		"GET /api/wireguard", "GET /api/openvpn", "GET /api/storage", "GET /api/fleet",
+		"GET /api/tokens", "POST /api/changes/undo", "POST /api/client-limits", "POST /api/client-limits/install",
+		"POST /api/clients/block", "POST /api/clients/meta", "POST /api/clients/reserve", "POST /api/config/confirm",
+		"POST /api/config/confirm/rollback", "POST /api/config/rollback", "DELETE /api/config/snapshot", "POST /api/config/snapshot",
+		"POST /api/ddns/force", "POST /api/diagnostics", "POST /api/disk/clean", "POST /api/email",
+		"POST /api/email/test", "DELETE /api/fleet", "POST /api/fleet", "POST /api/fleet/adopt",
+		"POST /api/fleet/check", "POST /api/fleet/check-all", "POST /api/fleet/discovery-config", "POST /api/fleet/leave",
+		"POST /api/fleet/reboot", "POST /api/fleet/update", "POST /api/guestwifi", "POST /api/iotwifi",
+		"POST /api/ipv6", "POST /api/leds/edit", "POST /api/logout", "POST /api/mdns",
+		"POST /api/ntfy", "POST /api/ntfy/test", "DELETE /api/parental", "POST /api/parental",
+		"DELETE /api/quotas", "POST /api/quotas", "POST /api/reboot", "POST /api/remoteaccess",
+		"POST /api/selfupdate", "PUT /api/selfupdate/schedule", "POST /api/sqm", "POST /api/sqm/test",
+		"POST /api/storage/mount", "POST /api/storage/unmount", "POST /api/system/display-name", "POST /api/tailscale",
+		"POST /api/telegram", "POST /api/telegram/test", "POST /api/time", "DELETE /api/tokens/phone",
+		"POST /api/update", "POST /api/wifi", "POST /api/wifi/radio", "POST /api/wifischedule",
+		"POST /api/wol",
+	} {
+		method, target, _ := strings.Cut(route, " ")
+		if remoteBlocked(method, target) {
+			t.Errorf("%s is blocked, and the mobile app uses it from outside", route)
+		}
+	}
+}
+
+// Revoking a token from outside is deliberate: it is how a lost phone is cut
+// off while travelling. Creating one is not possible.
+func TestRemoteCanRevokeALostPhone(t *testing.T) {
+	_, h, token := remoteFixture(t)
+	lost, err := auth.AddToken("lost", auth.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := remoteDo(h, "GET /api/version", lost); w.Code != 200 {
+		t.Fatalf("the lost phone before = %d", w.Code)
+	}
+	if w := remoteDo(h, "DELETE /api/tokens/lost", token); w.Code != 204 {
+		t.Fatalf("revoking from outside = %d %s", w.Code, w.Body.String())
+	}
+	if w := remoteDo(h, "GET /api/version", lost); w.Code != 401 {
+		t.Errorf("the lost phone after = %d, want 401", w.Code)
+	}
+	if w := remoteDo(h, "POST /api/tokens", token); w.Code != 403 {
+		t.Errorf("creating a token = %d, want 403", w.Code)
+	}
+}
+
 func TestRemoteThrottleIsPerSender(t *testing.T) {
 	_, h, token := remoteFixture(t)
 	do := func(ip, bearer string) int {
