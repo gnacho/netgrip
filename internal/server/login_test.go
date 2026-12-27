@@ -118,3 +118,31 @@ func TestLoginBodyIsBounded(t *testing.T) {
 		t.Errorf("a body over the limit reached rpcd: %d calls, want still 1", got)
 	}
 }
+
+// Root is the only account of the panel (ADR-002). An empty name means root:
+// the web login and the fleet send none.
+func TestOnlyRootSignsIn(t *testing.T) {
+	var asked atomic.Int64
+	s := loginServer(t, func(body string) bool {
+		asked.Add(1)
+		return strings.Contains(body, `"username":"root"`) || strings.Contains(body, `"username":"admin"`)
+	})
+	for _, body := range []string{`{"password":"x"}`, `{"username":"","password":"x"}`, `{"username":"root","password":"x"}`} {
+		if rec := loginPost(t, s, body); rec.Code != http.StatusNoContent {
+			t.Errorf("%s = %d, want 204", body, rec.Code)
+		}
+	}
+	before := asked.Load()
+	for i := range loginFreeAttempts + 1 {
+		rec := loginPost(t, s, `{"username":"admin","password":"x"}`)
+		if rec.Code != http.StatusUnauthorized || len(rec.Result().Cookies()) != 0 {
+			t.Fatalf("login %d as admin = %d with %d cookies, want 401 and none", i+1, rec.Code, len(rec.Result().Cookies()))
+		}
+	}
+	if got := asked.Load(); got != before {
+		t.Errorf("rpcd was asked %d times about another account, want none", got-before)
+	}
+	if rec := loginPost(t, s, `{"username":"admin","password":"x"}`); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("after %d logins as admin = %d, want 429", loginFreeAttempts+1, rec.Code)
+	}
+}
