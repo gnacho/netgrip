@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
@@ -149,7 +150,14 @@ func ProbeOVPN() *OVPNProbe {
 	return p
 }
 
+// easyrsaMu keeps the CRL renewal in the background from overlapping a
+// revocation: written last, a CRL built from the older index would let the
+// revoked client back in.
+var easyrsaMu sync.Mutex
+
 func easyrsa(args ...string) error {
+	easyrsaMu.Lock()
+	defer easyrsaMu.Unlock()
 	bin := easyrsaBin()
 	if bin == "" {
 		return fmt.Errorf("easyrsa %s: %s", strings.Join(args, " "), errEasyrsaMissing)
