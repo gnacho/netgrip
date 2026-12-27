@@ -408,28 +408,30 @@ export function ClientsPage() {
           <DevIcon size={16} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <button type="button" onClick={() => setDetailTarget(c)}
-              title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
-              className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
-              {c.name || <span className="font-mono pii text-small">{c.mac}</span>}
-            </button>
-            {/* Pencil next to the device: the table only had it inside the
-                row menu, and the card view had no way to rename at all. */}
-            <button type="button" onClick={() => setEditTarget(c)}
-              title={t("clients.edit")} aria-label={`${t("clients.edit")}: ${c.name || c.mac}`}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted ring-focus transition-colors hover:bg-surface-2 hover:text-text">
-              <Pencil size={13} aria-hidden="true" />
-            </button>
-            <span className="flex flex-wrap items-center gap-1.5">
-              {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
-              {/* The main LAN is the norm; only the others are worth a pill. */}
-              {c.network && c.network !== "lan" && <Pill tone="accent">{c.network}</Pill>}
-              <BlockedPill c={c} />
-              <ParentalPill c={c} />
-              <QuotaPill c={c} />
-              {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
+          {/* The name and its pencil wrap as one: pills that do not fit go to
+              the next line instead of squeezing the name out (#1812). */}
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="flex min-w-0 max-w-full items-center gap-1.5">
+              <button type="button" onClick={() => setDetailTarget(c)}
+                title={t("clients.details")} aria-label={`${t("clients.details")}: ${c.name || c.mac}`}
+                className="min-w-0 truncate text-body font-medium text-left ring-focus rounded-sm hover:text-accent transition-colors">
+                {c.name || <span className="font-mono pii text-small">{c.mac}</span>}
+              </button>
+              {/* Pencil next to the device: the table only had it inside the
+                  row menu, and the card view had no way to rename at all. */}
+              <button type="button" onClick={() => setEditTarget(c)}
+                title={t("clients.edit")} aria-label={`${t("clients.edit")}: ${c.name || c.mac}`}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted ring-focus transition-colors hover:bg-surface-2 hover:text-text">
+                <Pencil size={13} aria-hidden="true" />
+              </button>
             </span>
+            {c.self && <Pill tone="accent">{t("overview.thisDevice")}</Pill>}
+            {/* The main LAN is the norm; only the others are worth a pill. */}
+            {c.network && c.network !== "lan" && <Pill tone="accent">{c.network}</Pill>}
+            <BlockedPill c={c} />
+            <ParentalPill c={c} />
+            <QuotaPill c={c} />
+            {c.reserved && <Pill tone="muted">{t("overview.fixed")}</Pill>}
           </span>
           {/* The MAC stays visible once a device has a name or a type (#1463):
               it is what gets copied into a reservation, a log search or
@@ -525,10 +527,9 @@ export function ClientsPage() {
     <div className="flex flex-col gap-[var(--card-gap)]">
       <Card index={0} title={t("clients.title")} icon={Cable} iconTone="teal"
         action={<div className="flex w-full items-center gap-1 sm:w-auto">
-          <div className="relative w-full shrink-0 sm:w-[22rem]">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("clients.search")} className="pl-8" aria-label={t("clients.search")} />
+          <div className="w-full shrink-0 sm:w-[22rem]">
+            <Input icon={Search} value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("clients.search")} aria-label={t("clients.search")} />
           </div>
         </div>}>
         {clients && clients.length > 0 && (

@@ -622,7 +622,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
   const demoBanner = demo && !demoBannerDismissed ? (
     <Banner tone="warn" className="mb-4" onDismiss={() => setDemoBannerDismissed(true)}
       action={
-        <span className="flex gap-2 shrink-0">
+        <span className="flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" onClick={exitDemo}>{t("demo.realLogin")}</Button>
           <Button variant="secondary" size="sm" onClick={exitDemo}>{t("demo.exit")}</Button>
         </span>

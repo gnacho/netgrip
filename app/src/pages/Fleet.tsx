@@ -247,7 +247,7 @@ export function FleetPage() {
         title={t("fleet.headerTitle")}
         help="fleet"
         action={
-          <div className="flex gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary" size="sm" icon={RefreshCw}
               loading={checkingAll} disabled={loadingNodes || nodes?.length === 0}
