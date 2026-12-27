@@ -763,7 +763,7 @@ function ShellInner({ onLogout }: { onLogout: () => void }) {
       </div>
 
       {/* Bottom bar móvil §7.4 */}
-      <nav aria-label={t("nav.menu")} className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-border flex pb-[env(safe-area-inset-bottom)] px-[env(safe-area-inset-left)]">
+      <nav aria-label={t("nav.menu")} className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-border flex pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {bottomItems.map((id) => {
           const Icon = NAV_ICONS[id];
           const active = activePage === id;
