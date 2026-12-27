@@ -39,8 +39,11 @@ func fakeWGRouter(t *testing.T, network string) func() string {
 	// The helper gets a PATH with nothing on it. This package resolves the
 	// managed interface with `uci show network` while it initialises, and with
 	// the shim still reachable the helper would start itself again forever.
+	// Under -race a Go program sleeps a second on its way out, and one
+	// operation starts the helper some 25 times: the helper runs one command
+	// on one goroutine and has nothing to wait for.
 	for _, tool := range []string{"uci", "wg"} {
-		script := "#!/bin/sh\nPATH=/nonexistent\nexport PATH\n" +
+		script := "#!/bin/sh\nPATH=/nonexistent\nGORACE=\"$GORACE atexit_sleep_ms=0\"\nexport PATH GORACE\n" +
 			"exec " + shellQuote(self) + " -test.run='^TestWGFakeRouterHelperProcess$' -- " + tool + " \"$@\"\n"
 		if err := os.WriteFile(filepath.Join(bin, tool), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
