@@ -149,6 +149,40 @@ func TestSetTimeZoneWritesBothKeys(t *testing.T) {
 	}
 }
 
+// A restart starts a service that is disabled at boot, so a client turned off
+// that way came back with a change of zone (#1780).
+func TestSetTimeZoneLeavesADisabledNTPClientStopped(t *testing.T) {
+	for _, boot := range []bool{true, false} {
+		writeZoneTab(t, sampleZoneTab)
+		ops := stubExec(t)
+		stubNTPBoot(t, boot)
+
+		dir := t.TempDir()
+		oldDir, oldLink := zoneInfoDir, localtimeTgt
+		zoneInfoDir = dir
+		localtimeTgt = filepath.Join(dir, "localtime")
+		t.Cleanup(func() { zoneInfoDir, localtimeTgt = oldDir, oldLink })
+		if err := os.MkdirAll(filepath.Join(dir, "Europe"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		zoneFile := filepath.Join(dir, "Europe", "Madrid")
+		if err := os.WriteFile(zoneFile, []byte(tzifFixture), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := SetTimeZone("Europe/Madrid"); err != nil {
+			t.Fatalf("SetTimeZone: %v", err)
+		}
+		lines := ntpOpLines(*ops)
+		if got := strings.Contains(lines, "initd sysntpd restart"); got != boot {
+			t.Errorf("starts at boot = %v: sysntpd restarted = %v\n%s", boot, got, lines)
+		}
+		if strings.Contains(lines, "system.ntp") {
+			t.Errorf("a change of zone wrote to system.ntp:\n%s", lines)
+		}
+	}
+}
+
 func TestSetTimeZoneFailsWithoutZoneData(t *testing.T) {
 	writeZoneTab(t, sampleZoneTab)
 	stubExec(t)

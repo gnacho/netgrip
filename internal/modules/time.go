@@ -281,7 +281,11 @@ func SetTimeZone(zone string) (*TimeProbe, error) {
 
 	InvalidateKey("time")
 	_ = execRun(executor.Op{Kind: "initd", Args: []string{"system", "reload"}})
-	_ = execRun(executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}})
+	// restart also starts a service that is disabled at boot, as LuCI's
+	// Startup page can leave it (#1780).
+	if ntpStartsAtBoot() {
+		_ = execRun(executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}})
+	}
 	return ProbeTime(), nil
 }
 
