@@ -2,6 +2,7 @@ package ubus
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"github.com/gnacho/netgrip/internal/execx"
@@ -115,6 +116,9 @@ func GetWirelessStatus() ([]WirelessRadio, error) {
 		}
 		radios = append(radios, radio)
 	}
+	// The payload is a map: without this the radios come out in a different
+	// order on every call, and so does "the first radio" of every caller.
+	sort.Slice(radios, func(i, j int) bool { return radios[i].Name < radios[j].Name })
 	return radios, nil
 }
 
