@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Nenhum fuso corresponde.",
     ntpLabel: "Servidor de hora",
     ntpHint: "Vazio usa o servidor do sistema. Se escreveres um, manda o teu.",
+    ntpWillStartHint: "O cliente de hora está desligado. Guardar aqui um servidor liga-o.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Relógio não sincronizado",
     preview: "Com {{zone}} o relógio marcaria essa hora. Agora o {{machine}} está às {{utc}} UTC.",

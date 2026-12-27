@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Ninguna zona coincide.",
     ntpLabel: "Servidor de hora",
     ntpHint: "Vacío usa el servidor del sistema. Si escribes uno, manda el tuyo.",
+    ntpWillStartHint: "El cliente de hora está apagado. Guardar aquí un servidor lo enciende.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Hora no sincronizada",
     preview: "Con {{zone}} el reloj marcaría esa hora. Ahora el {{machine}} está en {{utc}} UTC.",

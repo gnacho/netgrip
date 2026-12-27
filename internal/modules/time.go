@@ -359,7 +359,13 @@ func SetNTPServer(server string) (*TimeProbe, error) {
 		// again after a reboot.
 		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"sysntpd", "enable"}})
 	}
-	ops = append(ops, executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}})
+	// Naming a server has just enabled the service, so restarting it is what
+	// was asked for. Clearing one must not: `restart` starts a service that is
+	// disabled at boot, which is a state LuCI's Startup page can leave and the
+	// panel has no business undoing - same reason as #1780 for the time zone.
+	if server != "" || ntpStartsAtBoot() {
+		ops = append(ops, executor.Op{Kind: "initd", Args: []string{"sysntpd", "restart"}})
+	}
 	if err := execOps(ops, nil); err != nil {
 		return ProbeTime(), err
 	}

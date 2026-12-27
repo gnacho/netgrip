@@ -386,6 +386,11 @@ func TestSetNTPServerWritesTheTimeserverSection(t *testing.T) {
 // leave sysntpd with no server at all, and it would not start.
 func TestSetNTPServerEmptyRestoresTheFactoryPool(t *testing.T) {
 	ops := stubExec(t)
+	// Said out loud, because the restart below depends on it. Without this the
+	// test read whatever the machine running it happens to have in
+	// /etc/rc.d, and asserted a restart that only belongs here when the
+	// service is enabled (#1788).
+	stubNTPBoot(t, true)
 	if _, err := SetNTPServer(""); err != nil {
 		t.Fatalf("SetNTPServer: %v", err)
 	}
@@ -402,6 +407,51 @@ func TestSetNTPServerEmptyRestoresTheFactoryPool(t *testing.T) {
 	}, "\n")
 	if got := ntpOpLines(*ops); got != want {
 		t.Fatalf("ops:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// `restart` starts a service that is disabled at boot, so clearing a custom
+// server must not run it on a client somebody turned off from LuCI: the clock
+// would sync until the next reboot and then stop again, with nothing in the
+// panel explaining either half. #1780 settled this for a change of time zone;
+// this is the same thing on the other save path (#1788).
+//
+// Naming a server is the opposite case: that enables the service on purpose,
+// so restarting it is the point.
+func TestSetNTPServerLeavesADisabledClientStopped(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		server  string
+		boot    bool
+		restart bool
+	}{
+		{"cleared on a disabled client", "", false, false},
+		{"cleared on an enabled client", "", true, true},
+		{"named on a disabled client", "ntp.example.org", false, true},
+		{"named on an enabled client", "ntp.example.org", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ops := stubExec(t)
+			stubNTPBoot(t, tc.boot)
+			if _, err := SetNTPServer(tc.server); err != nil {
+				t.Fatalf("SetNTPServer(%q): %v", tc.server, err)
+			}
+			lines := ntpOpLines(*ops)
+			if got := strings.Contains(lines, "initd sysntpd restart"); got != tc.restart {
+				t.Errorf("restarted = %v, want %v\n%s", got, tc.restart, lines)
+			}
+			// The server itself is written either way: a client that is off
+			// today still has to come back to the right server when it is
+			// turned on again.
+			if !strings.Contains(lines, "uci_commit system") {
+				t.Errorf("the configuration was not committed\n%s", lines)
+			}
+			for i, op := range *ops {
+				if err := executor.Validate(op); err != nil {
+					t.Errorf("op %d would be refused by the executor: %v", i, err)
+				}
+			}
+		})
 	}
 }
 

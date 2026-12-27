@@ -1233,6 +1233,7 @@ export default {
     noMatches: "一致するゾーンがありません。",
     ntpLabel: "時刻サーバー",
     ntpHint: "空欄ならシステムのサーバーを使います。入力するとそちらが優先されます。",
+    ntpWillStartHint: "時刻同期クライアントは停止しています。ここでサーバーを保存すると開始します。",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "時刻が未同期",
     preview: "{{zone}} ならこの時刻になります。現在この{{machine}}は {{utc}} UTC です。",

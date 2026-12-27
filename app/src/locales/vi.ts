@@ -1233,6 +1233,7 @@ export default {
     noMatches: "Không có múi giờ nào khớp.",
     ntpLabel: "Máy chủ thời gian",
     ntpHint: "Để trống sẽ dùng máy chủ của hệ thống. Nếu bạn nhập, máy chủ của bạn được ưu tiên.",
+    ntpWillStartHint: "Dịch vụ đồng bộ thời gian đang tắt. Lưu một máy chủ ở đây sẽ bật lại.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Đồng hồ chưa đồng bộ",
     preview: "Với {{zone}}, đồng hồ sẽ hiện giờ đó. Hiện {{machine}} đang ở {{utc}} UTC.",

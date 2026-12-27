@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Nessun fuso corrisponde.",
     ntpLabel: "Server orario",
     ntpHint: "Vuoto usa il server di sistema. Se ne scrivi uno, vince il tuo.",
+    ntpWillStartHint: "Il client orario è spento. Salvare un server qui lo accende.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Orologio non sincronizzato",
     preview: "Con {{zone}} l'orologio segnerebbe quell'ora. Adesso il {{machine}} è alle {{utc}} UTC.",

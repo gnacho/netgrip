@@ -1233,6 +1233,7 @@ export default {
     noMatches: "Tidak ada zona yang cocok.",
     ntpLabel: "Server waktu",
     ntpHint: "Jika kosong, server sistem dipakai. Jika Anda mengetik satu, itu yang diutamakan.",
+    ntpWillStartHint: "Klien waktu sedang mati. Menyimpan server di sini akan menyalakannya.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Jam tidak tersinkron",
     preview: "Dengan {{zone}} jam akan menunjukkan waktu tersebut. Saat ini {{machine}} berada di {{utc}} UTC.",

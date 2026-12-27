@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Aucun fuseau ne correspond.",
     ntpLabel: "Serveur de temps",
     ntpHint: "Vide utilise le serveur du système. Si vous en saisissez un, le vôtre l'emporte.",
+    ntpWillStartHint: "Le client de temps est désactivé. Enregistrer un serveur ici le réactive.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Horloge non synchronisée",
     preview: "Avec {{zone}}, l'horloge indiquerait cette heure. En ce moment, le {{machine}} est à {{utc}} UTC.",

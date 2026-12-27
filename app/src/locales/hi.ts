@@ -1241,6 +1241,7 @@ export default {
     noMatches: "कोई ज़ोन मेल नहीं खाता।",
     ntpLabel: "टाइम सर्वर",
     ntpHint: "खाली छोड़ने पर सिस्टम सर्वर इस्तेमाल होता है। कुछ लिखें तो आपका लिखा चलेगा।",
+    ntpWillStartHint: "टाइम क्लाइंट बंद है। यहाँ कोई सर्वर सहेजने पर वह चालू हो जाएगा।",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "घड़ी सिंक नहीं है",
     preview: "{{zone}} के साथ घड़ी यह समय दिखाएगी। अभी {{machine}} {{utc}} UTC पर है।",

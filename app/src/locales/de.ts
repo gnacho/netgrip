@@ -1241,6 +1241,7 @@ export default {
     noMatches: "Keine Zone passt.",
     ntpLabel: "Zeitserver",
     ntpHint: "Leer nutzt den Systemserver. Trägst du einen ein, gilt deiner.",
+    ntpWillStartHint: "Der Zeitdienst ist ausgeschaltet. Wird hier ein Server gespeichert, wird er eingeschaltet.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Uhr nicht synchronisiert",
     preview: "Mit {{zone}} würde die Uhr diese Zeit zeigen. Gerade steht {{machine}} auf {{utc}} UTC.",

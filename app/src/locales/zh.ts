@@ -1233,6 +1233,7 @@ export default {
     noMatches: "没有匹配的时区。",
     ntpLabel: "时间服务器",
     ntpHint: "留空则使用系统服务器。若填写，则以填写的为准。",
+    ntpWillStartHint: "时间同步客户端已关闭。在此保存服务器会将其开启。",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "时钟未同步",
     preview: "使用 {{zone}} 时，时钟会显示该时间。当前{{machine}}为 {{utc}} UTC。",
