@@ -1,13 +1,20 @@
 package server
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/gnacho/netgrip/internal/auth"
 )
 
 // TestTheTerminalIsProxiedOverTheSocket covers the half of #1333 that could
@@ -95,4 +102,121 @@ func TestTheTerminalNeedsASession(t *testing.T) {
 		t.Fatal("an anonymous request reached the shell")
 	}
 	_ = os.Remove(sock)
+}
+
+// The page is only half of the terminal: the shell itself travels over a
+// WebSocket, and a recorder cannot be hijacked, so this one needs a real
+// server and a real socket on both sides of the proxy.
+func TestTheTerminalUpgradesForTheOwnerOnly(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "ttyd.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached atomic.Int32
+	ttyd := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		if !isWebSocketUpgrade(r) {
+			fmt.Fprint(w, "ttyd page")
+			return
+		}
+		conn, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("ttyd hijack: %v", err)
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		fmt.Fprint(conn, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nlogin:\n")
+		line, err := rw.ReadString('\n')
+		if err != nil {
+			t.Errorf("ttyd read: %v", err)
+			return
+		}
+		fmt.Fprintf(conn, "got %s", line)
+	})}
+	go func() { _ = ttyd.Serve(ln) }()
+	defer ttyd.Close()
+
+	old := terminalProxyTargetFn
+	terminalProxyTargetFn = func() string { return sock }
+	t.Cleanup(func() { terminalProxyTargetFn = old })
+
+	s := newTokenServer(t)
+	owner, err := auth.AddToken("laptop", auth.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := auth.AddToken("phone", auth.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.NewSessionToken(10 * time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := httptest.NewServer(s)
+	defer panel.Close()
+
+	for _, tc := range []struct {
+		name, header, value string
+		want                int
+	}{
+		{"owner session", "Cookie", s.sessionCookieFor(session, 3600).String(), http.StatusSwitchingProtocols},
+		{"owner token", "Authorization", "Bearer " + owner, http.StatusSwitchingProtocols},
+		{"viewer token", "Authorization", "Bearer " + viewer, http.StatusForbidden},
+		{"anonymous", "", "", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := reached.Load()
+			req, err := http.NewRequest(http.MethodGet, panel.URL+"/terminal/ws", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Connection", "Upgrade")
+			req.Header.Set("Upgrade", "websocket")
+			req.Header.Set("Origin", panel.URL)
+			if tc.header != "" {
+				value, _, _ := strings.Cut(tc.value, ";")
+				req.Header.Set(tc.header, value)
+			}
+			conn, err := net.Dial("tcp", panel.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			if err := req.Write(conn); err != nil {
+				t.Fatal(err)
+			}
+			br := bufio.NewReader(conn)
+			resp, err := http.ReadResponse(br, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != tc.want {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+				t.Fatalf("the upgrade answered %d %q, want %d", resp.StatusCode, body, tc.want)
+			}
+			if tc.want != http.StatusSwitchingProtocols {
+				if reached.Load() != before {
+					t.Fatal("a refused request reached the shell")
+				}
+				return
+			}
+			if line, err := br.ReadString('\n'); err != nil || line != "login:\n" {
+				t.Fatalf("from the shell: %q, %v", line, err)
+			}
+			if _, err := io.WriteString(conn, "root\n"); err != nil {
+				t.Fatal(err)
+			}
+			if line, err := br.ReadString('\n'); err != nil || line != "got root\n" {
+				t.Fatalf("back from the shell: %q, %v", line, err)
+			}
+		})
+	}
+
+	if rec := doAs(t, s, http.MethodGet, "/terminal/", "", viewer); rec.Code != http.StatusForbidden {
+		t.Errorf("the page answered a viewer %d, want 403", rec.Code)
+	}
 }
