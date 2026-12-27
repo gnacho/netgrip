@@ -3891,7 +3891,7 @@ func (s *Server) handleSnapshotDiff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, map[string]any{"diffs": diffs})
+	writeJSON(w, map[string]any{"diffs": modules.RedactConfigDiffs(diffs)})
 }
 
 type rollbackRequest struct {
@@ -4149,7 +4149,8 @@ func (s *Server) handleWizardReset(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleDriftGet(w http.ResponseWriter, _ *http.Request) {
 	probe, _ := modules.CachedRead("drift", probeCacheTTL, func() (*modules.DriftProbe, error) {
-		return modules.ProbeDrift(), nil
+		probe := modules.ProbeDrift().Redacted()
+		return &probe, nil
 	})
 	writeJSON(w, probe)
 }
