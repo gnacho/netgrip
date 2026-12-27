@@ -53,6 +53,9 @@ func newRestrictionRig(t *testing.T) *restrictionRig {
 	setForTest(t, &liftedBlocksPath, path("lifted-blocks.json"))
 	setForTest(t, &clientLimitsPath, path("client-limits.json"))
 	setForTest(t, &rateConfPath, path("rate.conf"))
+	setForTest(t, &macAclPath, path("mac-acl.json"))
+	setForTest(t, &macACLPortsFn, func() map[string]bool { return map[string]bool{"lan2": true, "lan3": true} })
+	setForTest(t, &netdevExistsFn, func(string) bool { return true })
 	setForTest(t, &restrictionsUciDir, r.dir)
 	setForTest(t, &restrictionsHasWan, func() bool { return true })
 	setForTest(t, &tcReady, func() bool { return true })
@@ -317,6 +320,54 @@ func TestRestrictionsPortRules(t *testing.T) {
 	none(t, r.probe(t, ""))
 }
 
+func TestRestrictionsMACLists(t *testing.T) {
+	const other = "aa:bb:cc:00:00:99"
+	list := func(port, mode, mac, extra string) string {
+		return `[{"port":"` + port + `","mode":"` + mode + `","macs":["` + strings.ToUpper(mac) + `"]` + extra + `}]`
+	}
+	r := newRestrictionRig(t)
+	for name, tc := range map[string]struct {
+		file   string
+		blocks bool
+	}{
+		"denied":                {list("lan2", "deny", restrictedMAC, ""), true},
+		"another device denied": {list("lan2", "deny", other, ""), false},
+		"denied elsewhere":      {list("lan3", "deny", restrictedMAC, ""), false},
+		"allowed":               {list("lan2", "allow", restrictedMAC, `,"confirmed":true`), false},
+		"not allowed":           {list("lan2", "allow", other, `,"confirmed":true`), true},
+		"allow list pending":    {list("lan2", "allow", other, ""), false},
+		"no valid address":      {list("lan2", "allow", "zz", `,"confirmed":true`), false},
+		"not a LAN port":        {list("wan", "deny", restrictedMAC, ""), false},
+	} {
+		r.write(t, "mac-acl.json", tc.file)
+		res := r.probe(t, "")
+		if !tc.blocks {
+			if len(res.Restrictions) != 0 {
+				t.Errorf("%s: %+v", name, res.Restrictions)
+			}
+			continue
+		}
+		if got := only(t, res); got.Type != "mac_acl" || got.Effect != "block" || got.Status != "active" || got.Port != "lan2" || got.Page != "ports" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+
+	r.write(t, "mac-acl.json", list("lan2", "deny", restrictedMAC, ""))
+	// The bridge never learns a device whose frames are dropped.
+	r.fdb = nil
+	if got := only(t, r.probe(t, "")); got.Status != "unknown" || got.Reason != "port" || got.Port != "lan2" {
+		t.Errorf("port not known: %+v", got)
+	}
+	r.write(t, "mac-acl.json", list("wan", "deny", restrictedMAC, ""))
+	none(t, r.probe(t, ""))
+	r.write(t, "mac-acl.json", list("lan2", "deny", restrictedMAC, ""))
+	setForTest(t, &netdevExistsFn, func(string) bool { return false })
+	none(t, r.probe(t, ""))
+	setForTest(t, &netdevExistsFn, func(string) bool { return true })
+	r.onWifi()
+	none(t, r.probe(t, ""))
+}
+
 func TestRestrictionsClientLimit(t *testing.T) {
 	r := newRestrictionRig(t)
 	r.write(t, "client-limits.json", `[{"mac":"`+restrictedMAC+`","ip":"192.168.1.50","down":20}]`)
@@ -346,6 +397,7 @@ func TestRestrictionsReadErrors(t *testing.T) {
 		"parental.json":      "parental",
 		"quotas.json":        "quota",
 		"client-limits.json": "client_limit",
+		"mac-acl.json":       "mac_acl",
 	} {
 		r := newRestrictionRig(t)
 		r.write(t, file, "{broken")
@@ -405,6 +457,7 @@ func TestRestrictionsSuspended(t *testing.T) {
 	r.write(t, "quota-state.json", `{"`+restrictedMAC+`":{"period_key":"2026-10","used":20,"throttled":true}}`)
 	r.write(t, "client-limits.json", `[{"mac":"`+restrictedMAC+`","ip":"192.168.1.50","down":20}]`)
 	r.write(t, "rate.conf", "lan2=10,25\n")
+	r.write(t, "mac-acl.json", `[{"port":"lan2","mode":"deny","macs":["`+restrictedMAC+`"]}]`)
 
 	statuses := func(at string) map[string]string {
 		out := map[string]string{}
@@ -413,7 +466,7 @@ func TestRestrictionsSuspended(t *testing.T) {
 		}
 		return out
 	}
-	types := []string{"parental", "quota", "client_limit", "port_limit"}
+	types := []string{"parental", "mac_acl", "quota", "client_limit", "port_limit"}
 	if res := r.probe(t, ""); res.Suspended {
 		t.Error("suspended without a marker")
 	}

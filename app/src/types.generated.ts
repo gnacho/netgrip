@@ -319,7 +319,7 @@ export interface ClientLimitsProbe {
 }
 
 export interface ClientRestriction {
-  type: "manual_block" | "parental" | "wifi_schedule" | "quota" | "client_limit" | "port_limit";
+  type: "manual_block" | "parental" | "wifi_schedule" | "mac_acl" | "quota" | "client_limit" | "port_limit";
   effect: "block" | "slow";
   status: "active" | "unknown" | "suspended";
   reason?: "read_error" | "clock" | "usage" | "no_wan" | "offload" | "address" | "port" | "network";

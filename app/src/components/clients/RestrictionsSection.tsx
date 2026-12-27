@@ -10,6 +10,7 @@ const TITLES: Record<ClientRestriction["type"], string> = {
   manual_block: "clients.restrict.manualBlock",
   parental: "clients.parentalTitle",
   wifi_schedule: "help.wifiSchedule.title",
+  mac_acl: "tools.macAclTitle",
   quota: "clients.quotaTitle",
   client_limit: "clientLimits.title",
   port_limit: "ports.rateTitle",
@@ -30,6 +31,7 @@ const REASONS: Record<NonNullable<ClientRestriction["reason"]>, string> = {
 const PORTS_TAB: Partial<Record<ClientRestriction["type"], string>> = {
   port_limit: "traffic",
   client_limit: "ports",
+  mac_acl: "profiles",
 };
 
 /** The answer costs the router several reads, so "now" is asked again at most

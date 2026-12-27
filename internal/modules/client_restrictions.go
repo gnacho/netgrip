@@ -15,9 +15,8 @@ import (
 )
 
 // What restricts one client at a given moment (#1685). The rules live in
-// six cards; this read walks all of them for one MAC and asks each module's
+// seven cards; this read walks all of them for one MAC and asks each module's
 // own decision function, so the answer cannot drift from what is enforced.
-// The per-port MAC lists are not covered yet: they filter only since #1687.
 //
 // Three rules shape it:
 //   - it never turns "could not tell" into "nothing": a source that fails to
@@ -47,7 +46,7 @@ const clockFloorYear = 2025
 
 // ClientRestriction is one rule that restricts the client, or that may.
 type ClientRestriction struct {
-	Type   string `json:"type" tsenum:"manual_block|parental|wifi_schedule|quota|client_limit|port_limit"`
+	Type   string `json:"type" tsenum:"manual_block|parental|wifi_schedule|mac_acl|quota|client_limit|port_limit"`
 	Effect string `json:"effect" tsenum:"block|slow"`
 	// suspended: not applied until the restrictions are resumed.
 	Status string `json:"status" tsenum:"active|unknown|suspended"`
@@ -86,6 +85,7 @@ var restrictionPages = map[string]string{
 	"manual_block":  "clients",
 	"parental":      "parental",
 	"wifi_schedule": "wifi",
+	"mac_acl":       "ports",
 	"quota":         "clients",
 	"client_limit":  "ports",
 	"port_limit":    "ports",
@@ -137,6 +137,7 @@ func ProbeClientRestrictions(mac, at string) (*ClientRestrictions, error) {
 	c.manualBlock()
 	c.parental()
 	c.wifiSchedule()
+	c.macACL()
 	c.quota()
 	c.clientLimit()
 	c.portLimit()
@@ -371,6 +372,38 @@ func (c *restrictionCheck) wifiSchedule() {
 	}
 	c.weekly(ClientRestriction{Type: typ, Paused: sched.Paused, Network: c.place.ssid}, sched.Enabled,
 		func(t time.Time) bool { return wifiScheduleOffAt(t, sched) })
+}
+
+// macACL reads the per-port MAC lists. The filter drops the frames before the
+// bridge learns them, so a blocked device soon has no known port: it is then
+// reported as undetermined on the ports whose list blocks it.
+func (c *restrictionCheck) macACL() {
+	const typ = "mac_acl"
+	if c.place.wifi {
+		return
+	}
+	var acls []macACLEntry
+	if err := readJSONFile(macAclPath, &acls); err != nil {
+		c.unknown(typ, "block", "read_error")
+		return
+	}
+	if len(acls) == 0 {
+		return
+	}
+	lan := macACLPortsFn()
+	var ports []string
+	for _, e := range acls {
+		if e.blocks(c.mac) && lan[e.Port] && netdevExistsFn(e.Port) {
+			ports = append(ports, e.Port)
+		}
+	}
+	switch {
+	case slices.Contains(ports, c.place.port):
+		c.add(ClientRestriction{Type: typ, Effect: "block", Port: c.place.port})
+	case c.place.port == "" && len(ports) > 0:
+		sort.Strings(ports)
+		c.add(ClientRestriction{Type: typ, Effect: "block", Status: "unknown", Reason: "port", Port: strings.Join(ports, ", ")})
+	}
 }
 
 func (c *restrictionCheck) quota() {
