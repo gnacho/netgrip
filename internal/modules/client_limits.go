@@ -161,9 +161,23 @@ func clientLimitOps(bridge string, limits []clientLimit) []string {
 	ops := []string{
 		"qdisc del dev " + bridge + " root",
 		"qdisc del dev " + bridge + " ingress",
-		"qdisc add dev " + bridge + " root handle 1: htb default 9999",
-		"class add dev " + bridge + " parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
 	}
+	// Nothing to limit: the two deletes are the whole job. The root and its
+	// default class used to follow them anyway, which left a 1000 Mbit shaper
+	// on the bridge once the last limit was removed.
+	limited := false
+	for _, l := range limits {
+		if l.IP != "" && (l.Down > 0 || l.Up > 0) {
+			limited = true
+		}
+	}
+	if !limited {
+		return ops
+	}
+	ops = append(ops,
+		"qdisc add dev "+bridge+" root handle 1: htb default 9999",
+		"class add dev "+bridge+" parent 1: classid 1:9999 htb rate 1000mbit ceil 1000mbit",
+	)
 	prio := 10
 	for _, l := range limits {
 		if l.Down > 0 && l.IP != "" {
