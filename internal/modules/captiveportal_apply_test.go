@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -26,6 +27,9 @@ type fakePortal struct {
 	ops       []executor.Op
 	failAt    string
 	stuck     bool // the init script answers but the service does not change
+	off       bool // the saved section is disabled
+	hasCode   bool // the saved section asks for the access code
+	hasPage   bool // the saved section is flagged as a custom page
 }
 
 func (f *fakePortal) run(op executor.Op) error {
@@ -34,6 +38,10 @@ func (f *fakePortal) run(op executor.Op) error {
 	}
 	f.ops = append(f.ops, op)
 	switch op.Kind {
+	case "uci_set":
+		if op.Args[0] == "nodogsplash.netgrip.enabled" {
+			f.off = op.Args[1] == "0"
+		}
 	case "uci_commit":
 		f.uci = "changed"
 	case "initd":
@@ -90,8 +98,9 @@ func newFakePortal(t *testing.T, running bool) *fakePortal {
 	execOps, execRun = f.apply, f.run
 	cpProbe = func() *CaptivePortalProbe {
 		return &CaptivePortalProbe{
-			Applicable: true, Installed: f.installed, Active: true,
+			Applicable: true, Installed: f.installed, Active: !f.off,
 			Running: f.running, Interface: "br-guest",
+			HasAccessCode: f.hasCode, CustomHTML: f.hasPage,
 		}
 	}
 	cpSnapshot = func(string) (string, bool) { return f.uci, true }
@@ -288,4 +297,183 @@ func TestCaptivePortalFirstInstallDisablesThePackageSection(t *testing.T) {
 		}
 	}
 	t.Errorf("the section the package ships was not disabled: %v", f.ops)
+}
+
+// hasSet reports whether the batch sets key to value.
+func (f *fakePortal) hasSet(key, value string) bool {
+	for _, op := range f.ops {
+		if op.Kind == "uci_set" && len(op.Args) == 2 && op.Args[0] == key && op.Args[1] == value {
+			return true
+		}
+	}
+	return false
+}
+
+func readPortalFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// formWithoutSecrets is what the panel sends when only the title was edited:
+// the code and the page are write-only, so their fields go out empty.
+func formWithoutSecrets(t *testing.T) CaptivePortalConfig {
+	t.Helper()
+	var cfg CaptivePortalConfig
+	body := `{"enabled":true,"title":"New title","message":"","access_code":"","session_minutes":0,"custom_html":""}`
+	if err := json.Unmarshal([]byte(body), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestCaptivePortalSaveKeepsTheAccessCode(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode = true
+	if _, _, err := SetCaptivePortal(formWithoutSecrets(t)); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if !f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) {
+		t.Errorf("the saved section no longer asks for the access code: %v", f.ops)
+	}
+	if got := readPortalFile(t, cpCodePath); got != cpOldCode {
+		t.Errorf("code file = %q, want %q", got, cpOldCode)
+	}
+	if page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); !strings.Contains(page, `name="password"`) {
+		t.Error("the generated page lost its access code field")
+	}
+}
+
+func TestCaptivePortalSaveKeepsTheCustomPage(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasPage = true
+	if _, _, err := SetCaptivePortal(formWithoutSecrets(t)); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if !f.hasSet("nodogsplash.netgrip.custom_html", "1") {
+		t.Errorf("the saved section is no longer flagged as a custom page: %v", f.ops)
+	}
+	if got := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); got != cpOldPage {
+		t.Errorf("splash.html is no longer the custom page: %d bytes, want %q", len(got), cpOldPage)
+	}
+}
+
+// Files alone keep nothing: a section saved without a code or with the
+// generated page stays that way, whatever an earlier save left on disk.
+func TestCaptivePortalSaveKeepsOnlyWhatTheSectionUses(t *testing.T) {
+	f := newFakePortal(t, true)
+	if _, _, err := SetCaptivePortal(formWithoutSecrets(t)); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) || f.hasSet("nodogsplash.netgrip.custom_html", "1") {
+		t.Errorf("a leftover file turned into a code or a custom page: %v", f.ops)
+	}
+	page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html"))
+	if page == cpOldPage || strings.Contains(page, `name="password"`) {
+		t.Errorf("splash.html is not the generated page without a code: %q", page)
+	}
+}
+
+// Turning the portal off removes the code file and leaves the section behind:
+// turning it on again has no code to keep, and must not ask guests for one.
+func TestCaptivePortalSaveWithoutAStoredCodeAsksForNone(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.off, f.hasCode = true, true
+	if err := os.Remove(cpCodePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := SetCaptivePortal(formWithoutSecrets(t)); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) {
+		t.Errorf("the portal asks for a code that is not stored: %v", f.ops)
+	}
+	if page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); strings.Contains(page, `name="password"`) {
+		t.Error("the generated page asks for a code that is not stored")
+	}
+}
+
+// A portal that is on and has lost its code file lets nobody in. Saving the
+// title must not turn it into one that lets everybody in.
+func TestCaptivePortalSaveRefusesToDropACodeItCannotRead(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode = true
+	if err := os.Remove(cpCodePath); err != nil {
+		t.Fatal(err)
+	}
+	_, rolledBack, err := SetCaptivePortal(formWithoutSecrets(t))
+	if err == nil || rolledBack || !strings.Contains(err.Error(), "access code") {
+		t.Fatalf("SetCaptivePortal = rolledBack %v, err %v, want a refusal", rolledBack, err)
+	}
+	if len(f.ops) != 0 {
+		t.Errorf("a refused save ran operations: %v", f.ops)
+	}
+	if got := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); got != cpOldPage {
+		t.Errorf("a refused save rewrote splash.html: %d bytes", len(got))
+	}
+
+	cfg := formWithoutSecrets(t)
+	cfg.ClearAccessCode = true
+	if _, _, err := SetCaptivePortal(cfg); err != nil {
+		t.Errorf("removing the code explicitly: %v", err)
+	}
+}
+
+func TestCaptivePortalSaveReplacesTheCodeAndThePage(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode, f.hasPage = true, true
+	cfg := formWithoutSecrets(t)
+	cfg.AccessCode, cfg.CustomHTML = "new-code", "<p>new page</p>"
+	if _, _, err := SetCaptivePortal(cfg); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if got := readPortalFile(t, cpCodePath); got != "new-code\n" {
+		t.Errorf("code file = %q, want the new code", got)
+	}
+	if got := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); got != "<p>new page</p>" {
+		t.Errorf("splash.html = %q, want the new page", got)
+	}
+}
+
+func TestCaptivePortalClearRemovesTheAccessCode(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode = true
+	cfg := formWithoutSecrets(t)
+	cfg.ClearAccessCode = true
+	if _, _, err := SetCaptivePortal(cfg); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) {
+		t.Errorf("the saved section still asks for the access code: %v", f.ops)
+	}
+	if _, err := os.Stat(cpCodePath); !os.IsNotExist(err) {
+		t.Errorf("the code file is still there (%v)", err)
+	}
+	if page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html")); strings.Contains(page, `name="password"`) {
+		t.Error("the generated page still has an access code field")
+	}
+}
+
+func TestCaptivePortalClearRemovesTheCustomPage(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.hasCode, f.hasPage = true, true
+	cfg := formWithoutSecrets(t)
+	cfg.ClearCustomHTML = true
+	if _, _, err := SetCaptivePortal(cfg); err != nil {
+		t.Fatalf("SetCaptivePortal: %v", err)
+	}
+	if f.hasSet("nodogsplash.netgrip.custom_html", "1") {
+		t.Errorf("the saved section is still flagged as a custom page: %v", f.ops)
+	}
+	page := readPortalFile(t, filepath.Join(cpWebRoot, "splash.html"))
+	if page == cpOldPage || !strings.Contains(page, "<title>New title</title>") {
+		t.Errorf("splash.html is not the generated page: %d bytes", len(page))
+	}
+	// Removing the page is not removing the code.
+	if !f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) || !strings.Contains(page, `name="password"`) {
+		t.Errorf("removing the page dropped the access code: %v", f.ops)
+	}
 }

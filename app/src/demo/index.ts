@@ -752,9 +752,11 @@ export const demoApi: typeof api = {
     state.captive.running = cfg.enabled;
     if (cfg.title !== undefined) state.captive.title = cfg.title;
     if (cfg.message !== undefined) state.captive.message = cfg.message;
-    state.captive.has_access_code = !!cfg.access_code;
+    // Like the router: an empty code or page keeps the stored one. Turning
+    // the portal off drops the code, and the page stays for the next time.
+    if (!cfg.enabled || cfg.access_code || cfg.clear_access_code) state.captive.has_access_code = cfg.enabled && !!cfg.access_code;
     if (cfg.session_minutes !== undefined) state.captive.session_minutes = cfg.session_minutes;
-    state.captive.custom_html = !!cfg.custom_html;
+    if (cfg.custom_html || cfg.clear_custom_html) state.captive.custom_html = !!cfg.custom_html;
     return write(state.captive);
   },
   uploadCaptivePortalImage: async () => {

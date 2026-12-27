@@ -52,15 +52,19 @@ var (
 
 // CaptivePortalConfig is the user-provided captive portal configuration.
 // access_code and custom_html are write-only: the code is stored as a 0600
-// file (never read back), and custom_html is written as the splash page with
-// only its presence flagged in the probe.
+// file (never sent back), and custom_html is written as the splash page with
+// only its presence flagged in the probe. A client cannot send back what it
+// never received, so leaving either of them empty keeps the stored one, and
+// clear_access_code and clear_custom_html are the way to remove them.
 type CaptivePortalConfig struct {
-	Enabled        bool   `json:"enabled"`
-	Title          string `json:"title"`
-	Message        string `json:"message"`
-	AccessCode     string `json:"access_code"`
-	SessionMinutes int    `json:"session_minutes"`
-	CustomHTML     string `json:"custom_html"`
+	Enabled         bool   `json:"enabled"`
+	Title           string `json:"title"`
+	Message         string `json:"message"`
+	AccessCode      string `json:"access_code"`
+	ClearAccessCode bool   `json:"clear_access_code"`
+	SessionMinutes  int    `json:"session_minutes"`
+	CustomHTML      string `json:"custom_html"`
+	ClearCustomHTML bool   `json:"clear_custom_html"`
 }
 
 // CaptivePortalImage is the optional logo/background upload (base64 payload).
@@ -170,6 +174,10 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		if err := validateCaptivePortal(cfg); err != nil {
 			return probe, false, err
 		}
+		var err error
+		if cfg, err = cpKeepStored(cfg, probe); err != nil {
+			return probe, false, err
+		}
 	}
 
 	// Refuse a batch the executor would reject before installing, writing or
@@ -239,7 +247,7 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		rollback()
 		return cpProbe(), true, err
 	}
-	if !cfg.Enabled {
+	if !cfg.Enabled || cfg.ClearAccessCode {
 		_ = os.Remove(cpCodePath)
 	}
 
@@ -304,6 +312,24 @@ func SetCaptivePortalImage(img CaptivePortalImage) (*CaptivePortalProbe, error) 
 	return ProbeCaptivePortal(), nil
 }
 
+// cpKeepStored fills an empty access code or custom page with the stored one,
+// so the rest of the save treats it as sent. The section has to be using it:
+// a file an earlier save left behind is not a code or a page to keep. A portal
+// that is on and asks for a code that cannot be read is not saved without it.
+func cpKeepStored(cfg CaptivePortalConfig, probe *CaptivePortalProbe) (CaptivePortalConfig, error) {
+	if cfg.AccessCode == "" && !cfg.ClearAccessCode && probe.HasAccessCode {
+		code, _ := readFileOrEmpty(cpCodePath)
+		cfg.AccessCode = strings.TrimRight(code, "\n")
+		if cfg.AccessCode == "" && probe.Active {
+			return cfg, fmt.Errorf("the stored access code cannot be read, nothing was changed: set a new code or remove it")
+		}
+	}
+	if cfg.CustomHTML == "" && !cfg.ClearCustomHTML && probe.CustomHTML {
+		cfg.CustomHTML, _ = readFileOrEmpty(filepath.Join(cpWebRoot, "splash.html"))
+	}
+	return cfg, nil
+}
+
 // validateCaptivePortal validates the user config. It is a pure function.
 func validateCaptivePortal(cfg CaptivePortalConfig) error {
 	if len(cfg.Title) > cpTitleMax {
@@ -313,9 +339,15 @@ func validateCaptivePortal(cfg CaptivePortalConfig) error {
 		return fmt.Errorf("message must be at most %d characters", cpMessageMax)
 	}
 	if code := cfg.AccessCode; code != "" {
+		if cfg.ClearAccessCode {
+			return fmt.Errorf("send a new access code or clear_access_code, not both")
+		}
 		if len(code) < cpCodeMin || len(code) > cpCodeMax || !cpCodeRe.MatchString(code) {
 			return fmt.Errorf("access code must be %d-%d characters using letters, digits, underscore or hyphen", cpCodeMin, cpCodeMax)
 		}
+	}
+	if cfg.CustomHTML != "" && cfg.ClearCustomHTML {
+		return fmt.Errorf("send a new custom page or clear_custom_html, not both")
 	}
 	if cfg.SessionMinutes < 0 || cfg.SessionMinutes > cpSessionMax {
 		return fmt.Errorf("session duration must be between 0 (never) and %d minutes", cpSessionMax)
