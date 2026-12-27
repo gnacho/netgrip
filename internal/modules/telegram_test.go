@@ -16,6 +16,9 @@ import (
 const (
 	testTelegramToken  = "123456:BOT-SECRET"
 	testTelegramSecret = "BOT-SECRET"
+	// The token as a reply quotes it when it echoes a URL-encoded copy of the
+	// request.
+	testTelegramEscaped = "123456%3ABOT-SECRET"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -37,6 +40,16 @@ func telegramReply(status int, body string) (*http.Response, error) {
 		Header:     http.Header{},
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}, nil
+}
+
+// telegramRedirect answers with a redirect whose Location net/http cannot
+// parse and therefore quotes in the error it returns.
+func telegramRedirect(location string) roundTripFunc {
+	return func(*http.Request) (*http.Response, error) {
+		resp, err := telegramReply(http.StatusFound, "")
+		resp.Header.Set("Location", location)
+		return resp, err
+	}
 }
 
 func checkTelegramErr(t *testing.T, err error, secret, wantCause string) {
@@ -120,6 +133,8 @@ func TestSendTelegramErrorOmitsToken(t *testing.T) {
 		{"api error echoing the path", http.StatusNotFound, `{"ok":false,"error_code":404,"description":"no route for /bot` + testTelegramToken + `/sendMessage"}`, "telegram 404: no route for"},
 		{"non json 4xx echoing the path", http.StatusNotFound, "The requested URL /bot" + testTelegramToken + "/sendMessage was not found", "status 404"},
 		{"non json 5xx echoing the url", http.StatusBadGateway, "upstream https://api.telegram.org/bot" + testTelegramToken + "/sendMessage failed", "status 502"},
+		{"api error echoing the escaped path", http.StatusNotFound, `{"ok":false,"error_code":404,"description":"no route for /bot` + testTelegramEscaped + `/sendMessage"}`, "telegram 404: no route for"},
+		{"non json reply echoing the escaped url", http.StatusNetworkAuthenticationRequired, `<a href="http://portal/?u=https%3A%2F%2Fapi.telegram.org%2Fbot` + testTelegramEscaped + `%2FsendMessage">`, "status 511"},
 	}
 	for _, tc := range replies {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,6 +142,13 @@ func TestSendTelegramErrorOmitsToken(t *testing.T) {
 				return telegramReply(tc.status, tc.body)
 			})
 			checkTelegramErr(t, SendTelegram(cfg, "hello", false), testTelegramSecret, tc.wantCause)
+		})
+	}
+
+	for _, loc := range []string{"http://portal%zz/bot" + testTelegramToken, "http://portal%zz/?u=bot" + testTelegramEscaped} {
+		t.Run("redirect to "+loc, func(t *testing.T) {
+			stubTelegramTransport(t, telegramRedirect(loc))
+			checkTelegramErr(t, SendTelegram(cfg, "hello", false), testTelegramSecret, "failed to parse Location header")
 		})
 	}
 
@@ -184,6 +206,8 @@ func TestValidateTelegramErrorOmitsToken(t *testing.T) {
 		{"getMe non json 5xx", "", http.StatusBadGateway, "upstream https://api.telegram.org/bot" + testTelegramToken + "/getMe failed", "getMe: invalid token"},
 		{"getChat api error", getMeOK, http.StatusBadRequest, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`, "getChat: Bad Request: chat not found"},
 		{"getChat api error echoing the path", getMeOK, http.StatusNotFound, `{"ok":false,"description":"no route for /bot` + testTelegramToken + `/getChat"}`, "getChat: no route for"},
+		{"getMe api error echoing the escaped path", "", http.StatusNotFound, `{"ok":false,"description":"no route for /bot` + testTelegramEscaped + `/getMe"}`, "getMe: no route for"},
+		{"getChat api error echoing the escaped path", getMeOK, http.StatusNotFound, `{"ok":false,"description":"no route for /bot` + testTelegramEscaped + `/getChat"}`, "getChat: no route for"},
 	}
 	for _, tc := range replies {
 		t.Run(tc.name, func(t *testing.T) {
@@ -198,6 +222,14 @@ func TestValidateTelegramErrorOmitsToken(t *testing.T) {
 		})
 	}
 
+	for _, loc := range []string{"http://portal%zz/bot" + testTelegramToken, "http://portal%zz/?u=bot" + testTelegramEscaped} {
+		t.Run("redirect to "+loc, func(t *testing.T) {
+			stubTelegramTransport(t, telegramRedirect(loc))
+			_, _, err := ValidateTelegram(testTelegramToken, "1")
+			checkTelegramErr(t, err, testTelegramSecret, "getMe: failed to parse Location header")
+		})
+	}
+
 	t.Run("unparseable token", func(t *testing.T) {
 		stubTelegramTransport(t, func(*http.Request) (*http.Response, error) {
 			t.Error("request sent with an unparseable URL")
@@ -206,4 +238,26 @@ func TestValidateTelegramErrorOmitsToken(t *testing.T) {
 		_, _, err := ValidateTelegram("123456:BOT%zzSECRET", "1")
 		checkTelegramRequestErr(t, err, "SECRET", "invalid URL escape")
 	})
+}
+
+func TestRedactTelegramErrMask(t *testing.T) {
+	for _, tc := range []struct {
+		name, token, in, want string
+	}{
+		{"literal token", testTelegramToken, "no route for /bot" + testTelegramToken + "/getMe", "no route for /bot123456:***/getMe"},
+		{"escaped colon", testTelegramToken, "no route for /bot" + testTelegramEscaped + "/getMe", "no route for /bot123456%3A***/getMe"},
+		{"twice escaped colon", testTelegramToken, "u=bot123456%253A" + testTelegramSecret, "u=bot123456%253A***"},
+		// A half this short is no real secret, and masking it alone would
+		// blank out ordinary words of the message.
+		{"short secret half", "123456:e", "telegram 401: Unauthorized", "telegram 401: Unauthorized"},
+		{"short secret half echoed", "123456:e", "no route for /bot123456:e/getMe", "no route for /bot***/getMe"},
+		{"no colon", "not-a-bot-token", "no route for /botnot-a-bot-token/getMe", "no route for /bot***/getMe"},
+		{"empty token", "", "status 502: bad gateway", "status 502: bad gateway"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := redactTelegramErr(errors.New(tc.in), tc.token).Error(); got != tc.want {
+				t.Errorf("redactTelegramErr(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
 }

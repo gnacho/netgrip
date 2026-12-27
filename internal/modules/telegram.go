@@ -170,6 +170,13 @@ func redactTelegramErr(err error, token string) error {
 	for errors.As(err, &ue) && ue.Err != nil {
 		err = ue.Err
 	}
+	// The half after the colon is the secret and its alphabet survives URL
+	// escaping, so masking it alone also covers a reply that echoes the token
+	// with the colon escaped. A half too short to be a real secret is not
+	// used on its own: it would blank out ordinary words of the message.
+	if _, secret, ok := strings.Cut(token, ":"); ok && len(secret) >= 8 {
+		token = secret
+	}
 	if token != "" && strings.Contains(err.Error(), token) {
 		return errors.New(strings.ReplaceAll(err.Error(), token, "***"))
 	}
