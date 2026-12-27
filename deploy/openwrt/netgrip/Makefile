@@ -102,6 +102,7 @@ define Package/netgrip/prerm
 if [ -z "$${IPKG_INSTROOT}" ]; then
 	/etc/init.d/netgrip stop 2>/dev/null || true
 	/etc/init.d/netgrip disable 2>/dev/null || true
+	/etc/init.d/netgrip-parental disable 2>/dev/null || true
 fi
 exit 0
 endef
