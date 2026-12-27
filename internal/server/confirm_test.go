@@ -136,7 +136,9 @@ func TestAStaleTimerDoesNotRevertANewerWindow(t *testing.T) {
 		t.Fatal("a fresh server already has a pending confirm")
 	}
 	s.armConfirm(func() error { firstReverted <- struct{}{}; return nil }, 20*time.Millisecond)
-	s.armConfirm(func() error { secondReverted <- struct{}{}; return nil }, 2*time.Second)
+	id, _ := s.armConfirm(func() error { secondReverted <- struct{}{}; return nil }, 2*time.Second)
+	// Left open, it expires in the middle of a later test.
+	t.Cleanup(func() { s.keepConfirm(id) })
 
 	select {
 	case <-firstReverted:

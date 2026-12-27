@@ -9,7 +9,7 @@ import (
 
 // #720: la lista de carpetas se escribe como media_dir.
 func TestStoragePathsOps(t *testing.T) {
-	ops := storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"})
+	ops := mustOps(t)(storagePathsOps("minidlna", []string{"/mnt/sda", "/mnt/sda/Music"}))
 
 	adds := 0
 	for _, op := range ops {
@@ -33,7 +33,7 @@ func TestStoragePathsOps(t *testing.T) {
 // was saved before.
 func TestStoragePathsOpsMinidlnaIgnoresSaved(t *testing.T) {
 	fakeStorageUCI(t, "minidlna", "minidlna.config=minidlna\nminidlna.config.media_dir='/mnt/b/Media'\n")
-	got := storagePathsOps("minidlna", []string{"/mnt/a/Media", "/mnt/b/Media"})
+	got := mustOps(t)(storagePathsOps("minidlna", []string{"/mnt/a/Media", "/mnt/b/Media"}))
 	want := []executor.Op{
 		{Kind: "uci_delete", Args: []string{"minidlna.config.media_dir"}},
 		{Kind: "uci_add_list", Args: []string{"minidlna.config.media_dir", "/mnt/a/Media"}},
@@ -63,7 +63,8 @@ func TestSetStoragePathsValidation(t *testing.T) {
 
 // Samba: una sección sambashare por carpeta, invitada y escribible.
 func TestSambaShareOps(t *testing.T) {
-	ops := sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"})
+	fakeStorageUCI(t, "samba4", "")
+	ops := mustOps(t)(sambaShareOps([]string{"/mnt/sda", "/mnt/sda/Music"}))
 	sets := map[string]string{}
 	for _, op := range ops {
 		if op.Kind == "uci_set" {

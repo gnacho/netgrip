@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -35,12 +36,15 @@ var (
 	cpWebRoot    = "/etc/nodogsplash/htdocs"
 	cpAuthScript = "/etc/netgrip/nds_auth.sh"
 	cpCodePath   = "/etc/netgrip/nds_code"
+	cpInitScript = "/etc/init.d/nodogsplash"
 
 	cpProbe    = ProbeCaptivePortal
 	cpSnapshot = snapshotConfig
 	cpRestore  = executor.Restore
 	// cpRunning reports whether the nodogsplash service is running.
 	cpRunning = func() bool { return executor.ServiceRunning("nodogsplash") }
+	// cpEnabled reports whether it starts at boot.
+	cpEnabled = func() bool { return executor.ServiceEnabled("nodogsplash") }
 	// cpHealthPoll is the wait between two looks at the service after a save.
 	cpHealthPoll = time.Second
 )
@@ -89,7 +93,7 @@ type CaptivePortalProbe struct {
 }
 
 func cpInstalled() bool {
-	_, err := os.Stat("/etc/init.d/nodogsplash")
+	_, err := os.Stat(cpInitScript)
 	return err == nil
 }
 
@@ -194,16 +198,22 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 
 	// Asked directly: the probe skips the service when the guest network is
 	// down. Before the install, because the package may start it on its own.
-	wasRunning := cpRunning()
+	wasRunning, wasEnabled := cpRunning(), cpEnabled()
+	restorePortal := func() error { return restoreService("nodogsplash", wasEnabled, wasRunning) }
 
 	if cfg.Enabled && !probe.Installed {
 		// Install before snapshotting so /etc/config/nodogsplash exists.
 		if err := execRun(executor.Op{Kind: "pkg_add", Args: []string{"nodogsplash"}}); err != nil {
+			// The package may be in, with its service started, and still
+			// answer with an error.
+			if cpInstalled() {
+				err = errors.Join(err, restorePortal())
+			}
 			return probe, false, fmt.Errorf("install nodogsplash: %w", err)
 		}
 		// Plan again: the package ships a section that has to be disabled.
 		if ops, err = captiveOps(cfg, probe.Interface); err != nil {
-			return probe, false, err
+			return probe, true, undone(err, restorePortal())
 		}
 	}
 
@@ -215,23 +225,21 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		restoreFile(splashPath, oldSplash, hadSplash)
 		restoreFile(cpCodePath, oldCode, hadCode)
 	}
-	rollback := func() {
+	rollback := func() error {
 		restoreFiles()
+		var errs []error
 		if snapOK {
-			_ = cpRestore("nodogsplash", snap)
+			errs = append(errs, cpRestore("nodogsplash", snap))
 		} else {
 			// No prior config: neutralize anything the package or NetGrip added.
 			for _, s := range nodogsplashSections() {
-				_ = execRun(executor.Op{Kind: "uci_set", Args: []string{s + ".enabled", "0"}})
+				errs = append(errs, execRun(executor.Op{Kind: "uci_set", Args: []string{s + ".enabled", "0"}}))
 			}
-			_ = execRun(executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}})
+			errs = append(errs, execRun(executor.Op{Kind: "uci_commit", Args: []string{"nodogsplash"}}))
 		}
-		// Leave the service the way it was; a restart picks up the old config.
-		action := "stop"
-		if wasRunning {
-			action = "restart"
-		}
-		_ = execRun(executor.Op{Kind: "initd", Args: []string{"nodogsplash", action}})
+		// The boot switch goes back too. The package turns it on, over a
+		// config that puts the portal in front of the LAN.
+		return errors.Join(append(errs, restorePortal())...)
 	}
 
 	// Write the splash page and (when needed) the binauth script and code
@@ -239,12 +247,15 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 	if cfg.Enabled {
 		if err := writeCaptiveFiles(cfg); err != nil {
 			restoreFiles()
+			if !probe.Installed {
+				return cpProbe(), true, undone(err, restorePortal())
+			}
 			return probe, false, err
 		}
 	}
 
 	if err := execOps(ops, nil); err != nil {
-		rollback()
+		err = undone(err, rollback())
 		return cpProbe(), true, err
 	}
 	if !cfg.Enabled || cfg.ClearAccessCode {
@@ -266,8 +277,8 @@ func SetCaptivePortal(cfg CaptivePortalConfig) (*CaptivePortalProbe, bool, error
 		return false
 	}
 	if !ok() {
-		rollback()
-		return cpProbe(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
+		err := undone(fmt.Errorf("healthcheck failed after apply (enabled=%v)", cfg.Enabled), rollback())
+		return cpProbe(), true, err
 	}
 	return cpProbe(), false, nil
 }

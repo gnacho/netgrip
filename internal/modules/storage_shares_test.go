@@ -105,7 +105,7 @@ func TestSambaShareOpsUniqueNames(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := shareNames(sambaShareOps(tc.paths)); !reflect.DeepEqual(got, tc.want) {
+			if got := shareNames(mustOps(t)(sambaShareOps(tc.paths))); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("shares = %v\nwant     %v", got, tc.want)
 			}
 		})
@@ -116,9 +116,9 @@ func TestSambaShareOpsUniqueNames(t *testing.T) {
 // change here renames the shares people have mapped.
 func TestSambaShareOpsKeepsPlainNames(t *testing.T) {
 	fakeStorageUCI(t, "samba4", "")
-	got := shareNames(sambaShareOps([]string{
+	got := shareNames(mustOps(t)(sambaShareOps([]string{
 		"/mnt/sda", "/mnt/sda/Music", "/mnt/sda1/My.Docs", "/mnt/sda1/tv-shows", "/mnt/sda1/Media_2", "/mnt/sda1/_x_", "/mnt/sda1/...",
-	}))
+	})))
 	want := map[string][2]string{
 		"/mnt/sda":           {"netgrip_sda", "sda"},
 		"/mnt/sda/Music":     {"netgrip_music", "Music"},
@@ -139,7 +139,7 @@ func TestSambaSuffixedShareReadsBackAndGoes(t *testing.T) {
 	committed, _ := fakeStorageUCI(t, "samba4", "samba4.byhand=sambashare\nsamba4.byhand.path='/mnt/hand'\n")
 	save := func(paths ...string) {
 		t.Helper()
-		ops := sambaShareOps(paths)
+		ops := mustOps(t)(sambaShareOps(paths))
 		if err := executor.Apply(ops[:len(ops)-1], nil); err != nil { // all but the restart
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestSambaSuffixedShareReadsBackAndGoes(t *testing.T) {
 // name of each folder. Everything runs but the restart.
 func saveSambaShares(t *testing.T, paths ...string) map[string][2]string {
 	t.Helper()
-	ops := sambaShareOps(paths)
+	ops := mustOps(t)(sambaShareOps(paths))
 	if err := executor.Apply(ops[:len(ops)-1], nil); err != nil {
 		t.Fatal(err)
 	}
@@ -295,5 +295,16 @@ func TestSambaShareOpsSameFolderTwice(t *testing.T) {
 	}
 	if got := saveSambaShares(t, b, b); !reflect.DeepEqual(got, map[string][2]string{b: want[b]}) {
 		t.Errorf("shares = %v, want only %s with its name", got, b)
+	}
+}
+
+// mustOps fails the test when the ops could not be planned.
+func mustOps(t *testing.T) func([]executor.Op, error) []executor.Op {
+	return func(ops []executor.Op, err error) []executor.Op {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ops
 	}
 }

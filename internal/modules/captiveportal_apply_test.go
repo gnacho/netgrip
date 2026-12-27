@@ -23,6 +23,7 @@ const (
 type fakePortal struct {
 	uci       string
 	running   bool
+	enabled   bool // starts at boot
 	installed bool
 	ops       []executor.Op
 	failAt    string
@@ -54,6 +55,10 @@ func (f *fakePortal) run(op executor.Op) error {
 			f.running = true
 		case "stop":
 			f.running = false
+		case "enable":
+			f.enabled = true
+		case "disable":
+			f.enabled = false
 		}
 	}
 	return nil
@@ -80,20 +85,20 @@ func (f *fakePortal) apply(ops, _ []executor.Op) error {
 
 func newFakePortal(t *testing.T, running bool) *fakePortal {
 	t.Helper()
-	f := &fakePortal{uci: cpOldUCI, running: running, installed: true}
+	f := &fakePortal{uci: cpOldUCI, running: running, enabled: running, installed: true}
 
 	SetUciExecForTest(t, func(...string) ([]byte, error) { return nil, nil })
 	t.Setenv("PATH", t.TempDir()) // no real uci or sh behind nodogsplashSections
 
 	oldOps, oldRun := execOps, execRun
 	oldProbe, oldSnapshot, oldRestore, oldRunning := cpProbe, cpSnapshot, cpRestore, cpRunning
-	oldPoll := cpHealthPoll
+	oldPoll, oldEnabled := cpHealthPoll, cpEnabled
 	oldRoot, oldScript, oldCode := cpWebRoot, cpAuthScript, cpCodePath
 	t.Cleanup(func() {
 		execOps, execRun = oldOps, oldRun
 		cpProbe, cpSnapshot, cpRestore, cpRunning = oldProbe, oldSnapshot, oldRestore, oldRunning
 		cpWebRoot, cpAuthScript, cpCodePath = oldRoot, oldScript, oldCode
-		cpHealthPoll = oldPoll
+		cpHealthPoll, cpEnabled = oldPoll, oldEnabled
 	})
 	execOps, execRun = f.apply, f.run
 	cpProbe = func() *CaptivePortalProbe {
@@ -106,6 +111,7 @@ func newFakePortal(t *testing.T, running bool) *fakePortal {
 	cpSnapshot = func(string) (string, bool) { return f.uci, true }
 	cpRestore = func(_, content string) error { f.uci = content; return nil }
 	cpRunning = func() bool { return f.running }
+	cpEnabled = func() bool { return f.enabled }
 	cpHealthPoll = 0
 
 	dir := t.TempDir()
@@ -141,6 +147,9 @@ func (f *fakePortal) assertUntouched(t *testing.T, running bool) {
 	}
 	if f.running != running {
 		t.Errorf("service running = %v, want %v", f.running, running)
+	}
+	if f.enabled != running {
+		t.Errorf("starts at boot = %v, want %v", f.enabled, running)
 	}
 }
 
@@ -255,7 +264,7 @@ func TestCaptivePortalFailedFirstInstallLeavesTheServiceStopped(t *testing.T) {
 	inner := execRun
 	execRun = func(op executor.Op) error {
 		if op.Kind == "pkg_add" {
-			f.installed, f.running = true, true
+			f.installed, f.running, f.enabled = true, true, true
 		}
 		return inner(op)
 	}
@@ -266,6 +275,44 @@ func TestCaptivePortalFailedFirstInstallLeavesTheServiceStopped(t *testing.T) {
 	}
 	if f.running {
 		t.Errorf("the service is running on the package's config after a failed first install: %v", f.ops)
+	}
+	// The package's config puts the portal in front of br-lan.
+	if f.enabled {
+		t.Errorf("the next boot starts it on the package's config: %v", f.ops)
+	}
+}
+
+// The files are written between the install and the first op, so this failure
+// has nothing of its own to undo, only what the package started.
+func TestCaptivePortalFileFailureAfterTheInstallStopsTheService(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.installed = false
+	inner := execRun
+	execRun = func(op executor.Op) error {
+		if op.Kind == "pkg_add" {
+			f.installed, f.running, f.enabled = true, true, true
+		}
+		return inner(op)
+	}
+	cpAuthScript = t.TempDir() // a directory: writing the script fails
+	_, rolledBack, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new", AccessCode: "new-code"})
+	if err == nil || !rolledBack {
+		t.Fatalf("rolledBack = %v, err = %v, want a rolled back failure", rolledBack, err)
+	}
+	f.assertUntouched(t, false)
+}
+
+// A rollback that did not work must not be reported as one that did.
+func TestCaptivePortalReportsAnIncompleteRollback(t *testing.T) {
+	f := newFakePortal(t, true)
+	f.failAt = "initd nodogsplash start"
+	cpRestore = func(string, string) error { return errors.New("flash is full") }
+	_, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"})
+	if err == nil || !strings.Contains(err.Error(), "rollback incomplete: flash is full") {
+		t.Errorf("err = %v, want the failed restore in it", err)
+	}
+	if !f.running {
+		t.Error("the service was left stopped because the config could not go back")
 	}
 }
 
@@ -476,4 +523,28 @@ func TestCaptivePortalClearRemovesTheCustomPage(t *testing.T) {
 	if !f.hasSet("nodogsplash.netgrip.binauth", cpAuthScript) || !strings.Contains(page, `name="password"`) {
 		t.Errorf("removing the page dropped the access code: %v", f.ops)
 	}
+}
+
+// apk can put the package in, start it, and still answer with an error.
+func TestCaptivePortalFailedInstallStopsWhatItStarted(t *testing.T) {
+	f := newFakePortal(t, false)
+	f.installed = false
+	old := cpInitScript
+	cpInitScript = filepath.Join(t.TempDir(), "nodogsplash")
+	t.Cleanup(func() { cpInitScript = old })
+	inner := execRun
+	execRun = func(op executor.Op) error {
+		if op.Kind == "pkg_add" {
+			f.running, f.enabled = true, true
+			if err := os.WriteFile(cpInitScript, nil, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("apk: 1 error")
+		}
+		return inner(op)
+	}
+	if _, _, err := SetCaptivePortal(CaptivePortalConfig{Enabled: true, Message: "new"}); err == nil {
+		t.Fatal("the save was expected to fail")
+	}
+	f.assertUntouched(t, false)
 }

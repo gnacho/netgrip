@@ -50,7 +50,7 @@ func TestStoragePathsRollbackWhenServiceStaysDown(t *testing.T) {
 			restarts := stubStorageRestart(t, nil)
 
 			err := applyStoragePaths(name, []string{"/mnt/new"})
-			if err == nil || !strings.Contains(err.Error(), "previous ones restored") {
+			if err == nil || !strings.Contains(err.Error(), "previous settings restored") {
 				t.Fatalf("err = %v, want the service reported down", err)
 			}
 			assertStorageRestored(t, before, committed(), staged())
@@ -78,7 +78,7 @@ func TestStoragePathsReportsFailedRestore(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "rollback incomplete") {
 					t.Fatalf("err = %v, want the failed restore in it", err)
 				}
-				if strings.Contains(err.Error(), "previous ones restored") {
+				if strings.Contains(err.Error(), "previous settings restored") {
 					t.Errorf("nothing was restored, but err = %v", err)
 				}
 				if !strings.Contains(committed(), "/mnt/new") {
@@ -89,15 +89,17 @@ func TestStoragePathsReportsFailedRestore(t *testing.T) {
 	}
 }
 
-// failUCIImport makes `uci import` fail and leaves the rest to the uci on PATH.
-func failUCIImport(t *testing.T) {
+func failUCIImport(t *testing.T) { t.Helper(); failUCI(t, "import") }
+
+// failUCI makes one uci command fail and leaves the rest to the uci on PATH.
+func failUCI(t *testing.T, command string) {
 	t.Helper()
 	uci, err := exec.LookPath("uci")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	script := "#!/bin/sh\n[ \"$1\" = import ] && { echo 'uci: I/O error' >&2; exit 1; }\nexec '" + uci + "' \"$@\"\n"
+	script := "#!/bin/sh\n[ \"$1\" = " + command + " ] && { echo 'uci: I/O error' >&2; exit 1; }\nexec '" + uci + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "uci"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -146,4 +148,62 @@ func stubStorageRestart(t *testing.T, firstErr error) *int {
 	}
 	t.Cleanup(func() { execOps, execRun, storageSettle = oldOps, oldRun, oldSettle })
 	return &restarts
+}
+
+// The old folders are back in the config, but nobody is serving them: that is
+// not "restored".
+func TestStoragePathsReportsAServiceThatStaysDownAfterTheRestore(t *testing.T) {
+	for name, before := range storageRollbackConfigs {
+		t.Run(name+"/restart fails", func(t *testing.T) {
+			committed, staged := fakeStorageUCI(t, name, before)
+			stubStorageRestart(t, nil)
+			run, restarts := execRun, 0
+			execRun = func(op executor.Op) error {
+				if op.Kind == "initd" {
+					if restarts++; restarts == 1 {
+						return errors.New("second restart failed")
+					}
+				}
+				return run(op)
+			}
+			assertServiceDown(t, applyStoragePaths(name, []string{"/mnt/new"}), "second restart failed")
+			assertStorageRestored(t, before, committed(), staged())
+		})
+		t.Run(name+"/restart answers but nothing runs", func(t *testing.T) {
+			committed, staged := fakeStorageUCI(t, name, before)
+			stubStorageRestart(t, nil)
+			// Running before the save and never again.
+			mark := filepath.Join(t.TempDir(), "seen")
+			script := "#!/bin/sh\n[ -e '" + mark + "' ] && exit 1\n: > '" + mark + "'\necho 123\n"
+			uci, _ := exec.LookPath("uci")
+			if err := os.WriteFile(filepath.Join(filepath.Dir(uci), "pidof"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			assertServiceDown(t, applyStoragePaths(name, []string{"/mnt/new"}), "did not start again")
+			assertStorageRestored(t, before, committed(), staged())
+		})
+	}
+}
+
+func assertServiceDown(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), "rollback incomplete") || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want it to say %q", err, want)
+	}
+}
+
+// A read that fails is not a config without shares.
+func TestStoragePathsKeepsSharesItCannotRead(t *testing.T) {
+	before := storageRollbackConfigs["samba4"]
+	committed, staged := fakeStorageUCI(t, "samba4", before)
+	restarts := stubStorageRestart(t, nil)
+	failUCI(t, "show")
+	err := applyStoragePaths("samba4", []string{"/mnt/old", "/mnt/new"})
+	if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	assertStorageRestored(t, before, committed(), staged())
+	if *restarts != 0 {
+		t.Errorf("%d restarts, want none", *restarts)
+	}
 }
