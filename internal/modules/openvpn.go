@@ -27,6 +27,10 @@ const (
 	// ovpnCRLDays is easy-rsa's default CA validity. The CRL default is 180
 	// days, and OpenVPN rejects every client once the CRL expires.
 	ovpnCRLDays = "3650"
+	// ovpnCertDays replaces the 825 days easy-rsa gives server and client
+	// certificates: the day they run out no client connects until each device
+	// gets a new profile. A certificate still ends with the CA that signed it.
+	ovpnCertDays = "3650"
 )
 
 // Vars so tests can point them at a temporary PKI.
@@ -164,7 +168,8 @@ func easyrsa(args ...string) error {
 	}
 	full := append([]string{"--batch"}, args...)
 	out, err := ovpnCombined(ovpnActionTimeout, ovpnEasyrsaDir,
-		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir, "EASYRSA_CRL_DAYS="+ovpnCRLDays), bin, full...)
+		append(os.Environ(), "EASYRSA_PKI="+ovpnPkiDir, "EASYRSA_CRL_DAYS="+ovpnCRLDays,
+			"EASYRSA_CERT_EXPIRE="+ovpnCertDays), bin, full...)
 	if err != nil {
 		return fmt.Errorf("easyrsa %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
