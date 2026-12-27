@@ -701,7 +701,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Bounded like the remote door's login: the body is decoded before the
+	// password is checked, so without a limit anyone who reaches the port
+	// decides how much memory the panel spends on it.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
@@ -842,7 +845,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "cross-site request refused")
 		return
 	}
-	if c, _, err := s.sessionCookie(r); err == nil {
+	// Only a session the panel issued: anything else never authenticates,
+	// so there is nothing to revoke, and this map is never pruned.
+	if c, _, err := s.sessionCookie(r); err == nil && auth.ValidSessionToken(c.Value) {
 		s.mu.Lock()
 		s.revoked[c.Value] = true
 		s.mu.Unlock()

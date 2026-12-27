@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gnacho/netgrip/internal/auth"
@@ -70,5 +71,50 @@ func TestLoginAcceptedIssuesTheSessionCookie(t *testing.T) {
 	}
 	if !auth.ValidSessionToken(cookies[0].Value) {
 		t.Fatal("cookie does not carry a valid session token")
+	}
+}
+
+// The login body is read before anybody has proved who they are, so what the
+// panel is willing to read of it is bounded. A body over the limit is refused
+// like any other body that is not a login, without being read to the end and
+// without its password reaching rpcd; one under the limit logs in as before.
+func TestLoginBodyIsBounded(t *testing.T) {
+	const limit = 16 << 10
+	auth.SecretPathForTest(t, t.TempDir())
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":[0,{"ubus_rpc_session":"tok"}]}`))
+	}))
+	defer srv.Close()
+
+	s := New(srv.URL, "test", false, "", 0)
+	s.rpcd.Socket = filepath.Join(t.TempDir(), "absent.sock")
+
+	fits := `{"password":"` + strings.Repeat("a", limit/2) + `"}`
+	if rec := loginPost(t, s, fits); rec.Code != http.StatusNoContent {
+		t.Fatalf("a body under the limit: status = %d, want %d (%s)", rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	if got := asked.Load(); got != 1 {
+		t.Fatalf("a body under the limit reached rpcd %d times, want 1", got)
+	}
+
+	// Well-formed on purpose: the only thing wrong with it is its size.
+	tooBig := `{"password":"` + strings.Repeat("a", 1<<20) + `"}`
+	body := strings.NewReader(tooBig)
+	req := httptest.NewRequest("POST", "/api/login", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid json") {
+		t.Errorf("a body over the limit: status = %d (%s), want %d invalid json",
+			rec.Code, strings.TrimSpace(rec.Body.String()), http.StatusBadRequest)
+	}
+	if read := len(tooBig) - body.Len(); read > 2*limit {
+		t.Errorf("read %d bytes of a body over the limit, want no more than about %d", read, limit)
+	}
+	if got := asked.Load(); got != 1 {
+		t.Errorf("a body over the limit reached rpcd: %d calls, want still 1", got)
 	}
 }

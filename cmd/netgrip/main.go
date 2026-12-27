@@ -44,6 +44,20 @@ func serveHTTPRedirect(httpsPort int) {
 	}
 }
 
+// newPanelServer builds the server the panel itself answers on. A connection
+// costs the router something before anybody has logged in, so half-sent
+// headers and idle keep-alives are closed, with the limits the remote door
+// uses. ReadTimeout and WriteTimeout stay unset on purpose: package installs,
+// fleet operations and the terminal's WebSocket legitimately run long.
+func newPanelServer(addr string, panel http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           panel,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       time.Minute,
+	}
+}
+
 func main() {
 	// Severity first, before anything that can log. An unset slog.Default
 	// writes through the log package to stderr, so every informational line
@@ -258,7 +272,7 @@ func main() {
 	// if the deadline passed while the panel was down (#1325).
 	panel.ResolvePendingApplyOnBoot()
 	panel.StartRemoteAccess(reloader)
-	scheme, srv := "http", &http.Server{Addr: addr, Handler: panel}
+	scheme, srv := "http", newPanelServer(addr, panel)
 	serve := srv.ListenAndServe
 	if reloader != nil {
 		srv.TLSConfig = reloader.TLSConfig()
