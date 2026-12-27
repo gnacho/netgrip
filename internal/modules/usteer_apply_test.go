@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,15 @@ func TestUsteerSettingsValidate(t *testing.T) {
 		{"mac bad level", UsteerSettings{MACList: &[]string{"00:00:5e:00:53:a1,9"}}, false},
 		{"ssid empty", UsteerSettings{SSIDList: &[]string{""}}, false},
 		{"ssid ok", UsteerSettings{SSIDList: &[]string{"HomeNet", "invitados"}}, true},
+		// A network name is named by whoever set it up and every printable
+		// character is valid in one, quotes included (#1738).
+		{"ssid with quotes", UsteerSettings{SSIDList: &[]string{`Caf"e`, "Caf'e"}}, true},
+		{"ssid like a shell", UsteerSettings{SSIDList: &[]string{"Caf; e", "Caf`e"}}, true},
+		{"ssid not ASCII", UsteerSettings{SSIDList: &[]string{"Café; `niño`"}}, true},
+		{"ssid with a line break", UsteerSettings{SSIDList: &[]string{"Caf\ne"}}, false},
+		{"ssid with a carriage return", UsteerSettings{SSIDList: &[]string{"Caf\re"}}, false},
+		{"ssid too long", UsteerSettings{SSIDList: &[]string{strings.Repeat("a", 33)}}, false},
+		{"ssid of 32", UsteerSettings{SSIDList: &[]string{strings.Repeat("a", 32)}}, true},
 	}
 	for _, c := range cases {
 		err := c.in.validate()
@@ -160,9 +170,24 @@ func TestApplyFleetUsteerReportsOldPanels(t *testing.T) {
 // El executor recibe las ops tal cual; este test fija que un Op de uci_set
 // generado aqui pasa la validacion de la allowlist.
 func TestUsteerConfigOpsPassTheAllowlist(t *testing.T) {
-	for _, op := range usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &[]string{"a"}}) {
+	// The names are the ones a neighbour's router would answer with: the list
+	// is written one add_list at a time, and that is where the stricter rule
+	// was still being applied (#1738).
+	names := []string{"a", "Caf; e", "Caf`e", `Caf"e`, "Caf'e", "Café; `niño`"}
+	ops := usteerConfigOps(UsteerSettings{Aggressiveness: intPtr(2), SSIDList: &names})
+	for _, op := range ops {
 		if err := executor.Validate(op); err != nil {
 			t.Fatalf("%+v rechazada: %v", op, err)
 		}
+	}
+	// Every name reaches the list, so the test cannot pass by writing fewer.
+	var written []string
+	for _, op := range ops {
+		if op.Kind == "uci_add_list" && op.Args[0] == "usteer.@usteer[0].ssid_list" {
+			written = append(written, op.Args[1])
+		}
+	}
+	if !slices.Equal(written, names) {
+		t.Fatalf("the list written is %q, want %q", written, names)
 	}
 }
