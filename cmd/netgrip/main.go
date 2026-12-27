@@ -294,7 +294,7 @@ func main() {
 		scheme = "https"
 	}
 	log.Printf("netgrip %s listening on %s://%s (rpcd: %s)", version, scheme, addr, resolvedRPCd)
-	if err := serveUntil(stopping, srv, serve); err != nil {
+	if err := serveUntil(stopping, srv, serve, panel.CloseTerminals); err != nil {
 		// One-shot actionable hint instead of a respawn loop of bare
 		// "address already in use" lines (#210).
 		log.Printf("cannot listen on %s: %v", addr, err)

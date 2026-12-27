@@ -230,6 +230,35 @@ func TestTerminalStopWithoutTtyd(t *testing.T) {
 	}
 }
 
+// A second netgrip that finds the port taken also runs the shutdown path, and
+// the socket and state file it sees belong to the one that is serving.
+func TestExitLeavesAnotherPanelsTerminalAlone(t *testing.T) {
+	useFakeTerminal(t, "socket")
+	if _, err := SetTerminal(true); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	terminalMu.Lock()
+	cmd := terminalCmd
+	terminalCmd = nil // as in a process that never started one
+	terminalMu.Unlock()
+	StopTerminalOnExit()
+	terminalMu.Lock()
+	terminalCmd = cmd
+	terminalMu.Unlock()
+
+	if TerminalProxyTarget() == "" {
+		t.Fatal("the state file is gone")
+	}
+	if _, err := os.Stat(terminalSocket()); err != nil {
+		t.Fatalf("the socket is gone: %v", err)
+	}
+
+	StopTerminalOnExit()
+	if TerminalProxyTarget() != "" {
+		t.Fatal("its own terminal is still there")
+	}
+}
+
 // The ttyd package ships its own procd service and OpenWrt's default_postinst
 // enables and starts it, so installing ttyd for the panel's terminal also puts
 // a cleartext root login on the LAN. The panel does not manage that service,

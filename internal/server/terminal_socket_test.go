@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netgrip/internal/auth"
+	"github.com/gnacho/netgrip/internal/modules"
 )
 
 // TestTheTerminalIsProxiedOverTheSocket covers the half of #1333 that could
@@ -142,7 +143,9 @@ func TestTheTerminalUpgradesForTheOwnerOnly(t *testing.T) {
 	terminalProxyTargetFn = func() string { return sock }
 	t.Cleanup(func() { terminalProxyTargetFn = old })
 
+	t.Cleanup(modules.SetAuditPathForTest(filepath.Join(t.TempDir(), "audit.json")))
 	s := newTokenServer(t)
+	t.Cleanup(s.CloseTerminals)
 	owner, err := auth.AddToken("laptop", auth.RoleOwner)
 	if err != nil {
 		t.Fatal(err)

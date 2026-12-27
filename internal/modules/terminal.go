@@ -240,5 +240,13 @@ func TerminalProxyTarget() string {
 }
 
 // StopTerminalOnExit is what the panel calls on shutdown so no shell outlives
-// it.
-func StopTerminalOnExit() { stopTerminal() }
+// it. A panel that started none leaves the files alone: they can belong to
+// the one already serving, when a second netgrip finds the port taken.
+func StopTerminalOnExit() {
+	terminalMu.Lock()
+	started := terminalCmd != nil
+	terminalMu.Unlock()
+	if started {
+		stopTerminal()
+	}
+}

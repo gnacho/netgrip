@@ -13,8 +13,10 @@ const stopGrace = 2 * time.Second
 
 // serveUntil serves until ctx ends and then closes the panel. Something has to
 // end the process: the agent and the history subscribe to SIGTERM for their
-// own cleanup, and subscribing cancels the default action of exiting.
-func serveUntil(ctx context.Context, srv *http.Server, serve func() error) error {
+// own cleanup, and subscribing cancels the default action of exiting. The
+// terminals go last, when no request is left that could start another one.
+func serveUntil(ctx context.Context, srv *http.Server, serve func() error, closeTerminals func()) error {
+	defer closeTerminals()
 	failed := make(chan error, 1)
 	go func() { failed <- serve() }()
 	select {
