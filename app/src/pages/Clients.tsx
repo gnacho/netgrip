@@ -14,6 +14,7 @@ import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 import { reservationChanged } from "../lib/clientEdit";
 import { parseLimitField } from "../lib/clientLimit";
+import { showLoadError } from "../lib/loadError";
 import type { TFunction } from "i18next";
 
 /** Quick filters above the list. Counts are totals, so the numbers do not
@@ -533,7 +534,7 @@ export function ClientsPage() {
             <FilterChip active={filter === "blocked"} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => setFilter("blocked")} />
           </div>
         )}
-        {error ? (
+        {showLoadError(error, clients !== undefined) ? (
           <EmptyState small title={t("common.loadError")} action={<Button variant="secondary" size="sm" onClick={load}>{t("common.retry")}</Button>} />
         ) : !sorted ? (
           <SkeletonRows rows={4} />
