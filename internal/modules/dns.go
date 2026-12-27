@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"regexp"
 	"strings"
@@ -92,7 +94,7 @@ func ProbeDNS() *DNSConfig {
 		AdGuardHasBackup:       loadAdGuardBackup() != nil,
 		AdGuardOtherForwarders: adGuardOtherForwarders(st.servers),
 		AdGuardFallback:        adGuardFallbackStatusFor(st, loadAdGuardFallbackState()),
-		Hosts:                  parseHostsFile(hostsPath()),
+		Hosts:                  hostsEntries(hostsPaths()),
 	}
 	c.AdGuardInstalled = pkgInstalled("adguardhome")
 	c.DohProviders = adGuardDohPresets
@@ -159,11 +161,39 @@ func dnsmasqGet(opt string) string {
 	return uciGet("dhcp.@dnsmasq[0]." + opt)
 }
 
-func hostsPath() string {
-	if p := uciGet("dhcp.@dnsmasq[0].addnhosts"); p != "" {
-		return p
+// hostsPaths are the files dnsmasq takes extra names from: addnhosts is a list.
+func hostsPaths() []string {
+	if paths := strings.Fields(uciGet("dhcp.@dnsmasq[0].addnhosts")); len(paths) > 0 {
+		return paths
 	}
-	return "/etc/hosts"
+	return []string{"/etc/hosts"}
+}
+
+// hostsEntries lists the names of all the files, in their order.
+func hostsEntries(paths []string) []HostEntry {
+	entries := []HostEntry{}
+	for _, path := range paths {
+		entries = append(entries, parseHostsFile(path)...)
+	}
+	return entries
+}
+
+// hostsFileFor picks the file a change goes to: the one that has the entry, or
+// the first that is a file, since addnhosts also takes directories.
+func hostsFileFor(paths []string, ip, hostname string, remove bool) (string, error) {
+	for _, path := range paths {
+		for _, e := range parseHostsFile(path) {
+			if isHostsEntry(e.IP, e.Hostname, ip, hostname, remove) {
+				return path, nil
+			}
+		}
+	}
+	for _, path := range paths {
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("addnhosts only has directories, there is no hosts file to write to")
 }
 
 func parseHostsFile(path string) []HostEntry {
@@ -222,13 +252,13 @@ func dhcpHasForceDNS(values []string, routerIP string) bool {
 }
 
 // planForceDNSOps builds the UCI ops that toggle DHCP option 6 on dhcp.lan,
-// forcing every client to use the router as its DNS server. Enable removes
-// any existing 6, entries first, then announces the router; disable only
-// removes them.
+// forcing every client to use the router as its DNS server. Enable replaces
+// the servers announced to everyone with the router. Disable only removes the
+// router: another server in the list was not put there by this switch.
 func planForceDNSOps(current []string, routerIP string, enable bool) []executor.Op {
 	var ops []executor.Op
 	for _, v := range current {
-		if strings.HasPrefix(v, "6,") {
+		if v == "6,"+routerIP || (enable && strings.HasPrefix(v, "6,")) {
 			ops = append(ops, executor.Op{Kind: "uci_del_list", Args: []string{"dhcp.lan.dhcp_option", v}})
 		}
 	}
@@ -264,7 +294,7 @@ func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (*DNSConfig, boo
 	}
 	if forceDNS != nil {
 		ip := uciGet("network.lan.ipaddr")
-		if ip == "" || !reIPv4.MatchString(ip) {
+		if ip == "" || !isIPv4Literal(ip) {
 			return ProbeDNS(), false, fmt.Errorf("cannot resolve the LAN router IP (network.lan.ipaddr)")
 		}
 		ops = append(ops, planForceDNSOps(dhcpOptionValues(), ip, *forceDNS)...)
@@ -299,27 +329,62 @@ func SetHosts(ip, hostname string, remove bool) (*DNSConfig, bool, error) {
 	if !dnsApplicable() {
 		return ProbeDNS(), false, fmt.Errorf("hosts only apply on the gateway (dnsmasq)")
 	}
-	if rolledBack, err := setHostsFile(hostsPath(), ip, hostname, remove); err != nil {
-		return ProbeDNS(), rolledBack, err
+	path, err := hostsFileFor(hostsPaths(), ip, hostname, remove)
+	if err != nil {
+		return ProbeDNS(), false, err
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
-	return ProbeDNS(), false, nil
+	rolledBack, err := setHostsFile(path, ip, hostname, remove, func() error {
+		return executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+	})
+	return ProbeDNS(), rolledBack, err
 }
 
-// setHostsFile applies one hosts change to the file at path. It reports
-// whether a failed write was rolled back.
-func setHostsFile(path, ip, hostname string, remove bool) (bool, error) {
-	if !reIPv4.MatchString(ip) || !reHostname.MatchString(hostname) {
+// setHostsFile applies one hosts change to the file at path and reloads. It
+// reports whether a change that failed was undone.
+func setHostsFile(path, ip, hostname string, remove bool, reload func() error) (bool, error) {
+	addr, err := netip.ParseAddr(ip)
+	// The card lists IPv6 lines too, so they can be removed but not written.
+	if err != nil || (!remove && !addr.Is4()) || !reHostname.MatchString(hostname) {
 		return false, fmt.Errorf("invalid ip/hostname")
 	}
-	snap := readHostsRaw(path)
-	rollback := func() { writeHostsRaw(path, snap) }
+	before, err := os.ReadFile(path)
+	missing := errors.Is(err, os.ErrNotExist)
+	if err != nil && !missing {
+		return false, err
+	}
+	undo := func() error {
+		if missing {
+			if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+		return writeHostsRaw(path, string(before))
+	}
 
-	if err := writeHostsRaw(path, editHostsRaw(snap, ip, hostname, remove)); err != nil {
-		rollback()
-		return true, err
+	if err := writeHostsRaw(path, editHostsRaw(string(before), ip, hostname, remove)); err != nil {
+		undoErr := undo()
+		return undoErr == nil, errors.Join(err, undoErr)
+	}
+	if err := reload(); err != nil {
+		undoErr := undo()
+		_ = reload()
+		return undoErr == nil, errors.Join(err, undoErr)
 	}
 	return false, nil
+}
+
+// isHostsEntry reports whether the line of lineIP and lineName is the entry a
+// change names. Removing takes the line with that address. Setting takes any
+// IPv4 one, whose address is what changes.
+func isHostsEntry(lineIP, lineName, ip, hostname string, remove bool) bool {
+	if !strings.EqualFold(lineName, hostname) {
+		return false
+	}
+	if remove {
+		return strings.EqualFold(lineIP, ip)
+	}
+	return isIPv4Literal(lineIP)
 }
 
 // editHostsRaw applies one hosts change to the raw file and returns the new
@@ -332,7 +397,8 @@ func setHostsFile(path, ip, hostname string, remove bool) (bool, error) {
 // swaps the address on its line and keeps the rest of it. A name with no
 // line of its own is appended as a new line, even when its address already
 // has one or the name is an extra name elsewhere. Removing an entry drops
-// its whole line. A last line with no newline gets one before an append.
+// its whole line. The same name with another address is another entry. A last
+// line with no newline gets one before an append.
 //
 // The address to set is always IPv4, so a line of that name with any other
 // kind of address is not the entry: it stays, and its extra names with it.
@@ -341,8 +407,7 @@ func editHostsRaw(raw, ip, hostname string, remove bool) string {
 	found := false
 	for _, line := range strings.SplitAfter(raw, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !strings.EqualFold(fields[1], hostname) ||
-			(!remove && !reIPv4.MatchString(fields[0])) {
+		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !isHostsEntry(fields[0], fields[1], ip, hostname, remove) {
 			b.WriteString(line)
 			continue
 		}
@@ -365,14 +430,6 @@ func editHostsRaw(raw, ip, hostname string, remove bool) string {
 	}
 	b.WriteString(ip + " " + hostname + nl)
 	return b.String()
-}
-
-func readHostsRaw(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(data)
 }
 
 func writeHostsRaw(path, content string) error {

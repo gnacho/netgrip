@@ -2979,6 +2979,7 @@ export default {
     lease12h: "12 h",
     lease24h: "24 h",
     lease7d: "7 jours",
+    leaseInfinite: "jamais",
     save: "Enregistrer les modifications",
     saved: "Modifications enregistrées.",
     rolledBack: "Cela n'a pas marché. Votre réseau garde ses adresses précédentes.",

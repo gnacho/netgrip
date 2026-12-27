@@ -792,7 +792,7 @@ func reservationConflictIn(uciShow, mac, ip, except string) (macSection, ipSecti
 func SetClientReservation(mac, ip string, reserved bool) (*[]Client, bool, error) {
 	invalidateClients()
 	mac = strings.ToLower(mac)
-	if !reMac.MatchString(mac) || (reserved && !reIPv4.MatchString(ip)) {
+	if !reMac.MatchString(mac) || (reserved && !isIPv4Literal(ip)) {
 		return nil, false, fmt.Errorf("invalid mac/ip")
 	}
 	localDnsmasq := executor.ServiceRunning("dnsmasq")

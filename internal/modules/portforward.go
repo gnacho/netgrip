@@ -44,7 +44,6 @@ type FwdProbe struct {
 }
 
 var (
-	reIPv4       = regexp.MustCompile(`^(\d{1,3}\.){3}\d{1,3}$`)
 	reFwdSection = regexp.MustCompile(`^` + fwdPrefix + `[a-z0-9_]+$`)
 	// reAutoFwdName matches the descriptive name NetGrip writes on the
 	// redirects it creates. It is not shown as-is: the card prints "Puerto
@@ -358,7 +357,7 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
 	}
-	if !validPort(srcDport) || !validPort(destPort) || !reIPv4.MatchString(destIP) || !validProto(proto) {
+	if !validPort(srcDport) || !validPort(destPort) || !isIPv4Literal(destIP) || !validProto(proto) {
 		return ProbeFwd(), false, fmt.Errorf("invalid rule data (ports 1-65535, IPv4 dest, proto tcp/udp)")
 	}
 	section := fwdSection(srcDport, destIP)
@@ -465,7 +464,7 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
 	}
-	if !validPort(srcDport) || !validPort(destPort) || !reIPv4.MatchString(destIP) || !validProto(proto) {
+	if !validPort(srcDport) || !validPort(destPort) || !isIPv4Literal(destIP) || !validProto(proto) {
 		return ProbeFwd(), false, fmt.Errorf("invalid rule data (ports 1-65535, IPv4 dest, proto tcp/udp)")
 	}
 	if !validFwdName(name) {

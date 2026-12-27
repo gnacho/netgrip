@@ -35,6 +35,31 @@ func TestDHCPLeaseRoundTripMinutes(t *testing.T) {
 	}
 }
 
+func TestDHCPLeaseReadsLikeDnsmasq(t *testing.T) {
+	for uci, want := range map[string]int{
+		"43200": 720, "90": 1, "30": 1, "3600s": 60, "45m": 45, "12H": 720, "2d": 2880, "1w": 10080,
+		"infinite": 0, "": 720, "soon": 720, "0": 720,
+	} {
+		SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte(uci + "\n"), nil })
+		if got := dhcpLeaseMinutes(); got != want {
+			t.Errorf("leasetime %q reads as %d minutes, want %d", uci, got, want)
+		}
+		// Saving what the form shows leaves the stored value alone.
+		if ops, err := dhcpLeaseOps(want); err != nil || len(ops) != 0 {
+			t.Errorf("leasetime %q unchanged: ops %v, err %v", uci, ops, err)
+		}
+		if ops, err := dhcpLeaseOps(want + 60); err != nil || len(ops) != 1 {
+			t.Errorf("leasetime %q changed: ops %v, err %v", uci, ops, err)
+		}
+	}
+	SetUciExecForTest(t, func(...string) ([]byte, error) { return []byte("12h\n"), nil })
+	for _, minutes := range []int{0, -5} {
+		if ops, err := dhcpLeaseOps(minutes); err == nil {
+			t.Errorf("%d minutes must be rejected, got %v", minutes, ops)
+		}
+	}
+}
+
 // applyDHCPOptionOps replays the ops on a list the way uci does: add_list
 // appends without looking, del_list drops every copy of the value.
 func applyDHCPOptionOps(t *testing.T, list []string, ops []executor.Op) []string {

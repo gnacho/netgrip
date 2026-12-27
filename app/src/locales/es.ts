@@ -2977,6 +2977,7 @@ export default {
     lease12h: "12 h",
     lease24h: "24 h",
     lease7d: "7 días",
+    leaseInfinite: "nunca",
     save: "Guardar cambios",
     saved: "Cambios guardados.",
     rolledBack: "No funcionó. Tu red sigue con las direcciones de antes.",
