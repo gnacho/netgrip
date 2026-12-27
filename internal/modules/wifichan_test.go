@@ -21,7 +21,7 @@ Survey data from phy0-ap0
 	channel busy time:		0 ms
 `
 
-const scanFixture = `BSS 32:4e:8e:ac:c6:16(on phy0-ap0)
+const scanFixture = `BSS 00:00:5e:00:53:10(on phy0-ap0)
 	last seen: 79283.884s [boottime]
 	freq: 2412.0
 	signal: -56.00 dBm
@@ -73,7 +73,7 @@ func TestParseScanNeighbors(t *testing.T) {
 	if len(ns) != 3 {
 		t.Fatalf("got %d neighbors, want 3", len(ns))
 	}
-	if ns[0].BSSID != "32:4e:8e:ac:c6:16" || ns[0].Channel != 1 || ns[0].SSID != "HomeNet" {
+	if ns[0].BSSID != "00:00:5e:00:53:10" || ns[0].Channel != 1 || ns[0].SSID != "HomeNet" {
 		t.Errorf("n0 = %+v", ns[0])
 	}
 	if ns[1].Channel != 2 || ns[1].Width != 40 {

@@ -16,7 +16,7 @@ usteer.@usteer[0].syslog='1'
 usteer.@usteer[0].local_mode='0'
 usteer.@usteer[0].aggressiveness='2'
 usteer.@usteer[0].ssid_list='HomeNet' 'invitados'
-usteer.@usteer[0].aggressiveness_mac_list='b0:e9:fe:f4:8c:96' 'e4:65:b8:ca:40:84'
+usteer.@usteer[0].aggressiveness_mac_list='00:00:5e:00:53:a1' '00:00:5e:00:53:b2'
 `
 
 const testWirelessShow = `wireless.radio0=wifi-device
