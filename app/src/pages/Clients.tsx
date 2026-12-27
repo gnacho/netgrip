@@ -8,6 +8,7 @@ import { usePolling } from "../hooks/usePolling";
 import type { Client, ClientLimitsProbe, DeviceType, ParentalProbe, ParentalRule, Quota, QuotaProbe, QuotaUsage } from "../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Field, HelpTip, Input, Modal, Pill, SegmentedControl, SkeletonRows, Toggle, useToast } from "../components/ui";
 import { DEVICE_TYPES, DEVICE_TYPE_KEYS, deviceTypeIcon } from "../components/clients/catalog";
+import { RestrictionsSection } from "../components/clients/RestrictionsSection";
 import { clientMatchesQuery } from "../lib/clientSearch";
 import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
@@ -753,6 +754,7 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
   const [download, setDownload] = useState("");
   const [upload, setUpload] = useState("");
   const [enabled, setEnabled] = useState(false);
+  const quotaRef = useRef<HTMLDivElement>(null);
 
   const limit = client ? limits?.limits.find((l) => l.mac === client.mac) : undefined;
   // The cap is applied by IP on the bridge, so a device without an address
@@ -882,18 +884,25 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
             </div>
           </div>
         )}
+        <RestrictionsSection
+          mac={client.mac}
+          onShowList={onClose}
+          onShowQuota={() => quotaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        />
         <ParentalSection
           client={client}
           rule={parental?.rules?.[client.mac]}
           onChanged={onUpdateParental}
         />
-        <QuotaSection
-          client={client}
-          quota={quota?.quotas?.[client.mac]}
-          usage={quota?.usage?.[client.mac]}
-          applicable={quota?.applicable}
-          onChanged={onUpdateQuota}
-        />
+        <div ref={quotaRef}>
+          <QuotaSection
+            client={client}
+            quota={quota?.quotas?.[client.mac]}
+            usage={quota?.usage?.[client.mac]}
+            applicable={quota?.applicable}
+            onChanged={onUpdateQuota}
+          />
+        </div>
       </div>
     </Modal>
   );

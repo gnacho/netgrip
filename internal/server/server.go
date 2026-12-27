@@ -367,6 +367,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("GET /api/clients", s.requireAuth(s.handleClients))
 	s.mux.HandleFunc("GET /api/l2clients", s.requireAuth(s.handleL2Clients))
 	s.mux.HandleFunc("GET /api/clients/blocked", s.requireAuth(s.handleClientsBlocked))
+	s.mux.HandleFunc("GET /api/clients/restrictions", s.requireAuth(s.handleClientRestrictions))
 	s.mux.HandleFunc("GET /api/clients/meta", s.requireAuth(s.handleClientMeta))
 	s.mux.HandleFunc("POST /api/clients/meta", s.requireAuth(s.handleSetClientMeta))
 	s.mux.HandleFunc("POST /api/clients/reserve", s.requireAuth(s.handleClientReserve))
@@ -3616,6 +3617,19 @@ func (s *Server) handleClientsBlocked(w http.ResponseWriter, _ *http.Request) {
 		return map[string]any{"blocked": modules.BlockedClients(), "ts": time.Now().UnixMilli()}, nil
 	})
 	writeJSON(w, payload)
+}
+
+// handleClientRestrictions answers what restricts one client now, or at the
+// router local time in ?at= (#1685). Not cached: it is asked by hand, for one
+// client and one moment.
+func (s *Server) handleClientRestrictions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	res, err := modules.ProbeClientRestrictions(q.Get("mac"), q.Get("at"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, res)
 }
 
 func (s *Server) handleClientMeta(w http.ResponseWriter, _ *http.Request) {

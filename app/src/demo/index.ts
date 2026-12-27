@@ -1,5 +1,6 @@
 import type * as T from "../types";
 import type { api } from "../api";
+import { demoRestrictions } from "./restrictions";
 import * as D from "./data";
 
 /**
@@ -131,6 +132,7 @@ const state = {
     } as Record<string, T.ParentalRule>,
   },
   quota: structuredClone(D.demoQuotas),
+  clientLimits: [] as T.ClientLimit[],
   portTemplates: [...D.demoPortTemplates],
   hasCert: true,
   panelHttps: false,
@@ -358,6 +360,10 @@ export const demoApi: typeof api = {
   wireless: () => get(state.wireless),
   leases: () => get(D.demoLeases),
   clients: async () => { await wait(150, 400); return nextClients(); },
+  clientRestrictions: (mac, at) => get(demoRestrictions(
+    state.clients.find((c) => c.mac === mac), at, state.parental.rules[mac],
+    state.quota.quotas[mac], state.quota.usage[mac], state.clientLimits.find((l) => l.mac === mac),
+  )),
   blockedClients: async () => {
     await wait(80, 200);
     const blocked = state.clients
@@ -1437,11 +1443,12 @@ export const demoApi: typeof api = {
   }),
   restrictions: () => get({ suspended: false }),
   resumeRestrictions: () => get({ suspended: false }),
-  clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: [] }),
+  clientLimits: () => get({ applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: state.clientLimits }),
   clientLimitsInstall: async () => ({ job: { phase: "done", total: 0, done: 0, installed: [] } }),
   setClientLimits: async (limits: { mac?: string; ip: string; down: number; up: number; name?: string }[]) => {
     await wait(300, 700);
-    return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: limits.map(l => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name, active: true })) } };
+    state.clientLimits = limits.map(l => ({ mac: l.mac, ip: l.ip, down: l.down, up: l.up, name: l.name, active: true }));
+    return { status: "applied" as const, rolled_back: false, state: { applicable: true, tc_installed: true, offload_bypasses: false, bridge: "br-lan", limits: state.clientLimits } };
   },
   selfUpdateCheck: () => get(D.demoSelfUpdate),
   version: () => get({ version: "v0.84.0" }),

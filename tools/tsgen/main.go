@@ -87,6 +87,7 @@ var registry = []entry{
 	{Value: modules.DNSConfig{}, Endpoint: "GET /api/dns"},
 	{Value: modules.AdGuardCredentials{}, Endpoint: "GET /api/dns/adguard/credentials"},
 	{Value: modules.MACACLProbe{}, Endpoint: "GET /api/macacl"},
+	{Value: modules.ClientRestrictions{}, Endpoint: "GET /api/clients/restrictions"},
 	{Value: modules.WifiUI{}, Endpoint: "GET /api/wifi"},
 	{Value: modules.ProcessesProbe{}, Endpoint: "GET /api/processes"},
 	{Value: modules.StartupProbe{}, Endpoint: "GET /api/startup"},

@@ -678,6 +678,9 @@ const realApi = {
       body: JSON.stringify({ ip, hostname, remove }),
     }),
   ethports: () => request<{ ports: import("./types").EthPort[] }>("/api/ethports"),
+  /** `at` is router local time (YYYY-MM-DDTHH:MM); empty means now. */
+  clientRestrictions: (mac: string, at: string) =>
+    request<import("./types").ClientRestrictions>(`/api/clients/restrictions?${new URLSearchParams(at ? { mac, at } : { mac })}`),
   l2clients: () => request<import("./types").L2Probe>("/api/l2clients"),
   usteer: () => request<{ aps: import("./types").UsteerAP[] }>("/api/usteer"),
   guestwifi: () => request<import("./types").GuestProbe>("/api/guestwifi"),

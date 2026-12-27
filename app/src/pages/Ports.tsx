@@ -40,11 +40,18 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
  * contenido vacío.
  */
 
-type PortsTab = "ports" | "vlans" | "lag" | "stp" | "traffic" | "optics" | "profiles";
+const PORTS_TABS = ["ports", "vlans", "lag", "stp", "traffic", "optics", "profiles"] as const;
+type PortsTab = (typeof PORTS_TABS)[number];
+
+/** `#/ports?tab=traffic` opens that tab, so a link can reach a card. */
+function tabFromHash(): PortsTab {
+  const raw = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
+  return PORTS_TABS.find((id) => id === raw) ?? "ports";
+}
 
 export function Ports({ ethports }: { ethports?: EthPort[] }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<PortsTab>("ports");
+  const [tab, setTab] = useState<PortsTab>(tabFromHash);
 
   // Tri-state de capacidad: undefined = aun no se sabe -> mostrar la
   // pestaña (comportamiento estable, sin apariciones/desapariciones).
