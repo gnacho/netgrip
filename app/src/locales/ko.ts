@@ -292,6 +292,7 @@ export default {
     rollbackPending: "확인 대기",
     rollbackCountdown: "{{seconds}}초 뒤 되돌림",
     rollbackReachable: "라우터 접속 가능",
+    rollbackTooLate: "변경 사항이 유지되지 않았습니다. 시간이 초과되어 라우터가 이미 이전 설정으로 되돌렸습니다.",
     revertNow: "되돌리기",
     keepChanges: "변경 사항 유지",
   },

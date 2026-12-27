@@ -293,6 +293,7 @@ export default {
     rollbackPending: "पुष्टि बाकी",
     rollbackCountdown: "{{seconds}} से॰ में वापस होगा",
     rollbackReachable: "राउटर तक पहुँच है",
+    rollbackTooLate: "बदलाव रखा नहीं गया: समय समाप्त हो चुका था और राउटर पिछली सेटिंग्स पहले ही बहाल कर चुका था।",
     revertNow: "वापस करें",
     keepChanges: "बदलाव रखें",
   },

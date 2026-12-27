@@ -292,6 +292,7 @@ export default {
     rollbackPending: "Chờ xác nhận",
     rollbackCountdown: "Hoàn tác sau {{seconds}} giây",
     rollbackReachable: "Truy cập được router",
+    rollbackTooLate: "Thay đổi không được giữ lại: đã hết thời gian và router đã khôi phục cài đặt trước đó.",
     revertNow: "Hoàn tác",
     keepChanges: "Giữ thay đổi",
   },

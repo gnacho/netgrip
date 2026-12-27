@@ -293,6 +293,7 @@ export default {
     rollbackPending: "Bestätigung ausstehend",
     rollbackCountdown: "Zurücksetzen in {{seconds}} s",
     rollbackReachable: "Router erreichbar",
+    rollbackTooLate: "Die Änderung wurde nicht übernommen: Die Zeit war abgelaufen und der Router hatte die vorherigen Einstellungen bereits wiederhergestellt.",
     revertNow: "Zurücksetzen",
     keepChanges: "Änderungen behalten",
   },

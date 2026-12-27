@@ -293,6 +293,7 @@ export default {
     rollbackPending: "নিশ্চিতকরণ বাকি",
     rollbackCountdown: "{{seconds}} সেকেন্ডে ফিরে যাবে",
     rollbackReachable: "রাউটারে পৌঁছানো যাচ্ছে",
+    rollbackTooLate: "পরিবর্তনটি রাখা হয়নি: সময় শেষ হয়ে গিয়েছিল এবং রাউটার আগেই আগের সেটিংস ফিরিয়ে এনেছিল।",
     revertNow: "ফিরিয়ে নিন",
     keepChanges: "পরিবর্তন রাখুন",
   },

@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -91,8 +93,16 @@ func (s *Server) takeApplyGate(w http.ResponseWriter, r *http.Request) bool {
 	if s.applyGate == nil { // a Server built without New, as some tests do
 		return true
 	}
+	// net/http only notices that the caller hung up once the body has been
+	// read, so it is read before the wait and not by the handler after it.
+	bufferBody(r)
 	select {
 	case s.applyGate <- struct{}{}:
+		// Both can be ready at once, and select picks either.
+		if r.Context().Err() != nil {
+			s.releaseApplyGate()
+			return false
+		}
 		return true
 	case <-r.Context().Done():
 		return false
@@ -101,6 +111,24 @@ func (s *Server) takeApplyGate(w http.ResponseWriter, r *http.Request) bool {
 			"another change is being applied, try again in a moment")
 		return false
 	}
+}
+
+// maxBufferedBody covers every settings request. A longer body is left for the
+// handler to read, as before.
+const maxBufferedBody = 1 << 20
+
+// bufferBody reads the body into memory and leaves the request readable. An
+// error is kept by the body, which gives it again to the handler.
+func bufferBody(r *http.Request) {
+	if r.Body == nil || r.Body == http.NoBody {
+		return
+	}
+	body := r.Body
+	head, _ := io.ReadAll(io.LimitReader(body, maxBufferedBody+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), body), body}
 }
 
 func (s *Server) releaseApplyGate() {
@@ -296,10 +324,20 @@ func (s *Server) keepConfirm(id string) bool {
 		return false
 	}
 	s.confirm = nil
+	s.confirmKept = id
 	// Also stops the detached watchdog: it exits as soon as the marker with
 	// its id is gone, so "Keep" holds even if the panel dies right after.
 	removeApplyPending()
 	return true
+}
+
+// wasKept says whether id is the last window that ended in a keep: from
+// another tab, by reaching the new address or by the WAN check. Keeping it
+// again is not an error, and a 404 is left to mean that it was not kept.
+func (s *Server) wasKept(id string) bool {
+	s.confirmMu.Lock()
+	defer s.confirmMu.Unlock()
+	return id != "" && s.confirmKept == id
 }
 
 // revertConfirm immediately reverts the pending confirm.
@@ -574,7 +612,7 @@ func (s *Server) handleConfirmKeep(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "confirm id required")
 		return
 	}
-	if !s.keepConfirm(req.ID) {
+	if !s.keepConfirm(req.ID) && !s.wasKept(req.ID) {
 		writeError(w, http.StatusNotFound, "no pending confirm")
 		return
 	}

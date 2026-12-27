@@ -293,6 +293,7 @@ export default {
     rollbackPending: "Por confirmar",
     rollbackCountdown: "Reverte em {{seconds}} s",
     rollbackReachable: "Router acessível",
+    rollbackTooLate: "A alteração não foi mantida: o tempo tinha acabado e o router já tinha restaurado as definições anteriores.",
     revertNow: "Reverter",
     keepChanges: "Manter alterações",
   },

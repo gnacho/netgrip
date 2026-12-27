@@ -294,6 +294,7 @@ export default {
     rollbackPending: "Ждёт подтверждения",
     rollbackCountdown: "Откат через {{seconds}} с",
     rollbackReachable: "Роутер доступен",
+    rollbackTooLate: "Изменение не сохранено: время истекло, и роутер уже вернул прежние настройки.",
     revertNow: "Откатить",
     keepChanges: "Оставить изменения",
   },

@@ -293,6 +293,7 @@ export default {
     rollbackPending: "Onay bekliyor",
     rollbackCountdown: "{{seconds}} sn içinde geri alınacak",
     rollbackReachable: "Yönlendiriciye ulaşılıyor",
+    rollbackTooLate: "Değişiklik korunmadı: süre dolmuştu ve yönlendirici önceki ayarları zaten geri yüklemişti.",
     revertNow: "Geri al",
     keepChanges: "Değişiklikleri koru",
   },
