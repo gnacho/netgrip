@@ -175,8 +175,8 @@ var (
 	notifyQueue   []pendingNotification
 )
 
-// notifyAll sends one notification to every enabled channel (Telegram, ntfy
-// and email), fail-silent: a channel outage never breaks the caller. When no
+// notifyAll sends one notification to every enabled channel (Telegram, ntfy,
+// email and web push), fail-silent: a channel outage never breaks the caller. When no
 // enabled channel takes it, the alert is queued for the next flush. telegramText
 // is HTML (Telegram parse_mode), ntfyText is plain text (ntfy does not parse
 // HTML) and title is the ntfy Title header.
@@ -228,6 +228,14 @@ func sendNotification(title, telegramText, ntfyText string, urgent bool) bool {
 			sent = true
 		}
 	}
+	if hasPushSubscriptions() {
+		attempted = true
+		if err := SendPush(title, ntfyText, urgent); err != nil {
+			log.Printf("[notify] push: %v", err)
+		} else {
+			sent = true
+		}
+	}
 	return sent || !attempted
 }
 
@@ -273,5 +281,8 @@ func anyChannelEnabled() bool {
 		return true
 	}
 	em := LoadEmailConfig()
-	return em.Enabled && em.Host != "" && em.To != ""
+	if em.Enabled && em.Host != "" && em.To != "" {
+		return true
+	}
+	return hasPushSubscriptions()
 }

@@ -5,6 +5,7 @@ import { Card, Pill } from "../ui";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { TelegramSettings } from "./TelegramSettings";
 import { NtfySettings } from "./NtfySettings";
+import { PushSettings } from "./PushSettings";
 import { MQTTSettings } from "./MQTTSettings";
 import { MCPSettings } from "./MCPSettings";
 import { EmailSettings } from "./AuditEmailCards";
@@ -22,6 +23,7 @@ export function IntegrationsCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
   const [telegram, setTelegram] = useState<Channel>();
   const [ntfy, setNtfy] = useState<Channel>();
+  const [phone, setPhone] = useState<Channel>();
   const [email, setEmail] = useState<Channel>();
   const [mqtt, setMqtt] = useState<{ enabled: Channel; connected: Channel }>({ enabled: undefined, connected: undefined });
   const [mqttOpen, setMqttOpen] = useState(false);
@@ -41,6 +43,9 @@ export function IntegrationsCard({ index = 0 }: { index?: number }) {
   return (
     <Card index={index} title={t("integrations.title")} icon={Webhook}>
       <div className="flex flex-col gap-2">
+        <CollapsibleSection icon={Bell} title={t("push.title")} status={pill(phone)}>
+          <PushSettings onStatus={setPhone} />
+        </CollapsibleSection>
         <CollapsibleSection icon={Bell} title={t("telegram.title")} status={pill(telegram)}>
           <TelegramSettings onStatus={setTelegram} />
         </CollapsibleSection>

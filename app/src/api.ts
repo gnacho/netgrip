@@ -1112,6 +1112,20 @@ const realApi = {
     }),
   telegramTest: () =>
     request<{ ok: boolean }>("/api/telegram/test", { method: "POST" }),
+  pushKey: () => request<{ publicKey: string }>("/api/push"),
+  pushSubscribe: (subscription: PushSubscriptionJSON) =>
+    request<{ ok: boolean }>("/api/push/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(subscription),
+    }),
+  pushUnsubscribe: (endpoint: string) =>
+    request<{ ok: boolean }>("/api/push/unsubscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint }),
+    }),
+  pushTest: () => request<{ ok: boolean }>("/api/push/test", { method: "POST" }),
   ntfyGet: () =>
     request<{ server: string; topic: string; tokenSet: boolean; enabled: boolean }>("/api/ntfy"),
   ntfySet: (server: string, topic: string, token: string, enabled: boolean) =>
