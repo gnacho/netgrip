@@ -410,3 +410,77 @@ func TestChannelPlanDoesNotRecommendABusyBlock(t *testing.T) {
 		t.Fatalf("recommended %d (%s, confidence %s), want to stay on 149", plan.Recommended, plan.Reason, plan.Confidence)
 	}
 }
+
+// #1609: a neighbour parsed without a usable signal carries Signal 0, and
+// 0 dBm in the power domain is a million neighbours at -60 dBm. Zero or
+// above is not a measurement, so it is not scored.
+func TestChannelScoreIgnoresANeighbourWithoutSignal(t *testing.T) {
+	measured := []WifiChanNeighbor{{Channel: 6, Signal: -60}, {Channel: 7, Signal: -72}}
+	wantScore, wantCount, wantStrongest := channelScoreDetailed(measured, 6, 0)
+	if wantScore != 1015 || wantCount != 2 || wantStrongest != -60 {
+		t.Fatalf("measured neighbours alone: score %d, count %d, strongest %d", wantScore, wantCount, wantStrongest)
+	}
+	for _, signal := range []float64{0, 0.5, 45} {
+		ghosts := []WifiChanNeighbor{{Channel: 6, Signal: signal}, {Channel: 5, Signal: signal}}
+		if score, count, strongest := channelScoreDetailed(ghosts, 6, 0); score != 0 || count != 0 || strongest != 0 {
+			t.Errorf("signal %v alone: score %d, count %d, strongest %d, want all 0", signal, score, count, strongest)
+		}
+		score, count, strongest := channelScoreDetailed(append(ghosts, measured...), 6, 0)
+		if score != wantScore || count != wantCount || strongest != wantStrongest {
+			t.Errorf("signal %v next to measured ones: score %d, count %d, strongest %d, want %d, %d, %d",
+				signal, score, count, strongest, wantScore, wantCount, wantStrongest)
+		}
+	}
+}
+
+// #1609: the score is an int, 32 bits on the routers. One neighbour at
+// "0 dBm" is 1e9, so three of them wrapped the busiest channel around to
+// the most negative score, which is the best one.
+func TestChannelScoreDoesNotOverflowWithoutSignal(t *testing.T) {
+	neighbors := []WifiChanNeighbor{{Channel: 36, Signal: -60}}
+	for i := 0; i < 50; i++ {
+		neighbors = append(neighbors, WifiChanNeighbor{Channel: 36, Signal: 0})
+	}
+	if score, count, _ := channelScoreDetailed(neighbors, 36, 0); score != 1000 || count != 1 {
+		t.Fatalf("one neighbour at -60 dBm and 50 without signal: score %d, count %d, want 1000 and 1", score, count)
+	}
+}
+
+// #1609: one network the scan gives no signal for must not decide the plan.
+// The radio is alone on channel 1 except for that network; 6 and 11 carry
+// loud, measured ones. The network stays in the neighbour list.
+func TestChannelPlanIsNotDecidedByANeighbourWithoutSignal(t *testing.T) {
+	cases := []struct {
+		name   string
+		signal string
+	}{
+		{"no signal line", ""},
+		{"signal without a unit", "45/100"},
+		{"signal of zero", "0.00 dBm"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scan := iwScanBSS("02:00:00:00:00:01", 2412, c.signal, "ghost") // 1
+			for i := 2; i <= 4; i++ {
+				scan += iwScanBSS("02:00:00:00:00:0"+strconv.Itoa(i), 2437, "-45.00 dBm", "loud-6") // 6
+			}
+			for i := 5; i <= 8; i++ {
+				scan += iwScanBSS("02:00:00:00:00:0"+strconv.Itoa(i), 2462, "-40.00 dBm", "loud-11") // 11
+			}
+			neighbors, ok := parseScanNeighbors(scan)
+			if !ok || len(neighbors) != 8 {
+				t.Fatalf("scan parsed into %d neighbours, want 8 (the one without signal included)", len(neighbors))
+			}
+			if neighbors[0].SSID != "ghost" || neighbors[0].Channel != 1 || neighbors[0].Signal != 0 {
+				t.Fatalf("neighbour without signal = %+v", neighbors[0])
+			}
+			plan := buildChannelPlan(WifiChanRadio{Radio: "radio0", Band: "2g", Channel: 1, Width: 20, Htmode: "HE20", Neighbors: neighbors, ScanComplete: true})
+			if got := planBlock(t, plan, 1); got.Score != 0 || got.Neighbors != 0 {
+				t.Errorf("channel 1 scores %d with %d neighbours counted, want 0 and 0", got.Score, got.Neighbors)
+			}
+			if plan.Recommended != 1 || plan.Reason != "current_ok" {
+				t.Fatalf("recommended %d (%s, confidence %s), want to stay on 1", plan.Recommended, plan.Reason, plan.Confidence)
+			}
+		})
+	}
+}

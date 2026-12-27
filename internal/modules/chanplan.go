@@ -130,6 +130,13 @@ func channelScoreDetailed(neighbors []WifiChanNeighbor, channel, span int) (scor
 		if n.Channel <= 0 {
 			continue
 		}
+		// A scan with no "signal:" line, or one in "45/100" instead of dBm,
+		// leaves Signal at 0, and 0 dBm would weigh a million neighbours at
+		// -60 (#1609). Zero or above is not a measurement: the neighbour
+		// stays in the list but is not scored.
+		if n.Signal >= 0 {
+			continue
+		}
 		diff := 0
 		switch {
 		case n.Channel < channel:
