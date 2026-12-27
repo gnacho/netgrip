@@ -21,7 +21,10 @@ func TestServeUntilStopsWithAnOpenStream(t *testing.T) {
 	})}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveUntil(ctx, srv, func() error { return srv.Serve(ln) }) }()
+	terminalsClosed := false
+	go func() {
+		done <- serveUntil(ctx, srv, func() error { return srv.Serve(ln) }, func() { terminalsClosed = true })
+	}()
 	res, err := http.Get("http://" + ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +36,9 @@ func TestServeUntilStopsWithAnOpenStream(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a requested stop is not a failure: %v", err)
 		}
+		if !terminalsClosed {
+			t.Fatal("the web terminal outlives the panel")
+		}
 	case <-time.After(stopGrace + 2*time.Second):
 		t.Fatal("still running after the stop")
 	}
@@ -40,7 +46,7 @@ func TestServeUntilStopsWithAnOpenStream(t *testing.T) {
 
 func TestServeUntilReportsAPortInUse(t *testing.T) {
 	want := errors.New("address already in use")
-	if err := serveUntil(context.Background(), &http.Server{}, func() error { return want }); err != want {
+	if err := serveUntil(context.Background(), &http.Server{}, func() error { return want }, func() {}); err != want {
 		t.Fatal(err)
 	}
 }

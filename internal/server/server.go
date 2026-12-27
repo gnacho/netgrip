@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gnacho/netgrip/internal/apiview"
@@ -116,6 +117,14 @@ type Server struct {
 	// applyGate serialises the handlers that snapshot, write and arm: see
 	// oneApplyAtATime in confirm.go.
 	applyGate chan struct{}
+	// terminalRecheck is how often an open terminal checks its login again.
+	terminalRecheck time.Duration
+	// terminalsClosing ends every open terminal once closed, and terminals
+	// counts the ones that have not written their last audit row. See
+	// terminal.go.
+	terminalsClosing chan struct{}
+	closeTerminals   sync.Once
+	terminals        atomic.Int32
 }
 
 // New builds the panel. secure says it will be served over TLS, servingCert
@@ -135,6 +144,9 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 		revoked:     make(map[string]bool),
 		started:     time.Now(),
 		applyGate:   make(chan struct{}, 1),
+
+		terminalRecheck:  terminalRecheckEvery,
+		terminalsClosing: make(chan struct{}),
 	}
 	mcpServer := mcp.New(mcp.Deps{Version: version, Started: s.started})
 	s.mcpTools = mcpServer.ToolCount()
@@ -1709,7 +1721,19 @@ func (s *Server) handleTerminalProxy(w http.ResponseWriter, r *http.Request) {
 		director(req)
 		req.Host = target.Host
 	}
-	proxy.ServeHTTP(w, r)
+	// The page and its assets are plain requests. A terminal is what gets
+	// upgraded, and from there the proxy only copies bytes until ctx ends.
+	ctx, hangUp := context.WithCancel(r.Context())
+	defer hangUp()
+	closed := func() {}
+	defer func() { closed() }()
+	proxy.ModifyResponse = func(res *http.Response) error {
+		if res.StatusCode == http.StatusSwitchingProtocols {
+			closed = s.openTerminal(ctx, r, hangUp)
+		}
+		return nil
+	}
+	proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
 func (s *Server) handleIPv6PassthroughGet(w http.ResponseWriter, _ *http.Request) {
