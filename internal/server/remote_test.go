@@ -162,6 +162,24 @@ func TestRemoteKeepsVPNAndIntegrationsAtHome(t *testing.T) {
 	}
 }
 
+// The guest portal is set up at home (#1833). Turning the guest network on or
+// off stays available, because the mobile app does it.
+func TestRemoteKeepsTheGuestPortalAtHome(t *testing.T) {
+	s, h, token := remoteFixture(t)
+	for _, route := range []string{"POST /api/captiveportal", "POST /api/captiveportal/image"} {
+		method, target, _ := strings.Cut(route, " ")
+		if _, pattern := s.mux.Handler(httptest.NewRequest(method, target, nil)); pattern != route {
+			t.Errorf("%s is served by %q: the table is out of date", route, pattern)
+		}
+		if w := remoteDo(h, route, token); w.Code != 403 || !strings.Contains(w.Body.String(), "not available from outside") {
+			t.Errorf("%s = %d %s, want the door's 403", route, w.Code, strings.TrimSpace(w.Body.String()))
+		}
+	}
+	if w := remoteDo(h, "GET /api/captiveportal", token); w.Code != 200 {
+		t.Errorf("GET /api/captiveportal = %d %s, reading stays available", w.Code, w.Body.String())
+	}
+}
+
 // What the mobile app calls away from home. Only the rule is asked, because
 // many of these act on the router.
 func TestRemoteLeavesTheMobileAppItsRoutes(t *testing.T) {
