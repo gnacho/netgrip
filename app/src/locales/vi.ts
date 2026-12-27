@@ -1517,6 +1517,7 @@ export default {
     limitDownload: "Tải xuống (Mbps)",
     limitUpload: "Tải lên (Mbps)",
     limitPlaceholder: "Không giới hạn",
+    limitInvalid: "Để trống ô nếu không muốn giới hạn, hoặc nhập một số nguyên từ 1 đến 100000.",
     limitReservationHint: "Đặt trước IP cho thiết bị để giới hạn vẫn đúng khi IP thay đổi.",
     limitNotApplicable: "Giới hạn theo thiết bị chỉ áp dụng ở chế độ router (gateway).",
     parentalTitle: "Lịch của phụ huynh",

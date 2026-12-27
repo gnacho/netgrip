@@ -13,6 +13,8 @@ import { IlluDevices } from "../components/ui/illustrations";
 import { fmtBytes, fmtRate, signalColor } from "../lib/format";
 import { compareIP, hasIP } from "../lib/ipSort";
 import { reservationChanged } from "../lib/clientEdit";
+import { parseLimitField } from "../lib/clientLimit";
+import { showLoadError } from "../lib/loadError";
 import type { TFunction } from "i18next";
 
 /** Quick filters above the list. Counts are totals, so the numbers do not
@@ -532,7 +534,7 @@ export function ClientsPage() {
             <FilterChip active={filter === "blocked"} label={t("clients.filterBlocked")} count={counts.blocked} onClick={() => setFilter("blocked")} />
           </div>
         )}
-        {error ? (
+        {showLoadError(error, clients !== undefined) ? (
           <EmptyState small title={t("common.loadError")} action={<Button variant="secondary" size="sm" onClick={load}>{t("common.retry")}</Button>} />
         ) : !sorted ? (
           <SkeletonRows rows={4} />
@@ -758,6 +760,9 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
   const canLimit = Boolean(limits?.applicable && client?.ip);
 
   useEffect(() => {
+    // The fields are reloaded from the stored limit, so a message about
+    // what was typed before no longer describes them.
+    setError("");
     if (limit) {
       setEnabled(true);
       setDownload(limit.down > 0 ? String(limit.down) : "");
@@ -773,11 +778,15 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
 
   const saveLimit = async () => {
     if (!client.ip || !onUpdateLimits) return;
+    const down = enabled ? parseLimitField(download) : 0;
+    const up = enabled ? parseLimitField(upload) : 0;
+    if (down === undefined || up === undefined) {
+      setError(t("clients.limitInvalid"));
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const down = enabled ? parseInt(download || "0", 10) : 0;
-      const up = enabled ? parseInt(upload || "0", 10) : 0;
       if (down <= 0 && up <= 0) { await removeLimit(); return; }
       // The API replaces the whole set, so keep every other device and swap
       // this one in. Keyed by MAC when known, else by IP.
@@ -858,12 +867,12 @@ function DetailClientModal({ client, rate, limits, onUpdateLimits, parental, onU
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-32">
                 <Field label={t("clients.limitDownload")}>
-                  <Input type="number" min={0} value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                  <Input inputMode="numeric" value={download} onChange={(e) => setDownload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
                 </Field>
               </div>
               <div className="w-32">
                 <Field label={t("clients.limitUpload")}>
-                  <Input type="number" min={0} value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
+                  <Input inputMode="numeric" value={upload} onChange={(e) => setUpload(e.target.value)} placeholder={t("clients.limitPlaceholder")} />
                 </Field>
               </div>
               <div className="ml-auto flex gap-2">

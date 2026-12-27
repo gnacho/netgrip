@@ -1531,6 +1531,7 @@ export default {
     limitDownload: "İndirme (Mbps)",
     limitUpload: "Yükleme (Mbps)",
     limitPlaceholder: "Sınır yok",
+    limitInvalid: "Sınır koymamak için alanı boş bırakın veya 1 ile 100000 arası bir tam sayı yazın.",
     limitReservationHint: "Sınırın IP değişse de sürmesi için cihazın IP’sini ayırın.",
     limitNotApplicable: "Cihaz başına sınırlar yalnızca yönlendirici (ağ geçidi) modunda uygulanır.",
     parentalTitle: "Ebeveyn programı",

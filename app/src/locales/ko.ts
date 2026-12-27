@@ -1517,6 +1517,7 @@ export default {
     limitDownload: "다운로드 (Mbps)",
     limitUpload: "업로드 (Mbps)",
     limitPlaceholder: "제한 없음",
+    limitInvalid: "제한하지 않으려면 비워 두거나 1에서 100000 사이의 정수를 입력하세요.",
     limitReservationHint: "IP가 바뀌어도 제한이 유지되도록 기기의 IP를 예약하세요.",
     limitNotApplicable: "기기별 제한은 라우터(게이트웨이) 모드에서만 적용됩니다.",
     parentalTitle: "자녀 보호 시간",

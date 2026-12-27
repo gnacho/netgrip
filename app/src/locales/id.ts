@@ -1517,6 +1517,7 @@ export default {
     limitDownload: "Unduh (Mbps)",
     limitUpload: "Unggah (Mbps)",
     limitPlaceholder: "Tanpa batas",
+    limitInvalid: "Kosongkan kolom agar tanpa batas, atau ketik bilangan bulat dari 1 sampai 100000.",
     limitReservationHint: "Reservasikan IP perangkat agar batas bertahan saat IP berubah.",
     limitNotApplicable: "Batas per perangkat hanya berlaku dalam mode router (gerbang).",
     parentalTitle: "Jadwal orang tua",
