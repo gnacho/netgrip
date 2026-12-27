@@ -8,7 +8,7 @@ func TestClassifyWanAddress(t *testing.T) {
 		addr string
 		want string
 	}{
-		{"public", "82.158.44.21", ExposurePublic},
+		{"public", "203.0.113.45", ExposurePublic},
 		{"cg nat lower bound", "100.64.0.1", ExposureCGNAT},
 		{"cg nat upper bound", "100.127.255.254", ExposureCGNAT},
 		{"one below the cg nat range is private", "100.63.0.1", ExposurePublic},
@@ -25,7 +25,7 @@ func TestClassifyWanAddress(t *testing.T) {
 		{"ipv6 is not judged here", "2001:db8::1", ExposureUnknown},
 		{"link local", "169.254.1.1", ExposureUnknown},
 		{"loopback", "127.0.0.1", ExposureUnknown},
-		{"surrounding spaces", "  82.158.44.21  ", ExposurePublic},
+		{"surrounding spaces", "  203.0.113.45  ", ExposurePublic},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,17 +48,17 @@ func TestAssessExposure(t *testing.T) {
 	}{
 		{
 			name: "public address the internet agrees with: nothing is broken",
-			wan:  "82.158.44.21", public: "82.158.44.21",
+			wan:  "203.0.113.45", public: "203.0.113.45",
 			kind: ExposurePublic,
 		},
 		{
 			name: "provider translation: the mismatch is real and inbound is gone",
-			wan:  "100.72.9.14", public: "82.158.44.21",
+			wan:  "100.72.9.14", public: "203.0.113.45",
 			kind: ExposureCGNAT, mismatch: true, inbound: true, ddnsUselss: true,
 		},
 		{
 			name: "another router in front: same consequences, different cause",
-			wan:  "192.168.1.50", public: "82.158.44.21",
+			wan:  "192.168.1.50", public: "203.0.113.45",
 			kind: ExposurePrivate, mismatch: true, inbound: true, ddnsUselss: true,
 		},
 		{
@@ -68,7 +68,7 @@ func TestAssessExposure(t *testing.T) {
 		},
 		{
 			name: "public but the internet sees another address: the report does not name a cause",
-			wan:  "82.158.44.21", public: "194.25.0.7",
+			wan:  "203.0.113.45", public: "194.25.0.7",
 			kind: ExposurePublic, mismatch: true, ddnsUselss: true,
 		},
 		{

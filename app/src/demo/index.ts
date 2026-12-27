@@ -824,7 +824,7 @@ export const demoApi: typeof api = {
   },
   banipSearch: async (ip: string) => {
     await wait(400, 900);
-    const blocked = ["91.198.174.192", "45.135.193.12"];
+    const blocked = ["198.51.100.23", "203.0.113.66"];
     return {
       ip,
       found: blocked.includes(ip),
