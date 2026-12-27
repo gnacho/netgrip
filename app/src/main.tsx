@@ -24,14 +24,14 @@ const mount = () =>
     </StrictMode>,
   );
 
-// The active language is fetched before mounting (#1312). Rendering first
-// would paint a screen of raw keys and then replace it. initI18n handles a
-// failed fetch itself and still initialises i18next, so the panel comes up
-// either way.
 // iOS does not fully honour touch-action for pinch zoom in an installed app.
 // gesturestart is Safari-only; browser tabs keep their zoom.
 document.addEventListener("gesturestart", (e) => {
   if (window.matchMedia("(display-mode: standalone)").matches) e.preventDefault();
 });
 
+// The active language is fetched before mounting (#1312). Rendering first
+// would paint a screen of raw keys and then replace it. initI18n handles a
+// failed fetch itself and still initialises i18next, so the panel comes up
+// either way.
 void initI18n().then(mount);
