@@ -76,7 +76,7 @@ func redactDriftConfigs(configs []DriftConfig) []DriftConfig {
 			if l.Kind == "added" {
 				marker = hiddenChanged
 			}
-			lines[j] = DriftLine{Kind: l.Kind, Text: redactUCIStatement(l.Text, marker)}
+			lines[j] = DriftLine{Kind: l.Kind, Text: redactUCIStatement(l.Text, marker), Section: l.Section}
 		}
 		out[i] = DriftConfig{Config: c.Config, Lines: lines, OrderChanged: c.OrderChanged}
 	}

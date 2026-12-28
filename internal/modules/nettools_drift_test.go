@@ -52,6 +52,14 @@ func removed(texts ...string) []DriftLine {
 	return out
 }
 
+// withSection stamps every line with the section header it belongs to.
+func withSection(section string, lines []DriftLine) []DriftLine {
+	for i := range lines {
+		lines[i].Section = section
+	}
+	return lines
+}
+
 type driftCase struct {
 	name          string
 	before, after string
@@ -70,50 +78,50 @@ func driftCases(t *testing.T) []driftCase {
 			name:   "a rule opens while other rules use both targets",
 			before: driftFirewall,
 			after:  sshOpen,
-			want:   append(added("\toption target 'ACCEPT'"), removed("\toption target 'DROP'")...),
+			want:   withSection("config rule", append(added("\toption target 'ACCEPT'"), removed("\toption target 'DROP'")...)),
 		},
 		{
 			name:   "the wan zone accepts input while lan accepts and the defaults reject",
 			before: driftFirewall,
 			after:  driftReplace(t, driftFirewall, "\toption name 'wan'\n\toption input 'REJECT'", "\toption name 'wan'\n\toption input 'ACCEPT'"),
-			want:   append(added("\toption input 'ACCEPT'"), removed("\toption input 'REJECT'")...),
+			want:   withSection("config zone", append(added("\toption input 'ACCEPT'"), removed("\toption input 'REJECT'")...)),
 		},
 		{
 			name:   "a section is added that duplicates another",
 			before: driftFirewall,
 			after:  driftExport(driftFirewall, driftTelnet),
-			want:   added(telnetLines...),
+			want:   withSection("config rule", added(telnetLines...)),
 		},
 		{
 			name:   "a section is deleted while its twin stays",
 			before: driftExport(driftFirewall, driftTelnet),
 			after:  driftFirewall,
-			want:   removed(telnetLines...),
+			want:   withSection("config rule", removed(telnetLines...)),
 		},
 		{
 			name:   "a line gained twice is listed twice",
 			before: driftFirewall,
 			after:  driftExport(driftFirewall, "config rule\n\toption target 'DROP'\n", "config rule\n\toption target 'DROP'\n"),
-			want:   added("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
+			want:   withSection("config rule", added("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule")),
 		},
 		{
 			name:   "a line lost twice is listed twice",
 			before: driftExport(driftFirewall, "config rule\n\toption target 'DROP'\n", "config rule\n\toption target 'DROP'\n"),
 			after:  driftFirewall,
-			want:   removed("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule"),
+			want:   withSection("config rule", removed("\toption target 'DROP'", "\toption target 'DROP'", "config rule", "config rule")),
 		},
 		{
 			name:   "a line that exists once changes",
 			before: driftFirewall,
 			after:  driftReplace(t, driftFirewall, "\toption dest_port '22'", "\toption dest_port '2222'"),
-			want:   append(added("\toption dest_port '2222'"), removed("\toption dest_port '22'")...),
+			want:   withSection("config rule", append(added("\toption dest_port '2222'"), removed("\toption dest_port '22'")...)),
 		},
 		{
 			name:   "added lines come first, each kind sorted by text",
 			before: driftFirewall,
 			after:  driftReplace(t, sshOpen, "\toption dest_port '22'", "\toption dest_port '2222'"),
-			want: append(added("\toption dest_port '2222'", "\toption target 'ACCEPT'"),
-				removed("\toption dest_port '22'", "\toption target 'DROP'")...),
+			want: withSection("config rule", append(added("\toption dest_port '2222'", "\toption target 'ACCEPT'"),
+				removed("\toption dest_port '22'", "\toption target 'DROP'")...)),
 		},
 		{
 			name:   "nothing changed",
@@ -137,6 +145,30 @@ func TestDiffLinesCountsRepeatedLines(t *testing.T) {
 				t.Fatalf("lines = %+v\nwant    %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Each line says which section it belongs to, so a changed option can be
+// placed in a config with many sections, and a value that spans lines does
+// not move the section of what follows (#1682).
+func TestDiffLinesSayWhichSectionEachLineBelongsTo(t *testing.T) {
+	const network = "package network\n\nconfig interface 'lan'\n\toption proto 'static'\n\nconfig interface 'wan'\n\toption proto 'dhcp'\n"
+	got := diffLines(network, strings.Replace(network, "static", "none", 1))
+	want := withSection("config interface 'lan'", append(
+		added("\toption proto 'none'"), removed("\toption proto 'static'")...))
+	if !slices.Equal(got, want) {
+		t.Fatalf("lines = %+v\nwant    %+v", got, want)
+	}
+
+	const multiline = "config rule\n\toption name 'one\nconfig rule\ntwo'\n\toption target 'DROP'\n"
+	got = diffLines(driftExport(driftDefaults, multiline), driftExport(driftDefaults, strings.Replace(multiline, "'DROP'", "'ACCEPT'", 1)))
+	if len(got) != 2 {
+		t.Fatalf("lines = %+v, want two", got)
+	}
+	for _, l := range got {
+		if l.Section != "config rule" {
+			t.Errorf("line %q attributed to %q, want config rule", l.Text, l.Section)
+		}
 	}
 }
 
@@ -184,14 +216,25 @@ func setDiffLines(before, after string) []DriftLine {
 	return lines
 }
 
+// unorderedLines is the diff as kind+text pairs, ignoring the section and
+// the section order, which the set comparison does not know about.
+func unorderedLines(lines []DriftLine) []string {
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, l.Kind+" "+l.Text)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // Counting must only add to what the set comparison reported: every line it
 // showed is still shown, and an export where no line repeats gets the very
-// same answer, in the same order.
+// same set of lines.
 func TestDiffLinesKeepsWhatTheSetComparisonShowed(t *testing.T) {
 	for _, tc := range driftCases(t) {
 		got := diffLines(tc.before, tc.after)
 		for _, line := range setDiffLines(tc.before, tc.after) {
-			if !slices.Contains(got, line) {
+			if !slices.Contains(unorderedLines(got), line.Kind+" "+line.Text) {
 				t.Errorf("%s: lost %+v, which the set comparison reported", tc.name, line)
 			}
 		}
@@ -207,7 +250,7 @@ func TestDiffLinesKeepsWhatTheSetComparisonShowed(t *testing.T) {
 	}
 	for _, tc := range unique {
 		got := diffLines(tc.before, tc.after)
-		if want := setDiffLines(tc.before, tc.after); !slices.Equal(got, want) {
+		if want := setDiffLines(tc.before, tc.after); !slices.Equal(unorderedLines(got), unorderedLines(want)) {
 			t.Errorf("%s: lines = %+v, the set comparison gave %+v", tc.name, got, want)
 		}
 	}
@@ -254,18 +297,21 @@ func TestProbeDriftSeesARuleOpenedWhileOtherRulesUseBothTargets(t *testing.T) {
 		"network":  network,
 		"firewall": driftReplace(t, driftFirewall, "\toption dest_port '22'\n\toption target 'DROP'", "\toption dest_port '22'\n\toption target 'ACCEPT'"),
 	})
-	want := []DriftLine{{Kind: "added", Text: "\toption target 'ACCEPT'"}, {Kind: "removed", Text: "\toption target 'DROP'"}}
+	want := []DriftLine{
+		{Kind: "added", Text: "\toption target 'ACCEPT'", Section: "config rule"},
+		{Kind: "removed", Text: "\toption target 'DROP'", Section: "config rule"},
+	}
 
 	probe := ProbeDrift()
-	if !probe.HasBaseline || probe.Changes != 1 || len(probe.Configs) != 1 || probe.Configs[0].Config != "firewall" {
-		t.Fatalf("probe = %+v, want one changed config: firewall", probe)
+	if !probe.HasBaseline || probe.Changes != 2 || len(probe.Configs) != 1 || probe.Configs[0].Config != "firewall" {
+		t.Fatalf("probe = %+v, want one changed config with two lines: firewall", probe)
 	}
 	if !slices.Equal(probe.Configs[0].Lines, want) {
 		t.Fatalf("lines = %+v, want %+v", probe.Configs[0].Lines, want)
 	}
 
 	node := localFleetDriftNode("gw", "Gateway")
-	if node.Changes != 1 || len(node.Configs) != 1 || !slices.Equal(node.Configs[0].Lines, want) {
+	if node.Changes != 2 || len(node.Configs) != 1 || !slices.Equal(node.Configs[0].Lines, want) {
 		t.Fatalf("fleet node = %+v, want the same firewall change", node)
 	}
 }
@@ -341,7 +387,7 @@ func TestProbeDriftReportsTheOrderOfTheFirewall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probe, got := driftJSON(t, "firewall", tc.before, tc.after)
-			if got != tc.want || probe.Changes != len(probe.Configs) {
+			if got != tc.want || probe.Changes != driftChangeCount(probe.Configs) {
 				t.Fatalf("changes = %d, configs = %s\nwant %s", probe.Changes, got, tc.want)
 			}
 		})

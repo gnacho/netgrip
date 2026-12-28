@@ -891,6 +891,8 @@ export interface WizardSetupProbe {
 export interface DriftLine {
   kind: "added" | "removed";
   text: string;
+  /** Header of the UCI section the line belongs to, when known. */
+  section?: string;
 }
 
 export interface DriftConfig {
