@@ -6,7 +6,7 @@ import type { Board, SysUpdateHealth, SysUpdateSchedule, UpdateCheck, UpgradePro
 import { Banner, Button, Card, ConfirmDialog, HelpTip, Pill, Select, SkeletonRows, Toggle, useToast } from "../ui";
 import { WaitOverlay, useMeBack } from "./WaitOverlay";
 import { InstallProgress, useInstallJob } from "../wizard/common";
-import { initialUpgradeWatch, observeUpgrade, type UpgradeWatchEvent, type UpgradeWatchState } from "../../lib/upgradeWatch";
+import { initialUpgradeWatch, observeUpgrade, upgradeStep, type UpgradeWatchEvent, type UpgradeWatchState } from "../../lib/upgradeWatch";
 import { upgradeProgressLine, upgradeProgressTiming } from "../../lib/upgradeProgress";
 import type { TFunction } from "i18next";
 
@@ -188,8 +188,8 @@ export function UpdateCard({ board, update, onChange }: {
         fail(next.error);
         return;
       }
-      if (next.decision === "reboot") setStep(2);
-      if (next.decision === "installing") setStep((s) => (s < 1 ? 1 : s));
+      const nextStep = upgradeStep(next.decision);
+      if (nextStep !== undefined) setStep(nextStep);
       if (next.decision === "verify") {
         const chk = await api.updateCheck().catch(() => undefined);
         if (stopped) return;

@@ -3031,29 +3031,6 @@ export default {
     hostsHint: "这样「nas」就始终指向你的 NAS。",
     remove: "移除",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "没有安装 snmpd 守护进程（net-snmp）。装上它就能从这里管理 SNMP：团体名、监听地址和系统信息都在这张卡片上配置。",
-    install: "安装 snmpd",
-    external: "本设备的 snmpd 配置里有 NetGrip 不管理的段落（traps、smux、SNMPv3 用户等）。为了不弄坏什么，NetGrip 不去动它：请通过 SSH 手动编辑。",
-    externalPill: "外部配置",
-    running: "运行中",
-    enabled: "启用 SNMP",
-    enabledHint: "在监听地址上用配置好的团体名提供 SNMP 代理。没有只读团体名就无法启用。",
-    location: "位置（sysLocation）",
-    locationHint: "代理上报的描述信息；便于在监控里识别设备。",
-    contact: "联系人（sysContact）",
-    listen: "监听地址",
-    listenHint: "net-snmp 语法：UDP:161 只走 IPv4，UDP:161,UDP6:161 两者都走。改了端口，监控端也必须知道。",
-    communityRO: "只读团体名",
-    communityROHint: "启用 SNMP 的必填项。请改掉它：'public' 是所有人的默认值。",
-    communityRW: "读写团体名",
-    communityRWHint: "可选。允许写入（set）：有些监控用它来关闭端口或重启设备。不需要就留空。",
-    communityRWPlaceholder: "留空 = 不允许写入",
-    save: "保存配置",
-    saved: "SNMP 配置已保存",
-    rolledBack: "SNMP 用新配置没能起来；之前的配置已恢复。",
-  },
   tools: {
     physTitle: "端口与网线",
     igmp: "IGMP snooping",
@@ -3269,11 +3246,6 @@ export default {
     open: "开放",
     closed: "关闭",
     toolMissing: "本设备上没有 '{{tool}}' 这个工具。",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "已安装",
   },
   speedtest: {
     title: "线路速度",

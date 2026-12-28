@@ -3031,29 +3031,6 @@ export default {
     hostsHint: "Nhờ đó 'nas' luôn trỏ tới NAS của bạn.",
     remove: "Gỡ bỏ",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "Dịch vụ snmpd (net-snmp) chưa được cài. Cài để quản lý SNMP từ đây: community, địa chỉ lắng nghe và thông tin hệ thống đều cấu hình trên thẻ này.",
-    install: "Cài snmpd",
-    external: "Cấu hình snmpd của thiết bị này có các mục NetGrip không quản lý (trap, smux, người dùng SNMPv3...). Để tránh làm hỏng, NetGrip không đụng đến: hãy sửa tay qua SSH.",
-    externalPill: "Cấu hình bên ngoài",
-    running: "Đang chạy",
-    enabled: "Đã bật SNMP",
-    enabledHint: "Chạy SNMP agent trên địa chỉ lắng nghe với các community đã cấu hình. Không bật được nếu chưa có community chỉ đọc.",
-    location: "Vị trí (sysLocation)",
-    locationHint: "Dữ liệu mô tả mà agent báo cáo; hữu ích để nhận ra thiết bị trong công cụ giám sát.",
-    contact: "Liên hệ (sysContact)",
-    listen: "Địa chỉ lắng nghe",
-    listenHint: "Cú pháp net-snmp: UDP:161 chỉ cho IPv4, UDP:161,UDP6:161 cho cả hai. Đổi cổng thì công cụ giám sát phải được biết.",
-    communityRO: "Community chỉ đọc",
-    communityROHint: "Bắt buộc để bật SNMP. Hãy đổi: 'public' là mặc định của mọi nơi.",
-    communityRW: "Community đọc-ghi",
-    communityRWHint: "Không bắt buộc. Cho phép ghi (set): một số công cụ giám sát dùng nó để tắt cổng hoặc khởi động lại thiết bị. Để trống nếu không cần.",
-    communityRWPlaceholder: "Trống = không ghi",
-    save: "Lưu cấu hình",
-    saved: "Đã lưu cấu hình SNMP",
-    rolledBack: "SNMP không khởi động được với cấu hình mới; cấu hình cũ đã được khôi phục.",
-  },
   tools: {
     physTitle: "Cổng và cáp",
     igmp: "IGMP snooping",
@@ -3269,11 +3246,6 @@ export default {
     open: "Mở",
     closed: "Đóng",
     toolMissing: "Thiết bị này không có công cụ '{{tool}}'.",
-  },
-  packages: {
-    // (#484) thẻ gói tùy chọn đã được gỡ khỏi Công cụ; chỉ còn khóa
-    // mà thẻ SNMP dùng lại.
-    installed: "Đã cài",
   },
   speedtest: {
     title: "Tốc độ đường truyền",

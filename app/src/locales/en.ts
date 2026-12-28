@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "That way 'nas' always points to your NAS.",
     remove: "Remove",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "The snmpd daemon (net-snmp) is not installed. Install it to manage SNMP from here: communities, listen address and system data are all configured on this card.",
-    install: "Install snmpd",
-    external: "This device's snmpd configuration has sections NetGrip does not manage (traps, smux, SNMPv3 users...). To avoid breaking anything, NetGrip leaves it alone: edit it by hand over SSH.",
-    externalPill: "External configuration",
-    running: "Running",
-    enabled: "SNMP enabled",
-    enabledHint: "Serves the SNMP agent on the listen address with the configured communities. Cannot be enabled without a read-only community.",
-    location: "Location (sysLocation)",
-    locationHint: "Descriptive data the agent reports; useful to identify the device in the monitor.",
-    contact: "Contact (sysContact)",
-    listen: "Listen address",
-    listenHint: "net-snmp syntax: UDP:161 for IPv4 only, UDP:161,UDP6:161 for both. Changing the port means the monitor must know about it.",
-    communityRO: "Read-only community",
-    communityROHint: "Required to enable SNMP. Change it: 'public' is everyone's default.",
-    communityRW: "Read-write community",
-    communityRWHint: "Optional. Allows writes (set): some monitors use it to shut ports or reboot devices. Leave empty if you do not need it.",
-    communityRWPlaceholder: "Empty = no writes",
-    save: "Save configuration",
-    saved: "SNMP configuration saved",
-    rolledBack: "SNMP did not come up with the new configuration; the previous one was restored.",
-  },
   tools: {
     physTitle: "Ports and cables",
     igmp: "IGMP snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "Open",
     closed: "Closed",
     toolMissing: "The '{{tool}}' tool is not available on this device.",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "Installed",
   },
   speedtest: {
     title: "Line speed",

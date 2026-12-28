@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "इससे 'nas' हमेशा आपके NAS की ओर जाता है।",
     remove: "हटाएँ",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "snmpd डेमन (net-snmp) इंस्टॉल नहीं है। यहाँ से SNMP प्रबंधन के लिए उसे इंस्टॉल करें: communities, सुनने का पता और सिस्टम डेटा, सब इस कार्ड में कॉन्फ़िगर होते हैं।",
-    install: "snmpd इंस्टॉल करें",
-    external: "इस डिवाइस के snmpd कॉन्फ़िगरेशन में ऐसे सेक्शन हैं जिन्हें NetGrip प्रबंधित नहीं करता (traps, smux, SNMPv3 यूज़र...)। कुछ बिगड़े नहीं, इसलिए NetGrip इसे नहीं छेड़ता: SSH से हाथ से बदलें।",
-    externalPill: "बाहरी कॉन्फ़िगरेशन",
-    running: "चल रहा है",
-    enabled: "SNMP चालू",
-    enabledHint: "कॉन्फ़िगर की गई communities के साथ सुनने के पते पर SNMP एजेंट चलाता है। केवल-पढ़ने वाली community के बिना चालू नहीं हो सकता।",
-    location: "स्थान (sysLocation)",
-    locationHint: "एजेंट जो वर्णनात्मक डेटा बताता है; मॉनिटर में डिवाइस पहचानने के काम आता है।",
-    contact: "संपर्क (sysContact)",
-    listen: "सुनने का पता",
-    listenHint: "net-snmp सिंटैक्स: सिर्फ़ IPv4 के लिए UDP:161, दोनों के लिए UDP:161,UDP6:161। पोर्ट बदलने पर मॉनिटर को भी इसकी जानकारी होनी चाहिए।",
-    communityRO: "केवल-पढ़ने वाली community",
-    communityROHint: "SNMP चालू करने के लिए ज़रूरी। इसे बदलें: 'public' सबका डिफ़ॉल्ट है।",
-    communityRW: "पढ़ने-लिखने वाली community",
-    communityRWHint: "वैकल्पिक। लिखने (set) की अनुमति देती है: कुछ मॉनिटर इससे पोर्ट बंद या डिवाइस रीबूट करते हैं। ज़रूरत न हो तो खाली छोड़ें।",
-    communityRWPlaceholder: "खाली = लिखना बंद",
-    save: "कॉन्फ़िगरेशन सेव करें",
-    saved: "SNMP कॉन्फ़िगरेशन सेव हो गया",
-    rolledBack: "नए कॉन्फ़िगरेशन के साथ SNMP शुरू नहीं हुआ; पिछला बहाल कर दिया गया।",
-  },
   tools: {
     physTitle: "पोर्ट और केबल",
     igmp: "IGMP snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "खुला",
     closed: "बंद",
     toolMissing: "'{{tool}}' टूल इस डिवाइस पर उपलब्ध नहीं है।",
-  },
-  packages: {
-    // (#484) वैकल्पिक पैकेज वाला कार्ड टूल्स से हटा दिया गया; सिर्फ़ SNMP कार्ड में
-    // दोबारा इस्तेमाल होने वाली कुंजी बची है।
-    installed: "इंस्टॉल है",
   },
   speedtest: {
     title: "लाइन की स्पीड",
