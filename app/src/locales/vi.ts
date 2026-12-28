@@ -3943,6 +3943,15 @@ export default {
     testSent: "Đã gửi tin nhắn thử. Hãy kiểm tra Telegram.",
     saved: "Đã lưu",
   },
+  push: {
+    title: "Thông báo ứng dụng",
+    description: "Cảnh báo đến dưới dạng thông báo trên thiết bị này, ngay cả khi ứng dụng đã đóng.",
+    enabled: "Bật thông báo trên thiết bị này",
+    sendTest: "Gửi thông báo thử",
+    testSent: "Đã gửi thông báo thử.",
+    denied: "Thông báo đang bị chặn. Hãy cho phép trong cài đặt thiết bị.",
+    unsupported: "Thông báo cần HTTPS với chứng chỉ mà thiết bị này tin cậy. Trên iPhone hoặc iPad, trước tiên hãy thêm NetGrip vào màn hình chính rồi mở từ đó.",
+  },
   ntfy: {
     title: "Cảnh báo ntfy",
     description: "Router đẩy tin nhắn văn bản thuần tới chủ đề ntfy của bạn nếu có chuyện quan trọng.",

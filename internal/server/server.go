@@ -491,6 +491,11 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/wizard/complete", s.requireAuth(s.handleWizardComplete))
 	s.mux.HandleFunc("POST /api/wizard/reset", s.requireAuth(s.handleWizardReset))
 	s.mux.HandleFunc("GET /api/drift", s.requireAuth(s.handleDriftGet))
+	// Owner only: alerts carry client names and MACs to the subscribed device.
+	s.mux.HandleFunc("GET /api/push", s.requireOwner(s.handlePushKey))
+	s.mux.HandleFunc("POST /api/push/subscribe", s.requireOwner(s.handlePushSubscribe))
+	s.mux.HandleFunc("POST /api/push/unsubscribe", s.requireOwner(s.handlePushUnsubscribe))
+	s.mux.HandleFunc("POST /api/push/test", s.requireOwner(s.handlePushTest))
 	s.mux.HandleFunc("GET /api/telegram", s.requireAuth(s.handleTelegramGet))
 	s.mux.HandleFunc("POST /api/telegram", s.requireAuth(s.handleTelegramSet))
 	s.mux.HandleFunc("POST /api/telegram/test", s.requireAuth(s.handleTelegramTest))

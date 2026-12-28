@@ -3943,6 +3943,15 @@ export default {
     testSent: "测试消息已发送。请查看您的 Telegram。",
     saved: "已保存",
   },
+  push: {
+    title: "应用通知",
+    description: "即使应用已关闭，告警也会以通知的形式送达这台设备。",
+    enabled: "在此设备上通知",
+    sendTest: "发送测试通知",
+    testSent: "测试通知已发送。",
+    denied: "通知已被屏蔽。请在设备设置中允许通知。",
+    unsupported: "通知需要 HTTPS 和受这台设备信任的证书。在 iPhone 或 iPad 上，请先将 NetGrip 添加到主屏幕，然后从那里打开。",
+  },
   ntfy: {
     title: "ntfy 通知",
     description: "发生重要情况时，路由器会向您的 ntfy 主题推送一条纯文本消息。",

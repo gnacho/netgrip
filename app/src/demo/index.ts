@@ -1620,6 +1620,11 @@ export const demoApi: typeof api = {
     return { ok: true, botName: "NetGripCasaBot", chatName: "Familia García" };
   },
   telegramTest: async () => { await wait(400, 900); return { ok: true } },
+  // web push: the demo has no router to send from, and registers no worker.
+  pushKey: async () => { throw new Error("not available in the demo") },
+  pushSubscribe: async () => ({ ok: true }),
+  pushUnsubscribe: async () => ({ ok: true }),
+  pushTest: async () => ({ ok: true }),
   ntfyGet: () => get(state.ntfy),
   ntfySet: async (server, topic, token, enabled) => {
     await wait(800, 1500);

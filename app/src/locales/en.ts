@@ -3977,6 +3977,15 @@ export default {
     testSent: "Test message sent. Check your Telegram.",
     saved: "Saved",
   },
+  push: {
+    title: "App notifications",
+    description: "Alerts arrive as notifications on this device, even with the app closed.",
+    enabled: "Notify this device",
+    sendTest: "Send a test notification",
+    testSent: "Test notification sent.",
+    denied: "Notifications are blocked. Allow them in your device settings.",
+    unsupported: "Notifications need HTTPS with a certificate this device trusts. On iPhone or iPad, first add NetGrip to the Home Screen and open it from there.",
+  },
   ntfy: {
     title: "ntfy alerts",
     description: "The router pushes a plain-text message to your ntfy topic if something important happens.",

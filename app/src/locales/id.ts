@@ -3943,6 +3943,15 @@ export default {
     testSent: "Pesan uji terkirim. Periksa Telegram Anda.",
     saved: "Disimpan",
   },
+  push: {
+    title: "Notifikasi aplikasi",
+    description: "Peringatan datang sebagai notifikasi di perangkat ini, meskipun aplikasi ditutup.",
+    enabled: "Nyalakan notifikasi di perangkat ini",
+    sendTest: "Kirim notifikasi uji",
+    testSent: "Notifikasi uji terkirim.",
+    denied: "Notifikasi diblokir. Izinkan notifikasi di pengaturan perangkat.",
+    unsupported: "Notifikasi memerlukan HTTPS dengan sertifikat yang dipercaya oleh perangkat ini. Di iPhone atau iPad, tambahkan dulu NetGrip ke Layar Utama lalu buka dari sana.",
+  },
   ntfy: {
     title: "Peringatan ntfy",
     description: "Router mendorong pesan teks biasa ke topik ntfy Anda jika terjadi sesuatu yang penting.",
