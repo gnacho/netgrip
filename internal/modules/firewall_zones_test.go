@@ -102,10 +102,10 @@ func TestTrafficRuleOpsMatchesForwardedTraffic(t *testing.T) {
 	}
 }
 
-// An allow rule is written without zones, whatever its source. In the forward
-// chain it would be decided before the per-zone chains and accept traffic
-// that the zone policies refuse.
-func TestAllowRuleOpsNeverCarryZones(t *testing.T) {
+// An allow rule is written with the LAN zone on both sides (#1717): it
+// applies to forwarded traffic between LAN devices only. With * and * it
+// would match traffic between every pair of zones, wan included.
+func TestAllowRuleOpsUseTheLANZonePair(t *testing.T) {
 	cases := []FirewallRuleAdd{
 		{Name: "Any", Proto: "tcp", DestPort: "8080", Target: "ACCEPT"},
 		{Name: "One host", SrcIP: "192.168.1.50", Target: "ACCEPT"},
@@ -115,11 +115,11 @@ func TestAllowRuleOpsNeverCarryZones(t *testing.T) {
 	}
 	for _, rule := range cases {
 		ops := trafficRuleOps("netgrip_fw_7", rule)
-		if got := zoneOps("netgrip_fw_7", ops); len(got) != 0 {
-			t.Errorf("%s: allow rule written with zones: %v", rule.Name, got)
+		if got := strings.Join(zoneOps("netgrip_fw_7", ops), ","); got != "set src=lan,set dest=lan" {
+			t.Errorf("%s: allow rule zones = %q, want set src=lan,set dest=lan", rule.Name, got)
 		}
-		if chain := fw4RuleChain(applyRuleOps(t, "netgrip_fw_7", nil, ops)); chain != "output" {
-			t.Errorf("%s: fw4 files the rule under chain %q, want output", rule.Name, chain)
+		if chain := fw4RuleChain(applyRuleOps(t, "netgrip_fw_7", nil, ops)); chain != "forward_lan" {
+			t.Errorf("%s: fw4 files the rule under chain %q, want forward_lan", rule.Name, chain)
 		}
 	}
 }
@@ -173,6 +173,13 @@ firewall.byhand_any.dest='*'
 firewall.byhand_any.proto='tcp'
 firewall.byhand_any.dest_port='23'
 firewall.byhand_any.target='DROP'
+firewall.netgrip_fw_7=rule
+firewall.netgrip_fw_7.name='Printer port'
+firewall.netgrip_fw_7.src='lan'
+firewall.netgrip_fw_7.dest='lan'
+firewall.netgrip_fw_7.proto='tcp'
+firewall.netgrip_fw_7.dest_port='9100'
+firewall.netgrip_fw_7.target='ACCEPT'
 `
 
 func fwZonesRules() []FWRule {
@@ -208,11 +215,14 @@ func TestProbeFlagsUnzonedManagedRules(t *testing.T) {
 		// Zones changed elsewhere stay visible, as on any other rule.
 		"netgrip_fw_3": {false, "dest=lan,src=guest"},
 		"netgrip_fw_4": {false, "src=*"},
-		// An allow rule has no zones, new or old: flagged too.
+		// An allow rule saved without zones before #1717: flagged too.
 		"netgrip_fw_5": {true, ""},
-		// The panel never gives zones to an allow rule, so these were set
-		// elsewhere and are shown like any other condition.
+		// An allow rule with * and * was set elsewhere (the panel writes LAN
+		// on both sides now): shown like any other condition.
 		"netgrip_fw_6": {false, "dest=*,src=*"},
+		// The shape the panel writes for an allow rule: nothing to flag, and
+		// its own zones are not reported either.
+		"netgrip_fw_7": {false, ""},
 		// Not created by the panel: never flagged, whatever it carries.
 		"byhand":     {false, ""},
 		"byhand_any": {false, "dest=*,src=*"},
@@ -270,11 +280,11 @@ func TestUpdateZoneTransitions(t *testing.T) {
 		{"saved without zones, deny to reject", "netgrip_fw_1",
 			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.52", Target: "REJECT"}, "forward", "set src=*,set dest=*"},
 		{"saved without zones, deny to allow", "netgrip_fw_1",
-			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.51", Target: "ACCEPT"}, "output", ""},
+			FirewallRuleAdd{Name: "Block TV", SrcIP: "192.168.1.51", Target: "ACCEPT"}, "forward_lan", "set src=lan,set dest=lan"},
 		{"allow stays allow", "netgrip_fw_5",
-			FirewallRuleAdd{Name: "Router NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "output", ""},
+			FirewallRuleAdd{Name: "Router NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "forward_lan", "set src=lan,set dest=lan"},
 		{"allow renamed", "netgrip_fw_5",
-			FirewallRuleAdd{Name: "NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "output", ""},
+			FirewallRuleAdd{Name: "NTP", Proto: "udp", DestPort: "123", Target: "ACCEPT"}, "forward_lan", "set src=lan,set dest=lan"},
 		{"allow to deny", "netgrip_fw_5",
 			FirewallRuleAdd{Name: "Router NTP", Proto: "udp", DestPort: "123", Target: "DROP"}, "forward", "set src=*,set dest=*"},
 		{"panel zones, deny stays deny", "netgrip_fw_2",
@@ -282,7 +292,13 @@ func TestUpdateZoneTransitions(t *testing.T) {
 		{"panel zones, deny to reject", "netgrip_fw_2",
 			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.60", Target: "REJECT"}, "forward", ""},
 		{"panel zones, deny to allow", "netgrip_fw_2",
-			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.60", Target: "ACCEPT"}, "output", "delete src,delete dest"},
+			FirewallRuleAdd{Name: "Block printer", SrcIP: "192.168.1.60", Target: "ACCEPT"}, "forward_lan", "set src=lan,set dest=lan"},
+		{"panel allow stays allow", "netgrip_fw_7",
+			FirewallRuleAdd{Name: "Printer port", Proto: "tcp", DestPort: "9100", Target: "ACCEPT"}, "forward_lan", ""},
+		{"panel allow to deny", "netgrip_fw_7",
+			FirewallRuleAdd{Name: "Printer port", Proto: "tcp", DestPort: "9100", Target: "DROP"}, "forward", "set src=*,set dest=*"},
+		{"panel allow to reject", "netgrip_fw_7",
+			FirewallRuleAdd{Name: "Printer port", Proto: "tcp", DestPort: "9100", Target: "REJECT"}, "forward", "set src=*,set dest=*"},
 		{"zones set elsewhere, allow", "netgrip_fw_3",
 			FirewallRuleAdd{Name: "Guests to NAS", DestIP: "192.168.1.10", Target: "ACCEPT"}, "forward_guest", ""},
 		{"zones set elsewhere, allow to deny", "netgrip_fw_3",
@@ -293,6 +309,8 @@ func TestUpdateZoneTransitions(t *testing.T) {
 			FirewallRuleAdd{Name: "Router SSH", Proto: "tcp", DestPort: "22", Target: "ACCEPT"}, "input", ""},
 		{"allow with zones set elsewhere", "netgrip_fw_6",
 			FirewallRuleAdd{Name: "Opened", Proto: "tcp", DestPort: "8080", Target: "ACCEPT"}, "forward", ""},
+		{"allow with zones set elsewhere, deny", "netgrip_fw_6",
+			FirewallRuleAdd{Name: "Opened", Proto: "tcp", DestPort: "8080", Target: "DROP"}, "forward", ""},
 		{"allow with zones set elsewhere, to deny", "netgrip_fw_6",
 			FirewallRuleAdd{Name: "Opened by hand", Proto: "tcp", DestPort: "8080", Target: "DROP"}, "forward", ""},
 		{"not the panel's, no zones, allow to deny", "byhand",
