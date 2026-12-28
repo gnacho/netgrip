@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "arm_cortex-a9_vfpv3-d16",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "aarch64_generic",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

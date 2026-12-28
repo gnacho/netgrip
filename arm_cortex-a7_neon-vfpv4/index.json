@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "arm_cortex-a7_neon-vfpv4",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

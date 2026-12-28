@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "x86_64",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

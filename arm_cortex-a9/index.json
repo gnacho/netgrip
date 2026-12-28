@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "arm_cortex-a9",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

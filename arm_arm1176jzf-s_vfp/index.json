@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "arm_arm1176jzf-s_vfp",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}

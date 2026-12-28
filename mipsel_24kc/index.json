@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "architecture": "mipsel_24kc",
+  "packages": {
+    "netgrip": "0.93.0-r1"
+  }
+}
