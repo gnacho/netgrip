@@ -4607,7 +4607,7 @@ export default {
       },
       "app-notifications": {
         title: "Cảnh báo dưới dạng thông báo trên điện thoại hoặc máy tính của bạn",
-        body: "Telegram, ntfy và email có thêm thông báo từ bảng điều khiển đã cài. Hãy bật nó cho một thiết bị trong Cảnh báo và tích hợp rồi gửi thử. Nó cần HTTPS với chứng chỉ mà thiết bị tin cậy, và trên iPhone hoặc iPad, bảng điều khiển phải nằm trên màn hình chính.",
+        body: "Telegram, ntfy và email có thêm thông báo từ bảng điều khiển đã cài. Hãy bật nó cho một thiết bị trong Thông báo và tích hợp rồi gửi thử. Nó cần HTTPS với chứng chỉ mà thiết bị tin cậy, và trên iPhone hoặc iPad, bảng điều khiển phải nằm trên màn hình chính.",
       },
       "headscale-login": {
         title: "Dùng máy chủ Headscale của riêng bạn",

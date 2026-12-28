@@ -4607,7 +4607,7 @@ export default {
       },
       "app-notifications": {
         title: "以通知形式送到手机或电脑上的告警",
-        body: "Telegram、ntfy 和邮件之外，又多了已安装面板发来的通知。在告警与集成中为一台设备开启，并发送一条测试通知。这需要 HTTPS 和受这台设备信任的证书，在 iPhone 或 iPad 上，面板必须位于主屏幕。",
+        body: "Telegram、ntfy 和邮件之外，又多了已安装面板发来的通知。在通知与集成中为一台设备开启，并发送一条测试通知。这需要 HTTPS 和受这台设备信任的证书，在 iPhone 或 iPad 上，面板必须位于主屏幕。",
       },
       "headscale-login": {
         title: "使用自己的 Headscale 服务器",
