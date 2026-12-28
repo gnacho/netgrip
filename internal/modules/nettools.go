@@ -49,6 +49,10 @@ type ConfigDiff struct {
 type DriftLine struct {
 	Kind string `json:"kind"` // added | removed
 	Text string `json:"text"`
+	// Section is the header of the UCI section the line belongs to, as
+	// `uci export` writes it ("config zone 'lan'", "config rule"), so a
+	// changed option can be placed in a file with many sections (#1682).
+	Section string `json:"section,omitempty"`
 }
 
 type DriftConfig struct {
@@ -454,48 +458,91 @@ func probeDriftConfigs(configs []string) *DriftProbe {
 		HasBaseline: true,
 		SnapshotID:  latest.ID,
 		SnapshotTS:  latest.Timestamp,
-		Changes:     len(changed),
+		Changes:     driftChangeCount(changed),
 		Configs:     changed,
 	}
 }
 
-// diffLines lists the lines added to and removed from a `uci export`.
+// driftChangeCount is what the overview card and the fleet view print as
+// "changes": the lines the diff lists, plus one for a config reported only
+// as reordered. Counting config files made ten edits in one file read as
+// one change (#1682).
+func driftChangeCount(configs []DriftConfig) int {
+	n := 0
+	for _, c := range configs {
+		n += len(c.Lines)
+		if c.OrderChanged {
+			n++
+		}
+	}
+	return n
+}
+
+// driftStatement is a UCI statement as the diff sees it: its text without
+// the trailing newline, and the section header above it.
+type driftStatement struct {
+	section, text string
+}
+
+// driftStatements splits an export into statements, each with the section
+// header it belongs to. The package header is not a section; a statement
+// before the first section belongs to none. A value that spans lines is one
+// statement, so a line inside it that looks like a header cannot move the
+// rest (#1682).
+func driftStatements(export string) []driftStatement {
+	var out []driftStatement
+	for _, st := range uciStatements(export) {
+		text := strings.TrimRight(st.text, "\n")
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		section := st.section
+		if strings.HasPrefix(section, "package ") {
+			section = ""
+		}
+		out = append(out, driftStatement{section: section, text: text})
+	}
+	return out
+}
+
+// diffLines lists the lines added to and removed from a `uci export`, with
+// the section header each one belongs to.
 //
 // An export repeats lines across sections all the time (option target
 // 'ACCEPT', option enabled '1'), so each side is counted instead of collapsed
 // into a set: a rule going from DROP to ACCEPT shows up even when other rules
-// already use both values, once per occurrence gained or lost (#1589).
+// already use both values, once per occurrence gained or lost (#1589). The
+// count is per section, which is what lets a changed option be placed in a
+// config with many sections (#1682).
 //
 // Only how many times a line appears is compared, not where: the same lines
 // in another order are no difference. firewallOrderChanged covers the one config
 // where they are.
 func diffLines(before, after string) []DriftLine {
-	old := strings.Split(strings.TrimSpace(before), "\n")
-	// left counts the occurrences of each old line not matched yet.
-	left := map[string]int{}
-	for _, l := range old {
-		if l != "" {
-			left[l]++
-		}
+	old := driftStatements(before)
+	// left counts the occurrences of each old statement not matched yet.
+	left := map[driftStatement]int{}
+	for _, st := range old {
+		left[st]++
 	}
 	var lines []DriftLine
-	for _, l := range strings.Split(strings.TrimSpace(after), "\n") {
-		if l == "" {
+	for _, st := range driftStatements(after) {
+		if left[st] > 0 {
+			left[st]--
 			continue
 		}
-		if left[l] > 0 {
-			left[l]--
-			continue
-		}
-		lines = append(lines, DriftLine{Kind: "added", Text: l})
+		lines = append(lines, DriftLine{Kind: "added", Text: st.text, Section: st.section})
 	}
-	for _, l := range old {
-		if left[l] > 0 {
-			left[l]--
-			lines = append(lines, DriftLine{Kind: "removed", Text: l})
+	for _, st := range old {
+		if left[st] > 0 {
+			left[st]--
+			lines = append(lines, DriftLine{Kind: "removed", Text: st.text, Section: st.section})
 		}
 	}
 	sort.Slice(lines, func(i, j int) bool {
+		if lines[i].Section != lines[j].Section {
+			return lines[i].Section < lines[j].Section
+		}
 		if lines[i].Kind != lines[j].Kind {
 			return lines[i].Kind < lines[j].Kind
 		}

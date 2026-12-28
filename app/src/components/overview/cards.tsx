@@ -1036,11 +1036,17 @@ export function DriftSection({ drift, onChange }: { drift?: DriftProbe; onChange
               <p className="text-small text-muted">{t("drift.orderChanged")}</p>
             ) : (
               <div className="rounded-sm border border-border bg-surface-2 p-2 font-mono text-caption max-h-56 overflow-y-auto">
-                {cfg.lines.map((line, i) => (
-                  <div key={i} className={line.kind === "added" ? "text-ok" : "text-danger"}>
-                    {line.kind === "added" ? "+" : "-"} {line.text}
-                  </div>
-                ))}
+                {cfg.lines.map((line, i) => {
+                  const head = line.section && line.section !== cfg.lines[i - 1]?.section ? line.section : undefined;
+                  return (
+                    <div key={i} className={i > 0 && head ? "mt-2" : undefined}>
+                      {head && <p className="text-caption font-semibold text-muted">{head}</p>}
+                      <div className={line.kind === "added" ? "text-ok" : "text-danger"}>
+                        {line.kind === "added" ? "+" : "-"} {line.text}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

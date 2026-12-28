@@ -50,7 +50,7 @@ func (n *FleetDriftNode) applyProbe(probe *DriftProbe) {
 	n.HasBaseline = probe.HasBaseline
 	n.SnapshotID = probe.SnapshotID
 	n.SnapshotTS = probe.SnapshotTS
-	n.Changes = len(probe.Configs)
+	n.Changes = driftChangeCount(probe.Configs)
 	// Here for the members too: one on an earlier version sends the secret
 	// values in clear.
 	n.Configs = redactDriftConfigs(probe.Configs)

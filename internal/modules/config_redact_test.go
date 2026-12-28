@@ -141,8 +141,8 @@ func TestRedactingLeavesTheSnapshotAlone(t *testing.T) {
 	fakeUCIExport(t, map[string]string{"wireless": strings.Replace(old, "oldkey", "newkey", 1)})
 
 	probe := ProbeDrift()
-	want := append(added("\toption key '(hidden, changed)'"), removed("\toption key '(hidden)'")...)
-	if got := probe.Redacted(); got.Changes != 1 || len(got.Configs) != 1 || !slices.Equal(got.Configs[0].Lines, want) {
+	want := withSection("config wifi-iface 'main'", append(added("\toption key '(hidden, changed)'"), removed("\toption key '(hidden)'")...))
+	if got := probe.Redacted(); got.Changes != 2 || len(got.Configs) != 1 || !slices.Equal(got.Configs[0].Lines, want) {
 		t.Fatalf("redacted = %+v, want %+v", got, want)
 	}
 	if text := probe.Configs[0].Lines[0].Text; text != "\toption key 'newkey'" {

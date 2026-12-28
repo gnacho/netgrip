@@ -85,6 +85,9 @@ type netifydFlow struct {
 	pendingAt time.Time
 	sawBytes  bool
 	countedAs string
+	// lastAt is the last time netifyd reported anything about this flow.
+	// It decides which flow leaves the table when it is full (#1682).
+	lastAt time.Time
 }
 
 // label is what a flow's bytes are credited to right now. When nDPI cannot
@@ -172,16 +175,19 @@ func (t *netifydAppTable) Apps() []NetifydApp {
 	return out
 }
 
-// flowLocked returns the flow entry for digest, creating it if needed.
+// flowLocked returns the flow entry for digest, creating it if needed. A
+// full table makes room first: the new flow is the one that just arrived,
+// not the one to drop.
 func (t *netifydAppTable) flowLocked(digest string) *netifydFlow {
 	f, ok := t.flows[digest]
 	if !ok {
-		f = &netifydFlow{}
-		t.flows[digest] = f
-		if len(t.flows) > t.maxFlows {
+		if len(t.flows) >= t.maxFlows {
 			t.evictOldestFlow()
 		}
+		f = &netifydFlow{}
+		t.flows[digest] = f
 	}
+	f.lastAt = time.Now()
 	return f
 }
 
@@ -195,11 +201,14 @@ func bucketNow() int64 {
 func (t *netifydAppTable) creditLocked(label string, bucket, local, other, total, packets int64) {
 	app, ok := t.apps[label]
 	if !ok {
-		app = &NetifydApp{Name: label, Category: t.cats[label]}
-		t.apps[label] = app
-		if len(t.apps) > t.maxApps {
+		// Make room before inserting: the new app starts at zero bytes,
+		// so evicting after the insert always picked the new one and no
+		// new application ever got in (#1682).
+		if len(t.apps) >= t.maxApps {
 			t.evictSmallestApp()
 		}
+		app = &NetifydApp{Name: label, Category: t.cats[label]}
+		t.apps[label] = app
 	}
 	app.Bytes += total
 	app.LocalBytes += local
@@ -241,11 +250,11 @@ func (t *netifydAppTable) countFlowLocked(f *netifydFlow, label string) {
 	}
 	app, ok := t.apps[label]
 	if !ok {
-		app = &NetifydApp{Name: label, Category: t.cats[label]}
-		t.apps[label] = app
-		if len(t.apps) > t.maxApps {
+		if len(t.apps) >= t.maxApps {
 			t.evictSmallestApp()
 		}
+		app = &NetifydApp{Name: label, Category: t.cats[label]}
+		t.apps[label] = app
 	}
 	app.Flows++
 	f.countedAs = label
@@ -486,10 +495,19 @@ func (t *netifydAppTable) Timeline() NetifydTimelineResponse {
 	}
 }
 
+// evictOldestFlow drops the flow netifyd reported least recently. The map
+// order is random, so the first key the loop yielded could be the flow that
+// just arrived (#1682).
 func (t *netifydAppTable) evictOldestFlow() {
-	for k := range t.flows {
-		delete(t.flows, k)
-		return
+	var victim string
+	var oldest time.Time
+	for k, f := range t.flows {
+		if victim == "" || f.lastAt.Before(oldest) || (f.lastAt.Equal(oldest) && k < victim) {
+			victim, oldest = k, f.lastAt
+		}
+	}
+	if victim != "" {
+		delete(t.flows, victim)
 	}
 }
 

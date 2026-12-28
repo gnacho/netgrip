@@ -107,10 +107,75 @@ func TestNetifydTableEviction(t *testing.T) {
 	if len(apps) != 2 {
 		t.Fatalf("expected 2 apps after eviction, got %d", len(apps))
 	}
+	got := map[string]bool{}
 	for _, a := range apps {
-		if a.Name == "AppC" {
-			t.Fatal("smallest app AppC should have been evicted")
+		got[a.Name] = true
+	}
+	// The new app starts at zero bytes: evicting after inserting it always
+	// threw it away (#1682). The smallest of the ones already there goes.
+	if !got["AppC"] {
+		t.Fatal("the new app AppC should have got in")
+	}
+	if got["AppB"] {
+		t.Fatal("the smallest existing app AppB should have been evicted")
+	}
+	for _, a := range apps {
+		if a.Name == "AppC" && (a.Bytes != 10 || a.Flows != 1) {
+			t.Fatalf("AppC = %+v, want its 10 bytes and 1 flow", a)
 		}
+	}
+}
+
+// A flow table that is full drops the flow netifyd reported least recently,
+// never the one that just arrived (#1682).
+func TestNetifydTableEvictsTheLeastRecentlySeenFlow(t *testing.T) {
+	tbl := newNetifydTable(16, 2)
+	now := time.Now()
+	tbl.flows["old"] = &netifydFlow{lastAt: now.Add(-3 * time.Minute)}
+	tbl.flows["recent"] = &netifydFlow{lastAt: now.Add(-time.Minute)}
+
+	tbl.setFlowApp("new", "AppNew", "", "")
+	if _, ok := tbl.flows["old"]; ok {
+		t.Fatal("the least recently seen flow was kept")
+	}
+	if _, ok := tbl.flows["new"]; !ok {
+		t.Fatal("the flow that just arrived was evicted")
+	}
+	if _, ok := tbl.flows["recent"]; !ok {
+		t.Fatal("the recent flow was evicted")
+	}
+
+	// Seeing a flow again makes it the newest; the other one is the victim.
+	tbl.setFlowHost("recent", "example.com")
+	tbl.flows["new"].lastAt = now.Add(-4 * time.Minute)
+	tbl.setFlowHost("other", "example.org")
+	if _, ok := tbl.flows["recent"]; !ok {
+		t.Fatal("the flow that was just refreshed was evicted")
+	}
+	if _, ok := tbl.flows["new"]; ok {
+		t.Fatal("the untouched flow was kept")
+	}
+	if _, ok := tbl.flows["other"]; !ok {
+		t.Fatal("the new flow was evicted")
+	}
+}
+
+// countFlowLocked also makes room before adding the app, so its own path is
+// pinned as well as the one in creditLocked (#1682).
+func TestCountFlowLockedKeepsTheNewApp(t *testing.T) {
+	tbl := newNetifydTable(2, 16)
+	tbl.creditLocked("AppA", 0, 10, 0, 10, 0)
+	tbl.creditLocked("AppB", 0, 5, 0, 5, 0)
+
+	tbl.countFlowLocked(&netifydFlow{}, "AppC")
+	if _, ok := tbl.apps["AppC"]; !ok {
+		t.Fatal("the new app AppC was evicted")
+	}
+	if _, ok := tbl.apps["AppB"]; ok {
+		t.Fatal("the smallest app AppB should have been evicted")
+	}
+	if tbl.apps["AppC"].Flows != 1 {
+		t.Fatalf("AppC flows = %d, want 1", tbl.apps["AppC"].Flows)
 	}
 }
 
