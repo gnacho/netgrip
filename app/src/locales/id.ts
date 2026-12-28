@@ -2851,6 +2851,7 @@ export default {
     test: "Kirim uji",
     saved: "Pengaturan surel disimpan",
     sent: "Surel uji terkirim",
+    testTimeout: "Server email tidak menjawab tepat waktu. Periksa host, port, dan keamanan.",
   },
   changes: {
     title: "Riwayat perubahan",

@@ -2877,6 +2877,7 @@ export default {
     test: "Send test",
     saved: "Email settings saved",
     sent: "Test email sent",
+    testTimeout: "The mail server did not answer in time. Check the host, port and security.",
   },
   changes: {
     title: "Change history",

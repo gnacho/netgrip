@@ -2877,6 +2877,7 @@ export default {
     test: "Test senden",
     saved: "E-Mail-Einstellungen gespeichert",
     sent: "Test-E-Mail gesendet",
+    testTimeout: "Der Mailserver hat nicht rechtzeitig geantwortet. Prüfe Host, Port und Sicherheit.",
   },
   changes: {
     title: "Änderungsverlauf",

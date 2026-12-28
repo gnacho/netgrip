@@ -2877,6 +2877,7 @@ export default {
     test: "Deneme gönder",
     saved: "E-posta ayarları kaydedildi",
     sent: "Deneme e-postası gönderildi",
+    testTimeout: "Posta sunucusu zamanında yanıt vermedi. Ana makineyi, bağlantı noktasını ve güvenliği denetleyin.",
   },
   changes: {
     title: "Değişiklik geçmişi",

@@ -2851,6 +2851,7 @@ export default {
     test: "发送测试",
     saved: "邮件设置已保存",
     sent: "测试邮件已发送",
+    testTimeout: "邮件服务器未能及时响应。请检查主机、端口和安全方式。",
   },
   changes: {
     title: "更改历史",

@@ -7,8 +7,16 @@ import (
 	"github.com/gnacho/netgrip/internal/modules"
 )
 
+// Seams for the tests: a real Telegram call needs the Internet and the saved
+// config lives on the router.
+var (
+	loadTelegramConfig = modules.LoadTelegramConfig
+	validateTelegram   = modules.ValidateTelegram
+	sendTelegram       = modules.SendTelegram
+)
+
 func (s *Server) handleTelegramGet(w http.ResponseWriter, r *http.Request) {
-	cfg := modules.LoadTelegramConfig()
+	cfg := loadTelegramConfig()
 	resp := map[string]any{
 		"chatId":  cfg.ChatID,
 		"enabled": cfg.Enabled,
@@ -32,11 +40,11 @@ func (s *Server) handleTelegramSet(w http.ResponseWriter, r *http.Request) {
 		Enabled  bool   `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, `{"error":"invalid_body"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
 
-	cfg := modules.LoadTelegramConfig()
+	cfg := loadTelegramConfig()
 	if body.BotToken != "" {
 		cfg.BotToken = body.BotToken
 	}
@@ -44,18 +52,18 @@ func (s *Server) handleTelegramSet(w http.ResponseWriter, r *http.Request) {
 	cfg.Enabled = body.Enabled
 
 	if cfg.BotToken == "" || cfg.ChatID == "" {
-		http.Error(w, `{"error":"botToken and chatId are required"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "botToken and chatId are required")
 		return
 	}
 
-	botName, chatName, err := modules.ValidateTelegram(cfg.BotToken, cfg.ChatID)
+	botName, chatName, err := validateTelegram(cfg.BotToken, cfg.ChatID)
 	if err != nil {
-		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := modules.SaveTelegramConfig(cfg); err != nil {
-		http.Error(w, `{"error":"save_failed"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "save_failed")
 		return
 	}
 
@@ -67,14 +75,14 @@ func (s *Server) handleTelegramSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTelegramTest(w http.ResponseWriter, r *http.Request) {
-	cfg := modules.LoadTelegramConfig()
+	cfg := loadTelegramConfig()
 	if !cfg.Enabled || cfg.BotToken == "" || cfg.ChatID == "" {
-		http.Error(w, `{"error":"telegram not configured or disabled"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "telegram not configured or disabled")
 		return
 	}
 	text := "✅ <b>NetGrip</b> Telegram notifications configured successfully."
-	if err := modules.SendTelegram(cfg, text, true); err != nil {
-		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+	if err := sendTelegram(cfg, text, true); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})

@@ -1415,8 +1415,13 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
     }),
-  testEmail: () =>
-    request<{ ok: boolean }>("/api/email/test", { method: "POST" }),
+  testEmail: (lang: string, signal?: AbortSignal) =>
+    request<{ ok: boolean }>("/api/email/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang }),
+      signal,
+    }),
   fleetDiscoveryConfig: () =>
     request<{ enabled: boolean }>("/api/fleet/discovery-config"),
   setFleetDiscoveryConfig: (enabled: boolean) =>

@@ -2877,6 +2877,7 @@ export default {
     test: "Enviar teste",
     saved: "Definições de email guardadas",
     sent: "Email de teste enviado",
+    testTimeout: "O servidor de e-mail não respondeu a tempo. Verifique o host, a porta e a segurança.",
   },
   changes: {
     title: "Histórico de alterações",
