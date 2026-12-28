@@ -2196,6 +2196,7 @@ export default {
     invalidIp: "这看起来不是有效的地址：应为 4 个 0 到 255 的数字，用点分隔。",
     duplicate: "该端口已经为另一台设备开放了。",
     duplicateHost: "该端口已转发到此设备。请编辑那条规则并选择 TCP + UDP。",
+    sectionInUse: "该防火墙配置段已被另一条规则使用。请先修改或删除那条规则。",
     open: "开放端口",
     tplNas: "NAS（安全网页）",
     tplNasDesc: "通过 HTTPS 访问 NAS 的网页界面",

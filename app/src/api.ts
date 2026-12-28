@@ -19,7 +19,7 @@ export class RateLimitedError extends Error {
  *  código porque hay fallos que el usuario arregla de forma distinta: un 502
  *  en el login es rpcd sin responder, no un panel caído (#813). */
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly problem?: string) {
     super(message);
   }
 }
@@ -88,8 +88,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new RateLimitedError(Number(res.headers.get("Retry-After")) || 30);
   }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new HttpError(res.status, (body as { error?: string }).error || `HTTP ${res.status}`);
+    const body = await res.json().catch(() => ({})) as { error?: string; problem?: string };
+    throw new HttpError(res.status, body.error || `HTTP ${res.status}`, body.problem);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
