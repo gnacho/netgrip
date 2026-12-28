@@ -22,7 +22,7 @@ read -r z < "$d/zone"; echo "$z"
 [ ! -f "$d/hwclock.fail" ]
 `,
 		"nft": `echo "nft $*" >> "$d/nft.log"
-[ "$1 $2" != "-f $d/parental.nft" ] || [ ! -f "$d/load.fail" ]
+[ "$1" != "-f" ] || [ ! -f "$d/load.fail" ]
 `,
 	} {
 		script = "#!/bin/sh\nd='" + dir + "'\n" + script
@@ -70,7 +70,7 @@ func offsetTick(dir string) string {
 
 const (
 	offsetZone   = "hwclock -u --systz"
-	offsetReload = "nft delete table inet netgrip\nnft -f parental.nft"
+	offsetReload = "nft -c -f parental.nft.tmp\nnft -f parental.nft.tmp"
 	offsetFixed  = offsetZone + "\n" + offsetReload
 )
 
@@ -162,7 +162,7 @@ func TestParentalTickOffsetAndRulesChangeTogether(t *testing.T) {
 	edited.End = "07:00"
 	saveParentalForTest(t, edited)
 	writeToolFile(t, dir, "zone", "+0200\n")
-	wantOffsetTick(t, dir, "both", offsetZone+"\nnft -c -f parental.nft.tmp\n"+offsetReload)
+	wantOffsetTick(t, dir, "both", offsetFixed)
 	wantOffsetTick(t, dir, "settled", "")
 }
 
