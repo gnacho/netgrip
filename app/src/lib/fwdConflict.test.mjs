@@ -17,6 +17,12 @@ test("the dialog refuses what the router refuses", () => {
     ["tcp", "tcp", other, "duplicate"], ["tcp", "udp", other, undefined], ["tcp", "tcpudp", other, "duplicate"],
     ["udp", "tcp", same, "sameHost"], ["udp", "udp", same, "duplicate"], ["udp", "tcp", other, undefined],
     ["tcp udp", "tcp", same, "duplicate"], ["tcp udp", "udp", other, "duplicate"], ["tcp udp", "tcpudp", same, "duplicate"],
+    // No protocol option means TCP and UDP, as firewall4 reads it (#1870).
+    ["", "tcp", same, "duplicate"], ["", "udp", same, "duplicate"], ["", "tcpudp", same, "duplicate"],
+    ["", "tcp", other, "duplicate"], ["", "udp", other, "duplicate"], ["", "tcpudp", other, "duplicate"],
+    ["tcp", "", same, "sameHost"], ["tcp", "", other, "duplicate"],
+    ["udp", "", same, "sameHost"], ["udp", "", other, "duplicate"],
+    ["tcp udp", "", same, "duplicate"], ["tcp udp", "", other, "duplicate"],
   ]) {
     assert.equal(check([rule(existing)], proto, destIP), want, `${proto} to ${destIP} next to ${existing}`);
   }
