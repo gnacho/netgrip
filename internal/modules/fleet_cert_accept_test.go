@@ -95,3 +95,24 @@ func TestLeavingAsSupersededManagerForgetsCertificates(t *testing.T) {
 	}
 	wantFingerprint(t, "ap", nil)
 }
+
+// A certificate accepted while the fleet is being handed over would be lost:
+// the new manager starts from the members as they were when the handover
+// began (#1760). It waits out the handover like every other member change.
+func TestAcceptingACertificateCannotHappenDuringAHandover(t *testing.T) {
+	path := fleetTokenWorld(t)
+	known := fingerprint([]byte("old"))
+	writeFleet(t, path, `{"id":"ap","name":"AP","address":"127.0.0.1:2","password":"ngt_owner","cert_sha256":"`+known+`"}`)
+	shown := fingerprint([]byte("new"))
+	fleetMembersMu.Lock()
+	err := AcceptFleetCertificate("ap", shown)
+	fleetMembersMu.Unlock()
+	if !errors.Is(err, ErrFleetHandoverBusy) {
+		t.Fatalf("accept during a handover = %v, want it refused", err)
+	}
+	wantFingerprint(t, "ap", known)
+	if err := AcceptFleetCertificate("ap", shown); err != nil {
+		t.Fatalf("accept after the handover: %v", err)
+	}
+	wantFingerprint(t, "ap", shown)
+}

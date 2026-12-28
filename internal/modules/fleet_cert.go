@@ -113,11 +113,22 @@ func learnFleetCert(node FleetNode, cert *fleetCert, base string) {
 // AcceptFleetCertificate makes shown the certificate expected of a member. It
 // is the fingerprint the owner was shown: if the member answers with a third
 // one, that one has to be accepted too.
+//
+// It is a change to a member like the address or the credential, so it holds
+// the membership lock: during a handover the new manager starts from the
+// snapshot taken before it, and a certificate accepted meanwhile would be
+// lost with the member asking for it again (#1760). Refused with
+// ErrFleetHandoverBusy while a handover runs, as those are.
 func AcceptFleetCertificate(id, shown string) error {
 	accepted, ok := parseFingerprint(shown)
 	if !ok {
 		return ErrFleetFingerprint
 	}
+	release, err := holdFleetMembers()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := setFleetNodeCert(id, accepted); err != nil {
 		return err
 	}

@@ -39,6 +39,7 @@ func TestMembersCannotChangeDuringAHandover(t *testing.T) {
 		errs["remove"] = RemoveFleetNode("ap1")
 		errs["address"] = UpdateFleetNodeAddress("ap1", "ap1.example")
 		errs["authorize"] = AuthorizeFleetNode("ap1", "", "pw")
+		errs["certificate"] = AcceptFleetCertificate("ap1", fingerprint([]byte("x")))
 		go func() { synced <- SyncFleetRoster() }()
 		select {
 		case <-synced:
@@ -52,7 +53,7 @@ func TestMembersCannotChangeDuringAHandover(t *testing.T) {
 	if _, err := HandoverFleet(p.server.URL, "salon", code, ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, what := range []string{"add", "remove", "address", "authorize"} {
+	for _, what := range []string{"add", "remove", "address", "authorize", "certificate"} {
 		if !errors.Is(errs[what], ErrFleetHandoverBusy) {
 			t.Errorf("%s during a handover = %v, want it refused", what, errs[what])
 		}

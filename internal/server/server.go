@@ -5454,7 +5454,7 @@ func (s *Server) handleFleetCertificateAccept(w http.ResponseWriter, r *http.Req
 	case errors.Is(err, modules.ErrFleetNodeNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case err != nil:
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, fleetChangeStatus(err), err.Error())
 	default:
 		s.auditWrite(r, "fleet-certificate "+req.ID, http.StatusOK)
 		syncFleetRosterAsync()
