@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Check, Circle, DownloadCloud, Loader2, AlertTriangle } from "lucide-react";
 import { api } from "../../api";
+import { parseChangelog, type ChangelogInline } from "../../lib/changelog";
 import type { SelfUpdateCheck, SelfUpdateStatus } from "../../types";
 import { Button, Modal } from "../ui";
 
@@ -99,13 +100,7 @@ export function SelfUpdateDialog({ open, onClose, initialCheck }: {
     }
   };
 
-  const changelogLines = useMemo(() =>
-    (check?.notes ?? "")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l && !/^(co-authored-by|signed-off-by|reviewed-by):/i.test(l)),
-    [check?.notes],
-  );
+  const changelog = useMemo(() => parseChangelog(check?.notes ?? ""), [check?.notes]);
 
   const stepIndex = STEP_ORDER.indexOf(status.phase as typeof STEP_ORDER[number]);
 
@@ -150,24 +145,30 @@ export function SelfUpdateDialog({ open, onClose, initialCheck }: {
               <span className="font-mono text-small font-semibold text-accent">{check?.latest ?? "—"}</span>
             </div>
 
-            {changelogLines.length > 0 && (
+            {changelog.length > 0 && (
               <div className="flex flex-col gap-2 md:flex-1 md:min-h-0">
                 <p className="text-eyebrow text-faint">{t("selfupdate.changelogTitle")}</p>
-                <div className="max-h-44 md:max-h-none md:flex-1 md:overflow-y-auto rounded-lg border border-border bg-surface-2 px-3.5 py-2.5">
-                  <ul className="flex flex-col gap-1.5">
-                    {changelogLines.map((line, i) =>
-                      /^#{1,3}\s/.test(line) ? (
-                        <li key={i} className="pt-1 text-small font-semibold text-text first:pt-0">
-                          {line.replace(/^#{1,3}\s+/, "")}
-                        </li>
-                      ) : (
-                        <li key={i} className="flex items-start gap-2 text-small text-muted">
+                <div className="max-h-44 overflow-y-auto md:max-h-none md:flex-1 rounded-lg border border-border bg-surface-2 px-3.5 py-2.5">
+                  <div className="flex flex-col gap-1.5">
+                    {changelog.map((block, i) =>
+                      block.kind === "heading" ? (
+                        <p key={i} className="pt-1 text-small font-semibold text-text first:pt-0">
+                          <Inline parts={block.parts} />
+                        </p>
+                      ) : block.kind === "item" ? (
+                        <div key={i} className="flex items-start gap-2 text-small text-muted">
                           <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-text-muted/60" />
-                          {line.replace(/^[-*]\s+/, "")}
-                        </li>
+                          <span className="min-w-0 break-words">
+                            <Inline parts={block.parts} />
+                          </span>
+                        </div>
+                      ) : (
+                        <p key={i} className="text-small text-muted">
+                          <Inline parts={block.parts} />
+                        </p>
                       ),
                     )}
-                  </ul>
+                  </div>
                 </div>
               </div>
             )}
@@ -242,5 +243,37 @@ export function SelfUpdateDialog({ open, onClose, initialCheck }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Draws the inline pieces of one line of release notes (#1883). An image is
+ *  a link with its alt text: the dialog is small and the images the notes
+ *  carry are the release page's own demos. */
+function Inline({ parts }: { parts: ChangelogInline[] }) {
+  return (
+    <>
+      {parts.map((p, i) => {
+        switch (p.kind) {
+          case "bold":
+            return <strong key={i} className="font-semibold text-text"><Inline parts={p.parts} /></strong>;
+          case "code":
+            return <code key={i} className="font-mono text-caption text-text">{p.text}</code>;
+          case "link":
+            return (
+              <a key={i} href={p.href} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                <Inline parts={p.parts} />
+              </a>
+            );
+          case "image":
+            return (
+              <a key={i} href={p.href} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                {p.alt || p.href}
+              </a>
+            );
+          default:
+            return <span key={i}>{p.text}</span>;
+        }
+      })}
+    </>
   );
 }
