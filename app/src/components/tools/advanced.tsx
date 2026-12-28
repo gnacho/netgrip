@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, Lock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { api, HttpError } from "../../api";
 import { macAclPayload, type MacAclMode } from "../../lib/macAcl";
+import { wiredPorts } from "../../lib/wirelessPort";
 import type { IGMPProbe, MACACLProbe, StormPort, StormProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, Pill, SegmentedControl, SettingRow, Toggle } from "../ui";
 import { CardLoadError } from "./diagnostics";
@@ -119,7 +120,7 @@ export function StormControlCard() {
   }
   if (!probe?.applicable) return null;
 
-  const wired = probe.ports.filter((p) => p.port.startsWith("lan")).sort(LAN_FIRST);
+  const wired = wiredPorts(probe.ports).sort(LAN_FIRST);
   // Excepcion: boca con limite propio distinto del global. El 0 nunca es
   // excepcion (storm.conf no distingue "sin tocar" de "fijado a 0": al
   // guardar un 0 la entrada desaparece y la boca vuelve al global).
@@ -284,7 +285,7 @@ export function MacAclCard() {
   }
   if (!probe?.applicable) return null;
 
-  const wired = probe.ports.filter((p) => p.port.startsWith("lan")).sort(LAN_FIRST);
+  const wired = wiredPorts(probe.ports).sort(LAN_FIRST);
   const shown = wired.filter((p) => p.mode !== "off" || extras.includes(p.port));
   const shownSet = new Set(shown.map((p) => p.port));
   const candidates = wired.filter((p) => !shownSet.has(p.port)).map((p) => p.port);
