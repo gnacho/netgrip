@@ -2258,6 +2258,7 @@ export default {
     titleHint: "ví dụ: Chào mừng đến nhà An",
     messageLabel: "Lời nhắn",
     messageHint: "Hiển thị cho khách trên trang chờ",
+    textBad: "Không dùng dấu chấm phẩy, dấu huyền hay xuống dòng.",
     codeLabel: "Mã truy cập dùng chung",
     codeHint: "Không bắt buộc. Để trống để khách chỉ cần chạm Tiếp tục.",
     codePlaceholder: "ví dụ: khach2026",

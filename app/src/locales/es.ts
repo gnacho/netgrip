@@ -2279,6 +2279,7 @@ export default {
     titleHint: "p. ej. Bienvenidos a Casa García",
     messageLabel: "Mensaje",
     messageHint: "Se muestra a las visitas en la página de acceso",
+    textBad: "Sin punto y coma, comillas invertidas ni saltos de línea.",
     codeLabel: "Código de acceso compartido",
     codeHint: "Opcional. Déjalo vacío para un botón Continuar directo.",
     codePlaceholder: "p. ej. invitados2026",

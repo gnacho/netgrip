@@ -19,9 +19,7 @@ import (
 )
 
 const (
-	cpSection  = "netgrip" // named section in /etc/config/nodogsplash
-	cpImageDir = "/etc/nodogsplash/htdocs/images"
-	cpImageExt = "/etc/netgrip/nds_image_ext"
+	cpSection = "netgrip" // named section in /etc/config/nodogsplash
 
 	cpTitleMax   = 64
 	cpMessageMax = 512
@@ -35,6 +33,8 @@ const (
 // included, without a router.
 var (
 	cpWebRoot    = "/etc/nodogsplash/htdocs"
+	cpImageDir   = "/etc/nodogsplash/htdocs/images"
+	cpImageExt   = "/etc/netgrip/nds_image_ext"
 	cpAuthScript = "/etc/netgrip/nds_auth.sh"
 	cpCodePath   = "/etc/netgrip/nds_code"
 	cpInitScript = "/etc/init.d/nodogsplash"
@@ -154,6 +154,34 @@ func currentImageExt() string {
 
 func validImageExt(ext string) bool {
 	return cpImageRe.MatchString(strings.ToLower(strings.TrimSpace(ext)))
+}
+
+// cpLogoName maps an allowed extension to a fixed file name in cpImageDir.
+// Returning constants keeps the upload value out of the path entirely, which
+// is also what the code scanner checks for (#1679).
+func cpLogoName(ext string) string {
+	switch strings.ToLower(strings.TrimSpace(ext)) {
+	case "png":
+		return "logo.png"
+	case "jpg":
+		return "logo.jpg"
+	case "jpeg":
+		return "logo.jpeg"
+	case "gif":
+		return "logo.gif"
+	case "webp":
+		return "logo.webp"
+	}
+	return ""
+}
+
+// cpLogoPath is the logo path for an extension, or "" for a non-allowed one.
+func cpLogoPath(ext string) string {
+	name := cpLogoName(ext)
+	if name == "" {
+		return ""
+	}
+	return filepath.Join(cpImageDir, name)
 }
 
 // ProbeCaptivePortal reads the captive portal state.
@@ -349,29 +377,58 @@ func SetCaptivePortalImage(img CaptivePortalImage) (*CaptivePortalProbe, error) 
 		return ProbeCaptivePortal(), fmt.Errorf("image must be 1 byte to %d KB", cpImageMax/1024)
 	}
 	if err := os.MkdirAll(cpImageDir, 0755); err != nil {
-		return ProbeCaptivePortal(), err
-	}
-	if old := currentImageExt(); old != "" && old != ext {
-		_ = os.Remove(filepath.Join(cpImageDir, "logo."+old))
-	}
-	if err := os.WriteFile(filepath.Join(cpImageDir, "logo."+ext), raw, 0644); err != nil {
-		return ProbeCaptivePortal(), err
+		return cpProbe(), err
 	}
 	if err := os.MkdirAll(filepath.Dir(cpImageExt), 0755); err != nil {
-		return ProbeCaptivePortal(), err
-	}
-	if err := os.WriteFile(cpImageExt, []byte(ext+"\n"), 0600); err != nil {
-		return ProbeCaptivePortal(), err
+		return cpProbe(), err
 	}
 
-	probe := ProbeCaptivePortal()
+	// The logo, its extension file and the splash page are one change: a
+	// failure between them used to leave the page pointing to an image that
+	// was no longer there (#1679). Keep what was there and put it back on
+	// any failure.
+	oldExt := currentImageExt()
+	oldExtFile, hadExtFile := readFileOrEmpty(cpImageExt)
+	oldLogoPath := cpLogoPath(oldExt)
+	logoPath := cpLogoPath(ext)
+	splashPath := filepath.Join(cpWebRoot, "splash.html")
+	oldSplash, hadSplash := readFileOrEmpty(splashPath)
+	oldLogo, hadLogo := "", false
+	if oldLogoPath != "" {
+		oldLogo, hadLogo = readFileOrEmpty(oldLogoPath)
+	}
+	restore := func() {
+		if logoPath != oldLogoPath {
+			_ = os.Remove(logoPath)
+		}
+		if oldLogoPath != "" {
+			restoreFile(oldLogoPath, oldLogo, hadLogo)
+		}
+		restoreFile(cpImageExt, oldExtFile, hadExtFile)
+		restoreFile(splashPath, oldSplash, hadSplash)
+	}
+
+	if err := os.WriteFile(logoPath, raw, 0644); err != nil {
+		restore()
+		return cpProbe(), err
+	}
+	if err := os.WriteFile(cpImageExt, []byte(ext+"\n"), 0600); err != nil {
+		restore()
+		return cpProbe(), err
+	}
+
+	probe := cpProbe()
 	if probe.Active && !probe.CustomHTML {
 		html := splashHTML(probe.Title, probe.Message, ext, probe.HasAccessCode)
-		if err := os.WriteFile(filepath.Join(cpWebRoot, "splash.html"), []byte(html), 0644); err != nil {
-			return ProbeCaptivePortal(), err
+		if err := os.WriteFile(splashPath, []byte(html), 0644); err != nil {
+			restore()
+			return cpProbe(), err
 		}
 	}
-	return ProbeCaptivePortal(), nil
+	if oldExt != "" && oldExt != ext {
+		_ = os.Remove(oldLogoPath)
+	}
+	return cpProbe(), nil
 }
 
 // cpKeepStored fills an empty access code or custom page with the stored one,

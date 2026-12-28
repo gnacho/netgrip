@@ -2258,6 +2258,7 @@ export default {
     titleHint: "例: ようこそ Casa Garcia へ",
     messageLabel: "メッセージ",
     messageHint: "ウェルカムページでゲストに表示されます",
+    textBad: "セミコロン、バッククォート、改行は使えません。",
     codeLabel: "共通のアクセスコード",
     codeHint: "任意です。空にすると、タップ 1 回の「続ける」だけになります。",
     codePlaceholder: "例: guest2026",

@@ -2281,6 +2281,7 @@ export default {
     titleHint: "örn. Yılmaz Ailesine hoş geldiniz",
     messageLabel: "Mesaj",
     messageHint: "Karşılama sayfasında misafirlere gösterilir",
+    textBad: "Noktalı virgül, ters tırnak veya satır sonu olmaz.",
     codeLabel: "Ortak erişim kodu",
     codeHint: "İsteğe bağlı. Tek dokunuşla Devam için boş bırakın.",
     codePlaceholder: "örn. misafir2026",

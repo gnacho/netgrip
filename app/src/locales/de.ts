@@ -2281,6 +2281,7 @@ export default {
     titleHint: "z. B. Willkommen in Casa Garcia",
     messageLabel: "Nachricht",
     messageHint: "Wird Gästen auf der Startseite angezeigt",
+    textBad: "Keine Semikolons, Backticks oder Zeilenumbrüche.",
     codeLabel: "Gemeinsamer Zugangscode",
     codeHint: "Optional. Leer lassen für ein direktes Weiter.",
     codePlaceholder: "z. B. gast2026",

@@ -2281,6 +2281,7 @@ export default {
     titleHint: "ex. Bienvenue à la Casa Garcia",
     messageLabel: "Message",
     messageHint: "Affiché aux invités sur la page d'accueil",
+    textBad: "Pas de points-virgules, d'accents graves ni de retours à la ligne.",
     codeLabel: "Code d'accès partagé",
     codeHint: "Facultatif. Laissez vide pour un bouton Continuer direct.",
     codePlaceholder: "ex. invites2026",

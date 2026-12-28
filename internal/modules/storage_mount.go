@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -87,6 +88,7 @@ var storageIocharsetFS = map[string]bool{
 	"vfat":    true,
 	"exfat":   true,
 	"ntfs":    true,
+	"ntfs3":   true,
 	"iso9660": true,
 	"jfs":     true,
 }
@@ -162,15 +164,35 @@ func mountPointOf(device string) string {
 	return ""
 }
 
+// storageFSTypes is the order mount(2) is tried with for a probed type.
+// blkid reports every NTFS volume as "ntfs", but a kernel with only ntfs3
+// (OpenWrt's kmod-fs-ntfs3) registers "ntfs3": mount("ntfs") answers ENODEV
+// there. block-mount already tries ntfs3 first for an "ntfs" entry (fs-ntfs3
+// in fstools block.c), so the mount done now takes the same path (#1679).
+func storageFSTypes(fstype string) []string {
+	if fstype == "ntfs" {
+		return []string{"ntfs3", "ntfs"}
+	}
+	return []string{fstype}
+}
+
 // mountStorageDevice does the mount(2) for a detected disk. The syscall is a
 // parameter so the flags and data it receives can be asserted in a test.
 func mountStorageDevice(mount func(source, target, fstype string, flags uintptr, data string) error, req StorageMountRequest, fstype string) error {
 	flags := uintptr(0)
-	_, data := storageMountOptions(fstype, req.ReadOnly)
 	if req.ReadOnly {
 		flags = syscall.MS_RDONLY
 	}
-	return mount(req.Device, req.Target, fstype, flags, data)
+	_, data := storageMountOptions(fstype, req.ReadOnly)
+	types := storageFSTypes(fstype)
+	var err error
+	for i, t := range types {
+		err = mount(req.Device, req.Target, t, flags, data)
+		if err == nil || !errors.Is(err, syscall.ENODEV) || i == len(types)-1 {
+			break
+		}
+	}
+	return err
 }
 
 // MountStorage mounts a detected disk now and leaves the fstab entry so it
