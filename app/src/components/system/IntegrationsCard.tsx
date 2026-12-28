@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, Bot, Mail, Radio, Webhook } from "lucide-react";
+import { isDemo } from "../../api";
 import { Card, Pill } from "../ui";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { TelegramSettings } from "./TelegramSettings";
@@ -43,9 +44,11 @@ export function IntegrationsCard({ index = 0 }: { index?: number }) {
   return (
     <Card index={index} title={t("integrations.title")} icon={Webhook}>
       <div className="flex flex-col gap-2">
-        <CollapsibleSection icon={Bell} title={t("push.title")} status={pill(phone)}>
-          <PushSettings onStatus={setPhone} />
-        </CollapsibleSection>
+        {!isDemo() && (
+          <CollapsibleSection icon={Bell} title={t("push.title")} status={pill(phone)}>
+            <PushSettings onStatus={setPhone} />
+          </CollapsibleSection>
+        )}
         <CollapsibleSection icon={Bell} title={t("telegram.title")} status={pill(telegram)}>
           <TelegramSettings onStatus={setTelegram} />
         </CollapsibleSection>
