@@ -4,6 +4,7 @@ import { Eye, Gauge, TriangleAlert, X } from "lucide-react";
 import { api } from "../../api";
 import { useUnsavedWhen } from "../../lib/unsaved";
 import { warnsHardwareOffload } from "../../lib/rateOffload";
+import { wiredPorts } from "../../lib/wirelessPort";
 import type { MirrorProbe, RateProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, EmptyState, Pill, Toggle } from "../ui";
 import { CardLoadError } from "../tools/diagnostics";
@@ -274,7 +275,7 @@ export function RateLimitCard() {
     );
   }
 
-  const wired = probe.ports.filter((p) => p.port.startsWith("lan")).sort(LAN_FIRST);
+  const wired = wiredPorts(probe.ports).sort(LAN_FIRST);
   const pair = (p: { ingress_percent: number; egress_percent: number }) => ({
     in: p.ingress_percent,
     out: egressOK ? p.egress_percent : 0,

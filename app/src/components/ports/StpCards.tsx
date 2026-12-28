@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, GitBranch, ShieldAlert, X } from "lucide-react";
 import { api } from "../../api";
 import { useUnsavedWhen } from "../../lib/unsaved";
+import { wiredPorts } from "../../lib/wirelessPort";
 import type { STPBridgeEdit, STPPort, STPProbe } from "../../types";
 import { Banner, Button, Card, ConfirmDialog, Input, SkeletonRows, Toggle } from "../ui";
 import { PortAddPicker, PortOverrides } from "./PortOverrides";
@@ -186,7 +187,7 @@ export function StpPortsCard({ index = 1 }: { index?: number }) {
     );
   }
 
-  const wired = probe.ports.filter((p) => p.port.startsWith("lan"))
+  const wired = wiredPorts(probe.ports)
     .sort((a, b) => a.port.localeCompare(b.port, undefined, { numeric: true }));
   const shown = wired.filter((p) => p.custom || extras.includes(p.port));
   const shownSet = new Set(shown.map((p) => p.port));
