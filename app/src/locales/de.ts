@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "So zeigt 'nas' immer auf deinen NAS.",
     remove: "Entfernen",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "Der snmpd-Daemon (net-snmp) ist nicht installiert. Installiere ihn, um SNMP von hier zu verwalten: Communities, Listen-Adresse und Systemdaten werden alle auf dieser Karte konfiguriert.",
-    install: "snmpd installieren",
-    external: "Die snmpd-Konfiguration dieses Geräts enthält Abschnitte, die NetGrip nicht verwaltet (Traps, smux, SNMPv3-Benutzer...). Um nichts kaputtzumachen, lässt NetGrip sie unangetastet: Bearbeite sie von Hand über SSH.",
-    externalPill: "Externe Konfiguration",
-    running: "Läuft",
-    enabled: "SNMP aktiviert",
-    enabledHint: "Stellt den SNMP-Agenten auf der Listen-Adresse mit den konfigurierten Communities bereit. Ohne eine Nur-Lese-Community nicht aktivierbar.",
-    location: "Standort (sysLocation)",
-    locationHint: "Beschreibende Daten, die der Agent meldet; nützlich, um das Gerät im Monitor zu erkennen.",
-    contact: "Kontakt (sysContact)",
-    listen: "Listen-Adresse",
-    listenHint: "net-snmp-Syntax: UDP:161 nur für IPv4, UDP:161,UDP6:161 für beides. Änderst du den Port, muss der Monitor davon wissen.",
-    communityRO: "Nur-Lese-Community",
-    communityROHint: "Nötig, um SNMP zu aktivieren. Ändere sie: 'public' ist bei allen die Voreinstellung.",
-    communityRW: "Lese-Schreib-Community",
-    communityRWHint: "Optional. Erlaubt Schreibzugriffe (set): Manche Monitore schalten damit Ports ab oder starten Geräte neu. Leer lassen, wenn du es nicht brauchst.",
-    communityRWPlaceholder: "Leer = keine Schreibzugriffe",
-    save: "Konfiguration speichern",
-    saved: "SNMP-Konfiguration gespeichert",
-    rolledBack: "SNMP kam mit der neuen Konfiguration nicht hoch; die vorherige wurde wiederhergestellt.",
-  },
   tools: {
     physTitle: "Ports und Kabel",
     igmp: "IGMP-Snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "Offen",
     closed: "Geschlossen",
     toolMissing: "Das Werkzeug '{{tool}}' ist auf diesem Gerät nicht verfügbar.",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "Installiert",
   },
   speedtest: {
     title: "Leitungsgeschwindigkeit",

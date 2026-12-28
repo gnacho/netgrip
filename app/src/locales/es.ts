@@ -3057,29 +3057,6 @@ export default {
     hostsHint: "Así «nas» siempre apunta a tu NAS.",
     remove: "Quitar",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "El demonio snmpd (net-snmp) no está instalado. Instálalo para gestionar SNMP desde aquí: se configuran las comunidades, la escucha y los datos del sistema.",
-    install: "Instalar snmpd",
-    external: "La configuración de snmpd de este equipo tiene secciones que NetGrip no gestiona (traps, smux, usuarios SNMPv3…). Para no romper nada, NetGrip no la toca: edítala a mano por SSH.",
-    externalPill: "Configuración externa",
-    running: "En marcha",
-    enabled: "SNMP activo",
-    enabledHint: "Sirve el agente SNMP en la dirección de escucha con las comunidades configuradas. Sin comunidad de solo lectura no se puede activar.",
-    location: "Ubicación (sysLocation)",
-    locationHint: "Dato descriptivo que reporta el agente; útil para identificar el equipo en el monitor.",
-    contact: "Contacto (sysContact)",
-    listen: "Dirección de escucha",
-    listenHint: "Sintaxis de net-snmp: UDP:161 solo IPv4, UDP:161,UDP6:161 para ambas. Cambiar el puerto requiere que el monitor lo sepa.",
-    communityRO: "Comunidad de solo lectura",
-    communityROHint: "Obligatoria para activar SNMP. Cámbiala: 'public' es el valor por defecto de todo el mundo.",
-    communityRW: "Comunidad de lectura-escritura",
-    communityRWHint: "Opcional. Permite escritura (set): algunos monitores la usan para apagar puertos o reiniciar equipos. Déjala vacía si no la necesitas.",
-    communityRWPlaceholder: "Vacía = sin escritura",
-    save: "Guardar configuración",
-    saved: "Configuración SNMP guardada",
-    rolledBack: "SNMP no arrancó con la nueva configuración; se restauró la anterior.",
-  },
   tools: {
     physTitle: "Bocas y cables",
     igmp: "IGMP snooping",
@@ -3297,11 +3274,6 @@ export default {
     open: "Abierto",
     closed: "Cerrado",
     toolMissing: "La herramienta '{{tool}}' no está disponible en este dispositivo.",
-  },
-  packages: {
-    // (#484) la tarjeta de paquetes opcionales se retiro de Herramientas;
-    // solo queda la clave que reutiliza la tarjeta SNMP.
-    installed: "Instalado",
   },
   speedtest: {
     title: "Velocidad de la línea",

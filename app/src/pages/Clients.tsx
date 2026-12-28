@@ -232,9 +232,12 @@ export function ClientsPage() {
   }, []);
 
   const load = useCallback(async () => {
-    setError(false);
     try {
       const c = await api.clients();
+      // Clear the error once data arrives, not before asking: clearing it at
+      // the start made the card alternate between the error and the skeleton
+      // on every poll while the backend was down (#1678).
+      setError(false);
       const now = Date.now();
       const newRates: Record<string, { rx: number; tx: number }> = {};
       for (const cl of c.clients) {
@@ -679,6 +682,7 @@ export function ClientsPage() {
       </Card>
 
       <DetailClientModal
+        key={detailTarget?.mac ?? ""}
         client={detailTarget}
         rate={detailTarget ? rates[detailTarget.mac] : undefined}
         limits={limits}
@@ -691,6 +695,7 @@ export function ClientsPage() {
       />
 
       <EditClientModal
+        key={editTarget?.mac ?? ""}
         client={editTarget}
         busy={busyMac === editTarget?.mac}
         onSave={saveEdit}

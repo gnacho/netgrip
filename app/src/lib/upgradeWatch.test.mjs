@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialUpgradeWatch, observeUpgrade } from "./upgradeWatch.ts";
+import { initialUpgradeWatch, observeUpgrade, upgradeStep, UPGRADE_TOTAL_MS } from "./upgradeWatch.ts";
 
 test("stays waiting while owut is running, without trusting the router being up", () => {
   const r = observeUpgrade(initialUpgradeWatch, { reachable: true, status: { upgrade_started: true } }, 1000, 20000);
@@ -78,9 +78,12 @@ const sequences = [
   ["two misses with owut still running keep waiting", [miss, miss, running], ["wait", "reboot", "wait"]],
   ["two misses with owut failed surface the error", [miss, miss, broken], ["wait", "reboot", "failed: ASU build failed: 500"]],
   [
+    // Two misses after owut already exited 0 are not a reboot: the record
+    // reads clean before the reboot too, so it waits instead of saying done
+    // (#1678).
     "a clean exit after a false alarm still waits for the reboot",
     [miss, miss, running, clean, miss, miss, clean],
-    ["wait", "reboot", "wait", "installing", "wait", "reboot", "done"],
+    ["wait", "reboot", "wait", "installing", "wait", "reboot", "installing"],
   ],
   [
     "a failure after a false alarm is not hidden by the earlier misses",
@@ -108,4 +111,46 @@ test("a false alarm clears sawDown, so the next clean poll is not taken for the 
   for (const event of [miss, miss, running]) state = observeUpgrade(state, event, 1000, 20000).state;
   assert.equal(state.sawDown, false);
   assert.equal(state.failures, 0);
+});
+
+// After owut exits 0 the router still answers cleanly until it really goes
+// down. Two missed polls on a busy router are not the reboot: saying done
+// there reported the upgrade as finished while it had not even started, and
+// the step stayed on rebooting (#1678).
+test("misses after a clean exit are not taken for the reboot", () => {
+  const exit0 = observeUpgrade(initialUpgradeWatch, { reachable: true, status: { upgrade_started: false } }, 1000, 20000);
+  assert.equal(exit0.decision, "installing");
+  const miss1 = observeUpgrade(exit0.state, { reachable: false }, 3500, 20000);
+  const miss2 = observeUpgrade(miss1.state, { reachable: false }, 6000, 20000);
+  assert.equal(miss2.decision, "reboot");
+  const back = observeUpgrade(miss2.state, { reachable: true, status: { upgrade_started: false } }, 8500, 20000);
+  assert.notEqual(back.decision, "done");
+  assert.equal(back.decision, "installing");
+  // Once the grace window passes the outcome is verified, not guessed.
+  const late = observeUpgrade(back.state, { reachable: true, status: { upgrade_started: false } }, 25000, 20000);
+  assert.equal(late.decision, "verify");
+});
+
+// A router that never comes back (or never finishes) leaves the card waiting
+// for ever without an overall limit (#1678).
+test("the watch has an overall limit and verifies when it passes", () => {
+  const early = observeUpgrade(initialUpgradeWatch, { reachable: true, status: { upgrade_started: true } }, 1000, 20000);
+  assert.equal(early.decision, "wait");
+  const late = observeUpgrade(early.state, { reachable: true, status: { upgrade_started: true } }, 1000 + UPGRADE_TOTAL_MS + 1, 20000);
+  assert.equal(late.decision, "verify");
+
+  const miss1 = observeUpgrade(initialUpgradeWatch, { reachable: false }, 1000, 20000);
+  const miss2 = observeUpgrade(miss1.state, { reachable: false }, 3500, 20000);
+  assert.equal(miss2.decision, "reboot");
+  const stuck = observeUpgrade(miss2.state, { reachable: false }, 1000 + UPGRADE_TOTAL_MS + 1, 20000);
+  assert.equal(stuck.decision, "verify");
+});
+
+test("the step follows the decision in both directions", () => {
+  assert.equal(upgradeStep("wait"), 0);
+  assert.equal(upgradeStep("installing"), 1);
+  assert.equal(upgradeStep("reboot"), 2);
+  assert.equal(upgradeStep("verify"), 3);
+  assert.equal(upgradeStep("done"), undefined);
+  assert.equal(upgradeStep("failed"), undefined);
 });

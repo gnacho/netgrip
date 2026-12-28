@@ -3031,29 +3031,6 @@ export default {
     hostsHint: "이렇게 하면 'nas'가 항상 NAS를 가리킵니다.",
     remove: "제거",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "snmpd 데몬(net-snmp)이 설치되어 있지 않습니다. 설치하면 여기서 SNMP를 관리할 수 있습니다. 커뮤니티, 수신 주소, 시스템 정보를 모두 이 카드에서 설정합니다.",
-    install: "snmpd 설치",
-    external: "이 기기의 snmpd 설정에는 NetGrip이 관리하지 않는 섹션이 있습니다 (trap, smux, SNMPv3 사용자...). 무엇도 망가뜨리지 않으려고 NetGrip은 손대지 않습니다. SSH로 직접 편집하십시오.",
-    externalPill: "외부 설정",
-    running: "동작 중",
-    enabled: "SNMP 사용",
-    enabledHint: "설정한 커뮤니티로 수신 주소에서 SNMP 에이전트를 제공합니다. 읽기 전용 커뮤니티 없이는 켤 수 없습니다.",
-    location: "위치 (sysLocation)",
-    locationHint: "에이전트가 보고하는 설명용 정보입니다. 모니터에서 기기를 구분할 때 유용합니다.",
-    contact: "연락처 (sysContact)",
-    listen: "수신 주소",
-    listenHint: "net-snmp 문법입니다. IPv4만 쓰려면 UDP:161, 둘 다 쓰려면 UDP:161,UDP6:161. 포트를 바꾸면 모니터도 그 사실을 알아야 합니다.",
-    communityRO: "읽기 전용 커뮤니티",
-    communityROHint: "SNMP를 켜려면 필수입니다. 'public'은 누구나 쓰는 기본값이니 바꾸십시오.",
-    communityRW: "읽기-쓰기 커뮤니티",
-    communityRWHint: "선택 사항입니다. 쓰기(set)를 허용합니다. 일부 모니터는 포트를 끄거나 기기를 재부팅하는 데 씁니다. 필요 없으면 비워 두십시오.",
-    communityRWPlaceholder: "비우면 쓰기 없음",
-    save: "설정 저장",
-    saved: "SNMP 설정을 저장했습니다",
-    rolledBack: "새 설정으로 SNMP가 올라오지 않아 이전 설정을 복원했습니다.",
-  },
   tools: {
     physTitle: "포트와 케이블",
     igmp: "IGMP 스누핑",
@@ -3269,11 +3246,6 @@ export default {
     open: "열림",
     closed: "닫힘",
     toolMissing: "이 기기에서는 '{{tool}}' 도구를 사용할 수 없습니다.",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "설치됨",
   },
   speedtest: {
     title: "회선 속도",

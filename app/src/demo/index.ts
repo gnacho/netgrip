@@ -1,5 +1,6 @@
 import type * as T from "../types";
 import type { api } from "../api";
+import { fwdConflict } from "../lib/fwdConflict";
 import { demoRestrictions } from "./restrictions";
 import * as D from "./data";
 
@@ -1192,7 +1193,16 @@ export const demoApi: typeof api = {
   },
   portforward: () => get(state.fwd),
   addFwdRule: async (src_dport, dest_ip, dest_port, proto) => {
-    state.fwd.rules.push({ section: `fwd_${state.fwd.rules.length}`, name: "", src_dport, dest_ip, dest_port, proto });
+    // Like the router: a forward whose external port is already taken is
+    // refused instead of stacked next to the other one (#1678).
+    const conflict = fwdConflict(state.fwd.rules, { srcDport: src_dport, destIP: dest_ip, proto });
+    if (conflict === "sameHost") {
+      throw new Error(`external port ${src_dport} is already forwarded to ${dest_ip}: edit that rule and choose TCP+UDP`);
+    }
+    if (conflict === "duplicate") {
+      throw new Error(`a rule for external port ${src_dport} already exists`);
+    }
+    state.fwd.rules.push({ section: `fwd_${state.fwd.rules.length}`, name: "", src_dport, dest_ip, dest_port, proto, managed: true });
     return write(state.fwd);
   },
   updateFwdRule: async (section, name, src_dport, dest_ip, dest_port, proto) => {

@@ -3031,29 +3031,6 @@ export default {
     hostsHint: "こうすると「nas」が常に自宅のNASを指します。",
     remove: "削除",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "snmpdデーモン (net-snmp) がインストールされていません。インストールするとここからSNMPを管理できます。コミュニティ、待ち受けアドレス、システム情報はすべてこのカードで設定します。",
-    install: "snmpdをインストール",
-    external: "この機器のsnmpd設定には、NetGripが管理しないセクション (traps、smux、SNMPv3ユーザーなど) があります。壊さないようNetGripは手を触れません。SSHで手動編集してください。",
-    externalPill: "外部の設定",
-    running: "稼働中",
-    enabled: "SNMP有効",
-    enabledHint: "設定したコミュニティで、待ち受けアドレスにSNMPエージェントを提供します。読み取り専用コミュニティがないと有効にできません。",
-    location: "場所 (sysLocation)",
-    locationHint: "エージェントが報告する説明用の情報です。監視画面で機器を見分けるのに役立ちます。",
-    contact: "連絡先 (sysContact)",
-    listen: "待ち受けアドレス",
-    listenHint: "net-snmpの書式です。IPv4のみならUDP:161、両方ならUDP:161,UDP6:161。ポートを変えると監視側にも知らせる必要があります。",
-    communityRO: "読み取り専用コミュニティ",
-    communityROHint: "SNMPを有効にするには必須です。'public' は誰もが使う既定値なので変更してください。",
-    communityRW: "読み書きコミュニティ",
-    communityRWHint: "任意です。書き込み (set) を許可します。ポートの停止や機器の再起動に使う監視ソフトもあります。不要なら空のままにしてください。",
-    communityRWPlaceholder: "空 = 書き込みなし",
-    save: "設定を保存",
-    saved: "SNMPの設定を保存しました",
-    rolledBack: "新しい設定ではSNMPが起動しなかったため、前の設定に戻しました。",
-  },
   tools: {
     physTitle: "ポートとケーブル",
     igmp: "IGMPスヌーピング",
@@ -3269,11 +3246,6 @@ export default {
     open: "開いています",
     closed: "閉じています",
     toolMissing: "この機器では '{{tool}}' ツールを利用できません。",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "インストール済み",
   },
   speedtest: {
     title: "回線速度",

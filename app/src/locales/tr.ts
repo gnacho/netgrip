@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "Böylece ‘nas’ hep NAS’ınızı gösterir.",
     remove: "Kaldır",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "snmpd hizmeti (net-snmp) kurulu değil. SNMP’yi buradan yönetmek için kurun: topluluklar, dinleme adresi ve sistem bilgileri bu karttan yapılandırılır.",
-    install: "snmpd kur",
-    external: "Bu cihazın snmpd yapılandırmasında NetGrip’in yönetmediği bölümler var (trap, smux, SNMPv3 kullanıcıları...). Bir şeyi bozmamak için NetGrip ona dokunmaz: SSH üzerinden elle düzenleyin.",
-    externalPill: "Harici yapılandırma",
-    running: "Çalışıyor",
-    enabled: "SNMP etkin",
-    enabledHint: "SNMP aracısını yapılandırılmış topluluklarla dinleme adresinde sunar. Salt okunur topluluk olmadan etkinleştirilemez.",
-    location: "Konum (sysLocation)",
-    locationHint: "Aracının bildirdiği açıklayıcı veri; cihazı izleme aracında tanımaya yarar.",
-    contact: "İletişim (sysContact)",
-    listen: "Dinleme adresi",
-    listenHint: "net-snmp sözdizimi: yalnızca IPv4 için UDP:161, ikisi için UDP:161,UDP6:161. Portu değiştirirseniz izleme aracının bilmesi gerekir.",
-    communityRO: "Salt okunur topluluk",
-    communityROHint: "SNMP’yi açmak için zorunlu. Değiştirin: ‘public’ herkesin varsayılanıdır.",
-    communityRW: "Okuma-yazma topluluğu",
-    communityRWHint: "İsteğe bağlı. Yazmaya (set) izin verir: bazı izleme araçları port kapatmak veya cihaz yeniden başlatmak için kullanır. Gerekmiyorsa boş bırakın.",
-    communityRWPlaceholder: "Boş = yazma yok",
-    save: "Yapılandırmayı kaydet",
-    saved: "SNMP yapılandırması kaydedildi",
-    rolledBack: "SNMP yeni yapılandırmayla başlamadı; önceki geri yüklendi.",
-  },
   tools: {
     physTitle: "Portlar ve kablolar",
     igmp: "IGMP snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "Açık",
     closed: "Kapalı",
     toolMissing: "Bu cihazda '{{tool}}' aracı yok.",
-  },
-  packages: {
-    // (#484) isteğe bağlı paketler kartı Araçlar'dan kaldırıldı; yalnızca
-    // SNMP kartının yeniden kullandığı anahtar kalıyor.
-    installed: "Kurulu",
   },
   speedtest: {
     title: "Hat hızı",

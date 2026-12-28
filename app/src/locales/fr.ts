@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "Ainsi « nas » pointe toujours vers votre NAS.",
     remove: "Retirer",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "Le démon snmpd (net-snmp) n'est pas installé. Installez-le pour gérer SNMP d'ici : communautés, adresse d'écoute et données système se configurent sur cette carte.",
-    install: "Installer snmpd",
-    external: "La configuration snmpd de cet appareil comporte des sections que NetGrip ne gère pas (traps, smux, utilisateurs SNMPv3…). Pour ne rien casser, NetGrip n'y touche pas : éditez-la à la main en SSH.",
-    externalPill: "Configuration externe",
-    running: "En marche",
-    enabled: "SNMP activé",
-    enabledHint: "Sert l'agent SNMP sur l'adresse d'écoute avec les communautés configurées. Impossible à activer sans communauté en lecture seule.",
-    location: "Emplacement (sysLocation)",
-    locationHint: "Donnée descriptive que l'agent rapporte ; utile pour identifier l'appareil dans le moniteur.",
-    contact: "Contact (sysContact)",
-    listen: "Adresse d'écoute",
-    listenHint: "Syntaxe net-snmp : UDP:161 pour IPv4 seul, UDP:161,UDP6:161 pour les deux. Changer le port oblige le moniteur à le savoir.",
-    communityRO: "Communauté en lecture seule",
-    communityROHint: "Obligatoire pour activer SNMP. Changez-la : 'public' est la valeur par défaut de tout le monde.",
-    communityRW: "Communauté en lecture-écriture",
-    communityRWHint: "Facultative. Autorise l'écriture (set) : certains moniteurs s'en servent pour couper des ports ou redémarrer des appareils. Laissez vide si vous n'en avez pas besoin.",
-    communityRWPlaceholder: "Vide = pas d'écriture",
-    save: "Enregistrer la configuration",
-    saved: "Configuration SNMP enregistrée",
-    rolledBack: "SNMP n'a pas démarré avec la nouvelle configuration ; la précédente a été restaurée.",
-  },
   tools: {
     physTitle: "Ports et câbles",
     igmp: "IGMP snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "Ouvert",
     closed: "Fermé",
     toolMissing: "L'outil '{{tool}}' n'est pas disponible sur cet appareil.",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "Installé",
   },
   speedtest: {
     title: "Vitesse de la ligne",

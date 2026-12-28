@@ -3031,29 +3031,6 @@ export default {
     hostsHint: "Dengan begitu 'nas' selalu menunjuk ke NAS Anda.",
     remove: "Buang",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "Daemon snmpd (net-snmp) belum terpasang. Pasang untuk mengelola SNMP dari sini: community, alamat dengar, dan data sistem semuanya diatur di kartu ini.",
-    install: "Pasang snmpd",
-    external: "Konfigurasi snmpd perangkat ini punya bagian yang tidak dikelola NetGrip (trap, smux, pengguna SNMPv3...). Agar tidak merusak apa pun, NetGrip membiarkannya: ubah manual lewat SSH.",
-    externalPill: "Konfigurasi eksternal",
-    running: "Berjalan",
-    enabled: "SNMP aktif",
-    enabledHint: "Melayani agen SNMP di alamat dengar dengan community yang diatur. Tidak bisa diaktifkan tanpa community hanya baca.",
-    location: "Lokasi (sysLocation)",
-    locationHint: "Data deskriptif yang dilaporkan agen; berguna untuk mengenali perangkat di monitor.",
-    contact: "Kontak (sysContact)",
-    listen: "Alamat dengar",
-    listenHint: "Sintaks net-snmp: UDP:161 untuk IPv4 saja, UDP:161,UDP6:161 untuk keduanya. Mengganti port berarti monitor harus tahu.",
-    communityRO: "Community hanya baca",
-    communityROHint: "Wajib untuk mengaktifkan SNMP. Ganti: 'public' adalah bawaan semua orang.",
-    communityRW: "Community baca-tulis",
-    communityRWHint: "Opsional. Mengizinkan penulisan (set): sebagian monitor memakainya untuk mematikan port atau me-reboot perangkat. Kosongkan jika tidak perlu.",
-    communityRWPlaceholder: "Kosong = tanpa penulisan",
-    save: "Simpan konfigurasi",
-    saved: "Konfigurasi SNMP disimpan",
-    rolledBack: "SNMP tidak menyala dengan konfigurasi baru; yang sebelumnya dipulihkan.",
-  },
   tools: {
     physTitle: "Port dan kabel",
     igmp: "IGMP snooping",
@@ -3269,11 +3246,6 @@ export default {
     open: "Terbuka",
     closed: "Tertutup",
     toolMissing: "Alat '{{tool}}' tidak tersedia di perangkat ini.",
-  },
-  packages: {
-    // (#484) kartu paket opsional dihapus dari Alat; hanya kunci yang dipakai
-    // ulang oleh kartu SNMP yang tersisa.
-    installed: "Terpasang",
   },
   speedtest: {
     title: "Kecepatan jalur",

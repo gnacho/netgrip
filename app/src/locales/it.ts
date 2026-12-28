@@ -3059,29 +3059,6 @@ export default {
     hostsHint: "Così «nas» punta sempre al tuo NAS.",
     remove: "Rimuovi",
   },
-  snmp: {
-    title: "SNMP",
-    notInstalled: "Il demone snmpd (net-snmp) non è installato. Installalo per gestire SNMP da qui: comunità, indirizzo di ascolto e dati di sistema si configurano tutti in questa scheda.",
-    install: "Installa snmpd",
-    external: "La configurazione di snmpd di questo dispositivo ha sezioni che NetGrip non gestisce (trap, smux, utenti SNMPv3...). Per non rompere niente, NetGrip non la tocca: modificala a mano via SSH.",
-    externalPill: "Configurazione esterna",
-    running: "In esecuzione",
-    enabled: "SNMP attivo",
-    enabledHint: "Serve l'agente SNMP sull'indirizzo di ascolto con le comunità configurate. Senza una comunità di sola lettura non si può attivare.",
-    location: "Posizione (sysLocation)",
-    locationHint: "Dato descrittivo che l'agente riporta; utile per identificare il dispositivo nel monitor.",
-    contact: "Contatto (sysContact)",
-    listen: "Indirizzo di ascolto",
-    listenHint: "Sintassi di net-snmp: UDP:161 solo per IPv4, UDP:161,UDP6:161 per entrambi. Cambiare la porta richiede che il monitor lo sappia.",
-    communityRO: "Comunità di sola lettura",
-    communityROHint: "Obbligatoria per attivare SNMP. Cambiala: 'public' è il valore predefinito di tutti.",
-    communityRW: "Comunità di lettura e scrittura",
-    communityRWHint: "Opzionale. Permette la scrittura (set): alcuni monitor la usano per spegnere porte o riavviare dispositivi. Lasciala vuota se non ti serve.",
-    communityRWPlaceholder: "Vuota = nessuna scrittura",
-    save: "Salva la configurazione",
-    saved: "Configurazione SNMP salvata",
-    rolledBack: "SNMP non è partito con la nuova configurazione; è stata ripristinata la precedente.",
-  },
   tools: {
     physTitle: "Porte e cavi",
     igmp: "IGMP snooping",
@@ -3299,11 +3276,6 @@ export default {
     open: "Aperta",
     closed: "Chiusa",
     toolMissing: "Lo strumento '{{tool}}' non è disponibile su questo dispositivo.",
-  },
-  packages: {
-    // (#484) the optional packages card was removed from Tools; only the key
-    // reused by the SNMP card stays.
-    installed: "Installato",
   },
   speedtest: {
     title: "Velocità della linea",
