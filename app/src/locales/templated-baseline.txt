@@ -373,14 +373,13 @@ mwan.hint.balance
 mwan.hint.failover
 mwan.hint.off
 
-# nav.${}  (38)
+# nav.${}  (37)
 nav.certificate
 nav.clients
 nav.coverage
 nav.ddns
 nav.diagnostics
 nav.dmz
-nav.fleet
 nav.group.services
 nav.hub.lan
 nav.hub.system
