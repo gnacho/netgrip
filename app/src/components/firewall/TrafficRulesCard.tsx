@@ -51,6 +51,16 @@ function cidrContains(outer: string, inner: string): boolean {
   return o.start <= i.start && i.end <= o.end;
 }
 
+/** True for an IPv4 literal or CIDR: the addresses a device rule matches,
+ * which say nothing about that device's IPv6 traffic (#1707). */
+function isIPv4Address(value: string): boolean {
+  const [addr, bits, extra] = value.trim().split("/");
+  if (extra !== undefined) return false;
+  const parts = addr.split(".");
+  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return false;
+  return bits === undefined || (/^\d{1,2}$/.test(bits) && Number(bits) <= 32);
+}
+
 function lockoutRisk(rule: FirewallRuleAdd, mgmtCidr?: string): boolean {
   if (rule.target !== "DROP" && rule.target !== "REJECT") return false;
   if (rule.dest_ip || rule.dest_port || rule.src_port) return false;
@@ -573,6 +583,7 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
   };
 
   const risk = lockoutRisk(rule, mgmtCidr);
+  const ipv4Only = isIPv4Address(rule.src_ip ?? "") || isIPv4Address(rule.dest_ip ?? "");
   const extras = editing?.extra_options ?? [];
   // Los avisos de zonas salen de la accion elegida en el formulario, no de
   // la guardada: es la que decide que se escribe (#1698, #1717). Una regla
@@ -628,6 +639,11 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
       )}
       {risk && (
         <Banner tone="warn" className="mb-4">{t("trafficRules.lockoutWarning")}</Banner>
+      )}
+      {ipv4Only && (
+        <Banner tone="info" className="mb-4">
+          <span data-testid="ipv4-only-note">{t("trafficRules.ipv4OnlyWarning")}</span>
+        </Banner>
       )}
 
       <Field label={t("trafficRules.description")}

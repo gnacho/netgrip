@@ -3422,6 +3422,7 @@ export default {
     unzonedHint: "Guardada por una versión anterior sin zonas, así que el cortafuegos solo la aplica al tráfico que envía el propio router, no a los dispositivos de tu red. Ábrela y guárdala para que se les aplique.",
     unzonedWarning: "Esta regla se guardó sin zonas, así que hasta ahora solo afectaba al tráfico que envía el propio router. Al guardarla pasará a aplicarse a los dispositivos de tu red.",
     allowLanOnlyWarning: "Una regla de permitir solo se aplica al tráfico reenviado entre dispositivos de la LAN: no abre nada desde Internet y el tráfico que envía el propio router ya no queda cubierto. Para dejar entrar una conexión desde Internet, usa una redirección de puertos.",
+    ipv4OnlyWarning: "Esta regla apunta a una dirección IPv4, así que solo coincide con tráfico IPv4. El tráfico de ese equipo por IPv6 no queda cubierto.",
     zone: "zona",
     disabled: "Desactivada",
     from: "Origen",

@@ -3424,6 +3424,7 @@ export default {
     unzonedHint: "Önceki bir sürüm tarafından bölgesiz kaydedilmiş. Bu yüzden güvenlik duvarı kuralı ağınızdaki cihazlara değil, yalnızca yönlendiricinin kendi gönderdiği trafiğe uyguluyor. Cihazlara uygulanması için açıp kaydedin.",
     unzonedWarning: "Bu kural bölgesiz kaydedilmişti ve şimdiye kadar yalnızca yönlendiricinin kendi gönderdiği trafiği etkiliyordu. Kaydettiğinizde ağınızdaki cihazlara uygulanacak.",
     allowLanOnlyWarning: "İzin verme kuralı yalnızca LAN cihazları arasında yönlendirilen trafiğe uygulanır: İnternet'ten hiçbir şey açmaz ve yönlendiricinin kendi gönderdiği trafik artık kapsanmaz. İnternetten gelen bir bağlantıya izin vermek için port yönlendirme kullanın.",
+    ipv4OnlyWarning: "Bu kural bir IPv4 adresini hedefler, bu yüzden yalnızca IPv4 trafiğiyle eşleşir. Bu cihazın IPv6 üzerinden trafiği kapsanmaz.",
     zone: "bölge",
     disabled: "Devre dışı",
     from: "Kaynak",
