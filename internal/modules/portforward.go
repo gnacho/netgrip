@@ -310,6 +310,27 @@ func validProto(p string) bool {
 // of the rule already there: `uci set` on it replaces that rule and the first
 // forward is gone. The names are deployed and stay as they are, so the write
 // is refused and the person is pointed at the one rule that can carry both.
+// FwdConflictError is a forward refused before anything is written: its
+// section or its external port is taken. Problem is the stable code the web
+// translates, Msg the English sentence.
+type FwdConflictError struct {
+	Problem string
+	Msg     string
+}
+
+func (e *FwdConflictError) Error() string { return e.Msg }
+
+const (
+	// FwdConflictDuplicate: another rule already takes that external port.
+	FwdConflictDuplicate = "duplicate"
+	// FwdConflictSameHost: the external port already goes to that host with
+	// another protocol; one rule has to carry both.
+	FwdConflictSameHost = "same_host"
+	// FwdConflictSectionInUse: the firewall section the rule would be written
+	// to is a rule of another port or a disabled forward.
+	FwdConflictSectionInUse = "section_in_use"
+)
+
 func fwdConflict(rules []FwdRule, editing, target, srcDport, destIP, proto string) error {
 	both := proto == "tcpudp" || proto == "tcp udp"
 	covers := func(r FwdRule) bool {
@@ -320,10 +341,12 @@ func fwdConflict(rules []FwdRule, editing, target, srcDport, destIP, proto strin
 			continue
 		}
 		if r.SrcDport != srcDport || r.DestIP != destIP {
-			return fmt.Errorf("firewall section %s is already in use by another rule: change or remove that one first", target)
+			return &FwdConflictError{Problem: FwdConflictSectionInUse,
+				Msg: fmt.Sprintf("firewall section %s is already in use by another rule: change or remove that one first", target)}
 		}
 		if !covers(r) {
-			return fmt.Errorf("external port %s is already forwarded to %s: edit that rule and choose TCP+UDP", srcDport, destIP)
+			return &FwdConflictError{Problem: FwdConflictSameHost,
+				Msg: fmt.Sprintf("external port %s is already forwarded to %s: edit that rule and choose TCP+UDP", srcDport, destIP)}
 		}
 	}
 	for _, r := range rules {
@@ -331,7 +354,8 @@ func fwdConflict(rules []FwdRule, editing, target, srcDport, destIP, proto strin
 			continue
 		}
 		if both || covers(r) {
-			return fmt.Errorf("a rule for external port %s already exists", srcDport)
+			return &FwdConflictError{Problem: FwdConflictDuplicate,
+				Msg: fmt.Sprintf("a rule for external port %s already exists", srcDport)}
 		}
 	}
 	return nil
@@ -345,7 +369,8 @@ func fwdWriteConflict(editing, target, srcDport, destIP, proto string) error {
 		return err
 	}
 	if target != editing && uciSectionExists("firewall."+target) {
-		return fmt.Errorf("firewall section %s already exists and is not an active forward: rename or remove it first", target)
+		return &FwdConflictError{Problem: FwdConflictSectionInUse,
+			Msg: fmt.Sprintf("firewall section %s already exists and is not an active forward: rename or remove it first", target)}
 	}
 	return nil
 }

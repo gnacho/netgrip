@@ -2218,6 +2218,7 @@ export default {
     invalidIp: "That doesn't look like a valid address: 4 numbers from 0 to 255 separated by dots.",
     duplicate: "That port is already open for another device.",
     duplicateHost: "That port already goes to this device. Edit that rule and choose TCP + UDP.",
+    sectionInUse: "That firewall section is already used by another rule. Change or remove it first.",
     open: "Open port",
     tplNas: "NAS (secure web)",
     tplNasDesc: "Your NAS web UI over HTTPS",

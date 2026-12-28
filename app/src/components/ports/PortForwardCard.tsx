@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fwdConflict } from "../../lib/fwdConflict";
+import { fwdConflict, fwdFailureKey, fwdProblemKey } from "../../lib/fwdConflict";
 import type { TFunction } from "i18next";
 import {
   ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Clapperboard, DoorOpen, Gamepad2, HardDrive,
@@ -109,7 +109,7 @@ export function PortForwardCard({ probe, onChange }: {
   onChange: (p: FwdProbe) => void;
 }) {
   const { t } = useTranslation();
-  const { phase, detail, busy, run, clear } = useActionCycle();
+  const { phase, detail, problem, rolledBack, busy, run, clear } = useActionCycle();
   const [modal, setModal] = useState<FwdTemplate>();
   const [editing, setEditing] = useState<FwdRule>();
   const [toDelete, setToDelete] = useState<FwdRule>();
@@ -294,16 +294,20 @@ export function PortForwardCard({ probe, onChange }: {
               </div>
             )}
 
-            {phase && (
-              <div className="mt-3">
-                <ActionBanner
-                  phase={phase}
-                  text={phase === "done" ? t("fwd.applied") : phase === "failed" ? t("fwd.rolledBack") : undefined}
-                  detail={detail}
-                  onDone={clear}
-                />
-              </div>
-            )}
+            {phase && (() => {
+              const reasonKey = fwdProblemKey(problem);
+              return (
+                <div className="mt-3">
+                  <ActionBanner
+                    phase={phase}
+                    text={phase === "done" ? t("fwd.applied")
+                      : phase === "failed" ? t(fwdFailureKey(problem, rolledBack)) : undefined}
+                    detail={reasonKey ? undefined : detail}
+                    onDone={clear}
+                  />
+                </div>
+              );
+            })()}
           </>
         )}
       </Card>

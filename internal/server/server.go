@@ -2680,7 +2680,7 @@ func (s *Server) handleFwdAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.AddFwdRule(req.SrcDport, req.DestIP, req.DestPort, req.Proto)
-	writeModuleResult(w, probe, rolledBack, err)
+	writeFwdResult(w, probe, rolledBack, err)
 }
 
 type fwdUpdateRequest struct {
@@ -2701,7 +2701,7 @@ func (s *Server) handleFwdUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probe, rolledBack, err := modules.UpdateFwdRule(req.Section, req.Name, req.SrcDport, req.DestIP, req.DestPort, req.Proto)
-	writeModuleResult(w, probe, rolledBack, err)
+	writeFwdResult(w, probe, rolledBack, err)
 }
 
 type fwdDeleteRequest struct {
@@ -3908,6 +3908,18 @@ func (s *Server) handleRestrictionsResume(w http.ResponseWriter, _ *http.Request
 
 // writeModuleResult is the shared response shape for write modules:
 // the new probe, whether a rollback happened, and the error if any.
+// writeFwdResult answers a forward write: a conflict before anything is
+// written is a 409 with its stable problem code, so the web translates it
+// instead of showing a 500. Any other error keeps the module result envelope.
+func writeFwdResult(w http.ResponseWriter, probe any, rolledBack bool, err error) {
+	var conflict *modules.FwdConflictError
+	if errors.As(err, &conflict) {
+		writeProblem(w, http.StatusConflict, conflict.Error(), conflict.Problem)
+		return
+	}
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
 func writeModuleResult(w http.ResponseWriter, probe any, rolledBack bool, err error) {
 	state, marshalErr := json.Marshal(probe)
 	if marshalErr != nil {

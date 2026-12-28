@@ -2196,6 +2196,7 @@ export default {
     invalidIp: "Itu tidak tampak seperti alamat valid: 4 angka dari 0 sampai 255 dipisahkan titik.",
     duplicate: "Port itu sudah terbuka untuk perangkat lain.",
     duplicateHost: "Port itu sudah mengarah ke perangkat ini. Edit aturan itu dan pilih TCP + UDP.",
+    sectionInUse: "Bagian firewall itu sudah dipakai aturan lain. Ubah atau hapus aturan itu dulu.",
     open: "Buka port",
     tplNas: "NAS (web aman)",
     tplNasDesc: "UI web NAS Anda lewat HTTPS",

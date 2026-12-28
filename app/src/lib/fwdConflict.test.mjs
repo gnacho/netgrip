@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fwdConflict } from "./fwdConflict.ts";
+import { fwdConflict, fwdFailureKey, fwdProblemKey } from "./fwdConflict.ts";
 
 const rule = (proto, extra) => ({
   section: "netgrip_fwd_8080_192_168_1_10", name: "", src_dport: "8080", dest_ip: "192.168.1.10",
@@ -30,3 +30,31 @@ test("another port, or the rule being edited, does not conflict", () => {
 test("a rule made elsewhere for that device keeps its own section", () => {
   assert.equal(check([rule("tcp", { section: "mine", managed: false })], "udp", "192.168.1.10"), undefined);
 });
+
+// The server's problem codes, translated by the web, including the one for a
+// section already taken and the difference between a rollback and a rejected
+// write (#1675).
+for (const [problem, want] of [
+  ["duplicate", "fwd.duplicate"],
+  ["same_host", "fwd.duplicateHost"],
+  ["section_in_use", "fwd.sectionInUse"],
+  [undefined, undefined],
+  ["something_else", undefined],
+]) {
+  test(`problem ${problem} maps to ${want}`, () => {
+    assert.equal(fwdProblemKey(problem), want);
+  });
+}
+
+for (const [problem, rolledBack, want] of [
+  ["duplicate", false, "fwd.duplicate"],
+  ["same_host", true, "fwd.duplicateHost"],
+  ["section_in_use", false, "fwd.sectionInUse"],
+  [undefined, false, "fwd.failed"],
+  [undefined, true, "fwd.rolledBack"],
+  ["unknown", false, "fwd.failed"],
+]) {
+  test(`failure text for ${problem} rolledBack=${rolledBack} is ${want}`, () => {
+    assert.equal(fwdFailureKey(problem, rolledBack), want);
+  });
+}
