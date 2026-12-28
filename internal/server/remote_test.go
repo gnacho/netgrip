@@ -140,6 +140,7 @@ func TestRemoteKeepsVPNAndIntegrationsAtHome(t *testing.T) {
 		"push-config":  {"POST /api/push-config", "POST /api/push-config/push"},
 		"certificate":  {"POST /api/tls/import"},
 		"fleet member": {"POST /api/fleet/address", "POST /api/fleet/certificate"},
+		"tailscale":    {"POST /api/tailscale/server"},
 	} {
 		t.Run(family, func(t *testing.T) {
 			for _, route := range routes {

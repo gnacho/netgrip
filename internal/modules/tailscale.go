@@ -317,11 +317,6 @@ func SetTailscaleServer(server, key string, lan bool) (*TSProbe, bool, error) {
 	if err := startTailscaled(); err != nil {
 		return ProbeTailscale(), true, err
 	}
-	if lan {
-		if err := tsOpenLan(); err != nil {
-			return ProbeTailscale(), true, err
-		}
-	}
 	before := ""
 	if st := tsStatusNow(); st != nil && st.BackendState == "Running" {
 		before = tsCurrentProfile()
@@ -348,13 +343,15 @@ func SetTailscaleServer(server, key string, lan bool) (*TSProbe, bool, error) {
 		args = tsWithRoute(args, lanCIDR())
 	}
 	out, err := deadlineCombined(deadlineAction, "tailscale", args...)
-	if err == nil {
-		return ProbeTailscale(), false, nil
-	}
-	if key == "" {
-		if tsAuthURL(string(out), server) != "" {
-			return ProbeTailscale(), false, nil
+	if err == nil || (key == "" && tsAuthURL(string(out), server) != "") {
+		// The firewall zone and the LAN route are touched only after the
+		// login has worked: a wrong key or server leaves no trust behind.
+		if lan {
+			if err := tsOpenLan(); err != nil {
+				return ProbeTailscale(), false, err
+			}
 		}
+		return ProbeTailscale(), false, nil
 	}
 	reason := tsLoginError(string(out))
 	if before != "" {
