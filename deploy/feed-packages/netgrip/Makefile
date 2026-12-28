@@ -131,4 +131,34 @@ fi
 exit 0
 endef
 
+# Removing the package unsets nothing by itself: the quota and MAC ACL tables
+# would stay loaded until a reboot (#1705). Same step as the release package,
+# and not on upgrade: the rules stay loaded while the package is replaced.
+define Package/netgrip/prerm
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT}" ]; then
+	/etc/init.d/netgrip stop 2>/dev/null || true
+	/etc/init.d/netgrip disable 2>/dev/null || true
+	/etc/init.d/netgrip-parental disable 2>/dev/null || true
+	# opkg runs this on upgrade too, with PKG_UPGRADE=1. The rules stay
+	# loaded and webdav stays enabled then: the postinst does not enable it
+	# again.
+	if [ "$${PKG_UPGRADE}" != "1" ]; then
+		# The panel loads its tables again while it runs, so wait for it
+		# to exit.
+		for _ in 1 2 3 4 5 6 7 8 9 10; do
+			pidof netgrip >/dev/null 2>&1 || break
+			sleep 1
+		done
+		/etc/init.d/netgrip-parental stop 2>/dev/null || true
+		nft delete table inet netgrip_quota 2>/dev/null || true
+		nft delete table netdev netgrip_acl 2>/dev/null || true
+		nft delete table bridge netgrip_acl 2>/dev/null || true
+		/etc/init.d/webdav stop 2>/dev/null || true
+		/etc/init.d/webdav disable 2>/dev/null || true
+	fi
+fi
+exit 0
+endef
+
 $(eval $(call BuildPackage,netgrip))
