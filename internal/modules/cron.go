@@ -35,6 +35,10 @@ var (
 
 var cronMarkerPrefix = "# netgrip-cron-"
 
+// poeInternalMarkerPrefix is the marker line poe.go writes above each of its
+// tasks. It is bookkeeping, not a description somebody wrote (#1681).
+const poeInternalMarkerPrefix = "netgrip-netgrip-poe-"
+
 // CronTask is one line of the crontab, split into its parts.
 type CronTask struct {
 	// ID is the panel marker for a line this panel created; empty means the
@@ -89,9 +93,13 @@ func parseCrontab(data string) []CronTask {
 		case trimmed == "":
 			lastComment = ""
 		case strings.HasPrefix(trimmed, "#"):
-			if strings.HasPrefix(trimmed, cronMarkerPrefix) {
+			switch {
+			case strings.HasPrefix(trimmed, cronMarkerPrefix):
 				pendingID = strings.TrimPrefix(trimmed, cronMarkerPrefix)
-			} else {
+			case strings.HasPrefix(trimmed, "# "+poeInternalMarkerPrefix):
+				// A PoE schedule line owns a command like any other; its
+				// marker is not what the user wrote as a description.
+			default:
 				lastComment = strings.TrimPrefix(trimmed, "#")
 			}
 		case strings.Contains(trimmed, "=") && !strings.Contains(trimmed, " ") && !strings.HasPrefix(trimmed, "*"):

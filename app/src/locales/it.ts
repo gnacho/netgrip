@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "Il client orario è spento. Salvare un server qui lo accende.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Orologio non sincronizzato",
+    ntpDhcp: "Usa anche i server orari forniti dal DHCP.",
     preview: "Con {{zone}} l'orologio segnerebbe quell'ora. Adesso il {{machine}} è alle {{utc}} UTC.",
     save: "Salva",
     saved: "Fuso orario salvato.",

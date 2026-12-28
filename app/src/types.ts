@@ -711,6 +711,7 @@ export interface TimeProbe {
   posix_tz: string;
   ntp_server: string;
   ntp_enabled: boolean;
+  ntp_use_dhcp: boolean;
   ntp_synced: boolean;
   local_time: string;
   utc: string;

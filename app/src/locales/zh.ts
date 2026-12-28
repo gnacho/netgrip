@@ -1236,6 +1236,7 @@ export default {
     ntpWillStartHint: "时间同步客户端已关闭。在此保存服务器会将其开启。",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "时钟未同步",
+    ntpDhcp: "也使用 DHCP 下发的授时服务器。",
     preview: "使用 {{zone}} 时，时钟会显示该时间。当前{{machine}}为 {{utc}} UTC。",
     save: "保存",
     saved: "时区已保存。",

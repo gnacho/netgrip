@@ -323,3 +323,25 @@ func TestRemoveCronTaskRemovesATaskWrittenWithoutTheBlankLine(t *testing.T) {
 		t.Fatalf("crontab = %q", got)
 	}
 }
+
+// A PoE schedule line has an internal marker above it; the cron card must not
+// show that marker as if the user had written it (#1681).
+func TestPoEScheduleMarkerIsNotItsDescription(t *testing.T) {
+	cronFixture(t, true, cronSystemLine+"\n")
+	sched := PoESchedule{Port: "lan1", OnTime: "07:00", OffTime: "22:00"}
+	if err := writeCronRoot(poeCrontab(readCrontab(t), sched)); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, task := range ProbeCron().Tasks {
+		if strings.Contains(task.Command, "poe lan1 ") {
+			found = true
+			if strings.Contains(task.Description, "netgrip-poe") || task.Description != "" {
+				t.Fatalf("description = %q, want no internal marker", task.Description)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no PoE task listed: %+v", ProbeCron().Tasks)
+	}
+}

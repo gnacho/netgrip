@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "টাইম ক্লায়েন্ট বন্ধ আছে। এখানে সার্ভার সংরক্ষণ করলে সেটি চালু হবে।",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "ঘড়ি সিঙ্ক হয়নি",
+    ntpDhcp: "DHCP থেকে পাওয়া সময় সার্ভারও ব্যবহার করে।",
     preview: "{{zone}} দিলে ঘড়ি ওই সময় দেখাবে। এখন {{machine}}-এ সময় {{utc}} UTC।",
     save: "সংরক্ষণ",
     saved: "টাইম জোন সংরক্ষিত হয়েছে।",

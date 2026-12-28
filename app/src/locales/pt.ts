@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "O cliente de hora está desligado. Guardar aqui um servidor liga-o.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Relógio não sincronizado",
+    ntpDhcp: "Também usa os servidores de hora fornecidos pelo DHCP.",
     preview: "Com {{zone}} o relógio marcaria essa hora. Agora o {{machine}} está às {{utc}} UTC.",
     save: "Guardar",
     saved: "Fuso horário guardado.",

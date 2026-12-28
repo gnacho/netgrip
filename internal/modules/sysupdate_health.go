@@ -381,7 +381,10 @@ func notifySysUpdateHealth(h SysUpdateHealth) {
 func sysUpdateHealthSummary(h SysUpdateHealth) string {
 	var b strings.Builder
 	to := h.Release
-	if to == "" {
+	// A SNAPSHOT release is the same word before and after every upgrade:
+	// the revision inside VersionTo is what names the build that came back
+	// (#1681).
+	if to == "" || (strings.Contains(to, "SNAPSHOT") && h.VersionTo != "") {
 		to = h.VersionTo
 	}
 	if h.OK {

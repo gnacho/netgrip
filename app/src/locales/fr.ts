@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "Le client de temps est désactivé. Enregistrer un serveur ici le réactive.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Horloge non synchronisée",
+    ntpDhcp: "Utilise aussi les serveurs de temps fournis par le DHCP.",
     preview: "Avec {{zone}}, l'horloge indiquerait cette heure. En ce moment, le {{machine}} est à {{utc}} UTC.",
     save: "Enregistrer",
     saved: "Fuseau horaire enregistré.",

@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "The time client is off. Saving a server here turns it on.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Clock not synchronised",
+    ntpDhcp: "Also uses the time servers handed out by DHCP.",
     preview: "With {{zone}} the clock would read that time. Right now the {{machine}} is at {{utc}} UTC.",
     save: "Save",
     saved: "Time zone saved.",

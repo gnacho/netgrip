@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "Zaman istemcisi kapalı. Buraya bir sunucu kaydetmek onu açar.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Saat eşitlenmedi",
+    ntpDhcp: "DHCP tarafından verilen zaman sunucularını da kullanır.",
     preview: "{{zone}} ile saat bunu gösterirdi. Şu an {{machine}} saati {{utc}} UTC.",
     save: "Kaydet",
     saved: "Saat dilimi kaydedildi.",

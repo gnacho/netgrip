@@ -579,3 +579,20 @@ func TestVerifyReenablesServicesThatCameBackDisabled(t *testing.T) {
 		t.Fatalf("enable was attempted on %v, and never on a service that is already enabled", h.enabled2)
 	}
 }
+
+// A SNAPSHOT release reads the same before and after every upgrade; the
+// notice has to name the revision that came back (#1681).
+func TestSysUpdateHealthSummaryNamesTheSnapshotRevision(t *testing.T) {
+	h := SysUpdateHealth{
+		Release:   "SNAPSHOT",
+		VersionTo: "SNAPSHOT r28100-abcdef0123 (kernel 6.12.100)",
+		OK:        true, WAN: true, DNS: true,
+	}
+	got := sysUpdateHealthSummary(h)
+	if !strings.Contains(got, "SNAPSHOT r28100-abcdef0123") {
+		t.Fatalf("the notice does not name the revision: %q", got)
+	}
+	if strings.HasPrefix(got, "Upgraded to SNAPSHOT and") {
+		t.Fatalf("the notice still says only SNAPSHOT: %q", got)
+	}
+}
