@@ -4532,4 +4532,204 @@ export default {
     on: "bật",
     off: "tắt",
   },
+  whatsNew: {
+    dialogTitle: "Có gì mới",
+    intro: "Những gì đã thay đổi trong các phiên bản bạn đã cài, kèm bản demo ngắn cho từng mục. Danh sách đầy đủ nằm trong nhật ký thay đổi trên GitHub.",
+    latest: "Mới nhất",
+    changelog: "Toàn bộ nhật ký thay đổi trên GitHub",
+    cardBody: "Ghi chú phát hành kèm bản demo ngắn cho từng thay đổi.",
+    open: "Mở",
+    demo: {
+      nodes: "3 nút",
+      access: "truy cập",
+      link: "liên kết",
+      oldest: "cũ nhất",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "Những chặn tưởng như đã áp dụng giờ hoạt động",
+        body: "Danh sách MAC theo cổng và các quy tắc chặn trong Tường lửa không ngăn được thiết bị của bạn, và chặn một thiết bị có dây không cắt Internet của nó. Danh sách từ chối đã lưu bắt đầu chặn, còn danh sách cho phép đã lưu chờ bạn xác nhận. Với các chặn từ phiên bản cũ, hãy đặt lại những chặn trên thiết bị có dây, rồi mở và lưu các quy tắc Tường lửa được đánh dấu chỉ router.",
+      },
+      "why-no-internet": {
+        title: "Vì sao thiết bị này không có Internet?",
+        body: "Mở một thiết bị trong Máy khách để xem điều gì đang chặn hoặc làm chậm nó, đến khi nào và sửa ở đâu. Bạn cũng có thể kiểm tra một ngày và giờ khác. Nếu một quy tắc khóa bạn ra ngoài, hãy chạy netgrip unlock qua SSH.",
+      },
+      "fifteen-languages": {
+        title: "Bảng điều khiển nói mười lăm ngôn ngữ",
+        body: "Phần trợ giúp, trình hướng dẫn và cảnh báo cũng được dịch, và chỉ ngôn ngữ bạn dùng được tải về. Nút chuyển ngôn ngữ nằm trong Cài đặt và trên màn hình đăng nhập. Nếu điều gì đó trong ngôn ngữ của bạn nghe chưa đúng, hãy mở một issue.",
+      },
+      "fleet-tokens": {
+        title: "Cụm thiết bị không còn lưu mật khẩu",
+        body: "Trình quản lý lưu một token cho mỗi thành viên thay vì mật khẩu root của nó, và ghi nhớ chứng chỉ của nó. Nếu bạn gia hạn chứng chỉ hoặc cài lại một thành viên, hãy chấp nhận chứng chỉ mới trong Cụm thiết bị.",
+      },
+      "portal-really-on": {
+        title: "Cổng khách chỉ bật khi nó hoạt động",
+        body: "Bảng điều khiển kiểm tra rằng cổng có phản hồi trước khi báo nó đang bật. Mã truy cập giờ vẫn còn khi bạn tắt cổng. Nếu bạn đã tắt nó bằng phiên bản cũ, hãy lưu mã lại.",
+      },
+      "limits-follow": {
+        title: "Giới hạn và hạn mức đi theo thiết bị",
+        body: "Giới hạn tốc độ hoặc hạn mức vẫn ở cùng thiết bị khi địa chỉ thay đổi. Gỡ giới hạn cuối cùng không còn để mạng LAN bị giới hạn ở 1 Gbit/s.",
+      },
+      "openvpn-expiry": {
+        title: "Chứng chỉ OpenVPN dùng lâu hơn",
+        body: "Chứng chỉ mới có hiệu lực mười năm, và thẻ cảnh báo trước khi một chứng chỉ hết hạn. Nó cũng sửa các máy chủ có thể từ chối mọi máy khách sáu tháng sau khi được tạo.",
+      },
+      "vlan-keeps-lan": {
+        title: "Tạo VLAN đầu tiên không còn làm sập mạng LAN",
+        body: "Trên 0.92.3 và trước đó, tạo VLAN đầu tiên từ bảng điều khiển cắt mọi cổng khác, và bảng điều khiển báo đã thành công. Giờ các cổng còn lại chuyển sang VLAN riêng trong cùng thay đổi, và cấu hình trước đó quay lại nếu mạng LAN không trở lại. Bạn cũng không thể gỡ khỏi mạng LAN cổng mà bạn đang kết nối qua.",
+      },
+      "vpn-out": {
+        title: "Cả nhà đi ra ngoài qua VPN",
+        body: "Nhập một tệp WireGuard, bật nó lên, và mọi thiết bị đi ra qua đường hầm và chỉ qua nó. Nếu VPN rớt, thiết bị không có Internet cho đến khi nó trở lại hoặc bạn tắt nó. Với trang đăng nhập của khách sạn, một nút mở đường ra trực tiếp trong năm phút.",
+      },
+      "remote-tunnel": {
+        title: "Ứng dụng khi vắng nhà, không cần VPN",
+        body: "Kết nối router với máy chủ FRP của riêng bạn và điện thoại đã ghép đôi truy cập được nó từ mọi nơi, kể cả không có địa chỉ công khai. Được mã hóa từ điện thoại đến router, và tắt theo mặc định. Nằm trong Cài đặt.",
+      },
+      "repeater-connects": {
+        title: "Mở rộng Wi-Fi kết nối, và nói vì sao khi không kết nối được",
+        body: "Trang này lưu mạng và báo Đã kết nối, nhưng router chưa bao giờ tham gia vào mạng đó. Giờ nó kết nối được và hiển thị trạng thái thật: đang kết nối, không có Internet, đang chờ đăng nhập, hoặc đã tắt sau các lần thử thất bại. Các mạng đã lưu trước phiên bản này phải được thêm lại.",
+      },
+      "upload-limits": {
+        title: "Giới hạn tải lên cho đúng tốc độ đã nêu",
+        body: "Giới hạn tải lên 50 hoặc 100 Mbit/s để thiết bị ở mức 3 đến 5. Giới hạn giờ giữ đúng cả hai chiều. Chỉ tăng tốc phần cứng bỏ qua giới hạn của một thiết bị, và thẻ cảnh báo khi nó đang bật.",
+      },
+      "usb-wan-lan": {
+        title: "Internet qua USB đến được các thiết bị của bạn",
+        body: "Với bộ chuyển USB hoặc modem làm đường lên, router có Internet còn các thiết bị phía sau thì không. Giờ nó hoạt động, và rút ra cắm lại không cần khởi động lại.",
+      },
+      "first-problem": {
+        title: "Chẩn đoán gọi tên vấn đề đầu tiên",
+        body: "Một lỗi từng hiển thị thành bốn lỗi. Giờ nguyên nhân thật đầu tiên là một câu ở trên cùng, còn các mục khác nói chúng bị gây ra bởi gì. Nó cũng kiểm tra truy cập Internet thật, nhận ra trang đăng nhập, và cảnh báo khi đường lên dùng cùng địa chỉ với mạng LAN của bạn.",
+      },
+      "fleet-manager": {
+        title: "Chọn router nào quản lý cụm thiết bị",
+        body: "Bất kỳ nút nào cũng quản lý được cụm, không chỉ gateway. Bàn giao cần một mã từ nút mới, và có cách tiếp quản khi nút cũ không còn.",
+      },
+      "poe-openwrt": {
+        title: "PoE trên nhiều switch hơn, và lịch được lưu",
+        body: "Các cổng PoE có thể được điều khiển qua realtek-poe và các trình điều khiển kernel. Lịch PoE, watchdog và ghi chú cổng chưa bao giờ được lưu trên bất kỳ thiết bị nào, và giờ chúng được lưu.",
+      },
+      "wireguard-at-home": {
+        title: "Cùng một hồ sơ WireGuard ở nhà và bên ngoài",
+        body: "Trên router dùng PPPoE, điện thoại kết nối Wi-Fi ở nhà không dùng được hồ sơ WireGuard của chính nó. Giờ nó hoạt động ở cả hai nơi.",
+      },
+      "fleet-batch-update": {
+        title: "Cập nhật các nút trong cụm hoạt động, và nhiều nút cùng lúc",
+        body: "Cập nhật một nút từ Cụm thiết bị chưa bao giờ chạy qua: nút muốn một xác nhận rõ ràng mà cụm không gửi, còn trang vẫn đánh dấu nó đã cập nhật. Giờ một nút chỉ được tính là đã cập nhật sau khi nó trả lời trên phiên bản mới. Với hai nút trở lên, Cập nhật tất cả làm từng nút một và dừng ở nút đầu tiên không trở lại. Router này không bao giờ nằm trong đợt: nó được đề xuất cuối cùng, trên trang cập nhật riêng của nó.",
+      },
+      "heal-verify": {
+        title: "Sửa chữa sau nâng cấp kiểm tra chữ ký trước",
+        body: "Khi nâng cấp firmware gỡ NetGrip, router cài lại nó ở lần khởi động tiếp theo. Bước đó cài gói đã tải xuống mà không kiểm tra. Giờ nó đối chiếu gói với tổng kiểm tra đã ký của bản phát hành, dùng cùng khóa mà trình tự cập nhật dùng, và không cài gì nếu kiểm tra thất bại.",
+      },
+      "l2-switch-chip": {
+        title: "Máy khách L2 bao gồm các thiết bị mà chip switch đã học",
+        body: "Trên các switch có chip switch phần cứng, những thiết bị có lưu lượng không bao giờ đến CPU của router bị thiếu khỏi danh sách máy khách L2: các mục mà chip tự học bị loại như mục cục bộ. Giờ chúng được liệt kê, trên cổng của chúng. Bảng cũng được đọc một lần thay vì một lần mỗi cổng, việc mà trên một switch 52 cổng mất khoảng một phút.",
+      },
+      "mesh-wireless-clients": {
+        title: "Điện thoại trên điểm truy cập khác lại là không dây",
+        body: "Trên một gateway có các điểm truy cập phía sau, mọi trạm liên kết với một trong các AP đó hiển thị như thiết bị có dây: usteer chỉ được hỏi về các bộ thu phát của chính router này. Giờ bảng điều khiển đọc toàn bộ mesh từ usteer, chỉ đếm các liên kết thật (không phải một điện thoại chỉ dò điểm truy cập) và đặt mỗi trạm trên một AP. Trên mạng trong nhà, việc này đã chuyển 32 thiết bị từ có dây sang Wi-Fi.",
+      },
+      "idle-wired": {
+        title: "Thiết bị có dây im lặng không còn biến mất",
+        body: "Một thiết bị có dây hiếm khi nói chuyện với router, ví dụ một switch được quản lý, biến mất khỏi Máy khách năm phút sau gói cuối cùng trong khi nó vẫn đang bật. Giờ nó ở lại danh sách chừng nào router vẫn còn một mục lân cận còn sống cho nó trên mạng LAN. Các lease DHCP cố ý không được dùng cho việc này: chúng sống lâu hơn thiết bị đã tắt hàng giờ và sẽ liệt kê chúng là đang kết nối.",
+      },
+      "clients-search": {
+        title: "MAC vẫn hiển thị, và tìm kiếm tìm thấy nó dù bạn dán thế nào",
+        body: "Gán loại cho một thiết bị từng che MAC của nó khỏi hàng. Giờ cả hai đều hiển thị. Tìm kiếm khớp MAC có dấu hai chấm, gạch nối, dấu chấm hoặc không có dấu phân cách nào, ở mọi chữ hoa thường, và khớp loại thiết bị theo tên bạn thấy trên màn hình, bằng ngôn ngữ của bạn. Hai loại cũng được đổi tên: Gateway giờ là Thiết bị mạng, và NAS giờ là Lưu trữ.",
+      },
+      "upgrade-health": {
+        title: "Nâng cấp firmware được kiểm tra sau khi khởi động lại",
+        body: "Một nâng cấp từng được đánh dấu đã áp dụng trước khi router khởi động lại, và không có gì kiểm tra lại. Giờ trạng thái của router được ghi lại ngay trước khi nạp firmware và so sánh sau khi nó trở lại: bản phát hành, đường lên, các gói và dịch vụ được bật khi khởi động. Một nâng cấp để router không có Internet, hoặc làm mất NetGrip hay một gói trên đường đi, sẽ nói ra thay vì lặng lẽ đi qua.",
+      },
+      "asu-progress": {
+        title: "Chờ dựng firmware hiển thị vị trí của bạn",
+        body: "Trong khi máy chủ nâng cấp dựng một ảnh tùy chỉnh, bảng điều khiển giờ hiển thị vị trí thật của bạn trong hàng đợi và sau đó là giai đoạn dựng, kèm thời gian dành cho mỗi giai đoạn, thay vì một vòng xoay không có điểm kết.",
+      },
+      "guest-wifi-fixes": {
+        title: "Wi-Fi khách hoạt động trên cả hai băng tần và không còn làm giật mạng chính",
+        body: "Trên một số router, máy khách khách nhận được địa chỉ nhưng không có Internet, và mạng khách 2.4 GHz không nhận được địa chỉ nào cả. Cả hai đã được sửa, và các thiết lập hiện có được sửa lại trong lần lưu Wi-Fi khách tiếp theo. Bật hoặc tắt Wi-Fi khách cũng không còn làm mọi người trên mạng chính mất kết nối trong chốc lát.",
+      },
+      "fan-stuck": {
+        title: "Quạt đã dừng sẽ nói ra",
+        body: "Một router có quạt có thể âm thầm nóng lên: nhiệt độ tăng, bảng điều khiển hiển thị con số và không ai kịp đọc nó. Tổng quan giờ cảnh báo khi quạt báo lỗi hoặc khi có thứ gì đó yêu cầu quạt quay mà đồng hồ đo tốc độ vẫn bằng không, kèm liên kết đến trang nhiệt độ. Một quạt cố ý nghỉ ở nhiệt độ thấp không phải là báo động, và bo mạch không có đồng hồ đo tốc độ thì không bị đánh giá gì cả.",
+      },
+      "maintenance-hub": {
+        title: "Bốn trang trở lại menu",
+        body: "Tiến trình, Khởi động cùng máy, Terminal và Chứng chỉ đã bị đưa ra khỏi thanh bên mười một ngày trước cho đến khi giao diện của chúng được trau chuốt, và việc trau chuốt không bao giờ quay lại. Chúng đã hoàn thiện, và chúng vẫn được biên dịch, dịch và kiểm thử chẳng vì ai: thậm chí dán địa chỉ của chúng cũng đưa bạn đến Tổng quan. Giờ chúng trở lại, dưới dạng các thẻ của mục Bảo trì mới trong Cài đặt.",
+      },
+      "update-defaults": {
+        title: "Thay một gói mặc định không còn chặn cập nhật",
+        body: "Thay một gói mặc định, ví dụ wpad-basic-mbedtls bằng wpad-openssl, làm lần kiểm tra cập nhật kết thúc bằng \"Checks reveal errors\" mà không có gì để làm với nó. Các gói mặc định còn thiếu giờ được phát hiện và chuyển cho trình dựng như gói bị bỏ qua, cho cả kiểm tra lẫn cài đặt. Một nâng cấp thất bại cũng không còn biến mất trong im lặng: lỗi được giữ lại và hiển thị trên thẻ cập nhật.",
+      },
+      "selfupdate-fresh": {
+        title: "Thẻ cập nhật bắt kịp",
+        body: "Cập nhật từ bộ lập lịch ban đêm, từ shell hoặc ở thẻ khác và thẻ trong Cài đặt vẫn tiếp tục đề nghị cài đặt, cả nút bấm, trong khi thông báo ở đầu bảng điều khiển đã im từ lâu. Giờ toàn bộ cửa sổ dùng chung một câu trả lời, kiểm tra lại khi bạn quay lại thẻ và mỗi 15 phút, và chỉ đề nghị một phiên bản không phải phiên bản đang chạy.",
+      },
+      "selfupdate-prerelease": {
+        title: "Bản xem trước thấy bản phát hành của chính nó",
+        body: "Một router chạy bản xem trước chưa bao giờ được đề nghị bản phát hành hoàn chỉnh: 0.92.0-preview5 được đọc như 0.92.0 thường, nên trình cập nhật im lặng và gateway này phải được chuyển bằng tay qua SSH. Giờ một bản xem trước bị xếp sau bản phát hành mà nó hướng tới. Hậu tố -r1 mà OpenWrt thêm khi dựng lại một gói cố ý được để yên, vì mọi router cài từ kho gói đều mang một hậu tố như vậy.",
+      },
+      "fleet-rows": {
+        title: "Cụm thiết bị vừa trong một màn hình",
+        body: "Các nút giờ là những hàng bên trong thẻ cụm thay vì mỗi nút một thẻ đầy đủ, việc này đưa một nút từ 224 px xuống 54 px và trang từ 2142 px xuống 1678 px. Không có gì thẻ từng hiển thị bị mất, và các thao tác cụm, chuyển vùng, khớp Wi-Fi và lệch cấu hình giờ bắt đầu ngay trong phần màn hình đầu tiên.",
+      },
+      "fleet-wifi-pick": {
+        title: "Chọn mạng để sao chép",
+        body: "Khớp Wi-Fi trong cả cụm không còn yêu cầu bạn gõ SSID. Nó liệt kê một hàng cho mỗi mạng router này phát, kèm bộ thu phát, băng tần và kênh, và nhấn vào một hàng sẽ điền SSID đích và chọn sẵn bảo mật mà mạng đó đang dùng.",
+      },
+      "fleet-drift": {
+        title: "Lệch cấu hình trên mọi nút",
+        body: "Gateway đọc độ lệch mạng, DHCP và tường lửa từ mọi thành viên cùng lúc, không chỉ từ router bạn đang ở, và cho bạn các tệp đã thay đổi, một bảng khác biệt cho mỗi nút và một mốc mới cho mỗi nút. Một nút không trả lời được tính là không liên lạc được, không bao giờ là sạch.",
+      },
+      "kernel-fix-release": {
+        title: "Cảnh báo nói cần cài gì",
+        body: "Một thông báo bảo mật kernel từng nói \"đã sửa trong 6.12.119\" và để bạn tự đoán xem điều đó nghĩa là gì. Giờ nó nêu bản phát hành OpenWrt mang bản vá cho bo mạch này, và nói thẳng khi bản phát hành mới nhất vẫn chưa có nó.",
+      },
+      "topology-names": {
+        title: "Tên cho máy khách của một điểm truy cập",
+        body: "Trên sơ đồ mạng, máy khách của một nút không có lease riêng hiển thị như địa chỉ MAC: 16 trên 49 trong cụm được đo. Giờ gateway điền tên, địa chỉ và loại thiết bị mà nó biết cho từng máy khách, và một tên bạn tự nhập được ưu tiên hơn tên máy mà thiết bị tự chọn.",
+      },
+      "history-windows": {
+        title: "Một tuần và một tháng lịch sử",
+        body: "Biểu đồ lưu lượng giờ trả lời 7 ngày và 30 ngày từ hai vòng thô hơn được gấp từ cùng các mẫu, để lịch sử vẫn vừa trong bộ nhớ flash của router. 1 giờ và 24 giờ hoạt động như trước, với chế độ trực tiếp là một nút riêng.",
+      },
+      "privacy-mode": {
+        title: "Ảnh chụp màn hình được làm mờ",
+        body: "Một nút bật tắt trên thanh trên cùng làm mờ địa chỉ, tên và SSID trên toàn bảng điều khiển để chụp màn hình, tắt theo mặc định và được ghi nhớ theo từng trình duyệt. Nó chỉ làm mờ phần hiển thị: các giá trị vẫn ở trong API.",
+      },
+      "update-guard": {
+        title: "Một bản cập nhật có thể quay lại",
+        body: "Phiên bản được xác nhận sau khi khởi động lại và được ghi là không được áp dụng khi nó không quay lại; một watchdog riêng khôi phục tệp nhị phân trước đó một lần nếu bảng điều khiển không bao giờ phản hồi.",
+      },
+      "doctor-fix": {
+        title: "Doctor nói điều gì khắc phục được nó",
+        body: "netgrip doctor giờ in ra mỗi gói còn thiếu mở khóa điều gì và lệnh chính xác cho trình quản lý gói của chính router, thay vì một danh sách tên trần.",
+      },
+      "quiet-flash": {
+        title: "Ghi ít hơn lên bộ nhớ flash",
+        body: "Bộ đệm vòng lịch sử sống trong RAM và đến overlay mỗi 30 phút và một lần khi dừng sạch, được ghi nguyên tử, thay vì ghi lại toàn bộ tệp mỗi năm phút.",
+      },
+      "vlan-networks": {
+        title: "VLAN giờ là mạng",
+        body: "Tạo một VLAN trong Cổng mạng và bảng điều khiển dựng toàn bộ: thành viên switch, một giao diện tĩnh, máy chủ DHCP của nó và một vùng tường lửa. Chọn cổng là access hoặc liên kết, và hoàn tác bằng một cú nhấp nếu có bất cứ thứ gì thất bại.",
+      },
+      "wizard-sharing": {
+        title: "Trình hướng dẫn hoàn tất chia sẻ",
+        body: "Bước lưu trữ cài Samba và DLNA rồi để chúng tắt. Giờ nó bật cả hai và cho bạn chọn các thư mục từ các ổ đĩa đã gắn.",
+      },
+      "fleet-usteer": {
+        title: "Điều hướng máy khách trên cả cụm",
+        body: "Kiểm tra mọi nút về 802.11k/v/r, miền chuyển vùng và nút lân cận, rồi áp dụng cài đặt usteer từ một nơi, với ảnh chụp và hoàn tác cho từng nút. Khởi động lại hàng loạt, SQM dùng chung, trình giám sát nút ngoại tuyến và cảnh báo qua email cũng đi kèm.",
+      },
+      "client-name": {
+        title: "Một tên cho mỗi máy khách",
+        body: "Đổi tên một máy khách từ bất kỳ nút nào và tên được lưu trên gateway như mục đặt trước DHCP của nó, để nó đọc giống nhau ở mọi nơi. Một điểm truy cập liệt kê máy khách của chính nó với những tên đó.",
+      },
+      "daily-snapshot": {
+        title: "Một bản sao cấu hình mỗi ngày",
+        body: "Router tự chụp một ảnh mỗi ngày và giữ ba ảnh gần nhất. Thông báo lệch giờ đưa bạn đến các bản sao, không phải Chẩn đoán.",
+      },
+    },
+  },
 };

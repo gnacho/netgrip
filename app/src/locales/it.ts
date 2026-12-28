@@ -4571,4 +4571,204 @@ export default {
     on: "attivo",
     off: "inattivo",
   },
+  whatsNew: {
+    dialogTitle: "Novità",
+    intro: "Cosa è cambiato nelle versioni che hai installato, con una breve demo di ciascuna. L'elenco completo è nel changelog su GitHub.",
+    latest: "La più recente",
+    changelog: "Changelog completo su GitHub",
+    cardBody: "Note di versione con una breve demo di ogni modifica.",
+    open: "Apri",
+    demo: {
+      nodes: "3 nodi",
+      access: "accesso",
+      link: "collegamento",
+      oldest: "la più vecchia",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "I blocchi che sembravano applicati ora funzionano",
+        body: "Le liste MAC per porta e le regole di blocco del firewall non fermavano i tuoi dispositivi, e bloccare un dispositivo cablato non gli toglieva Internet. Le liste dei dispositivi bloccati salvate iniziano a bloccare, e quelle dei dispositivi consentiti salvate aspettano che tu le confermi. Per i blocchi di una versione precedente, imposta di nuovo quelli sui dispositivi cablati, e apri e salva le regole del firewall contrassegnate come 'solo router'.",
+      },
+      "why-no-internet": {
+        title: "Perché questo dispositivo non ha Internet?",
+        body: "Apri un dispositivo in Client per vedere cosa lo blocca o lo rallenta, fino a quando e dove cambiarlo. Puoi controllare anche un'altra data e ora. Se una regola ti chiude fuori, esegui netgrip unlock via SSH.",
+      },
+      "fifteen-languages": {
+        title: "Il pannello parla quindici lingue",
+        body: "Anche l'aiuto, la procedura guidata e gli avvisi sono tradotti, e si scarica solo la lingua che usi. Il selettore è in Sistema e nella schermata di accesso. Se qualcosa suona strano nella tua, apri una issue.",
+      },
+      "fleet-tokens": {
+        title: "Il parco non conserva più password",
+        body: "Il gestore conserva un token per ogni membro invece della sua password root, e ricorda il suo certificato. Se rinnovi un certificato o reinstalli un membro, accetta quello nuovo in Parco.",
+      },
+      "portal-really-on": {
+        title: "La pagina di benvenuto per gli ospiti è attiva solo quando funziona",
+        body: "Il pannello controlla che la pagina risponda prima di dire che è attiva. Il codice di accesso ora resta quando la spegni. Se l'hai spenta con una versione precedente, salva di nuovo il codice.",
+      },
+      "limits-follow": {
+        title: "I limiti e le quote seguono il dispositivo",
+        body: "Un limite di velocità o una quota restano con il loro dispositivo quando l'indirizzo cambia. Togliere l'ultimo limite non lascia più la LAN limitata a 1 Gbit/s.",
+      },
+      "openvpn-expiry": {
+        title: "I certificati OpenVPN durano di più",
+        body: "I certificati nuovi durano dieci anni, e la scheda avvisa prima che uno scada. Corregge anche server che potevano rifiutare ogni client sei mesi dopo la creazione.",
+      },
+      "vlan-keeps-lan": {
+        title: "Creare la prima VLAN non manda più giù la LAN",
+        body: "Nella 0.92.3 e precedenti, creare la prima VLAN dal pannello tagliava fuori tutte le altre porte, e il pannello diceva che aveva funzionato. Ora le altre porte passano a una VLAN propria nella stessa modifica, e la configurazione precedente torna se la LAN non torna. Non puoi nemmeno togliere dalla LAN la porta da cui sei connesso.",
+      },
+      "vpn-out": {
+        title: "Tutta la casa esce attraverso una VPN",
+        body: "Importa un file WireGuard, attivalo, e ogni dispositivo esce dal tunnel e solo da lì. Se la VPN cade, i dispositivi restano senza internet finché non torna o non la spegni. Per una pagina di accesso di un hotel, un pulsante apre l'uscita diretta per cinque minuti.",
+      },
+      "remote-tunnel": {
+        title: "L'app fuori casa, senza VPN",
+        body: "Collega il router a un tuo server FRP e i telefoni abbinati lo raggiungono da qualsiasi posto, anche senza indirizzo pubblico. Cifrato dal telefono al router, e spento di serie. È in Sistema.",
+      },
+      "repeater-connects": {
+        title: "Il ripetitore si collega, e dice perché quando non ci riesce",
+        body: "La pagina salvava la rete e diceva Connesso, ma il router non vi si univa mai. Ora si unisce e mostra lo stato reale: connessione in corso, senza internet, in attesa di un accesso o spenta dopo vari tentativi falliti. Le reti salvate prima di questa versione vanno aggiunte di nuovo.",
+      },
+      "upload-limits": {
+        title: "I limiti di upload danno la velocità che promettono",
+        body: "Un limite di upload di 50 o 100 Mbit/s lasciava il dispositivo tra i 3 e i 5. Ora i limiti valgono in entrambe le direzioni. Solo l'accelerazione hardware aggira il limite di un dispositivo, e la scheda lo segnala quando è attiva.",
+      },
+      "usb-wan-lan": {
+        title: "Internet via USB arriva ai tuoi dispositivi",
+        body: "Con un adattatore USB o un modem come collegamento in uscita, il router aveva internet e i dispositivi dietro no. Ora funziona, e staccare e ricollegare non richiede un riavvio.",
+      },
+      "first-problem": {
+        title: "La diagnostica indica il primo problema",
+        body: "Un guasto prima appariva come quattro errori. Ora la prima causa reale è una frase in cima, e gli altri dicono da cosa dipendono. Inoltre verifica l'accesso reale a internet, riconosce una pagina di accesso e avvisa quando il collegamento in uscita usa gli stessi indirizzi della tua LAN.",
+      },
+      "fleet-manager": {
+        title: "Scegli quale router gestisce il parco",
+        body: "Qualsiasi nodo può gestire il parco, non solo il gateway. Cederlo richiede un codice del nuovo, e c'è un modo per prenderlo in carico quando il vecchio non c'è più.",
+      },
+      "poe-openwrt": {
+        title: "PoE su più switch, e orari che vengono salvati",
+        body: "Le porte PoE si possono controllare tramite realtek-poe e i driver del kernel. Gli orari PoE, il watchdog e le note delle porte non venivano mai salvati su nessun dispositivo, e ora sì.",
+      },
+      "wireguard-at-home": {
+        title: "Lo stesso profilo WireGuard a casa e fuori",
+        body: "Sui router con PPPoE, un telefono collegato al Wi-Fi di casa non riusciva a usare il proprio profilo WireGuard. Ora funziona in entrambi i posti.",
+      },
+      "fleet-batch-update": {
+        title: "Aggiornare i nodi del parco funziona, e più di uno alla volta",
+        body: "Aggiornare un nodo da Parco non andava mai a termine: il nodo chiedeva una conferma esplicita che il parco non inviava, e la pagina lo segnava comunque come aggiornato. Ora un nodo conta come aggiornato solo quando risponde con la nuova versione. Con due o più indietro, Aggiorna tutti li fa uno alla volta e si ferma al primo che non torna. Questo router non entra mai nel lotto: viene proposto per ultimo, nella sua pagina aggiornamenti.",
+      },
+      "heal-verify": {
+        title: "La riparazione dopo l'aggiornamento controlla prima la firma",
+        body: "Quando un aggiornamento del firmware esclude NetGrip, il router lo reinstalla al riavvio successivo. Quel passaggio installava il pacchetto scaricato senza controllarlo. Ora verifica il pacchetto con il checksum firmato della release, con la stessa chiave dell'aggiornatore automatico, e non installa nulla se il controllo fallisce.",
+      },
+      "l2-switch-chip": {
+        title: "I client L2 includono dispositivi appresi dal chip dello switch",
+        body: "Negli switch con chip di switch hardware, mancavano dalla lista dei client L2 i dispositivi il cui traffico non arriva mai alla CPU del router: le voci che il chip impara da solo venivano scartate come locali. Ora compaiono, sulle loro porte. La tabella inoltre viene letta una volta invece di una volta per porta, cosa che su uno switch da 52 porte richiedeva circa un minuto.",
+      },
+      "mesh-wireless-clients": {
+        title: "I telefoni su un altro punto di accesso tornano wireless",
+        body: "Su un gateway con punti di accesso dietro, tutte le stazioni associate a uno di quegli AP comparivano come dispositivi cablati: a usteer si chiedeva solo delle radio di questo router. Ora il pannello legge l'intera mesh da usteer, conta solo associazioni reali (non un telefono che ha soltanto sondato un AP) e mette ogni stazione su un solo AP. Sulla rete di casa questo ha spostato 32 dispositivi da cavo a Wi-Fi.",
+      },
+      "idle-wired": {
+        title: "I dispositivi cablati silenziosi smettono di sparire",
+        body: "Un dispositivo cablato che parla poco con il router, per esempio uno switch gestito, spariva da Client cinque minuti dopo l'ultimo pacchetto pur essendo ancora acceso. Ora resta in elenco finché il router ha una voce di vicino attiva per lui sulla LAN. I lease DHCP non vengono usati di proposito per questo: sopravvivono per ore ai dispositivi spenti e li avrebbero elencati come connessi.",
+      },
+      "clients-search": {
+        title: "Il MAC resta visibile, e la ricerca lo trova comunque lo incolli",
+        body: "Assegnare un tipo a un dispositivo nascondeva il suo MAC nella riga. Ora si vedono entrambi. La ricerca trova un MAC con due punti, trattini, punti o senza separatori, in maiuscolo o minuscolo, e trova il tipo di dispositivo con il nome che vedi sullo schermo, nella tua lingua. Sono stati rinominati anche due tipi: Gateway ora è Reti, e NAS ora è Archiviazione.",
+      },
+      "upgrade-health": {
+        title: "Un aggiornamento del firmware viene controllato dopo il riavvio",
+        body: "Un aggiornamento veniva segnato come applicato prima ancora che il router si riavviasse, e nulla ricontrollava. Ora lo stato del router viene registrato subito prima del flash e confrontato al ritorno: versione, collegamento in uscita, pacchetti e servizi attivati all'avvio. Un aggiornamento che lascia il router senza internet, o che perde NetGrip o un pacchetto per strada, lo dice invece di passare in silenzio.",
+      },
+      "asu-progress": {
+        title: "Aspettare una build del firmware mostra a che punto sei",
+        body: "Mentre il server di aggiornamento compila un'immagine personalizzata, il pannello ora mostra la tua posizione reale nella coda e poi la fase di build, con il tempo impiegato in ciascuna, invece di una rotella senza fine in vista.",
+      },
+      "guest-wifi-fixes": {
+        title: "Il Wi-Fi ospiti funziona su entrambe le bande e non interrompe più la rete principale",
+        body: "Su alcuni router, i client ospiti ottenevano un indirizzo ma non internet, e la rete ospiti a 2,4 GHz non otteneva alcun indirizzo. Entrambe le cose sono corrette, e le configurazioni esistenti vengono riparate la prossima volta che si salva il Wi-Fi ospiti. Accendere o spegnere il Wi-Fi ospiti smette anche di disconnettere per un attimo tutti quelli della rete principale.",
+      },
+      "fan-stuck": {
+        title: "Una ventola che si ferma lo dice",
+        body: "Un router con ventola può cuocersi in silenzio: la temperatura sale, il pannello mostra il numero e nessuno lo legge in tempo. Ora il riepilogo avvisa quando la ventola segnala un guasto o quando qualcosa le chiede di girare e il tachimetro resta a zero, con un link alla pagina della temperatura. Una ventola volutamente ferma a bassa temperatura non è un allarme, e una scheda senza tachimetro non viene giudicata affatto.",
+      },
+      "maintenance-hub": {
+        title: "Quattro pagine tornano nel menu",
+        body: "Processi, Avvio, Terminale e Certificato sono rimasti parcheggiati fuori dalla barra laterale undici giorni fa finché non fosse rifinita l'interfaccia, e la rifinitura non è più arrivata. Erano finiti, e venivano compilati, tradotti e testati per nessuno: anche incollare il loro indirizzo portava al riepilogo. Tornano, come schede di una nuova voce Manutenzione sotto Sistema.",
+      },
+      "update-defaults": {
+        title: "Sostituire un pacchetto predefinito non blocca più gli aggiornamenti",
+        body: "Sostituire un pacchetto predefinito, per esempio wpad-basic-mbedtls con wpad-openssl, faceva finire il controllo degli aggiornamenti in 'Checks reveal errors' senza nulla da fare. Ora i valori predefiniti mancanti vengono rilevati e passati al builder delle immagini come ignorati, sia per il controllo sia per l'installazione. Un aggiornamento che fallisce smette anche di sparire in silenzio: l'errore viene conservato e mostrato sulla scheda dell'aggiornamento.",
+      },
+      "selfupdate-fresh": {
+        title: "La scheda di aggiornamento resta al passo",
+        body: "Aggiorna dallo scheduler notturno, da una shell o in un'altra scheda e la scheda delle Impostazioni continuava a offrire l'installazione, pulsante compreso, mentre l'avviso in cima al pannello era già tacito. Ora tutta la finestra condivide un'unica risposta, la ricontrolla quando torni sulla scheda e ogni 15 minuti, e offre solo una versione che non è quella in esecuzione.",
+      },
+      "selfupdate-prerelease": {
+        title: "Una versione di anteprima vede la sua versione finale",
+        body: "A un router su una versione di anteprima non veniva mai offerta la versione finita: 0.92.0-preview5 veniva letto come 0.92.0 semplice, così l'aggiornatore restava zitto e questo gateway è stato spostato a mano via SSH. Ora una versione di anteprima perde contro la versione finale che segue. Il -r1 che OpenWrt aggiunge quando ricompila un pacchetto viene lasciato com'è di proposito, dato che ogni router installato dal feed ne porta uno.",
+      },
+      "fleet-rows": {
+        title: "Il parco sta in una schermata",
+        body: "I nodi sono righe dentro la scheda del parco invece di una scheda intera ciascuno, il che porta un nodo da 224 px a 54 px e la pagina da 2142 px a 1678 px. Non manca nulla di quello che la scheda mostrava, e le azioni del parco, roaming, abbinamento Wi-Fi e scostamenti ora si vedono senza scorrere.",
+      },
+      "fleet-wifi-pick": {
+        title: "Scegli la rete da copiare",
+        body: "Allineare il Wi-Fi su tutto il parco non ti chiede più di digitare l'SSID. Mostra una riga per ogni rete che questo router trasmette, con le sue radio, banda e canale, e cliccandone una riempie l'SSID di destinazione e preseleziona la sicurezza che quella rete già usa.",
+      },
+      "fleet-drift": {
+        title: "Scostamenti su ogni nodo",
+        body: "Il gateway legge gli scostamenti di rete, DHCP e firewall di ogni membro insieme, non solo del router su cui sei, e ti dà i file modificati, un diff per nodo e una nuova base per nodo. Un nodo che non risponde conta come irraggiungibile, mai come pulito.",
+      },
+      "kernel-fix-release": {
+        title: "L'avviso dice cosa installare",
+        body: "Un avviso di sicurezza del kernel diceva di solito 'fixed in 6.12.119' e ti lasciava capire cosa significasse. Ora indica la versione di OpenWrt che porta la correzione per questa scheda, e lo dice chiaramente quando la versione più recente non la include ancora.",
+      },
+      "topology-names": {
+        title: "Nomi per i client di un punto di accesso",
+        body: "Sulla mappa della rete, i client di un nodo che non ha lease propri si leggono come indirizzi MAC: 16 su 49 nel parco su cui è stato misurato. Ora il gateway completa il nome, l'indirizzo e il tipo di dispositivo che conosce per ciascuno, e un nome che hai scritto tu vince sull'hostname che il dispositivo ha scelto da solo.",
+      },
+      "history-windows": {
+        title: "Una settimana e un mese di storico",
+        body: "Il grafico del traffico ora risponde a 7 giorni e 30 giorni da due anelli a risoluzione più bassa ricavati dagli stessi campioni, così lo storico continua a stare nella flash di un router. 1 h e 24 h funzionano come prima, con la diretta come pulsante a sé.",
+      },
+      "privacy-mode": {
+        title: "Screenshot sfocati",
+        body: "Un interruttore nell'intestazione sfoca indirizzi, nomi e SSID in tutto il pannello per gli screenshot, spento di serie e ricordato per browser. Sfoca solo per la visualizzazione: i valori restano nell'API.",
+      },
+      "update-guard": {
+        title: "Un aggiornamento che può tornare indietro",
+        body: "La versione viene confermata dopo il riavvio e registrata come non applicata quando non torna; un watchdog separato ripristina una volta il binario precedente se il pannello non risponde mai.",
+      },
+      "doctor-fix": {
+        title: "Il doctor dice cosa lo risolve",
+        body: "netgrip doctor ora stampa cosa abilita ogni pacchetto mancante e il comando esatto per il gestore di pacchetti del router, invece di un elenco di nomi nudi.",
+      },
+      "quiet-flash": {
+        title: "Meno scritture sulla flash",
+        body: "L'anello dello storico vive nella RAM e arriva all'overlay ogni 30 minuti e una volta allo stop pulito, scritto in modo atomico, invece di riscrivere l'intero file ogni cinque minuti.",
+      },
+      "vlan-networks": {
+        title: "Le VLAN ora sono reti",
+        body: "Crea una VLAN in Porte di rete e il pannello costruisce tutto il resto: l'appartenenza allo switch, un'interfaccia statica, il suo server DHCP e una zona del firewall. Scegli le porte come accesso o collegamento, e torna indietro con un clic se qualcosa fallisce.",
+      },
+      "wizard-sharing": {
+        title: "La procedura guidata completa la condivisione",
+        body: "Il passaggio di archiviazione installava Samba e DLNA e li lasciava spenti. Ora li accende entrambi e ti lascia scegliere le cartelle dai dischi montati.",
+      },
+      "fleet-usteer": {
+        title: "Roaming su tutto il parco",
+        body: "Controlla ogni nodo per 802.11k/v/r, domini di mobilità e vicini, poi applica le impostazioni di usteer da un unico posto, con un'istantanea e un ritorno indietro per nodo. Sono arrivati anche riavvio in batch, SQM condiviso, un monitor offline e avvisi via email.",
+      },
+      "client-name": {
+        title: "Un nome per client",
+        body: "Rinomina un client da qualsiasi nodo e il nome viene salvato sul gateway come sua prenotazione DHCP, così si legge uguale ovunque. Un punto di accesso elenca i propri client con quei nomi.",
+      },
+      "daily-snapshot": {
+        title: "Una copia della configurazione al giorno",
+        body: "Il router fa un'istantanea da solo ogni giorno e conserva le ultime tre. L'avviso di scostamento ora ti porta alle copie, non alla Diagnostica.",
+      },
+    },
+  },
 };

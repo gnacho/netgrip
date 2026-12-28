@@ -4571,4 +4571,204 @@ export default {
     on: "actif",
     off: "inactif",
   },
+  whatsNew: {
+    dialogTitle: "Nouveautés",
+    intro: "Ce qui a changé dans les versions que vous avez installées, avec une courte démo de chacune. La liste complète se trouve dans le changelog GitHub.",
+    latest: "Dernière",
+    changelog: "Changelog complet sur GitHub",
+    cardBody: "Notes de version avec une courte démo de chaque changement.",
+    open: "Ouvrir",
+    demo: {
+      nodes: "3 nœuds",
+      access: "accès",
+      link: "lien",
+      oldest: "plus ancien",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "Les blocages qui semblaient appliqués fonctionnent maintenant",
+        body: "Les listes MAC par port et les règles de blocage du pare-feu n'arrêtaient pas vos appareils, et bloquer un appareil filaire ne lui coupait pas Internet. Les listes de refus enregistrées bloquent maintenant, et les listes d'autorisation enregistrées attendent votre confirmation. Pour les blocages d'une version antérieure, refaites ceux des appareils filaires et ouvrez puis enregistrez les règles du pare-feu marquées \"routeur seul\".",
+      },
+      "why-no-internet": {
+        title: "Pourquoi cet appareil n'a-t-il pas Internet ?",
+        body: "Ouvrez un appareil dans Clients pour voir ce qui le bloque ou le ralentit, jusqu'à quand et où le modifier. Vous pouvez aussi vérifier une autre date et une autre heure. Si une règle vous enferme dehors, lancez netgrip unlock en SSH.",
+      },
+      "fifteen-languages": {
+        title: "Le panneau parle quinze langues",
+        body: "L'aide, l'assistant de configuration et les avertissements sont traduits aussi, et seule la langue que vous utilisez est téléchargée. Le sélecteur se trouve dans Système et sur l'écran de connexion. Si quelque chose sonne faux dans la vôtre, ouvrez un ticket s'il vous plaît.",
+      },
+      "fleet-tokens": {
+        title: "Le parc ne stocke plus les mots de passe",
+        body: "Le gestionnaire conserve un jeton pour chaque membre plutôt que son mot de passe root, et mémorise son certificat. Si vous renouvelez un certificat ou réinstallez un membre, acceptez le nouveau dans Parc.",
+      },
+      "portal-really-on": {
+        title: "La page d'accueil des invités n'est active que si elle fonctionne",
+        body: "Le panneau vérifie que la page répond avant d'indiquer qu'elle est active. Le code d'accès est désormais conservé quand vous la désactivez. Si vous l'avez désactivée avec une version antérieure, enregistrez à nouveau le code.",
+      },
+      "limits-follow": {
+        title: "Les limites et les quotas suivent l'appareil",
+        body: "Une limite de débit ou un quota reste avec son appareil quand l'adresse change. Retirer la dernière limite ne bride plus le LAN à 1 Gbit/s.",
+      },
+      "openvpn-expiry": {
+        title: "Les certificats OpenVPN durent plus longtemps",
+        body: "Les nouveaux certificats durent dix ans, et la carte prévient avant qu'un certificat expire. Cela corrige aussi des serveurs qui pouvaient refuser tous les clients six mois après leur création.",
+      },
+      "vlan-keeps-lan": {
+        title: "Créer le premier VLAN ne coupe plus le LAN",
+        body: "En 0.92.3 et avant, créer le premier VLAN depuis le panneau coupait tous les autres ports, et le panneau disait que ça avait marché. Désormais, le reste des ports passe dans son propre VLAN dans le même changement, et la configuration précédente revient si le LAN ne revient pas. Vous ne pouvez pas non plus retirer du LAN le port par lequel vous êtes connecté.",
+      },
+      "vpn-out": {
+        title: "Toute la maison sort par un VPN",
+        body: "Importez un fichier WireGuard, activez-le, et chaque appareil sort par le tunnel et uniquement par lui. Si le VPN tombe, les appareils n'ont plus Internet jusqu'à son retour ou jusqu'à ce que vous le désactiviez. Pour une page de connexion d'hôtel, un bouton ouvre la sortie directe pendant cinq minutes.",
+      },
+      "remote-tunnel": {
+        title: "L'application à distance, sans VPN",
+        body: "Reliez le routeur à un serveur FRP qui est à vous et les téléphones appairés l'atteignent de partout, même sans adresse publique. Chiffré du téléphone au routeur, et désactivé par défaut. C'est dans Système.",
+      },
+      "repeater-connects": {
+        title: "Étendre le Wi-Fi se connecte et dit pourquoi quand il n'y arrive pas",
+        body: "La page enregistrait le réseau et affichait Connecté, mais le routeur ne s'y joignait jamais. Il s'y joint maintenant et affiche le vrai état : connexion en cours, sans Internet, en attente d'une connexion, ou éteint après des tentatives ratées. Les réseaux enregistrés avant cette version doivent être ajoutés à nouveau.",
+      },
+      "upload-limits": {
+        title: "Les limites d'envoi tiennent le débit annoncé",
+        body: "Une limite d'envoi de 50 ou 100 Mbit/s laissait l'appareil à 3 à 5. Les limites tiennent maintenant dans les deux sens. Seule l'accélération matérielle contourne la limite d'un appareil, et la carte prévient quand elle est active.",
+      },
+      "usb-wan-lan": {
+        title: "Internet par USB atteint vos appareils",
+        body: "Avec un adaptateur USB ou un modem comme lien montant, le routeur avait Internet et les appareils derrière lui non. Cela fonctionne maintenant, et débrancher puis rebrancher ne demande pas de redémarrage.",
+      },
+      "first-problem": {
+        title: "Le diagnostic nomme le premier problème",
+        body: "Une panne s'affichait avant comme quatre échecs. La première cause réelle est maintenant une phrase en haut, et le reste indique ce qui la provoque. Il teste aussi le vrai accès à Internet, reconnaît une page de connexion et prévient quand le lien montant utilise les mêmes adresses que votre LAN.",
+      },
+      "fleet-manager": {
+        title: "Choisissez quel routeur gère le parc",
+        body: "N'importe quel nœud peut gérer le parc, pas seulement la passerelle. Le transfert demande un code du nouveau gestionnaire, et il existe un moyen de reprendre la gestion quand l'ancien a disparu.",
+      },
+      "poe-openwrt": {
+        title: "PoE sur plus de switches, et des horaires enregistrés",
+        body: "Les ports PoE peuvent être contrôlés via realtek-poe et les pilotes du noyau. Les horaires PoE, le watchdog et les notes de port n'étaient enregistrés sur aucun appareil, et ils le sont maintenant.",
+      },
+      "wireguard-at-home": {
+        title: "Le même profil WireGuard à la maison et dehors",
+        body: "Sur les routeurs avec PPPoE, un téléphone connecté au Wi-Fi de la maison ne pouvait pas utiliser son propre profil WireGuard. Maintenant cela marche dans les deux lieux.",
+      },
+      "fleet-batch-update": {
+        title: "Mettre à jour les nœuds du parc fonctionne, et plusieurs à la fois",
+        body: "Mettre à jour un nœud depuis le Parc ne passait jamais : le nœud voulait une confirmation explicite que le parc n'envoyait pas, et la page le marquait quand même comme mis à jour. Maintenant un nœud ne compte comme mis à jour qu'une fois qu'il répond sur la nouvelle version. Avec deux ou plus derrière, Tout mettre à jour les fait un par un et s'arrête au premier qui ne revient pas. Ce routeur n'est jamais dans le lot : il est proposé en dernier, sur sa propre page de mises à jour.",
+      },
+      "heal-verify": {
+        title: "La réparation après mise à niveau vérifie d'abord la signature",
+        body: "Quand une mise à niveau du firmware supprime NetGrip, le routeur le réinstalle au démarrage suivant. Cette étape installait le paquet téléchargé sans le vérifier. Elle vérifie maintenant le paquet par rapport à la somme de contrôle signée de la version, avec la même clé que l'auto-mise à jour, et n'installe rien si la vérification échoue.",
+      },
+      "l2-switch-chip": {
+        title: "Les clients L2 incluent les appareils appris par la puce du switch",
+        body: "Sur les switches avec puce de commutation matérielle, les appareils dont le trafic n'atteint jamais le processeur du routeur manquaient dans la liste des clients L2 : les entrées que la puce apprend elle-même étaient écartées comme locales. Ils sont maintenant listés, sur leurs ports. La table est aussi lue une fois au lieu d'une fois par port, ce qui prenait environ une minute sur un switch à 52 ports.",
+      },
+      "mesh-wireless-clients": {
+        title: "Les téléphones sur un autre point d'accès redeviennent sans fil",
+        body: "Sur une passerelle avec des points d'accès derrière elle, chaque station associée à l'un de ces AP apparaissait comme un appareil filaire : usteer n'était interrogé que sur les radios de ce routeur. Le panneau lit maintenant tout le maillage depuis usteer, ne compte que les vraies associations (pas un téléphone qui a simplement sondé un AP) et place chaque station sur un seul AP. Sur le réseau de la maison, cela a fait passer 32 appareils du filaire au Wi-Fi.",
+      },
+      "idle-wired": {
+        title: "Les appareils filaires silencieux ne disparaissent plus",
+        body: "Un appareil filaire qui parle rarement au routeur, un switch administrable par exemple, sortait de Clients cinq minutes après son dernier paquet alors qu'il était encore allumé. Il reste maintenant listé tant que le routeur a encore une entrée de voisin vivante pour lui sur le LAN. Les baux DHCP ne sont volontairement pas utilisés pour cela : ils survivent des heures aux appareils éteints et les auraient listés comme connectés.",
+      },
+      "clients-search": {
+        title: "La MAC reste visible, et la recherche la trouve quelle que soit la façon de la coller",
+        body: "Donner un type à un appareil cachait sa MAC dans la ligne. Les deux sont maintenant affichés. La recherche reconnaît une MAC avec des deux-points, des tirets, des points ou sans séparateur, en majuscules comme en minuscules, et trouve le type d'appareil par le nom que vous voyez à l'écran, dans votre langue. Deux types ont aussi été renommés : Gateway devient Réseau, et NAS devient Stockage.",
+      },
+      "upgrade-health": {
+        title: "Une mise à niveau du firmware est vérifiée après le redémarrage",
+        body: "Une mise à niveau était marquée appliquée avant même que le routeur redémarre, et plus personne ne regardait. Maintenant l'état du routeur est enregistré juste avant le flash et comparé après son retour : version, lien montant, paquets et services activés au démarrage. Une mise à niveau qui laisse le routeur sans Internet, ou qui perd NetGrip ou un paquet en route, le dit au lieu de passer en silence.",
+      },
+      "asu-progress": {
+        title: "Attendre une compilation de firmware montre où vous en êtes",
+        body: "Pendant que le serveur de mise à niveau construit une image personnalisée, le panneau affiche maintenant votre vraie position dans sa file puis la phase de compilation, avec le temps passé dans chacune, au lieu d'un indicateur qui tourne sans fin en vue.",
+      },
+      "guest-wifi-fixes": {
+        title: "Le Wi-Fi invités fonctionne sur les deux bandes et ne coupe plus un instant le réseau principal",
+        body: "Sur certains routeurs, les clients invités obtenaient une adresse mais pas Internet, et le réseau invité en 2,4 GHz n'obtenait aucune adresse. Les deux sont corrigés, et les configurations existantes sont réparées à l'enregistrement suivant du Wi-Fi invités. Activer ou désactiver le Wi-Fi invités cesse aussi de déconnecter un instant tout le monde sur le réseau principal.",
+      },
+      "fan-stuck": {
+        title: "Un ventilateur arrêté le dit",
+        body: "Un routeur avec ventilateur peut cuire en silence : la température monte, le panneau affiche le chiffre et personne ne le lit à temps. L'Aperçu prévient maintenant quand le ventilateur signale une panne ou quand quelque chose lui demande de tourner et que le tachymètre reste à zéro, avec un lien vers la page Température. Un ventilateur volontairement au repos à basse température n'est pas une alarme, et une carte sans tachymètre n'est pas jugée du tout.",
+      },
+      "maintenance-hub": {
+        title: "Quatre pages reviennent au menu",
+        body: "Processus, Démarrage, Terminal et Certificat ont été garés hors de la barre latérale il y a onze jours jusqu'à ce que leur interface soit peaufinée, et le peaufinage n'est jamais revenu. Ils étaient finis, et ils étaient compilés, traduits et testés pour personne : même coller leur adresse vous amenait sur l'Aperçu. Ils sont de retour, comme onglets d'une nouvelle entrée Maintenance sous Système.",
+      },
+      "update-defaults": {
+        title: "Remplacer un paquet par défaut ne bloque plus les mises à jour",
+        body: "Remplacer un paquet par défaut, disons wpad-basic-mbedtls par wpad-openssl, faisait finir la vérification des mises à jour sur \"Checks reveal errors\" sans rien pouvoir y faire. Les paquets par défaut manquants sont maintenant détectés et transmis au constructeur comme ignorés, pour la vérification comme pour l'installation. Une mise à niveau qui échoue cesse aussi de disparaître en silence : l'erreur est conservée et affichée sur la carte de mise à jour.",
+      },
+      "selfupdate-fresh": {
+        title: "La carte de mise à jour suit",
+        body: "Mettez à jour depuis le planificateur nocturne, depuis un shell ou dans un autre onglet, et la carte dans Paramètres continuait à proposer l'installation, bouton et tout, alors que l'avis en haut du panneau s'était déjà tu. Toute la fenêtre partage maintenant une seule réponse, la revérifie quand vous revenez sur l'onglet et toutes les 15 minutes, et ne propose qu'une version qui n'est pas celle en cours.",
+      },
+      "selfupdate-prerelease": {
+        title: "Une préversion voit sa propre version finale",
+        body: "Un routeur sur une préversion ne se voyait jamais proposer la version finale : 0.92.0-preview5 se lisait comme 0.92.0 tout court, donc le programme de mise à jour restait silencieux et cette passerelle a dû être déplacée à la main en SSH. Une préversion perd maintenant face à la version finale vers laquelle elle mène. Le -r1 qu'OpenWrt ajoute quand il reconstruit un paquet est volontairement laissé tranquille, puisque chaque routeur installé depuis le dépôt en porte un.",
+      },
+      "fleet-rows": {
+        title: "Le parc tient sur un écran",
+        body: "Les nœuds sont des lignes dans la carte du parc au lieu d'une carte entière chacun, ce qui fait passer un nœud de 224 px à 54 px et la page de 2142 px à 1678 px. Rien de ce que la carte montrait n'a disparu, et les actions du parc, le roaming, l'alignement Wi-Fi et les écarts commencent maintenant au-dessus de la ligne de flottaison.",
+      },
+      "fleet-wifi-pick": {
+        title: "Choisir le réseau à copier",
+        body: "L'alignement Wi-Fi sur le parc ne vous demande plus de saisir le SSID. Il liste une ligne par réseau diffusé par ce routeur, avec ses radios, sa bande et son canal, et un clic remplit le SSID cible et présélectionne la sécurité que ce réseau utilise déjà.",
+      },
+      "fleet-drift": {
+        title: "Écart sur chaque nœud",
+        body: "La passerelle lit l'écart réseau, DHCP et pare-feu de chaque membre en même temps, pas seulement du routeur où vous êtes, et vous donne les fichiers modifiés, un diff par nœud et une nouvelle référence par nœud. Un nœud qui ne répond pas compte comme injoignable, jamais comme propre.",
+      },
+      "kernel-fix-release": {
+        title: "L'avis dit quoi installer",
+        body: "Un avis de sécurité du noyau disait autrefois \"corrigé dans 6.12.119\" et vous laissait comprendre ce que cela voulait dire. Il nomme maintenant la version d'OpenWrt qui porte le correctif pour cette carte, et le dit clairement quand la version la plus récente ne l'a pas encore.",
+      },
+      "topology-names": {
+        title: "Des noms pour les clients d'un point d'accès",
+        body: "Sur la carte du réseau, les clients d'un nœud qui n'a pas ses propres baux se lisent comme des adresses MAC : 16 sur 49 sur le parc où cela a été mesuré. La passerelle remplit maintenant le nom, l'adresse et le type d'appareil qu'elle connaît pour chacun, et un nom que vous avez saisi l'emporte sur le nom d'hôte que l'appareil s'est choisi.",
+      },
+      "history-windows": {
+        title: "Une semaine et un mois d'historique",
+        body: "Le graphique de trafic répond maintenant à 7 jours et 30 jours à partir de deux anneaux plus grossiers repliés depuis les mêmes échantillons, pour que l'historique tienne toujours dans la mémoire flash d'un routeur. 1 h et 24 h marchent comme avant, avec live comme bouton à part.",
+      },
+      "privacy-mode": {
+        title: "Captures floutées",
+        body: "Une bascule dans l'en-tête floute les adresses, les noms et les SSID dans tout le panneau pour les captures, désactivée par défaut et mémorisée par navigateur. Elle floute pour l'affichage seulement : les valeurs restent dans l'API.",
+      },
+      "update-guard": {
+        title: "Une mise à jour qui peut revenir",
+        body: "La version est confirmée après le redémarrage et notée comme non prise quand elle ne revient pas ; un watchdog détaché restaure l'ancien binaire une fois si le panneau ne répond jamais.",
+      },
+      "doctor-fix": {
+        title: "Le docteur dit ce qui le corrige",
+        body: "netgrip doctor affiche maintenant ce que permet chaque paquet manquant et la commande exacte pour le gestionnaire de paquets propre au routeur, au lieu d'une liste de noms nus.",
+      },
+      "quiet-flash": {
+        title: "Moins d'écritures sur la mémoire flash",
+        body: "L'anneau d'historique vit dans la RAM et rejoint l'overlay toutes les 30 minutes et une fois à l'arrêt propre, écrit atomiquement, au lieu de réécrire tout le fichier toutes les cinq minutes.",
+      },
+      "vlan-networks": {
+        title: "Les VLANs sont maintenant des réseaux",
+        body: "Créez un VLAN dans Ports et le panneau construit tout : l'appartenance au switch, une interface statique, son serveur DHCP et une zone de pare-feu. Choisissez des ports en Accès ou Lien, et revenez en arrière d'un clic si quelque chose échoue.",
+      },
+      "wizard-sharing": {
+        title: "L'assistant termine le partage",
+        body: "L'étape de stockage installait Samba et DLNA et les laissait désactivés. Elle active maintenant les deux et vous laisse choisir les dossiers parmi les disques montés.",
+      },
+      "fleet-usteer": {
+        title: "Steering sur tout le parc",
+        body: "Vérifiez chaque nœud pour 802.11k/v/r, les domaines de mobilité et les pairs, puis appliquez les réglages usteer depuis un seul endroit, avec un instantané et un retour arrière par nœud. Le redémarrage par lot, le SQM partagé, un moniteur hors ligne et les alertes e-mail sont venus avec.",
+      },
+      "client-name": {
+        title: "Un seul nom par client",
+        body: "Renommez un client depuis n'importe quel nœud et le nom est stocké sur la passerelle comme sa réservation DHCP, pour qu'il se lise pareil partout. Un point d'accès liste ses propres clients avec ces noms.",
+      },
+      "daily-snapshot": {
+        title: "Une copie de configuration par jour",
+        body: "Le routeur prend un instantané tout seul chaque jour et garde les trois derniers. L'avis d'écart vous amène maintenant aux copies, pas au Diagnostic.",
+      },
+    },
+  },
 };
