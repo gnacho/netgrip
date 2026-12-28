@@ -94,8 +94,15 @@ fetch_from() {
   done
 }
 
-# The official checksums are a few KB; the tarball is the slow part.
+# The official checksums are a few KB; the tarball is the slow part. A pinned
+# value (SDK_SHA256) is the same assertion without asking the server that
+# hands out the tarball, and it covers the cache path too: one value for both
+# (#1730, #1735).
 sdk_expected_sha() {
+  if [ -n "${SDK_SHA256:-}" ]; then
+    echo "$SDK_SHA256"
+    return 0
+  fi
   for dir in "$SDK_OFFICIAL_DIR_URL" "$SDK_MIRROR_DIR_URL"; do
     [ -n "$dir" ] || continue
     sum="$(curl -fsSL --max-time 60 "${dir}sha256sums" 2>/dev/null \
@@ -110,9 +117,10 @@ sdk_expected_sha() {
 
 sdk_sha_matches() {
   expected="$1"
-  actual="$(sha256sum sdk.tar.zst | cut -d' ' -f1)"
+  file="${2:-sdk.tar.zst}"
+  actual="$(sha256sum "$file" | cut -d' ' -f1)"
   if [ "$actual" != "$expected" ]; then
-    echo "  SDK checksum mismatch: got $actual, want $expected" >&2
+    echo "  SDK checksum mismatch in $file: got $actual, want $expected" >&2
     return 1
   fi
 }
@@ -126,7 +134,10 @@ sdk_is_valid() {
 # Every source is tried in order (mirror first when set) and the tarball has
 # to match the official checksum before it is used.
 download_sdk() {
-  expected="$(sdk_expected_sha || true)"
+  expected="${1:-}"
+  if [ -z "$expected" ]; then
+    expected="$(sdk_expected_sha || true)"
+  fi
   if [ -z "$expected" ]; then
     echo "  ERROR: cannot read the SDK checksums, refusing to download" >&2
     return 1
@@ -145,13 +156,20 @@ download_sdk() {
 
 if [ -n "${SDK_CACHE_DIR:-}" ]; then
   mkdir -p "$SDK_CACHE_DIR"
-  if [ -s "$SDK_CACHE_DIR/$SDK_NAME" ] && sdk_is_valid "$SDK_CACHE_DIR/$SDK_NAME"; then
-    echo "  SDK from cache: $SDK_CACHE_DIR/$SDK_NAME"
-    cp "$SDK_CACHE_DIR/$SDK_NAME" sdk.tar.zst
+  cached="$SDK_CACHE_DIR/$SDK_NAME"
+  # A readable archive is not the same as the SDK. The cache is a directory
+  # restored from somewhere else - the actions/cache store - and a swapped or
+  # half-written tarball would be unpacked and built from with no error
+  # (#1735). It is held to the same checksum as a download.
+  expected="$(sdk_expected_sha || true)"
+  if [ -n "$expected" ] && [ -s "$cached" ] &&
+    sdk_sha_matches "$expected" "$cached" && sdk_is_valid "$cached"; then
+    echo "  SDK from cache: $cached"
+    cp "$cached" sdk.tar.zst
   else
-    rm -f "$SDK_CACHE_DIR/$SDK_NAME"
-    download_sdk
-    cp sdk.tar.zst "$SDK_CACHE_DIR/$SDK_NAME"
+    rm -f "$cached"
+    download_sdk "$expected"
+    cp sdk.tar.zst "$cached"
   fi
 else
   # A stale partial file from a previous local run is resumed, not restarted.

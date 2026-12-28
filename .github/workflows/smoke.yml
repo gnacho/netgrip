@@ -112,9 +112,12 @@ jobs:
           SDK_CACHE_DIR: ${{ github.workspace }}/.cache/openwrt-sdk
           # The CDN throttled the 270 MB SDK to ~40 KB/s and the job died
           # waiting. A university mirror of the same tree is fast; package.sh
-          # verifies the tarball against the official sha256sums before using
-          # it, so the mirror cannot change what is built.
+          # verifies the tarball against the checksum before using it, so the
+          # mirror cannot change what is built.
           SDK_MIRROR: https://ftp.halifax.rwth-aachen.de/openwrt
+          # The same SDK the apk-feed job pins (#1730): one value, and
+          # package.sh holds the cache to it too (#1735).
+          SDK_SHA256: 0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c
         run: |
           bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
           ls -l dist/packages/*.apk
