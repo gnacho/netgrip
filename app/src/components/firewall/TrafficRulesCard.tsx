@@ -133,13 +133,28 @@ function fwExtra(r: FWRule, name: string): string {
   return r.extra_options?.find((o) => o.name === name)?.value ?? "";
 }
 
+/** A managed allow rule with the zone pair the panel writes (#1717) has no
+ * zones in extra_options: both sides are the LAN zone. */
+function fwPanelLAN(r: FWRule): boolean {
+  return r.managed && r.target === "ACCEPT" && !r.unzoned
+    && !fwExtra(r, "src") && !fwExtra(r, "dest");
+}
+
+function fwZone(r: FWRule, name: "src" | "dest"): string {
+  const explicit = fwExtra(r, name);
+  if (explicit) return explicit;
+  if (name === "dest" && r.dest_ip) return "";
+  if (name === "src" && r.src_ip) return "";
+  return fwPanelLAN(r) ? "lan" : "";
+}
+
 /** What a row shows in the origin/destination columns, so ordering by a
  * column matches what is on screen (a zone rule sorts by its zone). */
 function fwSortValue(r: FWRule, key: FwSortKey): string {
   switch (key) {
     case "name": return (r.name || r.section).toLowerCase();
-    case "src": return (r.src_ip || fwExtra(r, "src")).toLowerCase();
-    case "dest": return (r.dest_ip || fwExtra(r, "dest") || r.dest_port || "").toLowerCase();
+    case "src": return (r.src_ip || fwZone(r, "src")).toLowerCase();
+    case "dest": return (r.dest_ip || fwZone(r, "dest") || r.dest_port || "").toLowerCase();
     case "proto": return (r.proto || "").toLowerCase();
     case "target": return (r.target || "").toLowerCase();
   }
@@ -380,9 +395,8 @@ function RuleRow({ r, onDelete, onEdit, busy }: {
   busy: boolean;
 }) {
   const { t } = useTranslation();
-  const extra = (name: string) => r.extra_options?.find((o) => o.name === name)?.value;
-  const srcZone = extra("src");
-  const destZone = extra("dest");
+  const srcZone = r.src_ip ? "" : fwZone(r, "src");
+  const destZone = r.dest_ip ? "" : fwZone(r, "dest");
   // Las zonas se pintan en Origen/Destino: si no, una regla limitada a lan
   // aparecería como "Origen: cualquiera", que es mentira.
   const srcAddr = r.src_ip || (srcZone ? `${t("trafficRules.zone")} ${srcZone}` : "");
@@ -433,11 +447,12 @@ function RuleRow({ r, onDelete, onEdit, busy }: {
           cabia. */}
       <span className="flex flex-wrap items-center gap-1 md:col-start-7 md:row-start-1">
         {!r.enabled && <Pill tone="muted">{t("trafficRules.disabled")}</Pill>}
-        {/* Sin zonas (#1698): fw4 solo la aplica al trafico del propio
-            router. Una de bloqueo antigua se arregla al guardarla desde el
-            editor; una de permitir se queda asi a proposito. */}
+        {/* Sin zonas (#1698, #1717): fw4 solo la aplica al trafico del
+            propio router. Bloqueo o permiso, se arregla al guardarla desde
+            el editor: bloqueo a trafico reenviado, permiso a trafico de la
+            LAN. */}
         {r.unzoned && (
-          <span title={r.target === "ACCEPT" ? t("trafficRules.allowRouterOnlyHint") : t("trafficRules.unzonedHint")}>
+          <span title={t("trafficRules.unzonedHint")}>
             <Pill tone="warn">{t("trafficRules.unzoned")}</Pill>
           </span>
         )}
@@ -560,11 +575,13 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
   const risk = lockoutRisk(rule, mgmtCidr);
   const extras = editing?.extra_options ?? [];
   // Los avisos de zonas salen de la accion elegida en el formulario, no de
-  // la guardada: es la que decide que se escribe (#1698). Una regla de
-  // permitir del panel va sin zonas; una de bloqueo sin zonas las gana.
+  // la guardada: es la que decide que se escribe (#1698, #1717). Una regla
+  // del panel guardada sin zonas las gana al guardar: * y * si bloquea, LAN
+  // en ambos lados si permite. Las de permitir del panel solo valen para
+  // trafico reenviado entre dispositivos de la LAN, nunca desde Internet.
   const zoned = extras.some((o) => o.name === "src" || o.name === "dest");
-  const allowRouterOnly = target === "ACCEPT" && (!editing || (editing.managed && !zoned));
-  const gainsZones = !!editing?.unzoned && target !== "ACCEPT";
+  const allowLANOnly = target === "ACCEPT" && (!editing || (editing.managed && !zoned));
+  const gainsZones = !!editing?.unzoned;
   const extrasHint = extras.map((o) => `${o.name}${o.value ? `=${o.value}` : ""}`).join(", ");
 
   const validName = name.trim() !== "";
@@ -603,8 +620,8 @@ function NewTrafficRuleModal({ open, editing, mgmtCidr, busy, onClose, onDelete,
       {gainsZones && (
         <Banner tone="warn" className="mb-4">{t("trafficRules.unzonedWarning")}</Banner>
       )}
-      {allowRouterOnly && (
-        <Banner tone="info" className="mb-4">{t("trafficRules.allowRouterOnlyWarning")}</Banner>
+      {allowLANOnly && (
+        <Banner tone="info" className="mb-4">{t("trafficRules.allowLanOnlyWarning")}</Banner>
       )}
       {extras.length > 0 && (
         <Banner tone="warn" className="mb-4">{t("trafficRules.unmodeledWarning", { options: extrasHint })}</Banner>

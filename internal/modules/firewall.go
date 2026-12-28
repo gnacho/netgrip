@@ -27,12 +27,27 @@ var reFwRuleSection = regexp.MustCompile(`^` + fwRulePrefix + `[0-9]+$`)
 // router's own output chain instead.
 const fwAnyZone = "*"
 
-// fwRuleBlocks reports whether a rule with this target refuses traffic. Only
-// those get zones. An allow rule in the forward chain is decided before the
-// per-zone chains, so it would accept traffic the zone policies refuse; it is
-// written without zones and keeps matching the router's own traffic.
+// fwLANZone is the zone NetGrip gives both sides of its allow rules (#1717).
+// An allow rule in the forward chain with * and * would match forwarded
+// traffic between every pair of zones, wan included, before the per-zone
+// policies; limiting it to the LAN zone keeps it to traffic between LAN
+// devices. The router's own traffic (output chain) is no longer matched by
+// allow rules created from here.
+const fwLANZone = "lan"
+
+// fwRuleBlocks reports whether a rule with this target refuses traffic.
 func fwRuleBlocks(target string) bool {
 	return strings.EqualFold(target, "DROP") || strings.EqualFold(target, "REJECT")
+}
+
+// fwRuleZones returns the src and dest zones the panel writes for a rule of
+// this target: * and * for deny and reject (forwarded traffic, every zone),
+// the LAN zone on both sides for allow.
+func fwRuleZones(target string) (src, dest string) {
+	if fwRuleBlocks(target) {
+		return fwAnyZone, fwAnyZone
+	}
+	return fwLANZone, fwLANZone
 }
 
 type FWZone struct {
@@ -60,9 +75,9 @@ type FWOption struct {
 // and the schedule (start_time/stop_time/weekdays/utc_time). The zone-based
 // options (src/dest zones) are not part of this editor: a rule that carries
 // them lists them in ExtraOptions and the UI warns that they are preserved.
-// The exception is the pair NetGrip writes on its own deny and reject rules
-// (any source zone, any destination zone), which is not reported as an extra
-// condition.
+// The exception is the zone pair NetGrip writes on its own rules (* and *
+// on deny and reject, LAN on both sides of allow, #1717), which is not
+// reported as an extra condition.
 type FWRule struct {
 	Name      string `json:"name"`
 	Section   string `json:"section"`
@@ -88,15 +103,16 @@ type FWRule struct {
 	// and for the ones whose action or protocol the form cannot express.
 	Editable bool `json:"editable"`
 	// Unzoned: one of NetGrip's own rules saved with neither a source nor a
-	// destination zone. That is every allow rule, and the deny and reject
-	// rules versions before #1698 wrote. fw4 files such a rule under the
-	// router's output chain, so it does not match the traffic of the devices
-	// on the network. It is left as it is and listed with a notice; saving
-	// it from the editor as deny or reject writes the zones.
+	// destination zone: every allow rule before #1717, and the deny and
+	// reject rules versions before #1698 wrote. fw4 files such a rule under
+	// the router's output chain, so it does not match the traffic of the
+	// devices on the network. It is left as it is and listed with a notice;
+	// saving it from the editor writes the zones for its action.
 	Unzoned bool `json:"unzoned,omitempty"`
-	// panelZones: one of NetGrip's own deny or reject rules carrying the
-	// pair of zones the panel writes. Those two are left out of
-	// ExtraOptions, and are removed if the rule is saved as an allow rule.
+	// panelZones: one of NetGrip's own rules carrying the zone pair the
+	// panel writes for its action (* and * for deny/reject, LAN for allow).
+	// Those two are left out of ExtraOptions, and rewritten when the rule is
+	// saved with another action.
 	panelZones bool `json:"-"`
 	// ExtraOptions: options the rule carries that this panel does not
 	// model. Kept untouched on every update.
@@ -342,11 +358,13 @@ func parseFWRulesFrom(out string) []FWRule {
 		_, hasSrc := r.extra["src"]
 		_, hasDest := r.extra["dest"]
 		unzoned := managed && !hasSrc && !hasDest
-		// The zones NetGrip writes on its own deny and reject rules are
-		// part of what the editor saves, not a condition set up elsewhere.
-		// On an allow rule they were, and stay listed.
-		panelZones := managed && fwRuleBlocks(r.target) &&
-			r.extra["src"] == fwAnyZone && r.extra["dest"] == fwAnyZone
+		// The zones NetGrip writes for its own rules are part of what the
+		// editor saves, not a condition set up elsewhere: * and * on deny
+		// and reject, LAN on both sides of allow (#1717). Any other pair
+		// was set elsewhere and stays listed.
+		wantSrc, wantDest := fwRuleZones(r.target)
+		panelZones := managed && validTrafficTarget(r.target) && hasSrc && hasDest &&
+			r.extra["src"] == wantSrc && r.extra["dest"] == wantDest
 		if panelZones {
 			delete(r.extra, "src")
 			delete(r.extra, "dest")
@@ -557,9 +575,10 @@ func nextTrafficRuleSection(existing []string) string {
 
 // trafficRuleOps builds the UCI ops that create one named rule section. Only
 // non-empty options are written (fw4 treats an absent option as its default:
-// any source, any destination, any protocol). A deny or reject rule also gets
-// the zones that place it in the forward chain (see fwAnyZone); an allow rule
-// never does (see fwRuleBlocks). The batch ends with commit and a firewall
+// any source, any destination, any protocol). Every rule gets the zone pair
+// of its action (see fwRuleZones): deny and reject land in the forward chain
+// with every zone, allow in the LAN zone pair so it applies to LAN devices
+// without matching wan (#1717). The batch ends with commit and a firewall
 // reload, the same path AddFwdRule uses.
 func trafficRuleOps(section string, rule FirewallRuleAdd) []executor.Op {
 	base := "firewall." + section
@@ -572,10 +591,9 @@ func trafficRuleOps(section string, rule FirewallRuleAdd) []executor.Op {
 		}
 	}
 	set("name", rule.Name)
-	if fwRuleBlocks(rule.Target) {
-		set("src", fwAnyZone)
-		set("dest", fwAnyZone)
-	}
+	src, dest := fwRuleZones(rule.Target)
+	set("src", src)
+	set("dest", dest)
 	set("proto", rule.Proto)
 	set("src_ip", rule.SrcIP)
 	set("dest_ip", rule.DestIP)
@@ -647,12 +665,11 @@ func AddFirewallRule(rule FirewallRuleAdd) (*FirewallProbe, bool, error) {
 //
 // Zones are not the editor's to change, with two exceptions that keep a
 // rule of NetGrip's own in the shape trafficRuleOps gives a new one. Saved
-// without zones (current.Unzoned) and saved now as deny or reject, it gets
-// the pair, which is what makes it apply to forwarded traffic. Carrying that
-// pair (current.panelZones) and saved now as an allow rule, it loses it, or
-// turning a deny rule into an allow rule would leave the allow rule in the
-// forward chain. Rules created elsewhere, and NetGrip's own with any other
-// zones, keep what they have.
+// without zones (current.Unzoned), it gets the pair for its action on save:
+// * and * for deny/reject, LAN on both sides for allow (#1717). Carrying the
+// pair the panel writes (current.panelZones), it gets the pair for the new
+// action when the action changes. Rules created elsewhere, and NetGrip's own
+// with any other zones, keep what they have.
 func trafficRuleUpdateOps(section string, current FWRule, rule FirewallRuleAdd) []executor.Op {
 	base := "firewall." + section
 	want := map[string]string{
@@ -704,16 +721,21 @@ func trafficRuleUpdateOps(section string, current FWRule, rule FirewallRuleAdd) 
 		ops = append(ops, executor.Op{Kind: "uci_set", Args: []string{base + "." + opt, w}})
 	}
 	switch {
-	case current.Unzoned && fwRuleBlocks(rule.Target):
+	case current.Unzoned:
+		src, dest := fwRuleZones(rule.Target)
 		ops = append(ops,
-			executor.Op{Kind: "uci_set", Args: []string{base + ".src", fwAnyZone}},
-			executor.Op{Kind: "uci_set", Args: []string{base + ".dest", fwAnyZone}},
+			executor.Op{Kind: "uci_set", Args: []string{base + ".src", src}},
+			executor.Op{Kind: "uci_set", Args: []string{base + ".dest", dest}},
 		)
-	case current.panelZones && !fwRuleBlocks(rule.Target):
-		ops = append(ops,
-			executor.Op{Kind: "uci_delete", Args: []string{base + ".src"}},
-			executor.Op{Kind: "uci_delete", Args: []string{base + ".dest"}},
-		)
+	case current.panelZones:
+		oldSrc, oldDest := fwRuleZones(current.Target)
+		newSrc, newDest := fwRuleZones(rule.Target)
+		if oldSrc != newSrc || oldDest != newDest {
+			ops = append(ops,
+				executor.Op{Kind: "uci_set", Args: []string{base + ".src", newSrc}},
+				executor.Op{Kind: "uci_set", Args: []string{base + ".dest", newDest}},
+			)
+		}
 	}
 	return append(ops,
 		executor.Op{Kind: "uci_commit", Args: []string{"firewall"}},
