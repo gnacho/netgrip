@@ -39,6 +39,10 @@ var (
 
 	// fleetTokenRetry is when a member may be asked again, by id and address.
 	fleetTokenRetry sync.Map
+
+	// fleetOwnTokens remembers credentials already seen to belong to this
+	// manager, so a poll does not ask whoami on every contact.
+	fleetOwnTokens sync.Map
 )
 
 func fleetMemberLock(id string) *sync.Mutex {
@@ -74,8 +78,100 @@ func fleetManagerLogin(node FleetNode, timeout time.Duration) (*http.Client, str
 	learnFleetCert(node, cert, base)
 	if !isFleetToken(node.Password) {
 		moveFleetNodeToToken(node, client, base)
+	} else if replaced := replaceInheritedFleetToken(node, client, base); replaced != nil {
+		client = replaced
 	}
 	return client, base, err
+}
+
+// replaceInheritedFleetToken swaps a token created by a previous manager for
+// one of this manager's own, once the member answers, and revokes the old one.
+// A member that does not answer keeps the inherited token and is tried again
+// on the next contact (#1723). The returned client carries the new token.
+func replaceInheritedFleetToken(node FleetNode, client *http.Client, base string) *http.Client {
+	key := fleetOwnTokenKey(node)
+	if _, ok := fleetOwnTokens.Load(key); ok {
+		return nil
+	}
+	role, name, ok := fleetWhoamiResult(client, base)
+	if !ok || role != string(auth.RoleOwner) || !IsFleetManagerTokenName(name) {
+		return nil
+	}
+	if fleetManagerTokenIsOwn(name, node.ID) {
+		fleetOwnTokens.Store(key, struct{}{})
+		return nil
+	}
+	release, err := holdFleetMembers()
+	if err != nil {
+		return nil
+	}
+	defer release()
+	mu := fleetMemberLock(node.ID)
+	if !mu.TryLock() {
+		return nil
+	}
+	defer mu.Unlock()
+	if !fleetNodeStillStored(node) {
+		return nil
+	}
+	token, _, err := mintFleetManagerToken(node.ID, client, base)
+	if err != nil {
+		log.Printf("fleet: keeping the inherited token of %s: %v", node.Name, err)
+		return nil
+	}
+	stored, err := storeFleetNodeToken(node, token)
+	if err != nil || !stored {
+		deletePeerToken(client, base, fleetManagerTokenName(node.ID))
+		if err != nil {
+			log.Printf("fleet: save the token of %s: %v", node.Name, err)
+		}
+		return nil
+	}
+	// The new token is saved: the old one is no longer needed. If its delete
+	// does not complete it is queued instead of losing it with the plaintext.
+	if !deletePeerToken(client, base, name) {
+		queueFleetRevocation(node)
+	}
+	next := node
+	next.Password = token
+	fleetOwnTokens.Store(fleetOwnTokenKey(next), struct{}{})
+	return fleetBearerClientLike(client, token)
+}
+
+func fleetOwnTokenKey(node FleetNode) string {
+	id, _ := fleetOwnIDFn()
+	return id + "\x00" + node.ID + "\x00" + node.Address + "\x00" + node.Password
+}
+
+// fleetManagerTokenIsOwn reports whether name was created by this manager for
+// nodeID, or is the unsuffixed name used by a manager with this id.
+func fleetManagerTokenIsOwn(name, nodeID string) bool {
+	if name == fleetManagerTokenName(nodeID) {
+		return true
+	}
+	id, _ := fleetOwnIDFn()
+	short := sanitizeFleetID(id)
+	if len(short) > 19 {
+		short = strings.TrimRight(short[:19], "-")
+	}
+	return name == fleetManagerTokenPrefix+short
+}
+
+// fleetBearerClientLike clones client's transport and redirect policy, with
+// token as the bearer instead of the old credential.
+func fleetBearerClientLike(client *http.Client, token string) *http.Client {
+	return &http.Client{
+		Timeout:       client.Timeout,
+		CheckRedirect: client.CheckRedirect,
+		Transport:     fleetBearerTransport{token: token, inner: transportWithoutBearer(client.Transport)},
+	}
+}
+
+func transportWithoutBearer(t http.RoundTripper) http.RoundTripper {
+	if bt, ok := t.(fleetBearerTransport); ok {
+		return bt.inner
+	}
+	return t
 }
 
 // moveFleetNodeToToken replaces the stored password of node with a token. On
@@ -167,7 +263,7 @@ func mintFleetManagerToken(nodeID string, client *http.Client, base string) (tok
 	bearer := &http.Client{
 		Timeout:       client.Timeout,
 		CheckRedirect: client.CheckRedirect,
-		Transport:     fleetBearerTransport{token: token, inner: client.Transport},
+		Transport:     fleetBearerTransport{token: token, inner: transportWithoutBearer(client.Transport)},
 	}
 	if role, _ := fleetWhoami(bearer, base); role != string(auth.RoleOwner) {
 		deletePeerToken(client, base, name)
@@ -199,19 +295,27 @@ func postFleetManagerToken(client *http.Client, base, name string) (token string
 
 // fleetWhoami returns the role and name a peer gives the caller, or "".
 func fleetWhoami(client *http.Client, base string) (role, name string) {
+	role, name, _ = fleetWhoamiResult(client, base)
+	return role, name
+}
+
+func fleetWhoamiResult(client *http.Client, base string) (role, name string, ok bool) {
 	resp, err := client.Get(base + "/api/whoami")
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 	defer resp.Body.Close()
 	var out struct {
 		Role string `json:"role"`
 		Name string `json:"name"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&out) != nil {
-		return "", ""
+	if resp.StatusCode != http.StatusOK {
+		return "", "", false
 	}
-	return out.Role, out.Name
+	if json.NewDecoder(io.LimitReader(resp.Body, fleetReplyMaxBytes)).Decode(&out) != nil {
+		return "", "", false
+	}
+	return out.Role, out.Name, true
 }
 
 // exchangeFleetPassword turns the password of a member that is not stored yet
@@ -239,19 +343,105 @@ func exchangeFleetPassword(node FleetNode, timeout time.Duration) (exchanged Fle
 	return node, replaced
 }
 
+// IsFleetManagerTokenName reports whether name is one that a fleet manager
+// gives the owner token it creates on a member.
+func IsFleetManagerTokenName(name string) bool {
+	return strings.HasPrefix(name, fleetManagerTokenPrefix)
+}
+
 // revokeFleetManagerToken deletes node's credential on the member when a fleet
-// manager created it. Any other token, a phone's for one, is left alone. Best
-// effort: a member that does not answer keeps it.
+// manager created it. Any other token, a phone's for one, is left alone. A
+// member that does not answer or refuses the delete has it queued for the next
+// contact instead (#1723).
 func revokeFleetManagerToken(node FleetNode) {
-	if !isFleetToken(node.Password) {
+	if tryRevokeFleetManagerToken(node) {
 		return
+	}
+	queueFleetRevocation(node)
+}
+
+// tryRevokeFleetManagerToken deletes node's fleet manager token on the member
+// and reports whether nothing is left to do: it was deleted, it was not a
+// fleet manager token, or the member no longer accepts it.
+func tryRevokeFleetManagerToken(node FleetNode) bool {
+	if !isFleetToken(node.Password) {
+		return true
 	}
 	client, base, err := fleetTokenLogin(node.Address, strings.TrimSpace(node.Password), node.cert(), 5*time.Second)
 	if err != nil {
+		// A token the member rejects is already gone or replaced.
+		return FleetErrorProblem(err) == fleetProblemWrongPassword
+	}
+	_, name, ok := fleetWhoamiResult(client, base)
+	if !ok {
+		return false
+	}
+	if !IsFleetManagerTokenName(name) {
+		return true
+	}
+	return deletePeerToken(client, base, name)
+}
+
+// queueFleetRevocation stores a token that still has to be deleted on its
+// member, once, in fleet.json so it survives a restart.
+func queueFleetRevocation(node FleetNode) {
+	token := strings.TrimSpace(node.Password)
+	if !isFleetToken(token) {
 		return
 	}
-	if _, name := fleetWhoami(client, base); strings.HasPrefix(name, fleetManagerTokenPrefix) {
-		deletePeerToken(client, base, name)
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	cfg, err := LoadFleetConfig()
+	if err != nil {
+		log.Printf("fleet: queue token revocation: %v", err)
+		return
+	}
+	for _, p := range cfg.PendingRevocations {
+		if p.Address == node.Address && p.Token == token {
+			return
+		}
+	}
+	cfg.PendingRevocations = append(cfg.PendingRevocations, FleetPendingRevocation{
+		Address: node.Address, Token: token, CertSHA256: node.CertSHA256,
+	})
+	if err := SaveFleetConfig(cfg); err != nil {
+		log.Printf("fleet: save queued token revocation: %v", err)
+	}
+}
+
+// retryPendingFleetRevocations tries the queued revocations again and drops
+// the ones that worked.
+func retryPendingFleetRevocations() {
+	cfg, err := LoadFleetConfig()
+	if err != nil || len(cfg.PendingRevocations) == 0 {
+		return
+	}
+	pending := append([]FleetPendingRevocation(nil), cfg.PendingRevocations...)
+	done := map[string]bool{}
+	for _, p := range pending {
+		node := FleetNode{Address: p.Address, Password: p.Token, CertSHA256: p.CertSHA256}
+		if tryRevokeFleetManagerToken(node) {
+			done[p.Address+"\x00"+p.Token] = true
+		}
+	}
+	if len(done) == 0 {
+		return
+	}
+	fleetConfigMu.Lock()
+	defer fleetConfigMu.Unlock()
+	cur, err := LoadFleetConfig()
+	if err != nil {
+		return
+	}
+	kept := cur.PendingRevocations[:0]
+	for _, p := range cur.PendingRevocations {
+		if !done[p.Address+"\x00"+p.Token] {
+			kept = append(kept, p)
+		}
+	}
+	cur.PendingRevocations = kept
+	if err := SaveFleetConfig(cur); err != nil {
+		log.Printf("fleet: save queued token revocations: %v", err)
 	}
 }
 
@@ -264,7 +454,7 @@ func dropFleetManagerTokens() error {
 		return err
 	}
 	for _, tok := range tokens {
-		if strings.HasPrefix(tok.Name, fleetManagerTokenPrefix) {
+		if IsFleetManagerTokenName(tok.Name) {
 			if err := auth.DeleteToken(tok.Name); err != nil {
 				return err
 			}

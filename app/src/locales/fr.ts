@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "Ce téléphone perd l'accès dès sa prochaine requête. Les autres tokens continuent de fonctionner et le mot de passe du panneau ne change pas.",
     revokeConfirm: "Révoquer",
     revokedToast: "{{name}} révoqué",
+    fleetTitle: "Tokens de flotte",
+    fleetIntro: "Créés par un gestionnaire de flotte pour administrer cet appareil. En révoquer un bloque ce gestionnaire jusqu'à ce que l'appareil soit ajouté de nouveau.",
+    fleetRevokeConsequence: "Ce gestionnaire de flotte perd l'accès à cet appareil dès sa prochaine requête. Les autres tokens continuent de fonctionner et le mot de passe du panneau ne change pas.",
   },
   email: {
     title: "Alertes par e-mail",

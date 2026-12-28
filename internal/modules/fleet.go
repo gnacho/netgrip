@@ -127,6 +127,18 @@ type FleetConfig struct {
 	// makes it a member (POST /api/fleet/leave).
 	SupersededBy   string `json:"superseded_by,omitempty"`
 	SupersededName string `json:"superseded_name,omitempty"`
+	// PendingRevocations are fleet manager tokens that could not be deleted
+	// on their member when they stopped being needed (#1723). Each is retried
+	// on the next contact until the member answers.
+	PendingRevocations []FleetPendingRevocation `json:"pending_revocations,omitempty"`
+}
+
+// FleetPendingRevocation is one fleet manager token left on a member that
+// was not reachable when it had to be revoked.
+type FleetPendingRevocation struct {
+	Address    string `json:"address"`
+	Token      string `json:"token"`
+	CertSHA256 string `json:"cert_sha256,omitempty"`
 }
 
 type FleetNodeStatus struct {

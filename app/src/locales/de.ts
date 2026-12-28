@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "Dieses Handy verliert den Zugriff bei seiner nächsten Anfrage. Die anderen Token funktionieren weiter und das Panel-Passwort bleibt unverändert.",
     revokeConfirm: "Widerrufen",
     revokedToast: "{{name}} widerrufen",
+    fleetTitle: "Flotten-Token",
+    fleetIntro: "Wird von einem Flottenmanager erstellt, um dieses Gerät zu verwalten. Nach dem Widerruf ist dieser Manager ausgesperrt, bis das Gerät erneut hinzugefügt wird.",
+    fleetRevokeConsequence: "Dieser Flottenmanager verliert den Zugriff auf dieses Gerät bei seiner nächsten Anfrage. Die anderen Token funktionieren weiter und das Panel-Passwort bleibt unverändert.",
   },
   email: {
     title: "E-Mail-Benachrichtigungen",

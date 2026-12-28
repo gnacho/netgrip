@@ -2828,6 +2828,9 @@ export default {
     revokeConsequence: "Điện thoại đó mất quyền truy cập ở yêu cầu tiếp theo. Các token khác vẫn hoạt động và mật khẩu bảng điều khiển không đổi.",
     revokeConfirm: "Thu hồi",
     revokedToast: "Đã thu hồi {{name}}",
+    fleetTitle: "Token nhóm",
+    fleetIntro: "Được tạo bởi trình quản lý nhóm để quản lý thiết bị này. Thu hồi một token sẽ khóa trình quản lý đó cho đến khi thiết bị được thêm lại.",
+    fleetRevokeConsequence: "Trình quản lý nhóm đó mất quyền truy cập thiết bị này ở yêu cầu tiếp theo. Các token khác vẫn hoạt động và mật khẩu bảng điều khiển không đổi.",
   },
   email: {
     title: "Cảnh báo qua email",

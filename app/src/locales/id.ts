@@ -2828,6 +2828,9 @@ export default {
     revokeConsequence: "Ponsel itu kehilangan akses pada permintaan berikutnya. Token lain tetap berfungsi dan kata sandi panel tidak berubah.",
     revokeConfirm: "Cabut",
     revokedToast: "{{name}} dicabut",
+    fleetTitle: "Token flot",
+    fleetIntro: "Dibuat oleh pengelola flot untuk mengelola perangkat ini. Mencabut salah satunya mengunci pengelola itu sampai perangkat ditambahkan lagi.",
+    fleetRevokeConsequence: "Pengelola flot itu kehilangan akses ke perangkat ini pada permintaan berikutnya. Token lain tetap berfungsi dan kata sandi panel tidak berubah.",
   },
   email: {
     title: "Peringatan surel",

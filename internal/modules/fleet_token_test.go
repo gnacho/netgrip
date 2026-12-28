@@ -23,15 +23,18 @@ type credMember struct {
 	password string
 	server   *httptest.Server
 
-	mu       sync.Mutex
-	noTokens bool
-	badMint  bool
-	mintRole string // role given to new tokens instead of the one asked for
-	noRoster bool
-	minted   int
-	logins   int
-	tokens   map[string][2]string // name -> role, plaintext
-	onMint   func()
+	mu          sync.Mutex
+	noTokens    bool
+	badMint     bool
+	offline     bool
+	mintRole    string // role given to new tokens instead of the one asked for
+	noRoster    bool
+	managedBy   string // refuse rosters from any other manager
+	managerName string
+	minted      int
+	logins      int
+	tokens      map[string][2]string // name -> role, plaintext
+	onMint      func()
 }
 
 func newCredMember(t *testing.T, password string) *credMember {
@@ -94,11 +97,25 @@ func newCredMember(t *testing.T, password string) *credMember {
 	handle("GET /api/selfupdate", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"current":"1.0.0"}`))
 	})
-	handle("POST /api/fleet/roster", func(w http.ResponseWriter, _ *http.Request) {
+	handle("POST /api/fleet/roster", func(w http.ResponseWriter, r *http.Request) {
+		var roster struct{ ManagedBy string }
+		_ = json.NewDecoder(r.Body).Decode(&roster)
 		m.mu.Lock()
-		defer m.mu.Unlock()
+		managedBy, managerName := m.managedBy, m.managerName
 		if m.noRoster {
+			m.mu.Unlock()
 			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		m.mu.Unlock()
+		if managedBy != "" && roster.ManagedBy != managedBy {
+			if managerName == "" {
+				managerName = managedBy
+			}
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"error": "managed by " + managerName, "managed_by": managedBy, "manager_name": managerName,
+			})
 			return
 		}
 		_, _ = w.Write([]byte(`{"status":"synced"}`))
@@ -145,7 +162,16 @@ func newCredMember(t *testing.T, password string) *credMember {
 		delete(m.tokens, r.PathValue("name"))
 		w.WriteHeader(http.StatusNoContent)
 	})
-	m.server = httptest.NewServer(mux)
+	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		offline := m.offline
+		m.mu.Unlock()
+		if offline {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(m.server.Close)
 	return m
 }
@@ -627,7 +653,8 @@ func TestHandoverCarriesTokens(t *testing.T) {
 	if _, err := HandoverFleet(p.server.URL, "salon", code, "old-root"); err != nil {
 		t.Fatal(err)
 	}
-	// The old manager keeps no credential and did not revoke the token.
+	// The old manager keeps no credential; the inherited token is still on
+	// ap1 until the new manager reaches it.
 	old, _ := LoadFleetConfig()
 	for _, n := range old.Nodes {
 		if n.Password != "" {
@@ -646,8 +673,11 @@ func TestHandoverCarriesTokens(t *testing.T) {
 		}
 		wantNoPassword(t, p.newPath, "root-secret")
 		wantOperable(t, "ap1")
-		if got := storedCredential(t, "ap1"); got != t1 {
-			t.Fatalf("operating ap1 changed its credential to %q", got)
+		if got := storedCredential(t, "ap1"); got == t1 {
+			t.Fatal("operating ap1 kept the old manager's token")
+		}
+		if names := ap1.managerTokens(); len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-new-id-") {
+			t.Fatalf("tokens on ap1 = %v, want just the new manager's", names)
 		}
 		// The old manager arrives with its root password, sealed; the first
 		// login must move it to a token of the new manager.
@@ -661,13 +691,207 @@ func TestHandoverCarriesTokens(t *testing.T) {
 		wantNoPassword(t, p.newPath, "old-root")
 	})
 	ap1.set(func() {
-		if ap1.minted != mintedBefore || ap1.logins != loginsBefore {
-			t.Fatalf("new manager minted/logged in again on ap1: minted %d->%d logins %d->%d",
+		if ap1.minted != mintedBefore+1 || ap1.logins != loginsBefore {
+			t.Fatalf("ap1 tokens after the swap: minted %d->%d logins %d->%d",
 				mintedBefore, ap1.minted, loginsBefore, ap1.logins)
 		}
 	})
 	names := oldSelf.managerTokens()
 	if len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-new-id-") {
 		t.Fatalf("tokens on the old manager = %v", names)
+	}
+}
+
+func TestRemovingAnOfflineMemberRevokesItsTokenWhenItReturns(t *testing.T) {
+	path := fleetTokenWorld(t)
+	m := newCredMember(t, "root-secret")
+	if err := AddFleetNode(FleetNode{ID: "ap1", Name: "AP 1", Address: m.addr(), Password: "root-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	token := storedCredential(t, "ap1")
+	if !isFleetToken(token) {
+		t.Fatalf("stored credential = %q, want a token", token)
+	}
+	m.set(func() { m.offline = true })
+	if err := RemoveFleetNode("ap1"); err != nil {
+		t.Fatal(err)
+	}
+	var queued string
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		raw, err := os.ReadFile(path)
+		if err == nil && strings.Contains(string(raw), token) {
+			queued = string(raw)
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the revocation of an offline member was not queued:\n%s", raw)
+		}
+	}
+	if strings.Count(queued, token) != 1 {
+		t.Fatalf("the queued revocation was stored more than once:\n%s", queued)
+	}
+	if len(m.managerTokens()) != 1 {
+		t.Fatalf("the member answered while offline: %v", m.managerTokens())
+	}
+	m.set(func() { m.offline = false })
+	if err := SyncFleetRoster(); err != nil {
+		t.Fatal(err)
+	}
+	if names := m.managerTokens(); len(names) != 0 {
+		t.Fatalf("the token survived the member coming back: %v", names)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), token) {
+		t.Fatalf("the revocation stayed queued after it worked:\n%s", raw)
+	}
+	if err := SyncFleetRoster(); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.managerTokens()) != 0 {
+		t.Fatalf("the token came back: %v", m.managerTokens())
+	}
+}
+
+// A member inherited by a new manager keeps the old manager's token until the
+// new manager reaches it; then it is replaced and the old one revoked.
+func TestHandoverReplacesInheritedManagerTokensOnNextContact(t *testing.T) {
+	p := newHandoverPair(t)
+	ap1 := newCredMember(t, "root-secret")
+	ap1.set(func() { ap1.tokens["fleet-manager-old-abc"] = [2]string{"owner", "ngt_old_ap1"} })
+	ap2 := newCredMember(t, "root-secret")
+	ap2.set(func() {
+		ap2.offline = true
+		ap2.tokens["fleet-manager-old-def"] = [2]string{"owner", "ngt_old_ap2"}
+	})
+	if err := SaveFleetConfig(FleetConfig{Manager: true, SelfToken: "ngt_old", Nodes: []FleetNode{
+		{ID: "ap1", Name: "AP 1", Address: ap1.addr(), Password: "ngt_old_ap1"},
+		{ID: "ap2", Name: "AP 2", Address: ap2.addr(), Password: "ngt_old_ap2"},
+		{ID: "salon", Name: "Salon", Address: "192.168.1.13:8090", Password: "pw3"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	code := p.claim("")
+	if _, err := HandoverFleet(p.server.URL, "salon", code, ""); err != nil {
+		t.Fatal(err)
+	}
+	p.asNew(func() {
+		if got := storedCredential(t, "ap1"); got != "ngt_old_ap1" {
+			t.Fatalf("ap1 = %q, want the inherited token", got)
+		}
+		if st, err := CheckFleetNode("ap1"); err != nil || !st.Reachable {
+			t.Fatalf("check ap1 = %+v, %v", st, err)
+		}
+		if st, _ := CheckFleetNode("ap2"); st.Reachable {
+			t.Fatalf("offline ap2 answered: %+v", st)
+		}
+		if got := storedCredential(t, "ap1"); got == "ngt_old_ap1" || !isFleetToken(got) {
+			t.Fatalf("ap1 = %q, want a token of the new manager", got)
+		}
+		if got := storedCredential(t, "ap2"); got != "ngt_old_ap2" {
+			t.Fatalf("offline ap2 lost its usable credential: %q", got)
+		}
+	})
+	if names := ap1.managerTokens(); len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-new-id-") {
+		t.Fatalf("tokens on ap1 = %v, want just the new manager's", names)
+	}
+	ap2.set(func() { ap2.offline = false })
+	p.asNew(func() {
+		if st, err := CheckFleetNode("ap2"); err != nil || !st.Reachable {
+			t.Fatalf("check ap2 = %+v, %v", st, err)
+		}
+		if got := storedCredential(t, "ap2"); got == "ngt_old_ap2" || !isFleetToken(got) {
+			t.Fatalf("ap2 = %q, want a token of the new manager", got)
+		}
+	})
+	if names := ap2.managerTokens(); len(names) != 1 || !strings.HasPrefix(names[0], "fleet-manager-new-id-") {
+		t.Fatalf("tokens on ap2 = %v, want just the new manager's", names)
+	}
+}
+
+func TestHandoverDropsTheOldManagersTokenOnTheNewManager(t *testing.T) {
+	p := newHandoverPair(t)
+	oldTok, err := auth.AddToken(fleetManagerTokenPrefix+"old-local", auth.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, err := auth.AddToken("phone", auth.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := p.claim("")
+	if _, err := HandoverFleet(p.server.URL, "salon", code, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := auth.LookupToken(oldTok); ok {
+		t.Fatal("the old manager's token on the new manager survived the handover")
+	}
+	if _, ok := auth.LookupToken(phone); !ok {
+		t.Fatal("a personal token was dropped")
+	}
+}
+
+func TestTakeoverDropsTheOldManagersTokenOnTheNewManager(t *testing.T) {
+	w := newTakeoverWorld(t)
+	oldTok, err := auth.AddToken(fleetManagerTokenPrefix+"old-local", auth.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, err := auth.AddToken("phone", auth.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.takeOver()
+	if _, ok := auth.LookupToken(oldTok); ok {
+		t.Fatal("the old manager's token on the new manager survived the takeover")
+	}
+	if _, ok := auth.LookupToken(phone); !ok {
+		t.Fatal("a personal token was dropped")
+	}
+}
+
+// The old manager's token is what lets it learn who manages now. Once a
+// member tells it, the old manager removes its tokens there.
+func TestSupersededManagerRevokesItsTokensAfterLearning(t *testing.T) {
+	fleetTokenWorld(t)
+	ap1 := newCredMember(t, "root-secret")
+	if err := AddFleetNode(FleetNode{ID: "ap1", Name: "AP 1", Address: ap1.addr(), Password: "root-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	ap2 := newCredMember(t, "root-secret")
+	if err := AddFleetNode(FleetNode{ID: "ap2", Name: "AP 2", Address: ap2.addr(), Password: "root-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	ap1.set(func() { ap1.managedBy, ap1.managerName = "new", "New AP" })
+	ap2.set(func() { ap2.offline = true })
+	if err := SyncFleetRoster(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := LoadFleetConfig()
+	if cfg.SupersededBy != "new" {
+		t.Fatalf("the old manager did not learn who manages now: %+v", cfg)
+	}
+	if names := ap1.managerTokens(); len(names) != 0 {
+		t.Fatalf("the old manager kept its token on ap1: %v", names)
+	}
+	if names := ap2.managerTokens(); len(names) != 1 {
+		t.Fatalf("offline ap2 tokens = %v", names)
+	}
+	raw, _ := os.ReadFile(fleetConfigPath)
+	if !strings.Contains(string(raw), `"pending_revocations"`) {
+		t.Fatalf("the revocation of offline ap2 was not queued:\n%s", raw)
+	}
+	ap2.set(func() { ap2.offline = false })
+	if err := SyncFleetRoster(); err != nil {
+		t.Fatal(err)
+	}
+	if names := ap2.managerTokens(); len(names) != 0 {
+		t.Fatalf("the old manager kept its token on ap2 after it came back: %v", names)
+	}
+	raw, _ = os.ReadFile(fleetConfigPath)
+	if strings.Contains(string(raw), `"pending_revocations"`) {
+		t.Fatalf("the revocation stayed queued after it worked:\n%s", raw)
 	}
 }

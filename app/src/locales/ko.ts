@@ -2828,6 +2828,9 @@ export default {
     revokeConsequence: "그 휴대폰은 다음 요청부터 접근할 수 없습니다. 다른 토큰은 계속 동작하고 패널 비밀번호는 바뀌지 않습니다.",
     revokeConfirm: "취소",
     revokedToast: "{{name}} 취소됨",
+    fleetTitle: "플릿 토큰",
+    fleetIntro: "플릿 관리자가 이 기기를 관리하기 위해 만듭니다. 하나를 취소하면 기기를 다시 추가할 때까지 해당 관리자가 차단됩니다.",
+    fleetRevokeConsequence: "그 플릿 관리자는 다음 요청부터 이 기기에 접근할 수 없습니다. 다른 토큰은 계속 동작하고 패널 비밀번호는 바뀌지 않습니다.",
   },
   email: {
     title: "메일 알림",

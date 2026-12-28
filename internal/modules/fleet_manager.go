@@ -492,6 +492,9 @@ func importFleetHandover(p fleetHandoverPayload) (FleetHandoverResult, error) {
 	if err := SaveFleetConfig(FleetConfig{Nodes: merged, Manager: true, SelfToken: token}); err != nil {
 		return FleetHandoverResult{}, err
 	}
+	if err := dropFleetManagerTokens(); err != nil {
+		log.Printf("fleet: drop the old manager's tokens after the handover: %v", err)
+	}
 	return FleetHandoverResult{Manager: self, FleetToken: token, Imported: len(merged)}, nil
 }
 
@@ -595,18 +598,35 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 	nodes = append(nodes, FleetNode{
 		ID: result.Manager.ID, Name: result.Manager.Name, Address: result.Manager.Address, FleetToken: result.FleetToken,
 	})
+	var target *FleetNode
+	for i := range cfg.Nodes {
+		n := cfg.Nodes[i]
+		if (toID != "" && n.ID == toID) || n.ID == result.Manager.ID || fleetHost(n.Address) == fleetHost(toAddress) {
+			target = &n
+			break
+		}
+	}
 	fleetConfigMu.Lock()
-	defer fleetConfigMu.Unlock()
 	member := FleetConfig{Nodes: nodes, ManagedBy: result.Manager.ID}
 	if cur, err := LoadFleetConfig(); err == nil && cur.ManagedBy == result.Manager.ID {
 		member = cur // its first roster got here before: newer than ours
 	}
 	member.SelfToken = cfg.SelfToken
-	if err := SaveFleetConfig(member); err != nil {
+	err = SaveFleetConfig(member)
+	fleetConfigMu.Unlock()
+	if err != nil {
 		return result, &FleetHandoverError{
 			Problem: FleetHandoverLocalSave,
 			Msg:     fmt.Sprintf("%s is now the manager, but this node could not record it (%v): retry with the same code", result.Manager.Name, err),
 		}
+	}
+	// The new manager is no longer a member: this manager's token on it is
+	// no longer needed.
+	if err := dropFleetManagerTokens(); err != nil {
+		log.Printf("fleet: drop fleet tokens after handing over: %v", err)
+	}
+	if target != nil {
+		revokeFleetManagerToken(*target)
 	}
 	return result, nil
 }

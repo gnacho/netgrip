@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "Esse telemóvel perde o acesso no pedido seguinte. Os outros tokens continuam a funcionar e a palavra-passe do painel não muda.",
     revokeConfirm: "Revogar",
     revokedToast: "{{name}} revogado",
+    fleetTitle: "Tokens da frota",
+    fleetIntro: "Criados por um gestor da frota para administrar este dispositivo. Revogar um bloqueia esse gestor até o dispositivo ser adicionado novamente.",
+    fleetRevokeConsequence: "Esse gestor da frota perde o acesso a este dispositivo no pedido seguinte. Os outros tokens continuam a funcionar e a palavra-passe do painel não muda.",
   },
   email: {
     title: "Avisos por email",

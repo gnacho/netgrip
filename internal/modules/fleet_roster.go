@@ -337,6 +337,7 @@ func fleetSameManagerHost(cur FleetConfig, r FleetRoster) bool {
 // member has a reader token, then pushes the roster (every other member plus
 // the manager itself) to each of them.
 func SyncFleetRoster() error {
+	retryPendingFleetRevocations()
 	_, err := syncFleetRoster()
 	return err
 }
@@ -452,9 +453,9 @@ func syncFleetRoster() (map[string]error, error) {
 		}
 	}
 	fleetConfigMu.Lock()
-	defer fleetConfigMu.Unlock()
 	after, err := LoadFleetConfig()
 	if err != nil {
+		fleetConfigMu.Unlock()
 		return results, nil
 	}
 	dirty := false
@@ -466,15 +467,31 @@ func syncFleetRoster() (map[string]error, error) {
 			}
 		}
 	}
+	newlySuperseded := false
 	if superseded != nil && after.SupersededBy == "" {
 		after.SupersededBy, after.SupersededName = superseded.ID, superseded.Name
 		dirty = true
+		newlySuperseded = true
 		log.Printf("fleet roster: the fleet is now managed by %s; this node stops managing until its owner makes it a member (POST /api/fleet/leave)", superseded.Error())
 	}
 	if dirty {
 		if err := SaveFleetConfig(after); err != nil {
 			log.Printf("fleet roster: save after sync: %v", err)
 		}
+	}
+	var revoke []FleetNode
+	if newlySuperseded {
+		// It knows who manages now; its owner tokens on the members are no
+		// longer needed (#1723).
+		for _, n := range after.Nodes {
+			if isFleetToken(n.Password) {
+				revoke = append(revoke, n)
+			}
+		}
+	}
+	fleetConfigMu.Unlock()
+	for _, n := range revoke {
+		revokeFleetManagerToken(n)
 	}
 	return results, nil
 }

@@ -142,6 +142,7 @@ func CheckFleetReachability() FleetMonitorState {
 	fleetMonitorMu.Unlock()
 
 	saveFleetMonitorState(state)
+	retryPendingFleetRevocations()
 	for _, text := range alerts {
 		fleetNotify("NetGrip", "<b>NetGrip</b>\n"+text, "NetGrip\n"+text, true)
 	}
