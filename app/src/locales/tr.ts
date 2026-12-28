@@ -4571,4 +4571,204 @@ export default {
     on: "açık",
     off: "kapalı",
   },
+  whatsNew: {
+    dialogTitle: "Yenilikler",
+    intro: "Yüklü sürümlerinizde nelerin değiştiği, her biri için kısa bir demoyla. Tam liste GitHub değişiklik günlüğünde.",
+    latest: "En son",
+    changelog: "GitHub'da tam değişiklik günlüğü",
+    cardBody: "Her değişikliğin kısa bir demosuyla sürüm notları.",
+    open: "Aç",
+    demo: {
+      nodes: "3 düğüm",
+      access: "erişim",
+      link: "bağlantı",
+      oldest: "en eski",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "Uygulanmış gibi görünen engeller artık çalışıyor",
+        body: "Port bazında MAC listeleri ve Güvenlik duvarı'ndaki engelleme kuralları cihazlarınızı durdurmuyordu ve kablolu bir cihazı engellemek internetini kesmiyordu. Kayıtlı engel listeleri engellemeye başlıyor, kayıtlı izin listeleri ise onaylamanızı bekliyor. Daha eski bir sürümden kalan engeller için kablolu cihazlardakileri yeniden ayarlayın ve yalnızca yönlendirici olarak işaretli Güvenlik duvarı kurallarını açıp kaydedin.",
+      },
+      "why-no-internet": {
+        title: "Bu cihazın neden interneti yok?",
+        body: "İstemciler'de bir cihazı açın; onu neyin engellediğini veya yavaşlattığını, ne zamana kadar ve nereden değiştireceğinizi görün. Başka bir tarih ve saati de denetleyebilirsiniz. Bir kural erişiminizi keserse SSH üzerinden netgrip unlock çalıştırın.",
+      },
+      "fifteen-languages": {
+        title: "Panel on beş dil konuşuyor",
+        body: "Yardım, sihirbaz ve uyarılar da çevrildi ve yalnızca kullandığınız dil indiriliyor. Dil seçici Ayarlar'da ve oturum açma ekranında. Sizinkinde bir şey yanlış geliyorsa lütfen bir issue açın.",
+      },
+      "fleet-tokens": {
+        title: "Filo artık parola saklamıyor",
+        body: "Yönetici, her üyenin root parolası yerine bir belirteç saklıyor ve sertifikasını hatırlıyor. Bir sertifikayı yenilerseniz veya bir üyeyi yeniden kurarsanız, yenisini Filo'da kabul edin.",
+      },
+      "portal-really-on": {
+        title: "Misafir portalı yalnızca çalıştığında açık",
+        body: "Panel, açık olduğunu söylemeden önce portalın yanıt verdiğini denetler. Erişim kodu artık portalı kapattığınızda da kalıyor. Önceki bir sürümle kapattıysanız kodu yeniden kaydedin.",
+      },
+      "limits-follow": {
+        title: "Sınırlar ve kotalar cihazı izler",
+        body: "Hız sınırı veya kota, adres değiştiğinde cihazıyla birlikte kalır. Son sınırı kaldırmak artık yerel ağı 1 Gbit/s ile sınırlı bırakmıyor.",
+      },
+      "openvpn-expiry": {
+        title: "OpenVPN sertifikaları daha uzun ömürlü",
+        body: "Yeni sertifikalar on yıl geçerli ve kart, süresi dolmadan önce uyarıyor. Ayrıca oluşturulduktan altı ay sonra tüm istemcileri reddedebilen sunucuları da düzeltiyor.",
+      },
+      "vlan-keeps-lan": {
+        title: "İlk VLAN'ı oluşturmak artık yerel ağı düşürmüyor",
+        body: "0.92.3 ve öncesinde panelden ilk VLAN'ı oluşturmak diğer tüm portları kesiyordu ve panel işe yaradığını söylüyordu. Artık kalan portlar aynı değişiklikte kendi VLAN'larına geçiyor ve yerel ağ geri gelmezse önceki yapılandırma geri dönüyor. Ayrıca bağlı olduğunuz portu yerel ağdan çıkaramazsınız.",
+      },
+      "vpn-out": {
+        title: "Tüm ev bir VPN üzerinden dışarı",
+        body: "Bir WireGuard dosyası içe aktarın, açın; tüm cihazlar tünelden ve yalnızca ondan dışarı çıkar. VPN düşerse, geri gelene veya siz kapatana kadar cihazların interneti olmaz. Bir otel oturum açma sayfası için bir düğme doğrudan çıkışı beş dakikalığına açar.",
+      },
+      "remote-tunnel": {
+        title: "Evden uzaktaki uygulama, VPN olmadan",
+        body: "Yönlendiriciyi kendi FRP sunucunuza bağlayın; eşleşmiş telefonlar ona her yerden ulaşır, genel bir adres olmasa bile. Telefondan yönlendiriciye şifreli ve varsayılan olarak kapalı. Ayarlar'da.",
+      },
+      "repeater-connects": {
+        title: "Wi-Fi genişletme bağlanır ve bağlanamadığında nedenini söyler",
+        body: "Sayfa ağı kaydediyor ve Bağlı diyordu, ama yönlendirici o ağa hiç katılmıyordu. Artık katılıyor ve gerçek durumu gösteriyor: bağlanıyor, internet yok, giriş bekliyor veya başarısız denemelerden sonra kapatıldı. Bu sürümden önce kaydedilmiş ağların yeniden eklenmesi gerekir.",
+      },
+      "upload-limits": {
+        title: "Yükleme sınırları söyledikleri hızı veriyor",
+        body: "50 veya 100 Mbit/s'lik bir yükleme sınırı cihazı 3 ila 5'te bırakıyordu. Sınırlar artık her iki yönde de tutuyor. Bir cihazın sınırını yalnızca donanım hızlandırma atlar ve kart açıkken bunu uyarır.",
+      },
+      "usb-wan-lan": {
+        title: "USB üzerinden internet cihazlarınıza ulaşıyor",
+        body: "Üst bağlantı olarak bir USB bağdaştırıcısı veya modem kullanıldığında yönlendiricinin interneti vardı, arkasındaki cihazların yoktu. Artık çalışıyor ve çıkarıp yeniden takmak yeniden başlatma gerektirmiyor.",
+      },
+      "first-problem": {
+        title: "Tanılama ilk sorunu adlandırıyor",
+        body: "Tek bir arıza önceden dört başarısızlık olarak görünüyordu. Artık ilk gerçek neden en üstte bir cümle, gerisi de neyin neden olduğunu söylüyor. Ayrıca gerçek internet erişimini sınıyor, bir oturum açma sayfasını tanıyor ve üst bağlantı yerel ağınızla aynı adresleri kullandığında uyarıyor.",
+      },
+      "fleet-manager": {
+        title: "Filoyu hangi yönlendiricinin yöneteceğini seçin",
+        body: "Filoyu yalnızca ağ geçidi değil, herhangi bir düğüm yönetebilir. Devretmek için yeni düğümden bir kod gerekir ve eski düğüm kaybolduğunda devralmanın bir yolu vardır.",
+      },
+      "poe-openwrt": {
+        title: "Daha çok switch'te PoE ve kaydedilen programlar",
+        body: "PoE portları realtek-poe ve çekirdek sürücüleri üzerinden denetlenebilir. PoE programları, bekçi ve port notları hiçbir cihazda kaydedilmiyordu, artık kaydediliyor.",
+      },
+      "wireguard-at-home": {
+        title: "Evde ve dışarıda aynı WireGuard profili",
+        body: "PPPoE kullanan yönlendiricilerde ev Wi-Fi'sine bağlı bir telefon kendi WireGuard profilini kullanamıyordu. Artık her iki yerde de çalışıyor.",
+      },
+      "fleet-batch-update": {
+        title: "Filo düğümlerini güncellemek çalışıyor ve birden fazlasını birden",
+        body: "Filo'dan bir düğümü güncellemek hiç geçmiyordu: düğüm, filonun göndermediği açık bir onay istiyordu ve sayfa yine de güncellendi olarak işaretliyordu. Artık bir düğüm yalnızca yeni sürümde yanıt verdikten sonra güncellenmiş sayılır. Arkada iki veya daha fazlası varsa Tümünü güncelle bunları teker teker yapar ve geri gelmeyen ilkinde durur. Bu yönlendirici hiçbir zaman toplu işlemde olmaz: en sonda, kendi güncelleme sayfasında sunulur.",
+      },
+      "heal-verify": {
+        title: "Yükseltme sonrası onarım önce imzayı denetler",
+        body: "Bir aygıt yazılımı yükseltmesi NetGrip'i düşürdüğünde yönlendirici onu sonraki açılışta yeniden kurar. Bu adım indirilen paketi denetlemeden kuruyordu. Artık paketi sürümün imzalı sağlama toplamıyla, kendi kendini güncelleyicinin kullandığı aynı anahtarla doğrular ve denetim başarısız olursa hiçbir şey kurmaz.",
+      },
+      "l2-switch-chip": {
+        title: "L2 istemcileri switch yongasının öğrendiği cihazları içeriyor",
+        body: "Donanım switch yongası olan switch'lerde trafiği yönlendiricinin işlemcisine hiç ulaşmayan cihazlar L2 istemci listesinde yoktu: yonganın kendiliğinden öğrendiği kayıtlar yerel sayılıp atılıyordu. Artık portlarıyla birlikte listeleniyorlar. Tablo ayrıca port başına bir kez yerine bir kez okunuyor; 52 portlu bir switch'te bu yaklaşık bir dakika sürüyordu.",
+      },
+      "mesh-wireless-clients": {
+        title: "Başka bir erişim noktasındaki telefonlar yine kablosuz",
+        body: "Arkasında erişim noktaları olan bir ağ geçidinde bu AP'lerden birine bağlı her istasyon kablolu cihaz olarak görünüyordu: usteer'a yalnızca bu yönlendiricinin kendi radyoları soruluyordu. Artık panel tüm mesh'i usteer'dan okuyor, yalnızca gerçek ilişkileri sayıyor (bir AP'yi yalnızca yoklamış bir telefonu değil) ve her istasyonu tek bir AP'ye koyuyor. Ev ağında bu 32 cihazı kablodan Wi-Fi'ye taşıdı.",
+      },
+      "idle-wired": {
+        title: "Sessiz kablolu cihazlar kaybolmayı bırakıyor",
+        body: "Yönlendiriciyle seyrek konuşan kablolu bir cihaz, örneğin yönetilen bir switch, hâlâ açıkken son paketinden beş dakika sonra İstemciler'den düşüyordu. Artık yönlendiricinin yerel ağda onun için hâlâ canlı bir komşu kaydı olduğu sürece listede kalıyor. DHCP kiralamaları bunun için bilerek kullanılmıyor: kapatılmış cihazlardan saatlerce uzun yaşıyorlar ve onları bağlı olarak listelerlerdi.",
+      },
+      "clients-search": {
+        title: "MAC görünür kalıyor ve arama onu nasıl yapıştırırsanız yapıştırın buluyor",
+        body: "Bir cihaza tür vermek MAC'ini satırdan gizliyordu. Artık ikisi de gösteriliyor. Arama bir MAC'i iki nokta, tire, nokta veya hiç ayırıcı olmadan, her büyük/küçük harfte buluyor ve cihaz türünü ekranda gördüğünüz adla, kendi dilinizde buluyor. İki tür de yeniden adlandırıldı: Ağ geçidi artık Ağ cihazları, NAS artık Depolama.",
+      },
+      "upgrade-health": {
+        title: "Bir aygıt yazılımı yükseltmesi yeniden başlatmadan sonra denetleniyor",
+        body: "Bir yükseltme, yönlendirici daha yeniden başlamadan uygulanmış olarak işaretleniyordu ve kimse tekrar bakmıyordu. Artık yönlendiricinin durumu flash işleminden hemen önce kaydediliyor ve geri geldikten sonra karşılaştırılıyor: sürüm, üst bağlantı, paketler ve açılışta etkin hizmetler. Yönlendiriciyi internetsiz bırakan veya yolda NetGrip'i ya da bir paketi kaybeden bir yükseltme, sessizce geçmek yerine bunu söylüyor.",
+      },
+      "asu-progress": {
+        title: "Aygıt yazılımı derlemesini beklemek nerede olduğunuzu gösteriyor",
+        body: "Güncelleme sunucusu özel bir imaj derlerken panel artık kuyruktaki gerçek konumunuzu ve ardından derleme aşamasını, her birinde geçen süreyle birlikte gösteriyor; sonu görünmeyen bir dönen yükleme simgesi yerine.",
+      },
+      "guest-wifi-fixes": {
+        title: "Misafir Wi-Fi her iki bantta çalışıyor ve ana ağı artık sarsmıyor",
+        body: "Bazı yönlendiricilerde misafirler adres alıyor ama interneti olmuyordu, 2,4 GHz misafir ağı ise hiç adres almıyordu. İkisi de düzeltildi ve mevcut kurulumlar misafir Wi-Fi bir sonraki kaydedilişinde onarılıyor. Misafir Wi-Fi'yi açmak veya kapatmak da ana ağdaki herkesin bir anlığına bağlantısının kesilmesini durduruyor.",
+      },
+      "fan-stuck": {
+        title: "Duran bir fan bunu söylüyor",
+        body: "Fanı olan bir yönlendirici sessizce pişebilir: sıcaklık yükselir, panel sayıyı gösterir ve kimse zamanında okumaz. Genel bakış artık fan bir arıza bildirdiğinde veya bir şey ondan dönmesini istediğinde takometre sıfırda kaldığında uyarıyor, sıcaklık sayfasına bir bağlantıyla. Düşük sıcaklıkta bilerek boşta duran bir fan alarm değildir ve takometresi olmayan bir kart hiç değerlendirilmez.",
+      },
+      "maintenance-hub": {
+        title: "Dört sayfa menüye geri dönüyor",
+        body: "İşlemler, Başlangıç, Terminal ve Sertifika on bir gün önce arayüzleri düzeltilene kadar kenar çubuğundan çıkarılmıştı ve düzeltme bir daha gündeme gelmedi. Bitmişlerdi ve kimse için derleniyor, çevriliyor ve test ediliyorlardı: adreslerini yapıştırmak bile sizi genel bakışa götürüyordu. Artık Ayarlar altında yeni bir Bakım girişinin sekmeleri olarak geri döndüler.",
+      },
+      "update-defaults": {
+        title: "Varsayılan bir paketi değiştirmek artık güncellemeleri engellemiyor",
+        body: "Varsayılan bir paketi değiştirmek, örneğin wpad-basic-mbedtls yerine wpad-openssl, güncelleme denetimini \"Checks reveal errors\" ile sonlandırıyor ve yapılacak bir şey bırakmıyordu. Eksik varsayılanlar artık algılanıyor ve hem denetim hem kurulum için oluşturucuya yok sayılan olarak geçiriliyor. Başarısız olan bir yükseltme de sessizce kaybolmayı bırakıyor: hata saklanıyor ve güncelleme kartında gösteriliyor.",
+      },
+      "selfupdate-fresh": {
+        title: "Güncelleme kartı güncel kalıyor",
+        body: "Gece zamanlayıcısından, bir kabuktan veya başka bir sekmeden güncelleyin; Ayarlar'daki kart, panelin üstündeki bildirim çoktan susmuşken bile düğmesiyle birlikte kurulumu önermeye devam ediyordu. Artık tüm pencere tek bir yanıtı paylaşıyor, sekmeye döndüğünüzde ve her 15 dakikada bir onu yeniden denetliyor ve yalnızca çalışan sürümden farklı bir sürüm öneriyor.",
+      },
+      "selfupdate-prerelease": {
+        title: "Bir ön sürüm kendi sürümünü görüyor",
+        body: "Ön sürümdeki bir yönlendiriciye tamamlanmış sürüm hiç önerilmiyordu: 0.92.0-preview5 düz 0.92.0 olarak okunuyordu, bu yüzden güncelleyici sessiz kaldı ve bu ağ geçidinin SSH üzerinden elle taşınması gerekti. Artık bir ön sürüm, ardından gelen sürüme yeniliyor. OpenWrt'nin bir paketi yeniden derlerken eklediği -r1 bilerek dokunulmadan bırakılıyor, çünkü paket kaynağından kurulan her yönlendirici bir tane taşıyor.",
+      },
+      "fleet-rows": {
+        title: "Filo tek ekrana sığıyor",
+        body: "Düğümler artık filo kartının içinde satırlar, her biri tam bir kart değil; bu bir düğümü 224 px'ten 54 px'e, sayfayı 2142 px'ten 1678 px'e indiriyor. Kartın gösterdiği hiçbir şey kaybolmadı ve filo işlemleri, dolaşım, Wi-Fi eşitleme ve sapma artık ekranın üst kısmında başlıyor.",
+      },
+      "fleet-wifi-pick": {
+        title: "Kopyalanacak ağı seçin",
+        body: "Filoda Wi-Fi eşitleme artık sizden SSID yazmanızı istemiyor. Bu yönlendiricinin yayımladığı her ağ için bir satır listeliyor; radyoları, bandı ve kanalıyla birlikte. Birine tıklamak hedef SSID'yi dolduruyor ve o ağın zaten kullandığı güvenliği önceden seçiyor.",
+      },
+      "fleet-drift": {
+        title: "Her düğümde sapma",
+        body: "Ağ geçidi ağ, DHCP ve güvenlik duvarı sapmasını yalnızca bulunduğunuz yönlendiriciden değil, tüm üyelerden aynı anda okuyor ve size değişen dosyaları, düğüm başına bir farkı ve düğüm başına yeni bir temel görüntüyü veriyor. Yanıt vermeyen bir düğüm ulaşılamaz sayılır, asla temiz sayılmaz.",
+      },
+      "kernel-fix-release": {
+        title: "Uyarı ne kurulacağını söylüyor",
+        body: "Bir çekirdek güvenlik uyarısı önceden \"6.12.119 sürümünde düzeltildi\" diyor ve bunun ne demek olduğunu size bırakıyordu. Artık bu kart için düzeltmeyi taşıyan OpenWrt sürümünü adlandırıyor ve en yeni sürüm hâlâ bundan yoksunsa bunu açıkça söylüyor.",
+      },
+      "topology-names": {
+        title: "Bir erişim noktasının istemcileri için adlar",
+        body: "Ağ haritasında kendi kiralaması olmayan bir düğümün istemcileri MAC adresi olarak okunuyor: bunun ölçüldüğü filoda 49'un 16'sı. Ağ geçidi artık her biri için bildiği adı, adresi ve cihaz türünü dolduruyor ve yazdığınız bir ad, cihazın kendisi için seçtiği ana makine adına üstün geliyor.",
+      },
+      "history-windows": {
+        title: "Bir hafta ve bir ay geçmiş",
+        body: "Trafik grafiği artık 7 gün ve 30 günü aynı örneklerden katlanmış iki daha kaba halkadan yanıtlıyor, böylece geçmiş hâlâ bir yönlendiricinin flash'ına sığıyor. 1 sa ve 24 sa önceden olduğu gibi çalışıyor, canlı ise kendi düğmesiyle.",
+      },
+      "privacy-mode": {
+        title: "Bulanıklaştırılmış ekran görüntüleri",
+        body: "Üst çubuktaki bir anahtar, ekran görüntüleri için panel genelinde adresleri, adları ve SSID'leri bulanıklaştırır; varsayılan olarak kapalıdır ve tarayıcı başına hatırlanır. Yalnızca görüntü için bulanıklaştırır: değerler API'de kalır.",
+      },
+      "update-guard": {
+        title: "Geri gelebilen bir güncelleme",
+        body: "Sürüm yeniden başlatmadan sonra doğrulanır ve geri gelmezse alınmadı olarak kaydedilir; ayrı bir bekçi, panel hiç yanıt vermezse önceki ikili dosyayı bir kez geri yükler.",
+      },
+      "doctor-fix": {
+        title: "Doktor bunu neyin düzelteceğini söylüyor",
+        body: "netgrip doctor artık her eksik paketin neyi etkinleştirdiğini ve yönlendiricinin kendi paket yöneticisi için tam komutu, çıplak adlardan oluşan bir liste yerine yazdırıyor.",
+      },
+      "quiet-flash": {
+        title: "Flash'a daha az yazma",
+        body: "Geçmiş döngüsel tamponu RAM'de durur ve her 30 dakikada bir ve temiz bir duruşta bir kez overlay'e ulaşır, atomik olarak yazılır; dosyanın tamamını her beş dakikada bir yeniden yazmak yerine.",
+      },
+      "vlan-networks": {
+        title: "VLAN'lar artık ağlar",
+        body: "Ağ portları bölümünde bir VLAN oluşturun, panel her şeyi kurar: switch üyeliği, statik bir arabirim, DHCP sunucusu ve bir güvenlik duvarı bölgesi. Portları erişim veya bağlantı olarak seçin ve herhangi bir şey başarısız olursa tek tıkla geri alın.",
+      },
+      "wizard-sharing": {
+        title: "Sihirbaz paylaşımı tamamlıyor",
+        body: "Depolama adımı Samba ve DLNA'yı kuruyor ve kapalı bırakıyordu. Artık ikisini de açıyor ve bağlı disklerden klasörleri seçmenize izin veriyor.",
+      },
+      "fleet-usteer": {
+        title: "Filo genelinde yönlendirme",
+        body: "Her düğümü 802.11k/v/r, dolaşım alanları ve eşler için denetleyin, ardından usteer ayarlarını tek bir yerden uygulayın; düğüm başına bir anlık görüntü ve geri alma ile. Toplu yeniden başlatma, ortak SQM, çevrimdışı izleyici ve e-posta uyarıları da beraberinde geldi.",
+      },
+      "client-name": {
+        title: "İstemci başına tek ad",
+        body: "Bir istemciyi herhangi bir düğümden yeniden adlandırın, ad ağ geçidinde DHCP ayırması olarak saklanır, böylece her yerde aynı okunur. Bir erişim noktası kendi istemcilerini bu adlarla listeler.",
+      },
+      "daily-snapshot": {
+        title: "Günde bir yapılandırma kopyası",
+        body: "Yönlendirici her gün kendi kendine bir anlık görüntü alır ve son üçünü saklar. Sapma bildirimi artık sizi kopyalara götürür, Tanılama'ya değil.",
+      },
+    },
+  },
 };

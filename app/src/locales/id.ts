@@ -4532,4 +4532,204 @@ export default {
     on: "aktif",
     off: "mati",
   },
+  whatsNew: {
+    dialogTitle: "Yang baru",
+    intro: "Apa yang berubah di versi yang Anda pasang, dengan demo singkat untuk masing-masing. Daftar lengkapnya ada di changelog GitHub.",
+    latest: "Terbaru",
+    changelog: "Changelog lengkap di GitHub",
+    cardBody: "Catatan rilis dengan demo singkat untuk tiap perubahan.",
+    open: "Buka",
+    demo: {
+      nodes: "3 node",
+      access: "akses",
+      link: "tautan",
+      oldest: "terlama",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "Blokir yang tampak diterapkan kini berfungsi",
+        body: "Daftar MAC per port dan aturan blokir di Firewall tidak menghentikan perangkat Anda, dan memblokir perangkat berkabel tidak memutus Internetnya. Daftar blokir yang tersimpan kini mulai memblokir, dan daftar izin yang tersimpan menunggu konfirmasi Anda. Untuk blokir dari versi sebelumnya, atur ulang yang ada di perangkat berkabel, lalu buka dan simpan aturan Firewall yang ditandai \"hanya router\".",
+      },
+      "why-no-internet": {
+        title: "Mengapa perangkat ini tidak punya Internet?",
+        body: "Buka sebuah perangkat di Klien untuk melihat apa yang memblokir atau memperlambatnya, sampai kapan, dan di mana mengubahnya. Anda juga dapat memeriksa tanggal dan waktu lain. Jika suatu aturan mengunci Anda, jalankan netgrip unlock lewat SSH.",
+      },
+      "fifteen-languages": {
+        title: "Panel berbicara lima belas bahasa",
+        body: "Bantuan, panduan penyiapan, dan peringatan juga diterjemahkan, dan hanya bahasa yang Anda pakai yang diunduh. Pengalihnya ada di Sistem dan di layar masuk. Jika ada yang terdengar janggal dalam bahasa Anda, silakan buka issue.",
+      },
+      "fleet-tokens": {
+        title: "Armada tidak lagi menyimpan kata sandi",
+        body: "Pengelola menyimpan token untuk tiap anggota alih-alih kata sandi root-nya, dan mengingat sertifikatnya. Jika Anda memperbarui sertifikat atau memasang ulang anggota, terima yang baru di Armada.",
+      },
+      "portal-really-on": {
+        title: "Halaman sambutan tamu hanya aktif jika berfungsi",
+        body: "Panel memeriksa bahwa halaman itu merespons sebelum menyatakan aktif. Kode akses kini tetap tersimpan saat Anda mematikannya. Jika Anda mematikannya dengan versi sebelumnya, simpan ulang kodenya.",
+      },
+      "limits-follow": {
+        title: "Batas dan kuota mengikuti perangkat",
+        body: "Batas kecepatan atau kuota tetap bersama perangkatnya saat alamatnya berubah. Menghapus batas terakhir tidak lagi membatasi LAN pada 1 Gbit/s.",
+      },
+      "openvpn-expiry": {
+        title: "Sertifikat OpenVPN berlaku lebih lama",
+        body: "Sertifikat baru berlaku sepuluh tahun, dan kartu memperingatkan sebelum salah satunya kedaluwarsa. Ini juga memperbaiki server yang bisa menolak semua klien enam bulan setelah dibuat.",
+      },
+      "vlan-keeps-lan": {
+        title: "Membuat VLAN pertama tidak lagi memutus LAN",
+        body: "Di 0.92.3 dan sebelumnya, membuat VLAN pertama dari panel memutus semua port lain, dan panel mengatakan berhasil. Kini port lainnya pindah ke VLAN sendiri dalam perubahan yang sama, dan konfigurasi sebelumnya kembali jika LAN tidak kembali. Anda juga tidak bisa mengeluarkan dari LAN port yang sedang Anda pakai untuk terhubung.",
+      },
+      "vpn-out": {
+        title: "Seluruh rumah keluar lewat VPN",
+        body: "Impor berkas WireGuard, nyalakan, dan setiap perangkat keluar lewat terowongan itu dan hanya lewat itu. Jika VPN putus, perangkat tidak punya Internet sampai VPN kembali atau Anda mematikannya. Untuk halaman login hotel, sebuah tombol membuka jalur keluar langsung selama lima menit.",
+      },
+      "remote-tunnel": {
+        title: "Aplikasi dari luar rumah, tanpa VPN",
+        body: "Hubungkan router ke server FRP milik Anda dan ponsel terpasang dapat menjangkaunya dari mana saja, bahkan tanpa alamat publik. Terenkripsi dari ponsel ke router, dan mati secara bawaan. Ada di Sistem.",
+      },
+      "repeater-connects": {
+        title: "Perluas Wi-Fi tersambung, dan menjelaskan alasannya jika tidak",
+        body: "Halaman menyimpan jaringan dan menampilkan Terhubung, tetapi router tidak pernah bergabung. Sekarang router bergabung dan menampilkan keadaan sebenarnya: menyambung, tanpa Internet, menunggu login, atau dimatikan setelah beberapa percobaan gagal. Jaringan yang disimpan sebelum versi ini harus ditambahkan lagi.",
+      },
+      "upload-limits": {
+        title: "Batas unggah mencapai kecepatan yang disebutkan",
+        body: "Batas unggah 50 atau 100 Mbit/s membuat perangkat hanya mendapat 3 sampai 5. Batas kini berlaku di kedua arah. Hanya akselerasi perangkat keras yang melewati batas sebuah perangkat, dan kartu memperingatkan saat fitur itu aktif.",
+      },
+      "usb-wan-lan": {
+        title: "Internet lewat USB menjangkau perangkat Anda",
+        body: "Dengan adaptor USB atau modem sebagai uplink, router punya Internet tetapi perangkat di belakangnya tidak. Kini berfungsi, dan mencabut lalu memasang kembali tidak perlu restart.",
+      },
+      "first-problem": {
+        title: "Diagnostik menyebut masalah pertama",
+        body: "Satu gangguan dulu tampil sebagai empat kegagalan. Penyebab nyata pertama kini berupa satu kalimat di atas, dan sisanya menyebut apa yang menyebabkannya. Ini juga menguji akses Internet sungguhan, mengenali halaman login, dan memperingatkan jika uplink memakai alamat yang sama dengan LAN Anda.",
+      },
+      "fleet-manager": {
+        title: "Pilih router mana yang mengelola armada",
+        body: "Node mana pun dapat mengelola armada, bukan hanya gerbang. Penyerahan memerlukan kode dari pengelola baru, dan ada cara untuk mengambil alih jika pengelola lama sudah hilang.",
+      },
+      "poe-openwrt": {
+        title: "PoE di lebih banyak switch, dan jadwal yang tersimpan",
+        body: "Port PoE dapat dikendalikan lewat realtek-poe dan driver kernel. Jadwal PoE, watchdog, dan catatan port tidak pernah tersimpan di perangkat mana pun, dan sekarang tersimpan.",
+      },
+      "wireguard-at-home": {
+        title: "Profil WireGuard yang sama di rumah dan di luar",
+        body: "Di router dengan PPPoE, ponsel yang terhubung ke Wi-Fi rumah tidak dapat memakai profil WireGuard-nya sendiri. Sekarang berfungsi di kedua tempat.",
+      },
+      "fleet-batch-update": {
+        title: "Memperbarui node armada berfungsi, dan beberapa sekaligus",
+        body: "Memperbarui node dari Armada tidak pernah berhasil: node meminta konfirmasi eksplisit yang tidak dikirim armada, dan halaman tetap menandainya diperbarui. Kini node baru dihitung diperbarui setelah menjawab dengan versi baru. Jika ada dua atau lebih di belakang, Perbarui semua mengerjakannya satu per satu dan berhenti di yang pertama tidak kembali. Router ini tidak pernah masuk rombongan: ia ditawarkan paling akhir, di halaman pembaruannya sendiri.",
+      },
+      "heal-verify": {
+        title: "Perbaikan setelah upgrade memeriksa tanda tangan lebih dulu",
+        body: "Saat upgrade firmware menghapus NetGrip, router memasangnya kembali pada boot berikutnya. Langkah itu memasang paket yang diunduh tanpa memeriksanya. Kini paket diverifikasi terhadap checksum bertanda tangan dari rilis, dengan kunci yang sama dipakai pembaru mandiri, dan tidak memasang apa pun jika pemeriksaan gagal.",
+      },
+      "l2-switch-chip": {
+        title: "Klien L2 menyertakan perangkat yang dipelajari chip switch",
+        body: "Pada switch dengan chip switch perangkat keras, perangkat yang lalu lintasnya tidak pernah sampai ke CPU router hilang dari daftar klien L2: entri yang dipelajari chip itu sendiri dibuang sebagai lokal. Sekarang entri itu tercantum, beserta portnya. Tabelnya juga dibaca sekali alih-alih sekali per port, yang pada switch 52 port memakan waktu sekitar semenit.",
+      },
+      "mesh-wireless-clients": {
+        title: "Ponsel di access point lain kembali nirkabel",
+        body: "Pada gerbang dengan access point di belakangnya, setiap stasiun yang berasosiasi ke salah satu AP itu muncul sebagai perangkat kabel: usteer hanya ditanya soal radio router ini sendiri. Panel kini membaca seluruh mesh dari usteer, hanya menghitung asosiasi sungguhan (bukan ponsel yang sekadar memindai AP) dan menempatkan tiap stasiun di satu AP. Di jaringan rumah, itu memindahkan 32 perangkat dari kabel ke Wi-Fi.",
+      },
+      "idle-wired": {
+        title: "Perangkat berkabel yang diam tidak lagi hilang",
+        body: "Perangkat berkabel yang jarang berbicara dengan router, misalnya switch terkelola, hilang dari Klien lima menit setelah paket terakhirnya padahal masih menyala. Kini ia tetap tercantum selama router masih punya entri tetangga yang hidup untuknya di LAN. Sewa DHCP sengaja tidak dipakai untuk ini: sewa bertahan berjam-jam setelah perangkat dimatikan dan akan mencantumkannya sebagai tersambung.",
+      },
+      "clients-search": {
+        title: "MAC tetap terlihat, dan pencarian menemukannya dengan cara tempel apa pun",
+        body: "Memberi jenis pada perangkat dulu menyembunyikan MAC-nya dari baris. Sekarang keduanya ditampilkan. Pencarian mencocokkan MAC dengan titik dua, tanda hubung, titik, atau tanpa pemisah sama sekali, dalam huruf besar atau kecil, dan mencocokkan jenis perangkat dengan nama yang Anda lihat di layar, dalam bahasa Anda. Dua jenis juga diganti nama: Gateway kini Jaringan, dan NAS kini Penyimpanan.",
+      },
+      "upgrade-health": {
+        title: "Upgrade firmware diperiksa setelah reboot",
+        body: "Upgrade dulu ditandai diterapkan sebelum router bahkan reboot, dan tidak ada yang memeriksa lagi. Kini keadaan router dicatat sesaat sebelum flashing dan dibandingkan setelah router kembali: rilis, uplink, paket, dan layanan yang aktif saat boot. Upgrade yang membuat router tanpa Internet, atau kehilangan NetGrip atau paket di tengah jalan, melaporkannya alih-alih lolos diam-diam.",
+      },
+      "asu-progress": {
+        title: "Menunggu build firmware menunjukkan posisi Anda",
+        body: "Saat server upgrade membangun image khusus, panel kini menampilkan posisi Anda yang sebenarnya dalam antrean lalu tahap build, beserta waktu yang dihabiskan di masing-masing, alih-alih pemutar yang berputar tanpa akhir terlihat.",
+      },
+      "guest-wifi-fixes": {
+        title: "Wi-Fi tamu berfungsi di kedua pita dan tidak lagi mengganggu jaringan utama sebentar",
+        body: "Di sebagian router, klien tamu mendapat alamat tetapi tidak mendapat Internet, dan jaringan tamu 2,4 GHz tidak mendapat alamat sama sekali. Keduanya sudah diperbaiki, dan penyiapan yang ada diperbaiki saat Wi-Fi tamu disimpan berikutnya. Menyalakan atau mematikan Wi-Fi tamu juga tidak lagi memutus semua orang di jaringan utama selama sesaat.",
+      },
+      "fan-stuck": {
+        title: "Kipas yang berhenti melaporkannya",
+        body: "Router dengan kipas bisa matang diam-diam: suhu naik, panel menampilkan angkanya dan tidak ada yang membacanya tepat waktu. Ringkasan kini memperingatkan saat kipas melaporkan gangguan atau saat ada yang memintanya berputar dan takometer tetap nol, dengan tautan ke halaman Suhu. Kipas yang sengaja diam pada suhu rendah bukan alarm, dan board tanpa takometer tidak dinilai sama sekali.",
+      },
+      "maintenance-hub": {
+        title: "Empat halaman kembali ke menu",
+        body: "Proses, Saat mulai, Terminal, dan Sertifikat diparkir dari sidebar sebelas hari lalu sampai antarmukanya selesai dipoles, dan pemolesannya tidak pernah dilanjutkan. Halaman itu sudah selesai, dan selama itu dikompilasi, diterjemahkan, serta diuji tanpa siapa pun yang memakainya: bahkan menempelkan alamatnya membawa Anda ke Ringkasan. Kini kembali, sebagai tab entri Pemeliharaan baru di bawah Sistem.",
+      },
+      "update-defaults": {
+        title: "Mengganti paket bawaan tidak lagi memblokir pembaruan",
+        body: "Mengganti paket bawaan, misalnya wpad-basic-mbedtls dengan wpad-openssl, membuat pemeriksaan pembaruan berakhir dengan \"Checks reveal errors\" tanpa ada yang bisa dilakukan. Paket bawaan yang hilang kini terdeteksi dan diteruskan ke pembangun sebagai diabaikan, baik untuk pemeriksaan maupun pemasangan. Upgrade yang gagal juga tidak lagi hilang diam-diam: galatnya disimpan dan ditampilkan di kartu pembaruan.",
+      },
+      "selfupdate-fresh": {
+        title: "Kartu pembaruan ikut mutakhir",
+        body: "Perbarui dari penjadwal malam, dari shell, atau di tab lain, dan kartu di Pengaturan terus menawarkan pemasangan, tombol dan semuanya, padahal pemberitahuan di atas panel sudah diam. Seluruh jendela kini berbagi satu jawaban, memeriksanya ulang saat Anda kembali ke tab dan setiap 15 menit, dan hanya menawarkan versi yang bukan versi yang sedang berjalan.",
+      },
+      "selfupdate-prerelease": {
+        title: "Pratinjau melihat rilisnya sendiri",
+        body: "Router pada pratinjau tidak pernah ditawari versi final: 0.92.0-preview5 terbaca sebagai 0.92.0 biasa, jadi pembaru tetap diam dan gerbang ini harus dipindahkan manual lewat SSH. Pratinjau kini kalah dari rilis yang diarahkannya. Akhiran -r1 yang ditambahkan OpenWrt saat membangun ulang paket sengaja dibiarkan, karena setiap router yang dipasang dari feed membawanya.",
+      },
+      "fleet-rows": {
+        title: "Armada muat dalam satu layar",
+        body: "Node berupa baris di dalam kartu armada, bukan satu kartu penuh masing-masing, yang menurunkan tinggi satu node dari 224 px menjadi 54 px dan halaman dari 2142 px menjadi 1678 px. Tidak ada yang hilang dari yang ditampilkan kartu, dan tindakan armada, roaming, penyesuaian Wi-Fi, dan penyimpangan kini mulai di atas lipatan.",
+      },
+      "fleet-wifi-pick": {
+        title: "Pilih jaringan yang disalin",
+        body: "Penyamaan Wi-Fi di seluruh armada tidak lagi meminta Anda mengetik SSID. Ia mencantumkan satu baris per jaringan yang dipancarkan router ini, beserta radio, pita, dan kanalnya, dan mengeklik salah satu mengisi SSID tujuan serta memilih keamanan yang sudah dipakai jaringan itu.",
+      },
+      "fleet-drift": {
+        title: "Penyimpangan di setiap node",
+        body: "Gerbang membaca penyimpangan jaringan, DHCP, dan firewall dari setiap anggota sekaligus, bukan hanya dari router tempat Anda berada, dan memberi Anda berkas yang berubah, diff per node, serta acuan baru per node. Node yang tidak menjawab dihitung tak terjangkau, tidak pernah bersih.",
+      },
+      "kernel-fix-release": {
+        title: "Pemberitahuan menyebut apa yang harus dipasang",
+        body: "Pemberitahuan keamanan kernel dulu menyebut \"diperbaiki di 6.12.119\" dan membiarkan Anda menebak artinya. Kini ia menyebut rilis OpenWrt yang membawa perbaikan untuk board ini, dan mengatakannya terus terang jika rilis terbaru belum memilikinya.",
+      },
+      "topology-names": {
+        title: "Nama untuk klien sebuah access point",
+        body: "Di peta jaringan, klien dari node yang tidak punya sewa sendiri terbaca sebagai alamat MAC: 16 dari 49 di armada tempat ini diukur. Gerbang kini mengisi nama, alamat, dan jenis perangkat yang diketahuinya untuk masing-masing, dan nama yang Anda ketik mengalahkan nama host yang dipilih perangkat itu sendiri.",
+      },
+      "history-windows": {
+        title: "Riwayat seminggu dan sebulan",
+        body: "Grafik lalu lintas kini menjawab 7 hari dan 30 hari dari dua cincin yang lebih kasar yang dilipat dari sampel yang sama, agar riwayat tetap muat di flash router. 1 jam dan 24 jam bekerja seperti sebelumnya, dengan live sebagai tombol tersendiri.",
+      },
+      "privacy-mode": {
+        title: "Tangkapan layar disamarkan",
+        body: "Sebuah pengalih di header menyamarkan alamat, nama, dan SSID di seluruh panel untuk tangkapan layar, mati secara bawaan dan diingat per browser. Ini hanya menyamarkan tampilan: nilainya tetap ada di API.",
+      },
+      "update-guard": {
+        title: "Pembaruan yang bisa kembali",
+        body: "Versi dikonfirmasi setelah restart dan dicatat tidak berhasil jika tidak kembali; watchdog terlepas memulihkan biner sebelumnya sekali jika panel tidak pernah menjawab.",
+      },
+      "doctor-fix": {
+        title: "Dokter menyebut apa yang memperbaikinya",
+        body: "netgrip doctor kini menampilkan apa yang diaktifkan oleh tiap paket yang hilang dan perintah persis untuk pengelola paket router itu sendiri, alih-alih daftar nama kosong.",
+      },
+      "quiet-flash": {
+        title: "Lebih sedikit penulisan ke flash",
+        body: "Cincin riwayat berada di RAM dan mencapai overlay setiap 30 menit dan sekali saat penghentian bersih, ditulis secara atomik, alih-alih menulis ulang seluruh berkas setiap lima menit.",
+      },
+      "vlan-networks": {
+        title: "VLAN kini menjadi jaringan",
+        body: "Buat VLAN di Port dan panel membangun semuanya: keanggotaan switch, antarmuka statis, server DHCP, dan zona firewall. Pilih port sebagai Akses atau Tautan, dan kembalikan dengan satu klik jika ada yang gagal.",
+      },
+      "wizard-sharing": {
+        title: "Panduan menyelesaikan berbagi",
+        body: "Langkah penyimpanan memasang Samba dan DLNA lalu membiarkannya mati. Sekarang keduanya dinyalakan dan Anda dapat memilih folder dari disk yang dipasang.",
+      },
+      "fleet-usteer": {
+        title: "Steering di seluruh armada",
+        body: "Periksa setiap node untuk 802.11k/v/r, domain mobilitas, dan peer, lalu terapkan pengaturan usteer dari satu tempat, dengan cuplikan dan rollback per node. Reboot massal, SQM bersama, pemantau luring, dan peringatan email ikut hadir.",
+      },
+      "client-name": {
+        title: "Satu nama per klien",
+        body: "Ganti nama klien dari node mana pun dan namanya disimpan di gerbang sebagai reservasi DHCP-nya, sehingga terbaca sama di mana pun. Access point mencantumkan kliennya sendiri dengan nama-nama itu.",
+      },
+      "daily-snapshot": {
+        title: "Satu salinan konfigurasi sehari",
+        body: "Router mengambil cuplikan sendiri setiap hari dan menyimpan tiga terakhir. Pemberitahuan penyimpangan kini membawa Anda ke salinan itu, bukan ke Diagnostik.",
+      },
+    },
+  },
 };

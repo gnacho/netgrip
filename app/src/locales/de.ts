@@ -4571,4 +4571,204 @@ export default {
     on: "an",
     off: "aus",
   },
+  whatsNew: {
+    dialogTitle: "Was ist neu",
+    intro: "Was sich in den Versionen geändert hat, die du installiert hast, mit einer kurzen Demo zu jeder. Die vollständige Liste steht im GitHub-Changelog.",
+    latest: "Neueste",
+    changelog: "Vollständiges Changelog auf GitHub",
+    cardBody: "Versionshinweise mit einer kurzen Demo zu jeder Änderung.",
+    open: "Öffnen",
+    demo: {
+      nodes: "3 Knoten",
+      access: "Zugang",
+      link: "Link",
+      oldest: "älteste",
+    },
+    notes: {
+      "restrictions-apply": {
+        title: "Sperren, die angewendet aussahen, funktionieren jetzt",
+        body: "MAC-Listen pro Port und die Blockierregeln in der Firewall haben deine Geräte nicht gestoppt, und das Blockieren eines kabelgebundenen Geräts hat ihm nicht das Internet gekappt. Gespeicherte Sperrlisten blockieren jetzt, und gespeicherte Erlaubnislisten warten auf deine Bestätigung. Bei Sperren aus einer älteren Version richte die für kabelgebundene Geräte erneut ein und öffne die als \"nur Router\" markierten Firewall-Regeln und speichere sie.",
+      },
+      "why-no-internet": {
+        title: "Warum hat dieses Gerät kein Internet?",
+        body: "Öffne in Clients ein Gerät, um zu sehen, was es blockiert oder bremst, bis wann und wo du das änderst. Du kannst auch ein anderes Datum und eine andere Uhrzeit prüfen. Wenn dich eine Regel aussperrt, führe netgrip unlock per SSH aus.",
+      },
+      "fifteen-languages": {
+        title: "Das Panel spricht fünfzehn Sprachen",
+        body: "Auch die Hilfe, der Einrichtungsassistent und die Warnungen sind übersetzt, und nur die Sprache, die du verwendest, wird heruntergeladen. Der Umschalter ist unter System und auf der Anmeldeseite. Wenn sich etwas in deiner Sprache falsch anhört, öffne bitte ein Issue.",
+      },
+      "fleet-tokens": {
+        title: "Die Flotte speichert keine Passwörter mehr",
+        body: "Der Manager bewahrt für jedes Mitglied ein Token statt seines Root-Passworts auf und merkt sich dessen Zertifikat. Wenn du ein Zertifikat erneuerst oder ein Mitglied neu installierst, akzeptiere das neue in der Flotte.",
+      },
+      "portal-really-on": {
+        title: "Die Begrüßungsseite für Gäste ist nur an, wenn sie funktioniert",
+        body: "Das Panel prüft, ob die Seite antwortet, bevor es anzeigt, dass sie an ist. Der Zugangscode bleibt jetzt erhalten, wenn du sie ausschaltest. Wenn du sie mit einer älteren Version ausgeschaltet hast, speichere den Code erneut.",
+      },
+      "limits-follow": {
+        title: "Limits und Kontingente folgen dem Gerät",
+        body: "Ein Tempolimit oder ein Kontingent bleibt bei seinem Gerät, wenn sich die Adresse ändert. Das Entfernen des letzten Limits bremst das LAN nicht mehr auf 1 Gbit/s ab.",
+      },
+      "openvpn-expiry": {
+        title: "OpenVPN-Zertifikate halten länger",
+        body: "Neue Zertifikate gelten zehn Jahre, und die Karte warnt, bevor eines abläuft. Es behebt außerdem Server, die sechs Monate nach ihrer Erstellung jeden Client ablehnen konnten.",
+      },
+      "vlan-keeps-lan": {
+        title: "Das erste VLAN anzulegen reißt das LAN nicht mehr mit runter",
+        body: "In 0.92.3 und früher hat das Anlegen des ersten VLANs im Panel jeden anderen Port abgetrennt, und das Panel meldete, es habe geklappt. Jetzt wandern die übrigen Ports in derselben Änderung in ihr eigenes VLAN, und die vorherige Konfiguration kommt zurück, wenn das LAN nicht zurückkommt. Du kannst auch nicht den Port aus dem LAN nehmen, über den du verbunden bist.",
+      },
+      "vpn-out": {
+        title: "Das ganze Haus durch ein VPN nach draußen",
+        body: "Importiere eine WireGuard-Datei, schalte sie ein, und jedes Gerät geht durch den Tunnel und nur durch ihn nach draußen. Fällt das VPN aus, haben die Geräte kein Internet, bis es zurückkommt oder du es ausschaltest. Für eine Anmeldeseite im Hotel öffnet eine Taste fünf Minuten lang den direkten Weg nach draußen.",
+      },
+      "remote-tunnel": {
+        title: "Die App von unterwegs, ohne VPN",
+        body: "Verbinde den Router mit einem eigenen FRP-Server, und gekoppelte Handys erreichen ihn von überall, sogar ohne öffentliche Adresse. Verschlüsselt vom Handy bis zum Router und standardmäßig aus. Sie steht unter System.",
+      },
+      "repeater-connects": {
+        title: "WLAN erweitern verbindet sich und sagt, warum nicht, wenn es scheitert",
+        body: "Die Seite hat das Netz gespeichert und \"Verbunden\" gemeldet, aber der Router ist ihm nie beigetreten. Er tritt jetzt bei und zeigt den echten Zustand: verbindet sich, kein Internet, wartet auf eine Anmeldung oder nach fehlgeschlagenen Versuchen abgeschaltet. Vor dieser Version gespeicherte Netze müssen erneut hinzugefügt werden.",
+      },
+      "upload-limits": {
+        title: "Upload-Limits halten die Geschwindigkeit, die sie angeben",
+        body: "Ein Upload-Limit von 50 oder 100 Mbit/s ließ das Gerät bei 3 bis 5. Limits halten jetzt in beide Richtungen. Nur die Hardwarebeschleunigung umgeht das Limit eines Geräts, und die Karte warnt, wenn sie an ist.",
+      },
+      "usb-wan-lan": {
+        title: "Internet über USB erreicht deine Geräte",
+        body: "Mit einem USB-Adapter oder einem Modem als Uplink hatte der Router Internet und die Geräte dahinter nicht. Es funktioniert jetzt, und Aus- und Einstecken braucht keinen Neustart.",
+      },
+      "first-problem": {
+        title: "Die Diagnose nennt das erste Problem",
+        body: "Ein Fehler zeigte sich früher als vier Ausfälle. Die erste echte Ursache steht jetzt als Satz oben, und der Rest sagt, wodurch er verursacht wird. Es prüft außerdem den echten Internetzugang, erkennt eine Anmeldeseite und warnt, wenn der Uplink dieselben Adressen wie dein LAN nutzt.",
+      },
+      "fleet-manager": {
+        title: "Wähle, welcher Router die Flotte verwaltet",
+        body: "Jeder Knoten kann die Flotte verwalten, nicht nur das Gateway. Die Übergabe braucht einen Code vom neuen Manager, und es gibt einen Weg, die Verwaltung zu übernehmen, wenn der alte weg ist.",
+      },
+      "poe-openwrt": {
+        title: "PoE an mehr Switches, und Zeitpläne, die gespeichert werden",
+        body: "PoE-Ports lassen sich über realtek-poe und die Kernel-Treiber steuern. PoE-Zeitpläne, der Watchdog und Port-Notizen wurden auf keinem Gerät gespeichert, und jetzt schon.",
+      },
+      "wireguard-at-home": {
+        title: "Dasselbe WireGuard-Profil zu Hause und unterwegs",
+        body: "Auf Routern mit PPPoE konnte ein Handy, das mit dem Heim-WLAN verbunden war, sein eigenes WireGuard-Profil nicht nutzen. Jetzt geht es an beiden Orten.",
+      },
+      "fleet-batch-update": {
+        title: "Flottenknoten aktualisieren funktioniert, und mehrere auf einmal",
+        body: "Das Aktualisieren eines Knotens aus der Flotte ging nie durch: Der Knoten verlangte eine ausdrückliche Bestätigung, die die Flotte nicht schickte, und die Seite markierte ihn trotzdem als aktualisiert. Jetzt gilt ein Knoten erst als aktualisiert, wenn er mit der neuen Version antwortet. Bei zwei oder mehr dahinter erledigt \"Alle aktualisieren\" sie nacheinander und stoppt beim ersten, das nicht zurückkommt. Dieser Router ist nie in der Stapelverarbeitung: Er wird zuletzt angeboten, auf seiner eigenen Update-Seite.",
+      },
+      "heal-verify": {
+        title: "Die Reparatur nach dem Upgrade prüft zuerst die Signatur",
+        body: "Wenn ein Firmware-Upgrade NetGrip entfernt, installiert der Router es beim nächsten Start neu. Dieser Schritt installierte das heruntergeladene Paket ohne Prüfung. Es prüft jetzt das Paket gegen die signierte Prüfsumme der Version, mit demselben Schlüssel wie der Selbst-Updater, und installiert nichts, wenn die Prüfung scheitert.",
+      },
+      "l2-switch-chip": {
+        title: "L2-Clients enthalten Geräte, die der Switch-Chip gelernt hat",
+        body: "Bei Switches mit Hardware-Switch-Chip fehlten Geräte, deren Verkehr nie die CPU des Routers erreicht, in der L2-Client-Liste: Die Einträge, die der Chip selbst lernt, wurden als lokal verworfen. Sie stehen jetzt mit ihren Ports in der Liste. Die Tabelle wird außerdem einmal gelesen statt einmal pro Port, was bei einem 52-Port-Switch etwa eine Minute dauerte.",
+      },
+      "mesh-wireless-clients": {
+        title: "Handys an einem anderen Access Point sind wieder drahtlos",
+        body: "Bei einem Gateway mit Access Points dahinter erschien jede Station, die mit einem dieser APs verbunden war, als Kabelgerät: usteer wurde nur nach den eigenen Funkmodulen dieses Routers gefragt. Das Panel liest jetzt das ganze Mesh aus usteer, zählt nur echte Assoziationen (nicht ein Handy, das einen AP nur sondiert hat) und ordnet jede Station einem AP zu. Im Hausnetz hat das 32 Geräte von Kabel auf WLAN verschoben.",
+      },
+      "idle-wired": {
+        title: "Ruhige kabelgebundene Geräte verschwinden nicht mehr",
+        body: "Ein kabelgebundenes Gerät, das selten mit dem Router spricht, etwa ein Managed Switch, fiel fünf Minuten nach seinem letzten Paket aus Clients heraus, obwohl es noch an war. Es bleibt jetzt aufgeführt, solange der Router noch einen lebenden Nachbareintrag für es im LAN hat. DHCP-Leases werden dafür bewusst nicht verwendet: Sie überleben ausgeschaltete Geräte um Stunden und hätten sie als verbunden aufgeführt.",
+      },
+      "clients-search": {
+        title: "Die MAC bleibt sichtbar, und die Suche findet sie, egal wie du sie einfügst",
+        body: "Einem Gerät einen Typ zu geben versteckte früher seine MAC in der Zeile. Jetzt werden beide angezeigt. Die Suche findet eine MAC mit Doppelpunkten, Bindestrichen, Punkten oder ganz ohne Trennzeichen, unabhängig von Groß- und Kleinschreibung, und findet den Gerätetyp über den Namen, den du auf dem Bildschirm siehst, in deiner Sprache. Zwei Typen wurden außerdem umbenannt: Gateway heißt jetzt Netzwerk, und NAS heißt jetzt Speicher.",
+      },
+      "upgrade-health": {
+        title: "Ein Firmware-Upgrade wird nach dem Neustart geprüft",
+        body: "Ein Upgrade wurde früher als angewendet markiert, bevor der Router überhaupt neu startete, und niemand sah wieder hin. Jetzt wird der Zustand des Routers kurz vor dem Flashen festgehalten und nach seiner Rückkehr verglichen: Version, Uplink, Pakete und beim Start aktivierte Dienste. Ein Upgrade, das den Router ohne Internet zurücklässt oder unterwegs NetGrip oder ein Paket verliert, sagt das, statt stillschweigend durchzugehen.",
+      },
+      "asu-progress": {
+        title: "Das Warten auf einen Firmware-Build zeigt, wo du stehst",
+        body: "Während der Upgrade-Server ein eigenes Image baut, zeigt das Panel jetzt deine echte Position in seiner Warteschlange und danach die Build-Phase, mit der in jeder verbrachten Zeit, statt eines Spinners ohne Ende in Sicht.",
+      },
+      "guest-wifi-fixes": {
+        title: "Gast-WLAN funktioniert auf beiden Bändern und stört das Hauptnetz nicht mehr kurz",
+        body: "Auf manchen Routern bekamen Gastclients eine Adresse, aber kein Internet, und das Gastnetz auf 2,4 GHz bekam gar keine Adresse. Beides ist behoben, und bestehende Einrichtungen werden repariert, sobald das Gast-WLAN das nächste Mal gespeichert wird. Das Ein- oder Ausschalten des Gast-WLANs trennt außerdem nicht mehr für einen Moment alle im Hauptnetz.",
+      },
+      "fan-stuck": {
+        title: "Ein Lüfter, der stehen geblieben ist, sagt es",
+        body: "Ein Router mit Lüfter kann still überhitzen: Die Temperatur steigt, das Panel zeigt die Zahl und niemand liest sie rechtzeitig. Die Übersicht warnt jetzt, wenn der Lüfter einen Fehler meldet oder wenn etwas ihn zum Drehen auffordert und der Tachometer auf null bleibt, mit einem Link zur Temperaturseite. Ein bei niedriger Temperatur absichtlich ruhender Lüfter ist kein Alarm, und ein Board ohne Tachometer wird gar nicht beurteilt.",
+      },
+      "maintenance-hub": {
+        title: "Vier Seiten kehren ins Menü zurück",
+        body: "Prozesse, Autostart, Terminal und Zertifikat wurden vor elf Tagen aus der Seitenleiste geparkt, bis ihre Oberfläche poliert ist, und das Polieren kam nie wieder auf. Sie waren fertig und wurden für niemanden kompiliert, übersetzt und getestet: Selbst ihre Adresse einzugeben landete in der Übersicht. Sie sind zurück, als Tabs eines neuen Eintrags Wartung unter System.",
+      },
+      "update-defaults": {
+        title: "Ein Standardpaket zu tauschen blockiert keine Updates mehr",
+        body: "Ein Standardpaket zu ersetzen, etwa wpad-basic-mbedtls durch wpad-openssl, ließ die Update-Prüfung mit \"Checks reveal errors\" enden, ohne dass man etwas dagegen tun konnte. Die fehlenden Standardpakete werden jetzt erkannt und dem Builder als ignoriert übergeben, sowohl für die Prüfung als auch für die Installation. Ein fehlschlagendes Upgrade verschwindet außerdem nicht mehr still: Der Fehler bleibt erhalten und wird auf der Update-Karte angezeigt.",
+      },
+      "selfupdate-fresh": {
+        title: "Die Update-Karte bleibt aktuell",
+        body: "Aktualisiere über den nächtlichen Zeitplan, aus einer Shell oder in einem anderen Tab, und die Karte in den Einstellungen bot weiter die Installation an, Schaltfläche und alles, während der Hinweis oben im Panel längst verstummt war. Das ganze Fenster teilt jetzt eine Antwort, prüft sie erneut, wenn du zum Tab zurückkehrst, und alle 15 Minuten, und bietet nur eine Version an, die nicht die laufende ist.",
+      },
+      "selfupdate-prerelease": {
+        title: "Eine Vorschau sieht ihre eigene Version",
+        body: "Ein Router auf einer Vorschau wurde nie die fertige Version angeboten: 0.92.0-preview5 las sich als schlichtes 0.92.0, also blieb der Updater still und dieses Gateway musste von Hand per SSH bewegt werden. Eine Vorschau verliert jetzt gegen die endgültige Version, zu der sie hinführt. Das -r1, das OpenWrt beim Neubauen eines Pakets anhängt, bleibt bewusst unangetastet, da jeder Router aus dem Feed eines trägt.",
+      },
+      "fleet-rows": {
+        title: "Die Flotte passt auf einen Bildschirm",
+        body: "Knoten sind Zeilen in der Flottenkarte statt je eine ganze Karte, was einen Knoten von 224 px auf 54 px verkleinert und die Seite von 2142 px auf 1678 px. Nichts, was die Karte zeigte, fehlt, und Flottenaktionen, Roaming, WLAN-Abgleich und Abweichungen starten jetzt oberhalb des Falzes.",
+      },
+      "fleet-wifi-pick": {
+        title: "Das zu kopierende Netz auswählen",
+        body: "WLAN-Abgleich in der Flotte verlangt nicht mehr, die SSID zu tippen. Es listet eine Zeile pro Netz, das dieser Router sendet, mit seinen Funkmodulen, Band und Kanal, und ein Klick füllt die Ziel-SSID und wählt die Sicherheit vor, die das Netz bereits nutzt.",
+      },
+      "fleet-drift": {
+        title: "Abweichungen auf jedem Knoten",
+        body: "Das Gateway liest Netzwerk-, DHCP- und Firewall-Abweichungen von jedem Mitglied auf einmal, nicht nur vom Router, auf dem du bist, und gibt dir die geänderten Dateien, einen Diff pro Knoten und eine neue Referenz pro Knoten. Ein Knoten, der nicht antwortet, zählt als nicht erreichbar, nie als sauber.",
+      },
+      "kernel-fix-release": {
+        title: "Der Hinweis sagt, was zu installieren ist",
+        body: "Ein Kernel-Sicherheitshinweis sagte früher \"in 6.12.119 behoben\" und ließ dich herausfinden, was das bedeutet. Er nennt jetzt die OpenWrt-Version, die die Korrektur für dieses Board enthält, und sagt es klar, wenn die neueste Version noch dahinter zurückliegt.",
+      },
+      "topology-names": {
+        title: "Namen für die Clients eines Access Points",
+        body: "Auf der Netzwerkkarte lesen sich Clients eines Knotens, der keine eigenen Leases hat, als MAC-Adressen: 16 von 49 in der Flotte, an der das gemessen wurde. Das Gateway trägt jetzt den Namen, die Adresse und den Gerätetyp ein, die es für jeden kennt, und ein Name, den du getippt hast, schlägt den Hostnamen, den das Gerät sich selbst gegeben hat.",
+      },
+      "history-windows": {
+        title: "Eine Woche und ein Monat Verlauf",
+        body: "Das Datenverkehrsdiagramm beantwortet jetzt 7 Tage und 30 Tage aus zwei gröberen Ringen, die aus denselben Messwerten zusammengelegt werden, damit der Verlauf weiter in den Flash eines Routers passt. 1 Std. und 24 Std. funktionieren wie vorher, mit live als eigener Schaltfläche.",
+      },
+      "privacy-mode": {
+        title: "Unkenntliche Screenshots",
+        body: "Ein Schalter in der Kopfzeile macht Adressen, Namen und SSIDs im ganzen Panel für Screenshots unkenntlich, standardmäßig aus und pro Browser gemerkt. Es macht nur die Anzeige unkenntlich: Die Werte bleiben in der API.",
+      },
+      "update-guard": {
+        title: "Ein Update, das zurückkommen kann",
+        body: "Die Version wird nach dem Neustart bestätigt und als nicht übernommen vermerkt, wenn sie nicht zurückkommt; ein abgekoppelter Watchdog stellt die vorherige Binärdatei einmal wieder her, wenn das Panel nie antwortet.",
+      },
+      "doctor-fix": {
+        title: "Der Doctor sagt, was es behebt",
+        body: "netgrip doctor nennt jetzt, was jedes fehlende Paket ermöglicht, und den genauen Befehl für den Paketmanager des Routers selbst, statt einer Liste nackter Namen.",
+      },
+      "quiet-flash": {
+        title: "Weniger Schreiben auf den Flash",
+        body: "Der Verlaufsring liegt im RAM und erreicht das Overlay alle 30 Minuten und einmal beim sauberen Stopp, atomar geschrieben, statt die ganze Datei alle fünf Minuten neu zu schreiben.",
+      },
+      "vlan-networks": {
+        title: "VLANs sind jetzt Netze",
+        body: "Lege ein VLAN in den Ports an, und das Panel baut alles auf: die Switch-Zugehörigkeit, ein statisches Interface, seinen DHCP-Server und eine Firewall-Zone. Wähle Ports als Access oder Verbindung, und nimm alles mit einem Klick zurück, wenn etwas scheitert.",
+      },
+      "wizard-sharing": {
+        title: "Der Assistent schließt die Freigabe ab",
+        body: "Der Speicherschritt hat Samba und DLNA installiert und sie ausgeschaltet gelassen. Er schaltet jetzt beide ein und lässt dich die Ordner aus den eingehängten Laufwerken auswählen.",
+      },
+      "fleet-usteer": {
+        title: "Steering in der ganzen Flotte",
+        body: "Prüfe jeden Knoten auf 802.11k/v/r, Mobilitätsdomänen und Peers, und wende dann die usteer-Einstellungen von einem Ort aus an, mit Snapshot und Rollback pro Knoten. Stapel-Neustart, gemeinsames SQM, ein Offline-Monitor und E-Mail-Warnungen kamen mit dazu.",
+      },
+      "client-name": {
+        title: "Ein Name pro Client",
+        body: "Benenne einen Client von einem beliebigen Knoten aus um, und der Name wird am Gateway als seine DHCP-Reservierung gespeichert, sodass er überall gleich gelesen wird. Ein Access Point listet seine eigenen Clients mit diesen Namen auf.",
+      },
+      "daily-snapshot": {
+        title: "Eine Konfigurationskopie pro Tag",
+        body: "Der Router erstellt jeden Tag von selbst einen Snapshot und behält die letzten drei. Der Abweichungshinweis führt dich jetzt zu den Sicherungen, nicht zur Diagnose.",
+      },
+    },
+  },
 };

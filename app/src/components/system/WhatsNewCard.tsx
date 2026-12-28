@@ -10,7 +10,7 @@ const DISMISS_KEY = "netgrip:whatsnew-dismissed";
 /**
  * Entry point in Settings (#996), dismissible for the newest release (#1309):
  * closing it hides the card until a new version brings fresh notes. The copy
- * is English on purpose: release notes are English and are not translated.
+ * lives in the language catalogs (#1874), like the notes themselves.
  */
 export function WhatsNewCard({ index = 0 }: { index?: number }) {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export function WhatsNewCard({ index = 0 }: { index?: number }) {
   return (
     <Card
       index={index}
-      title="What's new"
+      title={t("whatsNew.dialogTitle")}
       icon={Sparkles}
       action={
         <Button variant="ghost" size="sm" aria-label={t("common.close")} onClick={dismiss}>
@@ -37,11 +37,9 @@ export function WhatsNewCard({ index = 0 }: { index?: number }) {
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-small text-muted">
-          Release notes with a short demo of each change.
-        </p>
+        <p className="text-small text-muted">{t("whatsNew.cardBody")}</p>
         <Button size="sm" variant="secondary" onClick={openWhatsNew}>
-          Open
+          {t("whatsNew.open")}
         </Button>
       </div>
     </Card>

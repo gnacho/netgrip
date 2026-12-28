@@ -105,6 +105,12 @@ speak one of them, say so in the PR rather than leaving the key out; a
 machine-translated string that reads badly is fixable, a missing key is a
 visible bug.
 
+**What's new cards:** a new card in
+`app/src/components/whatsnew/releaseNotes.tsx` is only complete when its
+`title` and its `body` are present under `whatsNew.notes.<id>` in all fifteen
+catalogs. `releaseNotes.test.mjs` fails naming the card id and the language
+until they are.
+
 **Length is part of the translation.** `inline.test.mjs` caps at 220
 characters the strings that sit next to a control, because prose glued to a
 switch breaks the card. German and French run 15-30% longer than English, so a
