@@ -181,6 +181,19 @@ func TestRemoteKeepsTheGuestPortalAtHome(t *testing.T) {
 	}
 }
 
+func TestRemoteRefusesFleetManagerTokens(t *testing.T) {
+	_, h, _ := remoteFixture(t)
+	fleet, err := auth.AddToken("fleet-manager-gw-a1b2c3", auth.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"GET /api/version", "GET /api/tokens", "GET /api/cron"} {
+		if w := remoteDo(h, route, fleet); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not available from outside") {
+			t.Errorf("%s with a fleet manager token = %d %s, want the door's 403", route, w.Code, strings.TrimSpace(w.Body.String()))
+		}
+	}
+}
+
 // What the mobile app calls away from home. Only the rule is asked, because
 // many of these act on the router.
 func TestRemoteLeavesTheMobileAppItsRoutes(t *testing.T) {

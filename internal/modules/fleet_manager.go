@@ -489,7 +489,7 @@ func importFleetHandover(p fleetHandoverPayload) (FleetHandoverResult, error) {
 			return FleetHandoverResult{}, fmt.Errorf("fleet-read token: %w", err)
 		}
 	}
-	if err := SaveFleetConfig(FleetConfig{Nodes: merged, Manager: true, SelfToken: token}); err != nil {
+	if err := SaveFleetConfig(FleetConfig{Nodes: merged, Manager: true, SelfToken: token, PendingRevocations: cfg.PendingRevocations}); err != nil {
 		return FleetHandoverResult{}, err
 	}
 	if err := dropFleetManagerTokens(); err != nil {
@@ -607,7 +607,7 @@ func HandoverFleet(toAddress, toID, code, selfPassword string) (FleetHandoverRes
 		}
 	}
 	fleetConfigMu.Lock()
-	member := FleetConfig{Nodes: nodes, ManagedBy: result.Manager.ID}
+	member := FleetConfig{Nodes: nodes, ManagedBy: result.Manager.ID, PendingRevocations: cfg.PendingRevocations}
 	if cur, err := LoadFleetConfig(); err == nil && cur.ManagedBy == result.Manager.ID {
 		member = cur // its first roster got here before: newer than ours
 	}

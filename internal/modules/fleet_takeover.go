@@ -164,7 +164,7 @@ func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
 		n.Password, n.TakeOver = "", false
 		nodes = append(nodes, n)
 	}
-	next := FleetConfig{Nodes: nodes, Manager: true, SelfToken: cfg.SelfToken}
+	next := FleetConfig{Nodes: nodes, Manager: true, SelfToken: cfg.SelfToken, PendingRevocations: cfg.PendingRevocations}
 	if err := SaveFleetConfig(next); err != nil {
 		return FleetTakeoverResult{}, err
 	}

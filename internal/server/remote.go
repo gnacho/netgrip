@@ -122,7 +122,8 @@ func (s *Server) serveRemote(w http.ResponseWriter, r *http.Request, guesses *lo
 		return
 	}
 	plain, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if _, ok := auth.LookupToken(strings.TrimSpace(plain)); !bearer || !ok {
+	tok, ok := auth.LookupToken(strings.TrimSpace(plain))
+	if !bearer || !ok {
 		if bearer {
 			if wait := guesses.failed(addr); wait > 0 {
 				log.Printf("remote access: unknown token from %s, throttled for %s", addr, wait)
@@ -132,6 +133,10 @@ func (s *Server) serveRemote(w http.ResponseWriter, r *http.Request, guesses *lo
 		return
 	}
 	guesses.succeeded(addr)
+	if modules.IsFleetManagerTokenName(tok.Name) {
+		writeError(w, http.StatusForbidden, "not available from outside: connect at home to do this")
+		return
+	}
 	p := r.URL.Path
 	if !strings.HasPrefix(p, "/api/") || p != path.Clean(p) || remoteBlocked(r.Method, p) {
 		writeError(w, http.StatusForbidden, "not available from outside: connect at home to do this")

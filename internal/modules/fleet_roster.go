@@ -302,7 +302,7 @@ func ApplyFleetRoster(r FleetRoster) (FleetRosterApplied, error) {
 			FleetToken: strings.TrimSpace(n.FleetToken),
 		})
 	}
-	cfg := FleetConfig{Nodes: nodes, ManagedBy: managedBy}
+	cfg := FleetConfig{Nodes: nodes, ManagedBy: managedBy, PendingRevocations: cur.PendingRevocations}
 	if err := SaveFleetConfig(cfg); err != nil {
 		return FleetRosterApplied{}, err
 	}
