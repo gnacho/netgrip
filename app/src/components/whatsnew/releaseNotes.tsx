@@ -98,22 +98,22 @@ function PrivacyDemo() {
   );
 }
 
-/** The language list cycling through its ten entries, each written in its own
+/** The language list cycling through its fifteen entries, each written in its own
  *  language, which is the point: you pick yours without reading English. */
-function TenLanguagesDemo() {
-  const langs = ["English", "Deutsch", "Español", "Français", "Italiano", "Português", "Русский", "中文", "日本語", "한국어"];
+function LanguagesDemo() {
+  const langs = ["English", "Deutsch", "Español", "Français", "Bahasa Indonesia", "Italiano", "Português", "Türkçe", "Tiếng Việt", "Русский", "中文", "日本語", "한국어", "हिन्दी", "বাংলা"];
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-caption">
         <span className="font-medium text-text">Language</span>
-        <span className="font-mono text-faint">10</span>
+        <span className="font-mono text-faint">15</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {langs.map((name, i) => (
           <span
             key={name}
             className="rounded-md border border-border bg-surface-2 px-2 py-1 text-caption text-muted"
-            style={{ animation: `whatsnew-langs 6s ${i * 0.45}s infinite` }}
+            style={{ animation: `whatsnew-langs 6s ${i * 0.3}s infinite` }}
           >
             {name}
           </span>
@@ -125,13 +125,61 @@ function TenLanguagesDemo() {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    id: "ten-languages",
+    id: "restrictions-apply",
+    version: "0.93.0",
+    icon: ShieldAlert,
+    title: "Blocks that looked applied now work",
+    body: "MAC lists per port and the block rules in Firewall did not stop your devices, and blocking a wired device did not cut its Internet. Saved deny lists start blocking, and saved allow lists wait for you to confirm them. For blocks from an earlier version, set the ones on wired devices again, and open and save the Firewall rules marked router only.",
+    pr: 1699,
+  },
+  {
+    id: "why-no-internet",
+    version: "0.93.0",
+    icon: Search,
+    title: "Why does this device have no Internet?",
+    body: "Open a device in Clients to see what blocks it or slows it down, until when, and where to change it. You can check another date and time too. If a rule locks you out, run netgrip unlock over SSH.",
+    pr: 1690,
+  },
+  {
+    id: "fifteen-languages",
     version: "0.93.0",
     icon: Languages,
-    title: "The panel speaks ten languages",
-    body: "German, French, Italian, European Portuguese, Russian, Chinese, Japanese and Korean, on top of English and Spanish. Every string, not just the menus: the help texts, the wizard and the warnings too. Dates and numbers follow the language you pick, and only that language is downloaded, so ten of them cost the same to load as two did. The switcher is in System and on the login screen.",
-    pr: 1630,
-    Demo: TenLanguagesDemo,
+    title: "The panel speaks fifteen languages",
+    body: "The help, the wizard and the warnings are translated too, and only the language you use is downloaded. The switcher is in System and on the login screen. If something sounds wrong in yours, please open an issue.",
+    pr: 1653,
+    Demo: LanguagesDemo,
+  },
+  {
+    id: "fleet-tokens",
+    version: "0.93.0",
+    icon: ShieldCheck,
+    title: "The fleet no longer stores passwords",
+    body: "The manager keeps a token for each member instead of its root password, and remembers its certificate. If you renew a certificate or reinstall a member, accept the new one in Fleet.",
+    pr: 1726,
+  },
+  {
+    id: "portal-really-on",
+    version: "0.93.0",
+    icon: Wifi,
+    title: "The guest portal is on only when it works",
+    body: "The panel checks that the portal answers before saying it is on. The access code now stays when you turn it off. If you turned it off with an earlier version, save the code again.",
+    pr: 1808,
+  },
+  {
+    id: "limits-follow",
+    version: "0.93.0",
+    icon: Gauge,
+    title: "Limits and quotas follow the device",
+    body: "A speed limit or a quota stays with its device when the address changes. Removing the last limit no longer leaves the LAN capped at 1 Gbit/s.",
+    pr: 1835,
+  },
+  {
+    id: "openvpn-expiry",
+    version: "0.93.0",
+    icon: BadgeCheck,
+    title: "OpenVPN certificates last longer",
+    body: "New certificates last ten years, and the card warns before one expires. It also fixes servers that could reject every client six months after being created.",
+    pr: 1740,
   },
   {
     id: "vlan-keeps-lan",
