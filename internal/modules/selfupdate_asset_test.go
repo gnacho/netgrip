@@ -35,13 +35,16 @@ func serveRelease(t *testing.T, body string) *httptest.Server {
 
 const releaseNoAssets = `{"tag_name":"v9.9.9","body":"release notes","assets":[]}`
 
-const releaseWithAsset = `{"tag_name":"v9.9.9","body":"release notes","assets":[` +
-	`{"name":"netgrip-linux-arm64","browser_download_url":"http://example.com/netgrip-linux-arm64","size":1234},` +
-	`{"name":"netgrip-linux-amd64","browser_download_url":"http://example.com/netgrip-linux-amd64","size":1234},` +
-	`{"name":"netgrip-linux-arm64.sha256","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256","size":65},` +
-	`{"name":"netgrip-linux-arm64.sha256.sig","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256.sig","size":64},` +
-	`{"name":"netgrip-linux-amd64.sha256","browser_download_url":"http://example.com/netgrip-linux-amd64.sha256","size":65},` +
-	`{"name":"netgrip-linux-amd64.sha256.sig","browser_download_url":"http://example.com/netgrip-linux-amd64.sha256.sig","size":64}]}`
+// archBinaryAssets is the release entry for the binary of the architecture
+// the tests run on, so the suite also passes under GOARCH=386 (#1683).
+func archBinaryAssets() string {
+	name := binaryAssetName()
+	return `{"name":"` + name + `","browser_download_url":"http://example.com/` + name + `","size":1234},` +
+		`{"name":"` + name + `.sha256","browser_download_url":"http://example.com/` + name + `.sha256","size":65},` +
+		`{"name":"` + name + `.sha256.sig","browser_download_url":"http://example.com/` + name + `.sha256.sig","size":64}`
+}
+
+var releaseWithAsset = `{"tag_name":"v9.9.9","body":"release notes","assets":[` + archBinaryAssets() + `]}`
 
 func TestBinaryAssetNameUsesReleaseArchitecture(t *testing.T) {
 	original := releaseArch

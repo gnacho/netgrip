@@ -186,6 +186,9 @@ func StopNetPulseAgent() {
 		npBaseCancel = nil
 	}
 	npGen++
+	// Stopped means startable again: StartNetPulseAgent(version) is a
+	// start/stop pair for tests and restarts, not a one-shot guard (#1683).
+	npStarted = false
 	npStatus.Running = false
 }
 

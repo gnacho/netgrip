@@ -43,9 +43,13 @@ func TestDoctorReportLineSaysUnknownInsteadOfInventingValues(t *testing.T) {
 }
 
 func TestDoctorPackageCheckDoesNotPanicWithoutAPackageManager(t *testing.T) {
-	// On a dev machine there is neither apk nor opkg; the check must answer
-	// false, not fail the whole command.
-	_ = packageInstalled("definitely-not-a-package")
+	// An empty PATH has neither apk nor opkg: the check must answer false
+	// without touching the package manager of the machine running the test
+	// (#1683).
+	t.Setenv("PATH", t.TempDir())
+	if packageInstalled("definitely-not-a-package") {
+		t.Fatal("packageInstalled = true with no package manager in PATH")
+	}
 }
 
 // opkg exits 0 from list-installed whether or not anything matched, so the

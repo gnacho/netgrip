@@ -308,6 +308,44 @@ func TestStartNetPulseAgentKeepsBaseContextAlive(t *testing.T) {
 	}
 }
 
+// StopNetPulseAgent must leave the agent startable again: the package flag
+// npStarted made the second start return early, so a restarted agent kept the
+// ctx that the stop had cancelled (#1683).
+func TestNetPulseAgentCanStartAfterStop(t *testing.T) {
+	if fileExists(prodNetPulsePaths().standaloneEnv) || fileExists(prodNetPulsePaths().env) {
+		t.Skip("máquina con config netpulse real: el test no debe tocar artefactos de producción")
+	}
+	StopNetPulseAgent()
+	defer StopNetPulseAgent()
+
+	StartNetPulseAgent("test")
+	npMu.Lock()
+	first, firstStarted := npBaseCtx, npStarted
+	npMu.Unlock()
+	if !firstStarted || first == nil {
+		t.Fatal("el primer arranque debe dejar el agente marcado y con ctx base")
+	}
+
+	StopNetPulseAgent()
+	npMu.Lock()
+	stillStarted, stoppedCancel := npStarted, npBaseCancel
+	npMu.Unlock()
+	if stillStarted {
+		t.Fatal("StopNetPulseAgent debe dejar npStarted en false")
+	}
+	if stoppedCancel != nil {
+		t.Fatal("StopNetPulseAgent debe soltar npBaseCancel")
+	}
+
+	StartNetPulseAgent("test")
+	npMu.Lock()
+	second := npBaseCtx
+	npMu.Unlock()
+	if second == nil || second.Err() != nil {
+		t.Fatal("el segundo arranque debe crear un ctx base vivo: npStarted seguía marcado")
+	}
+}
+
 // TestApplyNetPulseAgentAlwaysOn (#146): NETPULSE_ENABLED ya no apaga el
 // agente (se ignora y se trata como 1); solo una config incompleta deja el
 // agente sin goroutine (fase searching a la espera de discovery).

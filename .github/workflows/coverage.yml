@@ -42,6 +42,14 @@ jobs:
       - name: Run tests with coverage
         run: go test -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
 
+      # Many supported routers are 32-bit and some defects only exist there,
+      # such as the integer overflow in the channel score (#1683).
+      - name: Run tests on 32-bit (386)
+        env:
+          GOARCH: "386"
+          CGO_ENABLED: "0"
+        run: go test -count=1 ./...
+
       # Coverage is not published anywhere (#1538): the total goes to the
       # job summary, and the profile stays useful locally with
       # `go tool cover -html=coverage.txt`.
