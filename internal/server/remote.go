@@ -72,7 +72,8 @@ func (s *Server) openRemoteDoor(cfg *tls.Config) (int, func(), error) {
 //
 // VPN access and the services the router reports to are set up at home too
 // (#1692). Their status can still be read, and the mobile app does. The guest
-// portal follows the same rule (#1833).
+// portal follows the same rule (#1833). Turning Tailscale on or off stays
+// available because the mobile app does it; changing its login server does not.
 //
 // DELETE /api/tokens/<name> is not here on purpose: revoking from outside is
 // how a lost phone is cut off while travelling.
@@ -93,7 +94,7 @@ func remoteBlocked(method, p string) bool {
 	return !read && (p == "/api/tokens" || strings.HasPrefix(p, "/api/remote-tunnel") ||
 		under("/api/cron", "/api/wireguard", "/api/openvpn", "/api/storage/webdav", "/api/netpulse",
 			"/api/mqtt", "/api/push-config", "/api/tls/import", "/api/fleet/address", "/api/fleet/certificate",
-			"/api/captiveportal"))
+			"/api/captiveportal", "/api/tailscale/server"))
 }
 
 // remoteHandler lets through API requests with a valid token, and nothing
