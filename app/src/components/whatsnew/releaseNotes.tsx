@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { BadgeCheck, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Languages, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Bell, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Languages, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -170,6 +170,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     version: "0.93.0",
     icon: BadgeCheck,
     pr: 1740,
+  },
+  {
+    id: "app-notifications",
+    version: "0.93.0",
+    icon: Bell,
+    pr: 1638,
+  },
+  {
+    id: "headscale-login",
+    version: "0.93.0",
+    icon: Waypoints,
+    pr: 1552,
   },
   {
     id: "vlan-keeps-lan",

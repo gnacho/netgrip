@@ -4640,6 +4640,14 @@ export default {
         title: "Os certificados OpenVPN duram mais",
         body: "Os certificados novos duram dez anos, e o cartão avisa antes de um deles caducar. Corrige também servidores que podiam rejeitar todos os clientes seis meses depois de serem criados.",
       },
+      "app-notifications": {
+        title: "Avisos como notificações no teu telemóvel ou computador",
+        body: "Junto ao Telegram, ntfy e o correio chegam as notificações do painel instalado. Ativa-as para um dispositivo em Avisos e integrações e envia um teste. Precisa de HTTPS com um certificado em que o dispositivo confie e, no iPhone ou iPad, o painel tem de estar no ecrã principal.",
+      },
+      "headscale-login": {
+        title: "Usa o teu próprio servidor Headscale",
+        body: "O cartão do Tailscale pode iniciar sessão num servidor Headscale com o endereço e uma chave de pré-autorização opcional, e o router junta-se a partir do painel. Um guia e um instalador configuram-no numa VPS pequena.",
+      },
       "vlan-keeps-lan": {
         title: "Criar a primeira VLAN já não deita a LAN abaixo",
         body: "Em 0.92.3 e anteriores, criar a primeira VLAN a partir do painel cortava todas as outras portas, e o painel dizia que tinha funcionado. Agora as restantes portas passam para a sua própria VLAN na mesma alteração, e a configuração anterior volta se a LAN não voltar. Também não podes tirar da LAN a porta por onde estás ligado.",

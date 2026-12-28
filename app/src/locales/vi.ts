@@ -4601,6 +4601,14 @@ export default {
         title: "Chứng chỉ OpenVPN dùng lâu hơn",
         body: "Chứng chỉ mới có hiệu lực mười năm, và thẻ cảnh báo trước khi một chứng chỉ hết hạn. Nó cũng sửa các máy chủ có thể từ chối mọi máy khách sáu tháng sau khi được tạo.",
       },
+      "app-notifications": {
+        title: "Cảnh báo dưới dạng thông báo trên điện thoại hoặc máy tính của bạn",
+        body: "Telegram, ntfy và email có thêm thông báo từ bảng điều khiển đã cài. Hãy bật nó cho một thiết bị trong Cảnh báo và tích hợp rồi gửi thử. Nó cần HTTPS với chứng chỉ mà thiết bị tin cậy, và trên iPhone hoặc iPad, bảng điều khiển phải nằm trên màn hình chính.",
+      },
+      "headscale-login": {
+        title: "Dùng máy chủ Headscale của riêng bạn",
+        body: "Thẻ Tailscale có thể đăng nhập vào máy chủ Headscale bằng địa chỉ của nó và một khóa tiền xác thực không bắt buộc, và router tham gia từ bảng điều khiển. Có bài hướng dẫn và trình cài đặt để dựng nó trên một VPS nhỏ.",
+      },
       "vlan-keeps-lan": {
         title: "Tạo VLAN đầu tiên không còn làm sập mạng LAN",
         body: "Trên 0.92.3 và trước đó, tạo VLAN đầu tiên từ bảng điều khiển cắt mọi cổng khác, và bảng điều khiển báo đã thành công. Giờ các cổng còn lại chuyển sang VLAN riêng trong cùng thay đổi, và cấu hình trước đó quay lại nếu mạng LAN không trở lại. Bạn cũng không thể gỡ khỏi mạng LAN cổng mà bạn đang kết nối qua.",

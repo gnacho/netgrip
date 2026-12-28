@@ -4609,6 +4609,14 @@ export default {
         title: "OpenVPN certificates last longer",
         body: "New certificates last ten years, and the card warns before one expires. It also fixes servers that could reject every client six months after being created.",
       },
+      "app-notifications": {
+        title: "Alerts as notifications on your phone or computer",
+        body: "Telegram, ntfy and email are joined by notifications from the installed panel. Turn it on for one device in Alerts and integrations and send a test. It needs HTTPS with a certificate the device trusts, and on iPhone or iPad the panel has to be on the Home Screen.",
+      },
+      "headscale-login": {
+        title: "Bring your own Headscale server",
+        body: "The Tailscale card can log in to a Headscale server with its address and an optional pre-auth key, and the router joins from the panel. A guide and an installer set one up on a small VPS.",
+      },
       "vlan-keeps-lan": {
         title: "Creating the first VLAN no longer takes the LAN down",
         body: "On 0.92.3 and earlier, creating the first VLAN from the panel cut every other port off, and the panel said it had worked. Now the rest of the ports move to their own VLAN in the same change, and the previous configuration comes back if the LAN does not. You also cannot take out of the LAN the port you are connected through.",

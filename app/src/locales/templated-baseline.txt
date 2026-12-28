@@ -601,7 +601,9 @@ wg.routeHint.full
 wg.routeHint.lan
 wg.routeHint.split
 
-# whatsNew.notes.${}  (92)
+# whatsNew.notes.${}  (96)
+whatsNew.notes.app-notifications.body
+whatsNew.notes.app-notifications.title
 whatsNew.notes.asu-progress.body
 whatsNew.notes.asu-progress.title
 whatsNew.notes.client-name.body
@@ -634,6 +636,8 @@ whatsNew.notes.fleet-wifi-pick.body
 whatsNew.notes.fleet-wifi-pick.title
 whatsNew.notes.guest-wifi-fixes.body
 whatsNew.notes.guest-wifi-fixes.title
+whatsNew.notes.headscale-login.body
+whatsNew.notes.headscale-login.title
 whatsNew.notes.heal-verify.body
 whatsNew.notes.heal-verify.title
 whatsNew.notes.history-windows.body

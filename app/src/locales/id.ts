@@ -4601,6 +4601,14 @@ export default {
         title: "Sertifikat OpenVPN berlaku lebih lama",
         body: "Sertifikat baru berlaku sepuluh tahun, dan kartu memperingatkan sebelum salah satunya kedaluwarsa. Ini juga memperbaiki server yang bisa menolak semua klien enam bulan setelah dibuat.",
       },
+      "app-notifications": {
+        title: "Peringatan sebagai notifikasi di ponsel atau komputer Anda",
+        body: "Notifikasi dari panel yang terpasang kini menemani Telegram, ntfy, dan email. Nyalakan untuk satu perangkat di Notifikasi & integrasi lalu kirim uji. Ini memerlukan HTTPS dengan sertifikat yang dipercaya perangkat, dan di iPhone atau iPad panel harus ada di Layar Utama.",
+      },
+      "headscale-login": {
+        title: "Gunakan server Headscale Anda sendiri",
+        body: "Kartu Tailscale dapat masuk ke server Headscale dengan alamatnya dan kunci praotorisasi opsional, dan router bergabung dari panel. Panduan dan penginstal menyiapkannya di VPS kecil.",
+      },
       "vlan-keeps-lan": {
         title: "Membuat VLAN pertama tidak lagi memutus LAN",
         body: "Di 0.92.3 dan sebelumnya, membuat VLAN pertama dari panel memutus semua port lain, dan panel mengatakan berhasil. Kini port lainnya pindah ke VLAN sendiri dalam perubahan yang sama, dan konfigurasi sebelumnya kembali jika LAN tidak kembali. Anda juga tidak bisa mengeluarkan dari LAN port yang sedang Anda pakai untuk terhubung.",
