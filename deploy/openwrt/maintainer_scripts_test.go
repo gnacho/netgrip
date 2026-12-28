@@ -11,11 +11,11 @@ import (
 )
 
 // The postinst and prerm exist twice: package.sh writes the ones of the .ipk
-// and the Makefile the ones the SDK puts in the .apk. The prerm forgot one of
-// the two services the postinst enables (#1615), so these tests run both
-// copies against a fake root: the real netgrip-parental, stubs that only record
-// whether they are enabled for the other two, and an nft that keeps its tables
-// as files.
+// and the Makefile the ones the SDK puts in the .apk, and the prerm has a
+// third copy in the feed package. The prerm forgot one of the two services the
+// postinst enables (#1615), so these tests run both copies against a fake
+// root: the real netgrip-parental, stubs that only record whether they are
+// enabled for the other two, and an nft that keeps its tables as files.
 
 // maintainerScripts returns the postinst and prerm of each packaging path, as
 // the router runs them.
@@ -229,5 +229,61 @@ func TestInstallLoadsTheParentalTableUnlessSuspended(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The feed package is the third place the removal step lives, and it had
+// none: removing it left the quota and ACL tables loaded until a reboot
+// (#1705).
+func feedPrerm(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../feed-packages/netgrip/Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(raw), "define Package/netgrip/prerm\n")
+	if !ok {
+		t.Fatal("the feed package has no prerm")
+	}
+	body, _, ok := strings.Cut(rest, "\nendef\n")
+	if !ok {
+		t.Fatal("the feed package prerm is not closed")
+	}
+	return strings.ReplaceAll(body+"\n", "$$", "$")
+}
+
+// Copied from the release package on purpose: one removal step and three
+// copies, so the thing worth testing is that they agree.
+func TestTheFeedPrermMatchesTheReleaseOne(t *testing.T) {
+	if got, want := feedPrerm(t), maintainerScripts(t)["Makefile"]["prerm"]; got != want {
+		t.Errorf("the feed prerm drifted from the release one:\n got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestTheFeedRemovalUnloadsTheTablesButNotOnUpgrade(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		upgrade     string
+		wantTables  []string
+		wantEnabled []string
+	}{
+		{"removal", "0", []string{"inet.fw4"}, nil},
+		{"upgrade", "1", loadedTables, []string{"webdav"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newFakeRouter(t)
+			for _, svc := range append(slices.Clone(packagedServices), "webdav") {
+				r.run("/etc/init.d/"+svc+" enable", "0")
+			}
+			for _, table := range loadedTables {
+				r.write("tables/"+table, "")
+			}
+			if got := r.run(feedPrerm(t), tc.upgrade); !slices.Equal(got, tc.wantEnabled) {
+				t.Errorf("enabled after the %s: %v, want %v", tc.name, got, tc.wantEnabled)
+			}
+			if got := r.list("tables"); !slices.Equal(got, tc.wantTables) {
+				t.Errorf("tables after the %s: %v, want %v", tc.name, got, tc.wantTables)
+			}
+		})
 	}
 }
