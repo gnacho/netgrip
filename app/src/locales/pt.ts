@@ -3424,6 +3424,7 @@ export default {
     unzonedHint: "Guardada por uma versão anterior sem zonas: a firewall só a aplica ao tráfego enviado pelo próprio router, não aos dispositivos da tua rede. Abre-a e guarda-a para que se aplique a eles.",
     unzonedWarning: "Esta regra foi guardada sem zonas: até agora só afetava o tráfego enviado pelo próprio router. Ao guardá-la, passa a aplicar-se aos dispositivos da tua rede.",
     allowLanOnlyWarning: "Uma regra de permitir só se aplica ao tráfego reencaminhado entre os dispositivos da LAN: não abre nada da Internet e o tráfego enviado pelo próprio router deixa de estar coberto. Para deixar entrar uma ligação da Internet, usa um reencaminhamento de porta.",
+    ipv4OnlyWarning: "Esta regra aponta para um endereço IPv4, por isso só corresponde ao tráfego IPv4. O tráfego desse dispositivo por IPv6 não fica abrangido.",
     zone: "zona",
     disabled: "Desativada",
     from: "Origem",

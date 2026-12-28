@@ -3394,6 +3394,7 @@ export default {
     unzonedHint: "Disimpan versi sebelumnya tanpa zona, sehingga firewall hanya menerapkannya pada lalu lintas yang dikirim router itu sendiri, bukan pada perangkat di jaringan Anda. Buka lalu simpan agar berlaku untuk perangkat.",
     unzonedWarning: "Aturan ini disimpan tanpa zona, sehingga sampai sekarang hanya berlaku untuk lalu lintas yang dikirim router itu sendiri. Setelah disimpan, aturan ini berlaku untuk perangkat di jaringan Anda.",
     allowLanOnlyWarning: "Aturan izinkan hanya berlaku untuk lalu lintas yang diteruskan antar perangkat di LAN: tidak membuka apa pun dari Internet, dan lalu lintas yang dikirim router itu sendiri tidak lagi tercakup. Untuk mengizinkan koneksi masuk dari Internet, gunakan penerusan port.",
+    ipv4OnlyWarning: "Aturan ini menargetkan alamat IPv4, jadi hanya cocok untuk lalu lintas IPv4. Lalu lintas perangkat tersebut melalui IPv6 tidak tercakup.",
     zone: "zona",
     disabled: "Nonaktif",
     from: "Dari",

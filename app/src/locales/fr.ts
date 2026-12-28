@@ -3424,6 +3424,7 @@ export default {
     unzonedHint: "Enregistrée sans zones par une version antérieure : le pare-feu ne l'applique qu'au trafic émis par le routeur lui-même, pas aux appareils de votre réseau. Ouvrez-la et enregistrez-la pour qu'elle s'applique à eux.",
     unzonedWarning: "Cette règle a été enregistrée sans zones : jusqu'ici, elle ne concernait que le trafic émis par le routeur lui-même. Une fois enregistrée, elle s'appliquera aux appareils de votre réseau.",
     allowLanOnlyWarning: "Une règle d'autorisation ne s'applique qu'au trafic acheminé entre les appareils du réseau local : elle n'ouvre rien depuis Internet et le trafic émis par le routeur lui-même n'est plus couvert. Pour laisser entrer une connexion depuis Internet, utilisez une redirection de port.",
+    ipv4OnlyWarning: "Cette règle cible une adresse IPv4 et ne correspond donc qu'au trafic IPv4. Le trafic IPv6 de cet appareil n'est pas couvert.",
     zone: "zone",
     disabled: "Désactivée",
     from: "Source",

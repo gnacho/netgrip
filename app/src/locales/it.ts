@@ -3424,6 +3424,7 @@ export default {
     unzonedHint: "Salvata da una versione precedente senza zone: il firewall la applica solo al traffico inviato dal router stesso, non ai dispositivi della tua rete. Aprila e salvala per applicarla anche a loro.",
     unzonedWarning: "Questa regola è stata salvata senza zone: finora riguardava solo il traffico inviato dal router stesso. Salvandola verrà applicata ai dispositivi della tua rete.",
     allowLanOnlyWarning: "Una regola che consente si applica solo al traffico inoltrato tra i dispositivi della LAN: non apre nulla da Internet e il traffico inviato dal router stesso non è più coperto. Per far entrare una connessione da Internet, usa un inoltro di porta.",
+    ipv4OnlyWarning: "Questa regola punta a un indirizzo IPv4, quindi corrisponde solo al traffico IPv4. Il traffico IPv6 di quel dispositivo non è coperto.",
     zone: "zona",
     disabled: "Disattivata",
     from: "Origine",

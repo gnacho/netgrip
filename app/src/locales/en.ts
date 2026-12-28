@@ -3424,6 +3424,7 @@ export default {
     unzonedHint: "Saved by an earlier version without zones, so the firewall applies it only to traffic sent by the router itself, not to the devices on your network. Open it and save it to apply it to them.",
     unzonedWarning: "This rule was saved without zones, so until now it only matched traffic sent by the router itself. Saving it applies it to the devices on your network.",
     allowLanOnlyWarning: "An allow rule applies to forwarded traffic between LAN devices only: it does not open anything from the Internet, and the router's own traffic is no longer covered. To let a connection in from the Internet, use a port forward.",
+    ipv4OnlyWarning: "This rule targets an IPv4 address, so it only matches IPv4 traffic. Traffic from that device over IPv6 is not covered.",
     zone: "zone",
     disabled: "Disabled",
     from: "From",
