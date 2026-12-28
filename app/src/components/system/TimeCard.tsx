@@ -226,6 +226,10 @@ export function TimeCard({ index = 0 }: { index?: number }) {
             />
           )}
 
+          {probe.ntp_use_dhcp && (
+            <p className="mt-2 text-caption text-muted">{t("clock.ntpDhcp")}</p>
+          )}
+
           {phase && (
             <div className="mt-3">
               <ActionBanner

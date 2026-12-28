@@ -1236,6 +1236,7 @@ export default {
     ntpWillStartHint: "Dịch vụ đồng bộ thời gian đang tắt. Lưu một máy chủ ở đây sẽ bật lại.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Đồng hồ chưa đồng bộ",
+    ntpDhcp: "Cũng dùng các máy chủ thời gian do DHCP cung cấp.",
     preview: "Với {{zone}}, đồng hồ sẽ hiện giờ đó. Hiện {{machine}} đang ở {{utc}} UTC.",
     save: "Lưu",
     saved: "Đã lưu múi giờ.",

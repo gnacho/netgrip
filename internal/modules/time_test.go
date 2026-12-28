@@ -464,3 +464,27 @@ func TestSetNTPServerRefusedWritesNothing(t *testing.T) {
 		t.Fatalf("a refused server must not touch the router, got:\n%s", ntpOpLines(*ops))
 	}
 }
+
+// sysntpd defaults use_dhcp to 1: the probe has to say that the servers DHCP
+// hands out are in use unless the option turns them off (#1681).
+func TestNTPUseDHCPDefaultsToOn(t *testing.T) {
+	for v, want := range map[string]bool{
+		"": true, "1": true, "on": true, "yes": true,
+		"0": false, "off": false, "false": false, "no": false, "disabled": false,
+	} {
+		if got := ntpUseDHCP(v); got != want {
+			t.Errorf("ntpUseDHCP(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestProbeTimeReportsDHCPTimeServers(t *testing.T) {
+	writeZoneTab(t, sampleZoneTab)
+	stubNTPBoot(t, true)
+	for v, want := range map[string]bool{"": true, "1": true, "0": false} {
+		stubSystemUCI(t, map[string]string{"system.ntp.use_dhcp": v})
+		if got := ProbeTime().NTPUseDHCP; got != want {
+			t.Errorf("use_dhcp=%q: NTPUseDHCP = %v, want %v", v, got, want)
+		}
+	}
+}

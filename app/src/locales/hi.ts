@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "टाइम क्लाइंट बंद है। यहाँ कोई सर्वर सहेजने पर वह चालू हो जाएगा।",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "घड़ी सिंक नहीं है",
+    ntpDhcp: "DHCP द्वारा दिए गए समय सर्वर भी उपयोग करता है।",
     preview: "{{zone}} के साथ घड़ी यह समय दिखाएगी। अभी {{machine}} {{utc}} UTC पर है।",
     save: "सेव करें",
     saved: "टाइम ज़ोन सेव हो गया।",

@@ -343,6 +343,7 @@ export const demoTime: T.TimeProbe = {
   posix_tz: "CET-1CEST,M3.5.0,M10.5.0/3",
   ntp_server: "",
   ntp_enabled: true,
+  ntp_use_dhcp: true,
   ntp_synced: true,
   local_time: new Date().toISOString(),
   utc: new Date().toISOString(),

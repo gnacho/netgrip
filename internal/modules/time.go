@@ -20,6 +20,9 @@ type TimeProbe struct {
 	PosixTZ    string `json:"posix_tz"` // system.@system[0].timezone
 	NTPServer  string `json:"ntp_server"`
 	NTPEnabled bool   `json:"ntp_enabled"`
+	// NTPUseDHCP: sysntpd also takes the servers DHCP hands out. Defaults to
+	// on, as its init script does (#1681).
+	NTPUseDHCP bool   `json:"ntp_use_dhcp"`
 	NTPSynced  bool   `json:"ntp_synced"`
 	LocalTime  string `json:"local_time"` // RFC3339 with offset, as the router sees it
 	UTC        string `json:"utc"`
@@ -109,6 +112,16 @@ func ntpClientEnabled(v string) bool {
 // disables the service and leaves the option alone. A var for the tests.
 var ntpStartsAtBoot = func() bool { return executor.ServiceEnabled("sysntpd") }
 
+// ntpUseDHCP reads `use_dhcp` the way sysntpd does: config_get defaults it to
+// 1, so only an explicit no turns the DHCP servers off.
+func ntpUseDHCP(v string) bool {
+	switch v {
+	case "0", "off", "false", "no", "disabled":
+		return false
+	}
+	return true
+}
+
 // ProbeTime reads the clock state.
 func ProbeTime() *TimeProbe {
 	p := &TimeProbe{
@@ -117,6 +130,7 @@ func ProbeTime() *TimeProbe {
 		PosixTZ:    uciGet(systemSection() + ".timezone"),
 		NTPServer:  customNTPServers(uciGet(ntpSection + ".server")),
 		NTPEnabled: ntpClientEnabled(uciGet(ntpSection+".enabled")) && ntpStartsAtBoot(),
+		NTPUseDHCP: ntpUseDHCP(uciGet(ntpSection + ".use_dhcp")),
 		NTPSynced:  executor.ServiceRunning("sysntpd"),
 		Zones:      timeZones(),
 	}

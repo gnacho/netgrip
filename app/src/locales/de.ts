@@ -1244,6 +1244,7 @@ export default {
     ntpWillStartHint: "Der Zeitdienst ist ausgeschaltet. Wird hier ein Server gespeichert, wird er eingeschaltet.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Uhr nicht synchronisiert",
+    ntpDhcp: "Verwendet außerdem die von DHCP gelieferten Zeitserver.",
     preview: "Mit {{zone}} würde die Uhr diese Zeit zeigen. Gerade steht {{machine}} auf {{utc}} UTC.",
     save: "Speichern",
     saved: "Zeitzone gespeichert.",

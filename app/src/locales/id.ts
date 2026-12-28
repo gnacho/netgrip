@@ -1236,6 +1236,7 @@ export default {
     ntpWillStartHint: "Klien waktu sedang mati. Menyimpan server di sini akan menyalakannya.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "Jam tidak tersinkron",
+    ntpDhcp: "Juga memakai server waktu yang diberikan DHCP.",
     preview: "Dengan {{zone}} jam akan menunjukkan waktu tersebut. Saat ini {{machine}} berada di {{utc}} UTC.",
     save: "Simpan",
     saved: "Zona waktu disimpan.",

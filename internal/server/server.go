@@ -1708,6 +1708,11 @@ func (s *Server) handleTerminalProxy(w http.ResponseWriter, r *http.Request) {
 	target := &url.URL{Scheme: "http", Host: "ttyd.invalid"}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.Transport = &http.Transport{
+		// A transport per request is never closed, so a kept-alive
+		// connection to ttyd would stay idle until garbage collected. The
+		// socket is local and a shell session is interactive: there is
+		// nothing to gain from pooling it (#1681).
+		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		},

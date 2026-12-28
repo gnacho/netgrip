@@ -1236,6 +1236,7 @@ export default {
     ntpWillStartHint: "時刻同期クライアントは停止しています。ここでサーバーを保存すると開始します。",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "時刻が未同期",
+    ntpDhcp: "DHCP から配布された時刻サーバーも使用します。",
     preview: "{{zone}} ならこの時刻になります。現在この{{machine}}は {{utc}} UTC です。",
     save: "保存",
     saved: "タイムゾーンを保存しました。",

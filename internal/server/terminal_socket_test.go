@@ -223,3 +223,37 @@ func TestTheTerminalUpgradesForTheOwnerOnly(t *testing.T) {
 		t.Errorf("the page answered a viewer %d, want 403", rec.Code)
 	}
 }
+
+// The proxy makes a Transport per request; without closing the connection
+// ttyd would keep an idle socket open for each page load (#1681).
+func TestTheTerminalProxyLeavesNoIdleConnection(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "ttyd.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var closed atomic.Bool
+	var conns atomic.Int32
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		closed.Store(r.Close)
+		conns.Add(1)
+		fmt.Fprint(w, "ok")
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	old := terminalProxyTargetFn
+	terminalProxyTargetFn = func() string { return sock }
+	t.Cleanup(func() { terminalProxyTargetFn = old })
+
+	s := newTokenServer(t)
+	rec := doAs(t, s, http.MethodGet, "/terminal/", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the terminal answered %d: %s", rec.Code, rec.Body.String())
+	}
+	if !closed.Load() {
+		t.Fatal("the proxy kept the connection to ttyd alive after the request")
+	}
+}

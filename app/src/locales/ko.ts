@@ -1236,6 +1236,7 @@ export default {
     ntpWillStartHint: "시간 동기화 클라이언트가 꺼져 있습니다. 여기에 서버를 저장하면 켜집니다.",
     ntpPlaceholder: "pool.ntp.org",
     ntpOff: "시계 동기화 안 됨",
+    ntpDhcp: "DHCP에서 제공하는 시간 서버도 사용합니다.",
     preview: "{{zone}}으로 두면 시계가 그 시각을 가리킵니다. 지금 {{machine}}은 {{utc}} UTC입니다.",
     save: "저장",
     saved: "시간대를 저장했습니다.",
