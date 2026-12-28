@@ -1774,7 +1774,22 @@ export const demoApi: typeof api = {
       const family = /^(EHT|HE|VHT|HT)/.exec(w?.htmode || r.htmode)?.[1] ?? "HE";
       r.htmode = `${family}${edit.width}`;
       r.suggestion.channel = edit.channel;
+      r.suggestion.width = edit.width;
+      r.suggestion.htmode = r.htmode;
       r.suggestion.reason = "current_ok";
+      if (r.plan) {
+        r.plan.channel = edit.channel;
+        r.plan.width = edit.width;
+        r.plan.htmode = r.htmode;
+        r.plan.recommended = edit.channel;
+        r.plan.reason = "current_ok";
+      }
+    }
+    // Both stores describe the same radio: applying a channel here must show
+    // up in the radio editor too (#1671).
+    if (w) {
+      w.channel = String(edit.channel);
+      if (r) w.htmode = r.htmode;
     }
     return write(w ?? state.wireless[0]);
   },
@@ -1796,6 +1811,30 @@ export const demoApi: typeof api = {
       if (edit.htmode !== undefined) r.htmode = edit.htmode;
       if (edit.txpower) r.txpower = edit.txpower;
       if (edit.country !== undefined) r.country = edit.country;
+      // Keep the channel probe in step with the radio editor (#1671).
+      const c = state.wifichan.find((x) => x.radio === edit.radio);
+      if (c) {
+        const ch = Number(r.channel);
+        if (Number.isFinite(ch) && ch > 0) c.channel = ch;
+        if (r.htmode) {
+          c.htmode = r.htmode;
+          const m = /(\d+)/.exec(r.htmode);
+          if (m) c.width = Number(m[1]);
+        }
+        if (c.suggestion) {
+          c.suggestion.channel = c.channel;
+          c.suggestion.width = c.width;
+          c.suggestion.htmode = c.htmode;
+          c.suggestion.reason = "current_ok";
+        }
+        if (c.plan) {
+          c.plan.channel = c.channel;
+          c.plan.width = c.width;
+          c.plan.htmode = c.htmode;
+          c.plan.recommended = c.channel;
+          c.plan.reason = "current_ok";
+        }
+      }
     }
     return write(r ?? state.wireless[0]);
   },

@@ -98,7 +98,7 @@ func buildMQTTState(node, version string) mqttState {
 
 	tel := ProbeTelemetry()
 	st.ClientsTotal = tel.Total
-	st.ClientsWifi = tel.Wifi24 + tel.Wifi5
+	st.ClientsWifi = tel.Wifi24 + tel.Wifi5 + tel.Wifi6
 	st.Clients24 = tel.Wifi24
 	st.Clients5 = tel.Wifi5
 	st.ClientsCable = tel.Cable

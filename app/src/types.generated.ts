@@ -272,7 +272,7 @@ export interface Client {
   name: string;
   ip?: string;
   mac: string;
-  type: "wifi24" | "wifi5" | "cable";
+  type: "wifi24" | "wifi5" | "wifi6" | "cable";
   device_type?: string;
   iface?: string;
   ssid?: string;

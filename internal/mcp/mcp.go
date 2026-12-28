@@ -236,7 +236,7 @@ func clientCounts() map[string]int {
 		case "wifi24":
 			counts["wifi"]++
 			counts["wifi_2_4"]++
-		case "wifi5":
+		case "wifi5", "wifi6":
 			counts["wifi"]++
 			counts["wifi_5_6"]++
 		case "cable":

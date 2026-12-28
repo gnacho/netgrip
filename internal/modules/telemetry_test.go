@@ -7,13 +7,14 @@ func TestAggregateClients(t *testing.T) {
 		{Type: "wifi24", Signal: -50},
 		{Type: "wifi5", Signal: -80}, // weak
 		{Type: "wifi5", Signal: 0},   // no measurement
+		{Type: "wifi6", Signal: -60},
 		{Type: "cable"},
 	})
-	if tel.Total != 4 {
-		t.Fatalf("total = %d, want 4", tel.Total)
+	if tel.Total != 5 {
+		t.Fatalf("total = %d, want 5", tel.Total)
 	}
-	if tel.Wifi24 != 1 || tel.Wifi5 != 2 || tel.Cable != 1 {
-		t.Fatalf("band split = %d/%d/%d, want 1/2/1", tel.Wifi24, tel.Wifi5, tel.Cable)
+	if tel.Wifi24 != 1 || tel.Wifi5 != 2 || tel.Wifi6 != 1 || tel.Cable != 1 {
+		t.Fatalf("band split = %d/%d/%d/%d, want 1/2/1/1", tel.Wifi24, tel.Wifi5, tel.Wifi6, tel.Cable)
 	}
 	if tel.Weak != 1 {
 		t.Fatalf("weak = %d, want 1 (signal 0 must not count)", tel.Weak)
@@ -21,8 +22,8 @@ func TestAggregateClients(t *testing.T) {
 	if tel.WifiMinSignal != -80 {
 		t.Fatalf("min signal = %d, want -80", tel.WifiMinSignal)
 	}
-	if tel.WifiAvgSignal != -65 {
-		t.Fatalf("avg signal = %d, want -65 (only measured clients)", tel.WifiAvgSignal)
+	if tel.WifiAvgSignal != -63 {
+		t.Fatalf("avg signal = %d, want -63 (only measured Wi-Fi clients)", tel.WifiAvgSignal)
 	}
 }
 

@@ -196,7 +196,7 @@ health.title.ap
 health.title.router
 health.title.switch
 
-# help.${}  (141)
+# help.${}  (140)
 help.access.body
 help.access.title
 help.apkTrust.body
@@ -601,34 +601,6 @@ wan.exposure.unknown
 wg.routeHint.full
 wg.routeHint.lan
 wg.routeHint.split
-
-# wifi.${}  (26)
-wifi.activeCount
-wifi.allOffOk
-wifi.allOnOk
-wifi.cancel
-wifi.chipMode
-wifi.clients
-wifi.down
-wifi.editBand
-wifi.editMain
-wifi.hiddenLabel
-wifi.killAll
-wifi.killAllConfirm
-wifi.killAllConfirmTitle
-wifi.killAllConsequence
-wifi.killAllDesc
-wifi.noClients
-wifi.off
-wifi.qrModalTitle
-wifi.qrNeedsKey
-wifi.sectionGuest
-wifi.sectionIot
-wifi.sectionMain
-wifi.title
-wifi.visibility
-wifi.visible
-wifi.yours
 
 # wifi.chanConfidence.${}  (3)
 wifi.chanConfidence.high

@@ -34,6 +34,18 @@ type ChannelScore struct {
 	Recommendable bool `json:"recommendable"`
 }
 
+// blocks5g is the primary channel of every non-overlapping 5 GHz block at
+// each width. A block has to sit inside a UNII segment (or the merged
+// 160 MHz ranges 36-64 and 100-128); the gaps are not channels a radio can
+// use (#1671). Channel 165 is a lone UNII-3 channel and is listed at every
+// width so a radio on it always has a block to score.
+var blocks5g = map[int][]int{
+	20:  {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165},
+	40:  {36, 44, 52, 60, 100, 108, 116, 124, 132, 140, 149, 157, 165},
+	80:  {36, 52, 100, 116, 132, 149, 165},
+	160: {36, 100, 165},
+}
+
 // bandBlocks returns every scorable channel of the band at the given width.
 // Ported from NetPulse bandBlocks, including the reasons for each rule.
 func bandBlocks(band string, widthMhz int) []ChannelScore {
@@ -53,34 +65,26 @@ func bandBlocks(band string, widthMhz int) []ChannelScore {
 		}
 		return out
 	case "5g":
-		n := widthMhz / 20
-		if n < 1 {
-			n = 1
+		width := widthMhz
+		if width != 40 && width != 80 && width != 160 {
+			width = 20
 		}
-		// Blocks are not overlapping: the stride is the block width in
-		// channel numbers (4 per 20 MHz), aligned to the two channel ranges.
-		stride := n * 4
-		out := make([]ChannelScore, 0, 12)
-		for _, base := range [2]int{36, 149} {
-			for ch := base; ch <= 165; ch += stride {
-				if base == 36 && ch > 144 {
-					break
-				}
-				if ch+(n-1)*4 > 165 {
-					continue
-				}
-				dfs := false
-				for i := 0; i < n; i++ {
-					if dfsChannels[ch+i*4] {
-						dfs = true
-					}
-				}
-				// Only UNII-1 (36-48) and UNII-3 (149-161) are suggested:
-				// 68-92 is not assigned to RLAN in ETSI even when not DFS.
-				c := mk(ch, dfs)
-				c.Recommendable = !dfs && (ch <= 48 || ch >= 149)
-				out = append(out, c)
-			}
+		// Blocks are listed explicitly per width: a stride over the whole
+		// range invented blocks in the gap 68-96 (not assigned to RLAN) and
+		// a 132-160 block at 160 MHz that crosses it (#1671). Channel 165
+		// is UNII-3 and valid on its own at every width, so it is listed
+		// too: a radio on it had no block and was told it was DFS.
+		blocks := blocks5g[width]
+		out := make([]ChannelScore, 0, len(blocks))
+		for _, ch := range blocks {
+			dfs := dfsChannels[ch]
+			c := mk(ch, dfs)
+			// Only UNII-1 (36-48) and UNII-3 (149-161) are suggested: the
+			// rest is ETSI DFS or not assigned. A radio can sit on 165 at
+			// 40 or 80 MHz and it needs its block scored, but 165 is a lone
+			// 20 MHz channel and must not become a target at wider widths.
+			c.Recommendable = !dfs && (ch <= 48 || ch >= 149) && (ch != 165 || width == 20)
+			out = append(out, c)
 		}
 		return out
 	case "6g":
@@ -230,6 +234,7 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 		// it is copied, never recomputed by subtraction (#852).
 		currentLoad          int
 		currentRecommendable bool
+		currentDFS           bool
 	)
 	best = math.MaxInt
 	blockSpan := blockSpanFor(band, width)
@@ -243,6 +248,7 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 			currentScore = score
 			currentLoad = b.Score
 			currentRecommendable = b.Recommendable
+			currentDFS = b.DFS
 		}
 		if b.Recommendable && score < best {
 			best = score
@@ -280,9 +286,11 @@ func recommendFromScores(scores []ChannelScore, current, width int, band string,
 	switch {
 	case !channelInBand(band, current):
 		return 0, "no_data", "low", best
-	case !currentRecommendable && bestCh != 0 && bestCh != current:
-		// Out of DFS (or out of an overlapped channel on 2.4 GHz) even with
-		// no neighbours: radar kicks you out anyway.
+	case !currentRecommendable && currentDFS && bestCh != 0 && bestCh != current:
+		// Out of DFS even with no neighbours: radar kicks you out anyway.
+		// Only a current block that really is DFS gets this reason: 165 at
+		// 40 or 80 MHz has a block, is not DFS and must not read as radar
+		// (#1671).
 		return bestCh, "avoid_dfs", "high", best
 	case bestCh != 0 && neighbors > 0 && best < currentLoad && clearlyQuieter(best, currentScore):
 		// 30% quieter or it is not worth dropping every client. Compared

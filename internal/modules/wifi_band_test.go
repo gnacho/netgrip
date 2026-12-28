@@ -108,49 +108,37 @@ func TestSetWifiRadioRefuses320OutsideSixGHz(t *testing.T) {
 	}
 }
 
-// The quick recommendation has no 6 GHz channel list, so on a 6 GHz radio it
-// keeps the channel in use instead of answering with a 5 GHz number.
-func TestRecommendOnSixGHzKeepsTheChannel(t *testing.T) {
-	if c := chanCandidates("6g", 160, 37); len(c) != 0 {
-		t.Errorf("chanCandidates(6g) = %v, want none: those are 5 GHz channels", c)
-	}
+// 6 GHz is planned with its own blocks; the channel numbers overlap 5 GHz
+// numbers, so a 6 GHz plan must never be answered with the 5 GHz table
+// (#1671).
+func TestRecommendOnSixGHzUsesSixGHzBlocks(t *testing.T) {
 	for _, width := range []int{20, 40, 80, 160, 320} {
-		for _, scanComplete := range []bool{true, false} {
-			// The channel in use is as busy as it gets, and nothing else was
-			// heard: the case where a move is most tempting.
-			loads := []ChanLoad{{Channel: 37, Utilization: 95, Neighbors: 6}}
-			sug, reason := recommendChannel(loads, 37, width, "6g", "EHT160", scanComplete)
-			if sug.Channel != 37 || sug.Width != width || sug.Htmode != "EHT160" {
-				t.Errorf("width %d scan %v: suggestion = %+v, want channel 37 kept as it is", width, scanComplete, sug)
+		radio := WifiChanRadio{Band: "6g", Channel: 37, Width: width, Htmode: "EHT160", Utilization: 95, ScanComplete: true,
+			Neighbors: []WifiChanNeighbor{{Freq: 6135, Channel: 37, Signal: -50}}}
+		plan := buildChannelPlan(radio)
+		if plan == nil {
+			t.Fatalf("width %d: 6 GHz has no plan", width)
+		}
+		if plan.Band != "6g" || plan.Channel != 37 {
+			t.Errorf("width %d: plan band=%q channel=%d", width, plan.Band, plan.Channel)
+		}
+		if plan.Recommended == 0 || plan.Recommended == 37 {
+			t.Errorf("width %d: recommended %d, want a quieter 6 GHz channel (37 is busy)", width, plan.Recommended)
+		}
+		for _, s := range plan.Scores {
+			if s.Channel < 1 || s.Channel > 233 {
+				t.Errorf("width %d: channel %d is not a 6 GHz channel number", width, s.Channel)
 			}
-			if reason != "current_ok" || sug.Reason != "current_ok" || sug.Confidence != "low" {
-				t.Errorf("width %d scan %v: reason=%q confidence=%q, want current_ok/low", width, scanComplete, reason, sug.Confidence)
-			}
+		}
+		if plan.Reason != "less_congested" || plan.Confidence != "high" {
+			t.Errorf("width %d: reason=%q confidence=%q, want less_congested/high", width, plan.Reason, plan.Confidence)
 		}
 	}
 }
 
-// The 2.4 and 5 GHz candidate lists are what they were, row by row. A radio
-// that reports no band keeps the 5 GHz list it always got.
-func TestChanCandidatesOtherBandsUnchanged(t *testing.T) {
-	cases := []struct {
-		band           string
-		width, current int
-		want           string
-	}{
-		{"2g", 20, 6, "1,6,11"},
-		{"2g", 40, 3, "1,6,11"},
-		{"5g", 20, 36, "36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165"},
-		{"5g", 40, 36, "36,38,40,42,44,46,48,50,149,151,153,155,157,159,161,163,165"},
-		{"5g", 80, 36, "36,40,44,48,149,153,157,161,165"},
-		{"5g", 160, 36, "36,44,149,157,165"},
-		{"5g", 80, 100, "36,40,44,48,149,153,157,161,165,100"},
-		{"5g", 160, 52, "36,44,149,157,165,52"},
-		{"", 80, 36, "36,40,44,48,149,153,157,161,165"},
-	}
-	for _, c := range cases {
-		if got := strings.Join(ints(chanCandidates(c.band, c.width, c.current)), ","); got != c.want {
-			t.Errorf("chanCandidates(%q, %d, %d) = %s, want %s", c.band, c.width, c.current, got, c.want)
-		}
+// Unknown bands (60 GHz) are not planned with the 5 GHz or 2.4 GHz tables.
+func TestUnknownBandHasNoPlan(t *testing.T) {
+	if plan := buildChannelPlan(WifiChanRadio{Band: "60g", Channel: 1, Width: 2160, ScanComplete: true}); plan != nil {
+		t.Fatalf("60 GHz got a plan: %+v", plan)
 	}
 }

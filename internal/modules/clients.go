@@ -21,8 +21,8 @@ type Client struct {
 	Name       string   `json:"name"`
 	IP         string   `json:"ip,omitempty"`
 	MAC        string   `json:"mac"`
-	Type       string   `json:"type" tsenum:"wifi24|wifi5|cable"` // never wifi6: see #1049
-	DeviceType string   `json:"device_type,omitempty"`            // user-assigned: pc | phone | ...
+	Type       string   `json:"type" tsenum:"wifi24|wifi5|wifi6|cable"`
+	DeviceType string   `json:"device_type,omitempty"` // user-assigned: pc | phone | ...
 	Iface      string   `json:"iface,omitempty"`
 	SSID       string   `json:"ssid,omitempty"`    // Wi-Fi network the station is on
 	Network    string   `json:"network,omitempty"` // UCI network of that SSID: lan, iot, guest...
@@ -72,6 +72,18 @@ var reMac = regexp.MustCompile(`^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$`)
 // counters for rates/totals), wired devices from the bridge FDB, DHCP
 // leases for names/IPs, reservation and block states, and the caller's
 // own device flagged as self.
+// clientTypeForBand maps a radio band to the client type the panel shows.
+// 6 GHz used to fall into wifi24 and read as 2.4 GHz (#1671).
+func clientTypeForBand(band string) string {
+	switch band {
+	case "5g":
+		return "wifi5"
+	case "6g":
+		return "wifi6"
+	}
+	return "wifi24"
+}
+
 func ListClients(requesterIP string) []Client {
 	leases, leaseSource, _ := leasesForClients()
 	byMac := map[string]ubus.Lease{}
@@ -100,10 +112,7 @@ func ListClients(requesterIP string) []Client {
 
 	radios, _ := ubus.DefaultBackend.WirelessStatus()
 	for _, radio := range radios {
-		typ := "wifi24"
-		if radio.Band == "5g" {
-			typ = "wifi5"
-		}
+		typ := clientTypeForBand(radio.Band)
 		for _, iface := range radio.Interfaces {
 			for _, wc := range iface.Clients {
 				mac := strings.ToLower(wc.MAC)

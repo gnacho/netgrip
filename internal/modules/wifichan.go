@@ -25,15 +25,6 @@ type WifiChanNeighbor struct {
 	Width   int     `json:"width"`
 }
 
-// ChanLoad is the scoring input for one channel: airtime utilization of the
-// channel itself (0-100, from the survey dump) plus how many foreign BSS
-// overlap it.
-type ChanLoad struct {
-	Channel     int
-	Utilization float64
-	Neighbors   int
-}
-
 // WifiChanSuggestion is the deterministic recommendation for one radio.
 // Reason is an i18n key rendered by the panel. Confidence is high/medium/low.
 type WifiChanSuggestion struct {
@@ -148,10 +139,14 @@ func ProbeWifiChanReport() WifiChanReport {
 		}
 		// Without a known channel there is no "current" to compare against,
 		// so the band is not scored: the panel says the radio cannot be read.
+		// The suggestion comes from the same plan the channel page reads, so
+		// the two cards cannot disagree (#1671).
 		if cur > 0 {
-			sug, _ := recommendChannel(buildChanLoads(rec), cur, rec.Width, r.Band, r.Htmode, rec.ScanComplete)
-			rec.Suggestion = &sug
 			rec.Plan = buildChannelPlan(rec)
+			if rec.Plan != nil {
+				sug := suggestionFromPlan(rec.Plan, cur, r.Htmode)
+				rec.Suggestion = &sug
+			}
 		}
 		rep.Radios = append(rep.Radios, rec)
 	}
@@ -184,8 +179,21 @@ func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
 		return nil
 	}
 	span := blockSpanFor(rec.Band, width)
+	// 5 and 6 GHz reuse channel numbers, and a scan on a multi-band wiphy
+	// returns both ranges: a 6 GHz neighbour must not be scored against a
+	// 5 GHz block of the same number (#1671). Neighbours without a frequency
+	// stay in (fixtures and drivers that only report the channel).
+	neighbors := rec.Neighbors
+	if rec.Band != "" {
+		neighbors = nil
+		for _, n := range rec.Neighbors {
+			if nb := freqBand(n.Freq); nb == "" || nb == rec.Band {
+				neighbors = append(neighbors, n)
+			}
+		}
+	}
 	for i := range scores {
-		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(rec.Neighbors, scores[i].Channel, span)
+		scores[i].Score, scores[i].Neighbors, scores[i].Strongest = channelScoreDetailed(neighbors, scores[i].Channel, span)
 	}
 	sortScores(scores)
 
@@ -222,6 +230,23 @@ func buildChannelPlan(rec WifiChanRadio) *ChannelPlan {
 		plan.ScanError = "scan_refused"
 	}
 	return plan
+}
+
+// suggestionFromPlan turns the plan's verdict into the card's suggestion.
+// The old separate engine is gone, so the card and the channel page always
+// agree on channel, width, reason and confidence (#1671).
+func suggestionFromPlan(plan *ChannelPlan, current int, htmode string) WifiChanSuggestion {
+	ch := plan.Recommended
+	if ch == 0 {
+		ch = current
+	}
+	return WifiChanSuggestion{
+		Channel:    ch,
+		Width:      plan.Width,
+		Htmode:     htmode,
+		Reason:     plan.Reason,
+		Confidence: plan.Confidence,
+	}
 }
 
 // ApplyWifiChan applies a channel recommendation reusing SetWifiRadio, so the
@@ -377,52 +402,89 @@ func surveyFloatField(block, name string) float64 {
 // parseScanNeighbors parses `iw dev <if> scan` output into neighbor BSS. ok
 // is false when the scan produced nothing usable (driver without background
 // scan support, interface busy): the caller degrades gracefully.
+//
+// Blocks start at column 0 with "BSS <mac>": splitting on the bare text
+// "BSS " also matched indented lines such as "BSS Load:" inside a block
+// (#1671). iw prefixes some fields with "* " (e.g. "* channel width: 40 MHz"
+// on newer versions), which used to hide the real width of every neighbour.
 func parseScanNeighbors(out string) ([]WifiChanNeighbor, bool) {
 	var outN []WifiChanNeighbor
-	for _, b := range strings.Split(out, "BSS ") {
-		if !strings.Contains(b, "freq:") {
+	var cur *WifiChanNeighbor
+	flush := func() {
+		if cur == nil {
+			return
+		}
+		if cur.Width == 0 {
+			cur.Width = 20
+		}
+		if cur.Freq > 0 {
+			outN = append(outN, *cur)
+		}
+		cur = nil
+	}
+	for _, raw := range strings.Split(out, "\n") {
+		if strings.HasPrefix(raw, "BSS ") {
+			flush()
+			head := strings.TrimSpace(strings.TrimPrefix(raw, "BSS "))
+			mac := head
+			if i := strings.Index(head, "(on"); i >= 0 {
+				mac = head[:i]
+			} else if i := strings.Index(head, " "); i >= 0 {
+				mac = head[:i]
+			}
+			mac = strings.TrimSpace(mac)
+			if !bssidRe.MatchString(mac) {
+				cur = nil
+				continue
+			}
+			cur = &WifiChanNeighbor{BSSID: mac}
 			continue
 		}
-		head := strings.TrimSpace(b)
-		mac := head
-		if i := strings.Index(head, "(on"); i >= 0 {
-			mac = head[:i]
-		} else if i := strings.Index(head, " "); i >= 0 {
-			mac = head[:i]
+		if cur == nil {
+			continue
 		}
-		n := WifiChanNeighbor{BSSID: strings.TrimSpace(mac)}
-		for _, line := range strings.Split(b, "\n") {
-			line = strings.TrimSpace(line)
-			switch {
-			case strings.HasPrefix(line, "freq:"):
-				// A scan aborted by the driver leaves keys without a value
-				// ("freq:"), and indexing Fields blindly panics the whole
-				// handler (#858).
-				if f, ok := fieldFloat(line, 1); ok {
-					freq := int(f)
-					n.Freq = freq
-					n.Channel = freqToChannel(freq)
-				}
-			case strings.HasPrefix(line, "signal:"):
-				if sig, ok := fieldFloat(line, 1); ok {
-					n.Signal = sig
-				}
-			case strings.HasPrefix(line, "SSID:"):
-				n.SSID = strings.TrimSpace(strings.TrimPrefix(line, "SSID:"))
-			case strings.HasPrefix(line, "channel width:"):
-				if f, ok := fieldFloat(line, 2); ok {
-					n.Width = int(f)
-				}
+		line := strings.TrimSpace(raw)
+		line = strings.TrimPrefix(line, "* ")
+		switch {
+		case strings.HasPrefix(line, "freq:"):
+			// A scan aborted by the driver leaves keys without a value
+			// ("freq:"), and indexing Fields blindly panics the whole
+			// handler (#858).
+			if f, ok := fieldFloat(line, 1); ok {
+				freq := int(f)
+				cur.Freq = freq
+				cur.Channel = freqToChannel(freq)
+			}
+		case strings.HasPrefix(line, "signal:"):
+			if sig, ok := fieldFloat(line, 1); ok {
+				cur.Signal = sig
+			}
+		case strings.HasPrefix(line, "SSID:"):
+			cur.SSID = strings.TrimSpace(strings.TrimPrefix(line, "SSID:"))
+		case strings.HasPrefix(line, "channel width:"):
+			if f, ok := fieldFloat(line, 2); ok {
+				cur.Width = int(f)
 			}
 		}
-		if n.Width == 0 {
-			n.Width = 20
-		}
-		if n.Freq > 0 {
-			outN = append(outN, n)
-		}
 	}
+	flush()
 	return outN, len(outN) > 0
+}
+
+var bssidRe = regexp.MustCompile(`^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$`)
+
+// freqBand names the band of a frequency in MHz, or "" when it is not a
+// Wi-Fi frequency this planner knows.
+func freqBand(freq int) string {
+	switch {
+	case freq >= 2412 && freq <= 2484:
+		return "2g"
+	case freq >= 5150 && freq <= 5895:
+		return "5g"
+	case freq >= 5925 && freq <= 7125:
+		return "6g"
+	}
+	return ""
 }
 
 // fieldFloat parses the n-th whitespace-separated field of line, reporting
@@ -451,146 +513,4 @@ func freqToChannel(freq int) int {
 		return (freq - 5950) / 5
 	}
 	return 0
-}
-
-// buildChanLoads aggregates the probe into per-channel scoring inputs: the
-// survey utilization lands on the current channel, each neighbor BSS counts
-// toward the channel it occupies.
-func buildChanLoads(rec WifiChanRadio) []ChanLoad {
-	byChan := map[int]*ChanLoad{}
-	get := func(ch int) *ChanLoad {
-		if l, ok := byChan[ch]; ok {
-			return l
-		}
-		l := &ChanLoad{Channel: ch}
-		byChan[ch] = l
-		return l
-	}
-	if rec.Utilization > 0 || rec.Channel > 0 {
-		get(rec.Channel).Utilization = rec.Utilization
-	}
-	for _, n := range rec.Neighbors {
-		if n.Channel > 0 {
-			get(n.Channel).Neighbors++
-		}
-	}
-	var loads []ChanLoad
-	for _, l := range byChan {
-		loads = append(loads, *l)
-	}
-	return loads
-}
-
-// chanCandidates lists the channels worth considering for a band/width
-// combination. 2.4 GHz stays on the classic 1/6/11; 5 GHz prefers non-DFS,
-// but keeps the current channel in the pool when it is DFS and working, so
-// the scorer can decide the move is not worth it. 6 GHz has no list here, so
-// the recommendation keeps the channel in use instead of naming a 5 GHz one.
-func chanCandidates(band string, width, current int) []int {
-	if band == "2g" {
-		return []int{1, 6, 11}
-	}
-	if band == "6g" {
-		return nil
-	}
-	step := width / 20 // channels are 20 MHz apart in numbering
-	if step < 1 {
-		step = 1
-	}
-	var nonDFS []int
-	for c := 36; c <= 64; c += step {
-		if !dfsChannels[c] {
-			nonDFS = append(nonDFS, c)
-		}
-	}
-	for c := 149; c <= 165; c += step {
-		if !dfsChannels[c] {
-			nonDFS = append(nonDFS, c)
-		}
-	}
-	seen := map[int]bool{}
-	var out []int
-	for _, c := range nonDFS {
-		if !seen[c] {
-			seen[c] = true
-			out = append(out, c)
-		}
-	}
-	if dfsChannels[current] && !seen[current] {
-		out = append(out, current)
-	}
-	return out
-}
-
-// channelsOverlap reports whether a channel/width pair overlaps another.
-func channelsOverlap(band string, a, wa int, b, wb int) bool {
-	if band == "2g" {
-		span := wa/10 + wb/10 - 1 // 20 MHz spans ~2 channel numbers
-		if span < 1 {
-			span = 1
-		}
-		d := a - b
-		if d < 0 {
-			d = -d
-		}
-		return d < span
-	}
-	fa := 5000 + 5*a
-	fb := 5000 + 5*b
-	d := fa - fb
-	if d < 0 {
-		d = -d
-	}
-	return d < (wa+wb)/2
-}
-
-// recommendChannel scores candidate channels deterministically and returns
-// the best one with an i18n reason key. Weights: airtime utilization of
-// overlapping channels, number of foreign BSS, a DFS penalty and a bonus for
-// staying put (an unnecessary change drops every client for a moment).
-func recommendChannel(loads []ChanLoad, current, width int, band, htmode string, scanComplete bool) (WifiChanSuggestion, string) {
-	sug := WifiChanSuggestion{Channel: current, Width: width, Htmode: htmode}
-	cands := chanCandidates(band, width, current)
-	if len(cands) == 0 {
-		sug.Reason = "current_ok"
-		sug.Confidence = "low"
-		return sug, sug.Reason
-	}
-	score := func(c int) float64 {
-		s := 0.0
-		for _, l := range loads {
-			if channelsOverlap(band, c, width, l.Channel, 20) {
-				s += l.Utilization + float64(l.Neighbors)*12
-			}
-		}
-		if band != "2g" && dfsChannels[c] {
-			s += 25
-		}
-		if c == current {
-			s -= 15 // staying is cheaper than moving
-		}
-		return s
-	}
-	best, bestScore := current, score(current)
-	for _, c := range cands {
-		if s := score(c); s < bestScore {
-			best, bestScore = c, s
-		}
-	}
-	switch {
-	case best == current:
-		sug.Reason = "current_ok"
-		sug.Confidence = "high"
-	case band != "2g" && dfsChannels[current] && !dfsChannels[best]:
-		sug.Reason = "avoid_dfs"
-		sug.Confidence = "high"
-	case !scanComplete:
-		sug.Reason = "partial"
-		sug.Confidence = "low"
-	default:
-		sug.Reason = "less_congested"
-		sug.Confidence = "high"
-	}
-	sug.Channel = best
-	return sug, sug.Reason
 }

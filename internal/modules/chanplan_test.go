@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 )
@@ -36,9 +37,10 @@ func TestBandBlocks5NoOverlapAt80(t *testing.T) {
 		}
 		seen[b.Channel] = true
 	}
-	// At 80 MHz a block is four 20 MHz channels: stride 16, so 36, 52, 68...,
-	// which gives the non-overlapping blocks of the whole 5 GHz range.
-	want := []int{36, 52, 68, 84, 100, 116, 132, 149}
+	// Valid 80 MHz blocks: UNII-1 (36-48), UNII-2A (52-64), UNII-2C
+	// (100-112, 116-128, 132-144), UNII-3 (149-161) and the lone 165. The
+	// gap 68-96 is not assigned and must not appear (#1671).
+	want := []int{36, 52, 100, 116, 132, 149, 165}
 	if len(blocks) != len(want) {
 		t.Fatalf("80 MHz blocks = %v", blocks)
 	}
@@ -67,6 +69,9 @@ func TestBandBlocks5MarksDFS(t *testing.T) {
 	}
 	if byCh[100].Recommendable {
 		t.Errorf("100 is DFS, cannot be recommended")
+	}
+	if byCh[165].DFS || !byCh[165].Recommendable {
+		t.Errorf("165 is UNII-3, not DFS, and must be recommendable: %+v", byCh[165])
 	}
 }
 
@@ -212,8 +217,10 @@ func TestRealDifferenceStillMoves(t *testing.T) {
 	// 149 is UNII-3, recommendable; 36 is UNII-1 and clean.
 	for i := range scores {
 		scores[i].Score, scores[i].Neighbors = 0, 0
+		if scores[i].Channel == 149 {
+			scores[i].Score, scores[i].Neighbors = 900, 2 // 149, crowded
+		}
 	}
-	scores[len(scores)-1].Score, scores[len(scores)-1].Neighbors = 900, 2 // 149, crowded
 	rec, reason, _, _ := recommendFromScores(scores, 149, 80, "5g", 0, true)
 	if rec != 36 || reason != "less_congested" {
 		t.Fatalf("a crowded block must move: rec=%d reason=%s", rec, reason)
@@ -482,5 +489,80 @@ func TestChannelPlanIsNotDecidedByANeighbourWithoutSignal(t *testing.T) {
 				t.Fatalf("recommended %d (%s, confidence %s), want to stay on 1", plan.Recommended, plan.Reason, plan.Confidence)
 			}
 		})
+	}
+}
+
+// Every width of 5 GHz only lists blocks a radio can use: no 68-96, no
+// 132-160 at 160 MHz, and 165 present at every width (#1671).
+func TestBandBlocks5OnlyListsUsableBlocks(t *testing.T) {
+	cases := map[int][]int{
+		20:  {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165},
+		40:  {36, 44, 52, 60, 100, 108, 116, 124, 132, 140, 149, 157, 165},
+		80:  {36, 52, 100, 116, 132, 149, 165},
+		160: {36, 100, 165},
+	}
+	for width, want := range cases {
+		blocks := bandBlocks("5g", width)
+		got := make([]int, 0, len(blocks))
+		for _, b := range blocks {
+			got = append(got, b.Channel)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("width %d: blocks = %v, want %v", width, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("width %d: blocks = %v, want %v", width, got, want)
+			}
+		}
+	}
+}
+
+// Channel 165 is UNII-3, not DFS, and must have its own block at every
+// width: before it had none above 20 MHz, its score read 0 and the verdict
+// said DFS (#1671).
+func TestChannelPlanHasBlockFor165AtEveryWidth(t *testing.T) {
+	for _, width := range []int{40, 80} {
+		radio := WifiChanRadio{Radio: "radio1", Band: "5g", Channel: 165, Width: width, Htmode: fmt.Sprintf("HE%d", width), ScanComplete: true,
+			Neighbors: []WifiChanNeighbor{{Freq: 5825, Channel: 165, Signal: -50}}}
+		plan := buildChannelPlan(radio)
+		block := planBlock(t, plan, 165)
+		if block.DFS || block.Neighbors != 1 || block.Score == 0 {
+			t.Errorf("width %d: block 165 = %+v, want non-DFS scored with the neighbour", width, block)
+		}
+		if plan.Reason == "avoid_dfs" {
+			t.Errorf("width %d: reason = avoid_dfs for channel 165, which is not DFS", width)
+		}
+		if plan.Channel != 165 || plan.CurrentScore == 0 {
+			t.Errorf("width %d: current score = %d, want the block score", width, plan.CurrentScore)
+		}
+	}
+}
+
+// 5 and 6 GHz share channel numbers; a scan from a multi-band wiphy carries
+// both ranges, so a 6 GHz neighbour must not count against a 5 GHz block
+// (#1671).
+func TestChannelPlanScoresOnlyNeighboursOfItsBand(t *testing.T) {
+	// 6 GHz channel 37 is 6135 MHz; 5 GHz block 36-48 also contains channel 37.
+	radio := WifiChanRadio{Band: "5g", Channel: 36, Width: 80, ScanComplete: true,
+		Neighbors: []WifiChanNeighbor{
+			{Freq: 6135, Channel: 37, Signal: -40}, // 6 GHz
+			{Freq: 5180, Channel: 36, Signal: -70}, // 5 GHz
+		}}
+	plan := buildChannelPlan(radio)
+	block := planBlock(t, plan, 36)
+	if block.Neighbors != 1 || block.Strongest != -70 {
+		t.Fatalf("5 GHz block 36 counted %d neighbours (strongest %d), want only the 5 GHz one", block.Neighbors, block.Strongest)
+	}
+
+	six := WifiChanRadio{Band: "6g", Channel: 37, Width: 80, ScanComplete: true,
+		Neighbors: []WifiChanNeighbor{
+			{Freq: 5180, Channel: 36, Signal: -40}, // 5 GHz
+			{Freq: 6135, Channel: 37, Signal: -70}, // 6 GHz
+		}}
+	plan6 := buildChannelPlan(six)
+	block6 := planBlock(t, plan6, 33)
+	if block6.Neighbors != 1 || block6.Strongest != -70 {
+		t.Fatalf("6 GHz block 33 counted %d neighbours (strongest %d), want only the 6 GHz one", block6.Neighbors, block6.Strongest)
 	}
 }
