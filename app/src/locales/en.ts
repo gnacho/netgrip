@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "That phone loses access on its next request. The other tokens keep working and the panel password does not change.",
     revokeConfirm: "Revoke",
     revokedToast: "{{name}} revoked",
+    fleetTitle: "Fleet tokens",
+    fleetIntro: "Created by a fleet manager to manage this device. Revoking one locks that manager out until it is added again.",
+    fleetRevokeConsequence: "That fleet manager loses access to this device on its next request. The other tokens keep working and the panel password does not change.",
   },
   email: {
     title: "Email alerts",

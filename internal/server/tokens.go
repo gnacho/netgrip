@@ -23,13 +23,30 @@ func (s *Server) handleWhoami(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"role": role, "name": subject})
 }
 
+// tokenListEntry is one token as GET /api/tokens lists it. Fleet marks the
+// tokens a fleet manager created here, apart from personal ones (#1723).
+type tokenListEntry struct {
+	Name    string    `json:"name"`
+	Role    auth.Role `json:"role"`
+	Hash    string    `json:"hash"`
+	Created int64     `json:"created"`
+	Fleet   bool      `json:"fleet,omitempty"`
+}
+
 func (s *Server) handleTokensList(w http.ResponseWriter, _ *http.Request) {
 	list, err := auth.ListTokens()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, map[string]any{"tokens": list})
+	out := make([]tokenListEntry, 0, len(list))
+	for _, t := range list {
+		out = append(out, tokenListEntry{
+			Name: t.Name, Role: t.Role, Hash: t.Hash, Created: t.Created,
+			Fleet: modules.IsFleetManagerTokenName(t.Name),
+		})
+	}
+	writeJSON(w, map[string]any{"tokens": out})
 }
 
 type tokenRequest struct {

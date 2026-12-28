@@ -2828,6 +2828,9 @@ export default {
     revokeConsequence: "那台手机在下一次请求时就会失去访问权限。其他令牌照常可用，面板密码也不会变。",
     revokeConfirm: "吊销",
     revokedToast: "已吊销 {{name}}",
+    fleetTitle: "集群令牌",
+    fleetIntro: "由集群管理器创建，用于管理此设备。吊销其中一个后，该管理器将无法访问，直到设备再次添加。",
+    fleetRevokeConsequence: "该集群管理器将在下一次请求时失去对此设备的访问权限。其他令牌照常可用，面板密码也不会变。",
   },
   email: {
     title: "邮件告警",

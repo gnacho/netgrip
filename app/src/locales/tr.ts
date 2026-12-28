@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "O telefon bir sonraki isteğinde erişimi kaybeder. Diğer belirteçler çalışmaya devam eder, panel parolası değişmez.",
     revokeConfirm: "İptal et",
     revokedToast: "{{name}} iptal edildi",
+    fleetTitle: "Filo belirteçleri",
+    fleetIntro: "Bu cihazı yönetmek için bir filo yöneticisi tarafından oluşturulur. Birini iptal etmek, cihaz yeniden eklenene kadar o yöneticiyi dışarıda bırakır.",
+    fleetRevokeConsequence: "O filo yöneticisi bir sonraki isteğinde bu cihaza erişimi kaybeder. Diğer belirteçler çalışmaya devam eder, panel parolası değişmez.",
   },
   email: {
     title: "E-posta uyarıları",

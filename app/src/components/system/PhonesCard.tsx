@@ -101,7 +101,32 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
     }
   };
 
-  const count = tokens?.length ?? 0;
+  const personal = tokens?.filter((tok) => !tok.fleet) ?? [];
+  const fleet = tokens?.filter((tok) => tok.fleet) ?? [];
+  const count = personal.length;
+  const tokenRow = (tok: TokenInfo) => (
+    <li key={tok.name} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium">{tok.name}</span>
+          <Pill tone={tok.role === "owner" ? "warn" : "muted"}>
+            {tok.role === "owner" ? t("phones.roleOwner") : t("phones.roleViewer")}
+          </Pill>
+        </div>
+        <p className="text-xs text-muted">
+          {t("phones.createdOn", { date: new Date(tok.created * 1000).toLocaleDateString() })}
+        </p>
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={t("phones.revoke", { name: tok.name })}
+        onClick={() => setToRevoke(tok)}
+      >
+        <Trash2 size={16} />
+      </Button>
+    </li>
+  );
 
   return (
     <>
@@ -132,34 +157,23 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
           <p className="text-sm text-danger">{t("common.loadError")}</p>
         ) : tokens === undefined ? (
           <SkeletonRows rows={2} />
-        ) : count === 0 ? (
+        ) : tokens.length === 0 ? (
           <p className="text-sm text-muted">{t("phones.empty")}</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {tokens.map((tok) => (
-              <li key={tok.name} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium">{tok.name}</span>
-                    <Pill tone={tok.role === "owner" ? "warn" : "muted"}>
-                      {tok.role === "owner" ? t("phones.roleOwner") : t("phones.roleViewer")}
-                    </Pill>
-                  </div>
-                  <p className="text-xs text-muted">
-                    {t("phones.createdOn", { date: new Date(tok.created * 1000).toLocaleDateString() })}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t("phones.revoke", { name: tok.name })}
-                  onClick={() => setToRevoke(tok)}
-                >
-                  <Trash2 size={16} />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-4">
+            {count > 0 ? (
+              <ul className="flex flex-col divide-y divide-border">{personal.map(tokenRow)}</ul>
+            ) : (
+              <p className="text-sm text-muted">{t("phones.empty")}</p>
+            )}
+            {fleet.length > 0 ? (
+              <div>
+                <p className="mb-1 text-sm font-medium">{t("phones.fleetTitle")}</p>
+                <p className="mb-2 text-xs text-muted">{t("phones.fleetIntro")}</p>
+                <ul className="flex flex-col divide-y divide-border">{fleet.map(tokenRow)}</ul>
+              </div>
+            ) : null}
+          </div>
         )}
       </Card>
 
@@ -245,7 +259,7 @@ export function PhonesCard({ index = 0 }: { index?: number }) {
         onClose={() => setToRevoke(undefined)}
         onConfirm={() => void revoke()}
         title={t("phones.revokeTitle", { name: toRevoke?.name ?? "" })}
-        consequence={t("phones.revokeConsequence")}
+        consequence={toRevoke?.fleet ? t("phones.fleetRevokeConsequence") : t("phones.revokeConsequence")}
         confirmLabel={t("phones.revokeConfirm")}
         busy={revoking}
       />

@@ -156,6 +156,39 @@ func TestBadBearerIsUnauthorized(t *testing.T) {
 	}
 }
 
+func TestTokenListMarksFleetManagerTokens(t *testing.T) {
+	s := newTokenServer(t)
+	if _, err := auth.AddToken("phone", auth.RoleViewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.AddToken("fleet-manager-gw-a1b2c3", auth.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	rec := doAs(t, s, http.MethodGet, "/api/tokens", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Tokens []struct {
+			Name  string `json:"name"`
+			Role  string `json:"role"`
+			Fleet bool   `json:"fleet"`
+		} `json:"tokens"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Tokens) != 2 {
+		t.Fatalf("tokens = %+v", out.Tokens)
+	}
+	for _, tok := range out.Tokens {
+		want := tok.Name == "fleet-manager-gw-a1b2c3"
+		if tok.Fleet != want {
+			t.Errorf("%s: fleet = %v, want %v", tok.Name, tok.Fleet, want)
+		}
+	}
+}
+
 func TestTokenEndpointsListWhatWasIssued(t *testing.T) {
 	s := newTokenServer(t)
 	pairViewer(t, s)

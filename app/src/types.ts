@@ -1970,6 +1970,8 @@ export interface TokenInfo {
   name: string;
   role: string;
   created: number;
+  /** Created by a fleet manager on this router. */
+  fleet?: boolean;
 }
 
 export interface PairLink {

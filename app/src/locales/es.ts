@@ -2850,6 +2850,9 @@ export default {
     revokeConsequence: "Ese móvil pierde el acceso en la siguiente petición. Los demás tokens siguen funcionando y la contraseña del panel no cambia.",
     revokeConfirm: "Revocar",
     revokedToast: "{{name}} revocado",
+    fleetTitle: "Tokens de flota",
+    fleetIntro: "Los crea un gestor de flota para administrar este equipo. Si revocas uno, ese gestor se queda fuera hasta que se vuelva a añadir.",
+    fleetRevokeConsequence: "Ese gestor de flota pierde el acceso a este equipo en la siguiente petición. Los demás tokens siguen funcionando y la contraseña del panel no cambia.",
   },
   email: {
     title: "Avisos por correo",

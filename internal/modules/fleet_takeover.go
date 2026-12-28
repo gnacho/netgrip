@@ -164,9 +164,12 @@ func TakeoverFleet(code, confirm string) (FleetTakeoverResult, error) {
 		n.Password, n.TakeOver = "", false
 		nodes = append(nodes, n)
 	}
-	next := FleetConfig{Nodes: nodes, Manager: true, SelfToken: cfg.SelfToken}
+	next := FleetConfig{Nodes: nodes, Manager: true, SelfToken: cfg.SelfToken, PendingRevocations: cfg.PendingRevocations}
 	if err := SaveFleetConfig(next); err != nil {
 		return FleetTakeoverResult{}, err
+	}
+	if err := dropFleetManagerTokens(); err != nil {
+		log.Printf("fleet: drop the old manager's tokens after the takeover: %v", err)
 	}
 	fleetClaimCur = nil
 	resetUsteerPreflightCache()
@@ -311,7 +314,10 @@ func LeaveFleet() (FleetLeaveResult, error) {
 			n.Password, n.TakeOver, n.CertSHA256 = "", false, ""
 			nodes = append(nodes, n)
 		}
-		next := FleetConfig{Nodes: nodes, ManagedBy: cfg.SupersededBy, SelfToken: cfg.SelfToken}
+		next := FleetConfig{
+			Nodes: nodes, ManagedBy: cfg.SupersededBy, SelfToken: cfg.SelfToken,
+			PendingRevocations: cfg.PendingRevocations,
+		}
 		if err := SaveFleetConfig(next); err != nil {
 			return FleetLeaveResult{}, err
 		}
@@ -325,7 +331,7 @@ func LeaveFleet() (FleetLeaveResult, error) {
 	if err := dropFleetManagerTokens(); err != nil {
 		return FleetLeaveResult{}, fmt.Errorf("remove the manager's token: %w", err)
 	}
-	if err := SaveFleetConfig(FleetConfig{SelfToken: cfg.SelfToken}); err != nil {
+	if err := SaveFleetConfig(FleetConfig{SelfToken: cfg.SelfToken, PendingRevocations: cfg.PendingRevocations}); err != nil {
 		return FleetLeaveResult{}, err
 	}
 	resetUsteerPreflightCache()
@@ -337,6 +343,7 @@ func LeaveFleet() (FleetLeaveResult, error) {
 func StartFleetRosterBootSync(delay time.Duration) {
 	go func() {
 		time.Sleep(delay)
+		retryPendingFleetRevocations()
 		if !FleetWritesAllowed() {
 			return
 		}

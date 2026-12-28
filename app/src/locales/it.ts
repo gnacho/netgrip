@@ -2852,6 +2852,9 @@ export default {
     revokeConsequence: "Quel telefono perde l'accesso alla prossima richiesta. Gli altri token continuano a funzionare e la password del pannello non cambia.",
     revokeConfirm: "Revoca",
     revokedToast: "{{name}} revocato",
+    fleetTitle: "Token flotta",
+    fleetIntro: "Creati da un gestore della flotta per amministrare questo dispositivo. Revocarne uno esclude quel gestore finché il dispositivo non viene aggiunto di nuovo.",
+    fleetRevokeConsequence: "Quel gestore della flotta perde l'accesso a questo dispositivo alla prossima richiesta. Gli altri token continuano a funzionare e la password del pannello non cambia.",
   },
   email: {
     title: "Avvisi via email",
