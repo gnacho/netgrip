@@ -368,7 +368,10 @@ export function NewRuleModal({ template, rule, probe, busy, onClose, onDelete, o
       setSrcDport(rule.src_dport);
       setDestPort(rule.dest_port);
       setDestIP(rule.dest_ip);
-      setProto(rule.proto === "tcp udp" ? "tcpudp" : rule.proto);
+      // A rule saved without a proto covers TCP and UDP, which is what
+      // TCP+UDP writes; leaving the control empty made Save send proto ""
+      // and the server refuse the edit (#1870).
+      setProto(rule.proto === "tcp udp" || rule.proto === "" ? "tcpudp" : rule.proto);
       return;
     }
     if (!template) return;

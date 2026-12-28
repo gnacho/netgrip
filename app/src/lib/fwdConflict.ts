@@ -1,6 +1,11 @@
 import type { FwdRule } from "../types";
 
-const protocols = (proto: string) => (proto === "tcpudp" ? "tcp udp" : proto).split(" ");
+// A rule with no proto option takes both TCP and UDP, as firewall4 reads it
+// and as the server counts it (#1855, #1870).
+const protocols = (proto: string) => {
+  if (proto === "" || proto === "tcpudp" || proto === "tcp udp") return ["tcp", "udp"];
+  return proto.split(" ");
+};
 
 /**
  * Why a forward cannot be saved next to the ones listed, with the rules the
