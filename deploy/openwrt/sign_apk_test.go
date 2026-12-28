@@ -1,6 +1,7 @@
 package openwrt
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,7 +48,14 @@ func feedSandbox(t *testing.T, stub apkStub) (feedDir, logPath string) {
 	script.WriteString("  base=${1##*/}\n")
 	script.WriteString("  case \"$base\" in\n")
 	for base, fields := range stub.pkgs {
-		script.WriteString("  " + base + ") printf 'info:\\n  name: " + fields[0] +
+		// sign-apk.sh renames the file beside the index to <name>-<version>.apk;
+		// the stub has to answer for that name too, as real apk reads metadata
+		// from the file itself.
+		names := base
+		if renamed := fields[0] + "-" + fields[1] + ".apk"; renamed != base {
+			names += "|" + renamed
+		}
+		script.WriteString("  " + names + ") printf 'info:\\n  name: " + fields[0] +
 			"\\n  version: " + fields[1] + "\\n  arch: " + fields[2] + "\\n'; exit 0;;\n")
 	}
 	script.WriteString("  esac\n")
@@ -131,6 +139,26 @@ func TestSignAPKLaysOutFeedByArchitecture(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(feedDir, gone)); !os.IsNotExist(err) {
 			t.Errorf("%s should have been moved or removed from the feed root", gone)
 		}
+	}
+
+	// owut needs the package versions next to packages.adb (#1823).
+	data, err := os.ReadFile(filepath.Join(feedDir, "aarch64_cortex-a53", "index.json"))
+	if err != nil {
+		t.Fatalf("missing index.json: %v", err)
+	}
+	var manifest struct {
+		Version      int               `json:"version"`
+		Architecture string            `json:"architecture"`
+		Packages     map[string]string `json:"packages"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatalf("index.json is not valid JSON: %v\n%s", err, data)
+	}
+	if manifest.Version != 2 || manifest.Architecture != "aarch64_cortex-a53" {
+		t.Errorf("index header = version %d architecture %q", manifest.Version, manifest.Architecture)
+	}
+	if manifest.Packages["netgrip"] != "0.79.0-r1" || manifest.Packages["netgrip-extra"] != "0.79.0-r1" {
+		t.Errorf("index packages = %v, want netgrip and netgrip-extra at 0.79.0-r1", manifest.Packages)
 	}
 
 	raw, err := os.ReadFile(logPath)

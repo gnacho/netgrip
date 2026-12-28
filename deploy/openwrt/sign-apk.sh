@@ -9,6 +9,7 @@
 #
 # Output, inside the same directory, the layout apk expects:
 #   <feed-dir>/<pkgarch>/packages.adb        signed index
+#   <feed-dir>/<pkgarch>/index.json          package versions for owut (#1823)
 #   <feed-dir>/<pkgarch>/netgrip-<version>.apk
 #   <feed-dir>/<pkgarch>/netgrip-feed.pem    public key that trusts that index
 #   <feed-dir>/netgrip-feed.pem              same key, stable URL
@@ -109,6 +110,24 @@ for dir in "$feed_dir"/*/; do
 			exit 1
 			;;
 	esac
+
+	# owut reads index.json beside packages.adb to know the version of each
+	# package in the feed; without it the request falls back to names
+	# without versions and reports the feed package as missing a version
+	# (#1823). Same format OpenWrt publishes: version 2, architecture and
+	# name -> version. Sorted by file name, as the official index is.
+	{
+		printf '{\n  "version": 2,\n  "architecture": "%s",\n  "packages": {' "$arch"
+		sep=""
+		for pkg in "$dir"/*.apk; do
+			[ -f "$pkg" ] || continue
+			name="$(info_field "$pkg" name)"
+			version="$(info_field "$pkg" version)"
+			printf '%s\n    "%s": "%s"' "$sep" "$name" "$version"
+			sep=","
+		done
+		printf '\n  }\n}\n'
+	} > "$dir/index.json"
 done
 
 if [ "$arch_dirs" -eq 0 ]; then
