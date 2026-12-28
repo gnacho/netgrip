@@ -755,7 +755,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
   position: absolute; left: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 16px; border-radius: 999px; cursor: pointer;
   background: rgba(7, 9, 13, 0.72); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22);
-  font: 600 14px/1 Inter, system-ui, sans-serif; backdrop-filter: blur(6px);
+  font: 600 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; backdrop-filter: blur(6px);
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 .hero-sound:hover { background: rgba(7, 9, 13, 0.9); transform: translateY(-1px); }
@@ -765,7 +765,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
   display: inline-flex; align-items: center; gap: 9px;
   padding: 10px 16px; border-radius: 999px;
   background: rgba(7, 9, 13, 0.72); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22);
-  font: 600 14px/1 Inter, system-ui, sans-serif; backdrop-filter: blur(6px);
+  font: 600 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; backdrop-filter: blur(6px);
   pointer-events: none; transition: opacity 0.2s ease, visibility 0.2s ease;
 }
 .hero-video.is-ready .hero-loader { opacity: 0; visibility: hidden; }
@@ -839,7 +839,7 @@ html:not(.js) .omt-phone--r { transform: translate(8%, -47%) rotate(8deg) scale(
 .term-prompt { color: #4ADE80; margin-right: 8px; }
 .term-copy {
   flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; cursor: pointer;
-  background: #2E6BE6; color: #fff; border: 0; font: 700 14px/1 Inter, system-ui, sans-serif;
+  background: #2E6BE6; color: #fff; border: 0; font: 700 14px/1 "Plus Jakarta Sans", system-ui, sans-serif;
 }
 .term-copy.copied { background: #15803D; }
 .steps3 { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; max-width: 860px; margin: 32px auto 0; }
