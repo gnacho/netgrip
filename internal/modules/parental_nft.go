@@ -248,35 +248,63 @@ func parentalNftMissing() bool {
 	return err != nil && strings.Contains(string(out), "No such file or directory")
 }
 
-// applyParentalNft validates the script with `nft -c` first and only then
-// loads it, so a generator bug can never leave the router with a ruleset that
-// fails to parse (which on a boot service is a firewall that does not come up).
-func applyParentalNft(content string) error {
+// parentalNftTransaction wraps a ruleset in the same transaction the boot
+// service loads (#1702): the table is declared first, because deleting a table
+// that is not loaded fails, and the delete and the new definition go together
+// in one `nft -f` so a failure leaves the old table in place instead of none
+// (#1731).
+func parentalNftTransaction(content string) string {
+	return "table inet " + parentalNftTable + "\ndelete table inet " + parentalNftTable + "\n" + content
+}
+
+// loadParentalNftContent validates content with `nft -c` first and then loads
+// it as one transaction in place of the loaded table, so a generator bug can
+// never leave the router with a ruleset that fails to parse (which on a boot
+// service is a firewall that does not come up) and a load that fails keeps the
+// table that was already enforcing.
+func loadParentalNftContent(content string) error {
 	dir := filepath.Dir(parentalNftPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	tmp := parentalNftPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(tmp, []byte(parentalNftTransaction(content)), 0o644); err != nil {
 		return err
 	}
+	defer func() { _ = os.Remove(tmp) }()
 	if out, err := deadlineOutput("nft", "-c", "-f", tmp); err != nil {
-		_ = os.Remove(tmp)
 		return fmt.Errorf("nft rejected the generated rules: %s", strings.TrimSpace(string(out)))
 	}
-	if err := os.Rename(tmp, parentalNftPath); err != nil {
-		return err
-	}
-	return loadParentalNft()
-}
-
-// loadParentalNft loads the file on disk in place of the loaded table.
-func loadParentalNft() error {
-	// Loading a table that already exists fails ("File exists"), so the
-	// previous one goes first. Not an error when there is nothing to delete.
-	_, _ = deadlineOutput("nft", "delete", "table", "inet", parentalNftTable)
-	if out, err := deadlineOutput("nft", "-f", parentalNftPath); err != nil {
+	if out, err := deadlineOutput("nft", "-f", tmp); err != nil {
 		return fmt.Errorf("nft could not load the rules: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// applyParentalNft validates and loads content as one transaction, and only
+// then writes it to parentalNftPath for the boot service. A failed load leaves
+// the previous file in place, so the next tick tries the change again.
+func applyParentalNft(content string) error {
+	if err := loadParentalNftContent(content); err != nil {
+		return err
+	}
+	dir := filepath.Dir(parentalNftPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp := parentalNftPath + ".new"
+	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, parentalNftPath)
+}
+
+// loadParentalNft loads the file on disk in place of the loaded table,
+// checked with `nft -c` like every other load.
+func loadParentalNft() error {
+	content, err := os.ReadFile(parentalNftPath)
+	if err != nil {
+		return err
+	}
+	return loadParentalNftContent(string(content))
 }

@@ -355,7 +355,7 @@ func TestParentalTickReloadsOnceAfterUpgrade(t *testing.T) {
 			parentalTick()
 			want := []string{"list table inet netgrip"}
 			if tc.reloads == 1 {
-				want = []string{"-c -f " + path + ".tmp", "delete table inet netgrip", "-f " + path}
+				want = []string{"-c -f " + path + ".tmp", "-f " + path + ".tmp"}
 			}
 			if got := toolLog(dir, "nft"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Fatalf("the first tick after the upgrade ran nft %q, want %q", got, want)
@@ -399,7 +399,7 @@ func TestSyncParentalNftLoadsAMissingTable(t *testing.T) {
 		want      []string
 		after     bool
 	}{
-		{name: "missing", rules: windows, want: []string{list, "delete table inet netgrip", "-f FILE"}, after: true},
+		{name: "missing", rules: windows, want: []string{list, "-c -f FILE.tmp", "-f FILE.tmp"}, after: true},
 		{name: "loaded", rules: windows, loaded: true, want: []string{list}, after: true},
 		{name: "nft does not answer", rules: windows, loaded: true, fail: "nft " + list, after: true},
 		{name: "no windows", rules: paused},
@@ -465,5 +465,101 @@ func TestParentalNftOvernightEndInNftBytecode(t *testing.T) {
 	}
 	if !strings.Contains(out, lastSecond) || strings.Contains(out, lastMinute) {
 		t.Errorf("the evening rule must end at 23:59:59 (%s), not at 23:59:00 (%s):\n%s", lastSecond, lastMinute, out)
+	}
+}
+
+// fakeNftForParental writes an nft stub that logs its arguments and leaves
+// only its directory on PATH, so no other tool is reached. It returns that
+// directory.
+func fakeNftForParental(t *testing.T, script string) string {
+	t.Helper()
+	dir := t.TempDir()
+	body := "#!/bin/sh\nd='" + dir + "'\necho \"$*\" >> \"$d/nft.log\"\n" + script
+	if err := os.WriteFile(filepath.Join(dir, "nft"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+// The panel loaded the table as `nft delete table` and then `nft -f`: if the
+// second failed, the router had no table at all until the next tick. It loads
+// the same single transaction as the boot service now: declare, delete and
+// define in one file, checked with `nft -c` before it is used (#1731, #1702).
+func TestParentalNftIsLoadedAsOneCheckedTransaction(t *testing.T) {
+	dir := fakeNftForParental(t, `copy() { while IFS= read -r l; do printf '%s\n' "$l"; done < "$1"; }
+case "$1" in
+  -c) copy "$3" > "$d/checked.nft" ;;
+  -f) copy "$2" > "$d/loaded.nft" ;;
+esac
+exit 0
+`)
+	state := t.TempDir()
+	path := filepath.Join(state, "parental.nft")
+	t.Cleanup(SetParentalNftPathForTest(path))
+	rules := parentalSameDayRules
+	if err := syncParentalNft(rules); err != nil {
+		t.Fatal(err)
+	}
+	calls := toolLog(dir, "nft")
+	if len(calls) != 2 || !strings.HasPrefix(calls[0], "-c -f ") || !strings.HasPrefix(calls[1], "-f ") {
+		t.Fatalf("nft ran %q, want one check and then one load of the same file", calls)
+	}
+	tx := "table inet netgrip\ndelete table inet netgrip\n" + RenderParentalNft(rules)
+	for what, file := range map[string]string{"checked": "checked.nft", "loaded": "loaded.nft"} {
+		if got := mustRead(t, filepath.Join(dir, file)); got != tx {
+			t.Errorf("the %s file is not the whole transaction:\n got:\n%s\nwant:\n%s", what, got, tx)
+		}
+	}
+	if got := mustRead(t, path); got != RenderParentalNft(rules) {
+		t.Errorf("the file left for the boot service is not the plain ruleset:\n%s", got)
+	}
+}
+
+// A load that fails leaves the old file in place: the next tick sees the
+// change still pending and applies it again instead of trusting a file the
+// router never loaded (#1731).
+func TestParentalNftFailedLoadKeepsTheFileAndTriesAgain(t *testing.T) {
+	dir := fakeNftForParental(t, `case "$1" in
+  -c) exit 0 ;;
+  -f)
+    if [ -f "$d/load.fail" ]; then echo "boom" >&2; exit 1; fi
+    : > "$d/table" ;;
+  list)
+    [ -f "$d/table" ] || { echo "Error: No such file or directory" >&2; exit 1; } ;;
+esac
+exit 0
+`)
+	state := t.TempDir()
+	path := filepath.Join(state, "parental.nft")
+	t.Cleanup(SetParentalNftPathForTest(path))
+	oldRules := []ParentalRule{rule("AA:BB:CC:DD:EE:01", []int{1}, "16:00", "20:00")}
+	newRules := []ParentalRule{rule("AA:BB:CC:DD:EE:02", []int{2}, "17:00", "21:00")}
+	if err := os.WriteFile(path, []byte(RenderParentalNft(oldRules)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeToolFile(t, dir, "load.fail", "")
+	if err := syncParentalNft(newRules); err == nil {
+		t.Fatal("a load that failed reported success")
+	}
+	if got := mustRead(t, path); got != RenderParentalNft(oldRules) {
+		t.Errorf("the file changed although the router never loaded it:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "table")); err == nil {
+		t.Error("a table exists after a failed load")
+	}
+	clearToolLogs(dir)
+	if err := os.Remove(filepath.Join(dir, "load.fail")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncParentalNft(newRules); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRead(t, path); got != RenderParentalNft(newRules) {
+		t.Errorf("the file after the retry is not the new ruleset:\n%s", got)
+	}
+	calls := toolLog(dir, "nft")
+	if len(calls) != 2 || !strings.HasPrefix(calls[0], "-c -f ") || !strings.HasPrefix(calls[1], "-f ") {
+		t.Fatalf("the retry ran nft %q, want the change applied again", calls)
 	}
 }
