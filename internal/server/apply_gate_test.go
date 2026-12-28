@@ -2,11 +2,13 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,9 +24,21 @@ import (
 // four routes armed a window for weeks without the gate (#1597).
 func windowedRoutes(t *testing.T) []string {
 	t.Helper()
-	entries, err := os.ReadDir(".")
+	routes, problems := scanWindowedRoutes(".")
+	for _, p := range problems {
+		t.Error(p)
+	}
+	return routes
+}
+
+// scanWindowedRoutes scans the package source in dir. A route registration
+// whose handler cannot be read as s.<member> is reported as a problem instead
+// of being skipped: a skipped registration could arm a confirm window without
+// the gate and the test would still pass (#1683).
+func scanWindowedRoutes(dir string) (routes []string, problems []string) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatal(err)
+		return nil, []string{fmt.Sprintf("%s: %v", dir, err)}
 	}
 	fset := token.NewFileSet()
 	calls := map[string][]string{}        // function -> functions it calls
@@ -34,9 +48,10 @@ func windowedRoutes(t *testing.T) []string {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.SkipObjectResolution)
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
+			continue
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -51,12 +66,18 @@ func windowedRoutes(t *testing.T) []string {
 				if sel, ok := call.Fun.(*ast.SelectorExpr); ok &&
 					(sel.Sel.Name == "HandleFunc" || sel.Sel.Name == "Handle") && len(call.Args) == 2 {
 					// The handler sits inside its guards: s.requireAuth(s.handleX).
+					found := false
 					ast.Inspect(call.Args[1], func(n ast.Node) bool {
 						if h := serverMember(n); h != "" {
 							registered[h] = append(registered[h], call.Args[0])
+							found = true
 						}
 						return true
 					})
+					if !found && !externalHandler(call.Args[1]) {
+						problems = append(problems, fmt.Sprintf("%s: cannot read the handler registered for %s",
+							fset.Position(call.Pos()), fset.Position(call.Args[0].Pos())))
+					}
 					return false
 				}
 				if callee := serverMember(call.Fun); callee != "" {
@@ -86,30 +107,73 @@ func windowedRoutes(t *testing.T) []string {
 		return false
 	}
 
-	var routes []string
 	for fn := range calls {
 		if !strings.HasPrefix(fn, "handle") || !arms(fn, map[string]bool{}) {
 			continue
 		}
 		if len(registered[fn]) == 0 {
-			t.Errorf("%s arms a confirm window but no route for it was found", fn)
+			problems = append(problems, fmt.Sprintf("%s arms a confirm window but no route for it was found", fn))
 		}
 		for _, p := range registered[fn] {
 			lit, ok := p.(*ast.BasicLit)
 			if !ok {
-				t.Errorf("%s: the pattern of %s is not a literal, this test cannot check it",
-					fset.Position(p.Pos()), fn)
+				problems = append(problems, fmt.Sprintf("%s: the pattern of %s is not a literal, this test cannot check it",
+					fset.Position(p.Pos()), fn))
 				continue
 			}
 			pattern, err := strconv.Unquote(lit.Value)
 			if err != nil {
-				t.Fatal(err)
+				problems = append(problems, fmt.Sprintf("%s: %v", fset.Position(lit.Pos()), err))
+				continue
 			}
 			routes = append(routes, pattern)
 		}
 	}
 	sort.Strings(routes)
-	return routes
+	return routes, problems
+}
+
+// A route registered in a way this scan cannot read was skipped silently, so
+// a windowed handler registered that way would never be checked (#1683).
+func TestScanWindowedRoutesFailsOnARegistrationItCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	src := `package server
+
+import "net/http"
+
+func wire(s *Server) {
+	h := s.handleHidden
+	s.mux.HandleFunc("GET /api/hidden", h)
+}
+
+func (s *Server) handleHidden(w http.ResponseWriter, r *http.Request) {}
+`
+	if err := os.WriteFile(filepath.Join(dir, "hidden.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	routes, problems := scanWindowedRoutes(dir)
+	if len(routes) != 0 || len(problems) != 1 || !strings.Contains(problems[0], "cannot read the handler registered") {
+		t.Fatalf("routes = %v, problems = %v; want the unreadable registration reported", routes, problems)
+	}
+	if _, realProblems := scanWindowedRoutes("."); len(realProblems) != 0 {
+		t.Fatalf("the real package has unreadable registrations: %v", realProblems)
+	}
+}
+
+// externalHandler reports a handler built by another object, such as
+// mcpServer.Handler(). It cannot arm a confirm window of this package, so the
+// scan does not need to read into it.
+func externalHandler(n ast.Expr) bool {
+	call, ok := n.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name != "s"
 }
 
 // serverMember returns X for an expression s.X, and "" for anything else.

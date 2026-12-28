@@ -532,7 +532,7 @@ jobs:
           path: feed/
 
   deploy-feed:
-    needs: apk-feed
+    needs: [create-release, apk-feed]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -556,3 +556,22 @@ jobs:
           publish_dir: ./feed
           publish_branch: gh-pages
           force_orphan: true
+
+      # gh-pages being pushed does not mean Pages has rebuilt it: the job used
+      # to end green while routers still saw the previous version (#1683).
+      - name: Wait for Pages to serve the new manifest
+        env:
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          url="https://gnacho.github.io/netgrip/latest.json"
+          for attempt in $(seq 1 30); do
+            got=$(curl -fsSL "$url?ts=$(date +%s)" | jq -r '.tag_name // empty' 2>/dev/null || true)
+            if [ "$got" = "$TAG" ]; then
+              echo "Pages serves $TAG"
+              exit 0
+            fi
+            echo "attempt $attempt: Pages still serves '${got:-nothing}', waiting for $TAG"
+            sleep 10
+          done
+          echo "::error::Pages did not serve $TAG in latest.json"
+          exit 1

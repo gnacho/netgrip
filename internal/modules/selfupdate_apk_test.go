@@ -11,11 +11,9 @@ import (
 
 // A release that publishes both the binary and the architecture packages,
 // each package with its signed digest.
-const releaseWithApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` +
-	`{"name":"netgrip-linux-arm64","browser_download_url":"http://example.com/netgrip-linux-arm64","size":1234},` +
-	`{"name":"netgrip-linux-arm64.sha256","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256","size":65},` +
-	`{"name":"netgrip-linux-arm64.sha256.sig","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256.sig","size":64},` +
-	`{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk","size":4321},` +
+var releaseWithApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` +
+	archBinaryAssets() +
+	`,{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk","size":4321},` +
 	`{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk.sha256","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk.sha256","size":65},` +
 	`{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk.sha256.sig","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk.sha256.sig","size":64},` +
 	`{"name":"netgrip-9.9.9-r1-x86_64.apk","browser_download_url":"http://example.com/netgrip-9.9.9-r1-x86_64.apk","size":4321},` +
@@ -24,14 +22,9 @@ const releaseWithApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` +
 
 // Same release with the package present but its signed digest missing: the
 // self-update must not install a package it cannot verify.
-const releaseWithUnsignedApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` +
-	`{"name":"netgrip-linux-arm64","browser_download_url":"http://example.com/netgrip-linux-arm64","size":1234},` +
-	`{"name":"netgrip-linux-arm64.sha256","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256","size":65},` +
-	`{"name":"netgrip-linux-arm64.sha256.sig","browser_download_url":"http://example.com/netgrip-linux-arm64.sha256.sig","size":64},` +
-	`{"name":"netgrip-linux-amd64","browser_download_url":"http://example.com/netgrip-linux-amd64","size":1234},` +
-	`{"name":"netgrip-linux-amd64.sha256","browser_download_url":"http://example.com/netgrip-linux-amd64.sha256","size":65},` +
-	`{"name":"netgrip-linux-amd64.sha256.sig","browser_download_url":"http://example.com/netgrip-linux-amd64.sha256.sig","size":64},` +
-	`{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk","size":4321}]}`
+var releaseWithUnsignedApk = `{"tag_name":"v9.9.9","body":"notes","assets":[` +
+	archBinaryAssets() +
+	`,{"name":"netgrip-9.9.9-r1-aarch64_cortex-a53.apk","browser_download_url":"http://example.com/netgrip-9.9.9-r1-aarch64_cortex-a53.apk","size":4321}]}`
 
 func TestCheckSelfUpdatePicksApkAssetForPackageArch(t *testing.T) {
 	withAPI(t, releaseWithApk)
