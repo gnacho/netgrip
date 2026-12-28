@@ -4640,6 +4640,14 @@ export default {
         title: "OpenVPN-Zertifikate halten länger",
         body: "Neue Zertifikate gelten zehn Jahre, und die Karte warnt, bevor eines abläuft. Es behebt außerdem Server, die sechs Monate nach ihrer Erstellung jeden Client ablehnen konnten.",
       },
+      "app-notifications": {
+        title: "Warnungen als Benachrichtigungen auf Telefon oder Computer",
+        body: "Die Benachrichtigungen des installierten Panels gesellen sich zu Telegram, ntfy und E-Mail. Schalte sie für ein Gerät unter Benachrichtigungen & Integrationen ein und sende einen Test. Dafür braucht es HTTPS mit einem Zertifikat, dem das Gerät vertraut, und auf dem iPhone oder iPad muss das Panel auf dem Startbildschirm liegen.",
+      },
+      "headscale-login": {
+        title: "Nutze deinen eigenen Headscale-Server",
+        body: "Die Tailscale-Karte kann sich an einem Headscale-Server mit dessen Adresse und einem optionalen Pre-Auth-Schlüssel anmelden, und der Router tritt vom Panel aus bei. Eine Anleitung und ein Installationsskript richten ihn auf einem kleinen VPS ein.",
+      },
       "vlan-keeps-lan": {
         title: "Das erste VLAN anzulegen reißt das LAN nicht mehr mit runter",
         body: "In 0.92.3 und früher hat das Anlegen des ersten VLANs im Panel jeden anderen Port abgetrennt, und das Panel meldete, es habe geklappt. Jetzt wandern die übrigen Ports in derselben Änderung in ihr eigenes VLAN, und die vorherige Konfiguration kommt zurück, wenn das LAN nicht zurückkommt. Du kannst auch nicht den Port aus dem LAN nehmen, über den du verbunden bist.",

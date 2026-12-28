@@ -4640,6 +4640,14 @@ export default {
         title: "OpenVPN sertifikaları daha uzun ömürlü",
         body: "Yeni sertifikalar on yıl geçerli ve kart, süresi dolmadan önce uyarıyor. Ayrıca oluşturulduktan altı ay sonra tüm istemcileri reddedebilen sunucuları da düzeltiyor.",
       },
+      "app-notifications": {
+        title: "Telefon veya bilgisayarınızda bildirim olarak uyarılar",
+        body: "Kurulu panelden gelen bildirimler Telegram, ntfy ve e-postaya katılıyor. Bunu tek bir cihaz için Bildirimler ve entegrasyonlar bölümünde açın ve bir deneme gönderin. Bu cihazın güvendiği bir sertifikaya sahip HTTPS gerekir ve iPhone veya iPad'de panelin Ana Ekran'da olması gerekir.",
+      },
+      "headscale-login": {
+        title: "Kendi Headscale sunucunuzu kullanın",
+        body: "Tailscale kartı, bir Headscale sunucusuna adresi ve isteğe bağlı bir ön yetkilendirme anahtarıyla oturum açabilir ve yönlendirici panelden katılır. Bir kılavuz ve kurulum aracı, küçük bir VPS'de bunu kurar.",
+      },
       "vlan-keeps-lan": {
         title: "İlk VLAN'ı oluşturmak artık yerel ağı düşürmüyor",
         body: "0.92.3 ve öncesinde panelden ilk VLAN'ı oluşturmak diğer tüm portları kesiyordu ve panel işe yaradığını söylüyordu. Artık kalan portlar aynı değişiklikte kendi VLAN'larına geçiyor ve yerel ağ geri gelmezse önceki yapılandırma geri dönüyor. Ayrıca bağlı olduğunuz portu yerel ağdan çıkaramazsınız.",
