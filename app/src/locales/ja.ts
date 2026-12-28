@@ -3943,6 +3943,15 @@ export default {
     testSent: "テストメッセージを送信しました。Telegram を確認してください。",
     saved: "保存しました",
   },
+  push: {
+    title: "アプリの通知",
+    description: "アプリを閉じていても、アラートはこの端末に通知として届きます。",
+    enabled: "この端末に通知する",
+    sendTest: "テスト通知を送信",
+    testSent: "テスト通知を送信しました。",
+    denied: "通知がブロックされています。端末の設定で許可してください。",
+    unsupported: "通知には、この端末が信頼する証明書を使った HTTPS が必要です。iPhone や iPad では、先に NetGrip をホーム画面に追加し、そこから開いてください。",
+  },
   ntfy: {
     title: "ntfy の通知",
     description: "重要なことが起きると、ルーターが ntfy のトピックにプレーンテキストのメッセージを送ります。",

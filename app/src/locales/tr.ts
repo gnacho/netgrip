@@ -3977,6 +3977,15 @@ export default {
     testSent: "Deneme iletisi gönderildi. Telegram’ınıza bakın.",
     saved: "Kaydedildi",
   },
+  push: {
+    title: "Uygulama bildirimleri",
+    description: "Uyarılar, uygulama kapalıyken bile bu cihaza bildirim olarak gelir.",
+    enabled: "Bu cihazda bildirimleri aç",
+    sendTest: "Deneme bildirimi gönder",
+    testSent: "Deneme bildirimi gönderildi.",
+    denied: "Bildirimler engellendi. Cihaz ayarlarınızdan bunlara izin verin.",
+    unsupported: "Bildirimler için bu cihazın güvendiği bir sertifikaya sahip HTTPS gerekir. iPhone veya iPad’de önce NetGrip’i Ana Ekran’a ekleyin ve oradan açın.",
+  },
   ntfy: {
     title: "ntfy uyarıları",
     description: "Önemli bir şey olursa yönlendirici ntfy konunuza düz metin ileti gönderir.",

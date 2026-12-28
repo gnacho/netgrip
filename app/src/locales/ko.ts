@@ -3943,6 +3943,15 @@ export default {
     testSent: "테스트 메시지를 보냈습니다. Telegram을 확인하세요.",
     saved: "저장됨",
   },
+  push: {
+    title: "앱 알림",
+    description: "앱이 닫혀 있어도 이 장치에 알림이 도착합니다.",
+    enabled: "이 장치에 알림 받기",
+    sendTest: "테스트 알림 보내기",
+    testSent: "테스트 알림을 보냈습니다.",
+    denied: "알림이 차단되어 있습니다. 장치 설정에서 허용하세요.",
+    unsupported: "알림에는 이 장치가 신뢰하는 인증서가 있는 HTTPS가 필요합니다. iPhone이나 iPad에서는 먼저 NetGrip을 홈 화면에 추가한 뒤 거기서 여세요.",
+  },
   ntfy: {
     title: "ntfy 알림",
     description: "중요한 일이 생기면 라우터가 ntfy 토픽으로 일반 텍스트 메시지를 보냅니다.",
