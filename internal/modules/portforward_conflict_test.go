@@ -152,7 +152,7 @@ func TestAddFwdRuleDoesNotWriteOverAnotherRule(t *testing.T) {
 		{"tcp+udp over the tcp rule of the same host", []string{tcpToHost},
 			"8080", "192.168.1.10", "8081", "tcpudp", fwdErrMerge},
 		{"udp over a rule of that name with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "")},
-			"8080", "192.168.1.10", "80", "udp", fwdErrMerge},
+			"8080", "192.168.1.10", "80", "udp", fwdErrDuplicate},
 		{"a section of that name edited by hand to another port", []string{fwdTestRedirect(fwdSecA, "9090", "192.168.1.20", "90", "tcp")},
 			"8080", "192.168.1.10", "80", "tcp", fwdErrTaken},
 		{"a section of that name that is disabled", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "tcp", "enabled='0'")},
@@ -172,6 +172,14 @@ func TestAddFwdRuleDoesNotWriteOverAnotherRule(t *testing.T) {
 			"8080", "192.168.1.20", "80", "udp", fwdErrDuplicate},
 		{"the same port and protocol to another host", []string{tcpToHost},
 			"8080", "192.168.1.20", "80", "tcp", fwdErrDuplicate},
+		{"tcp to another host next to a rule with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "")},
+			"8080", "192.168.1.20", "80", "tcp", fwdErrDuplicate},
+		{"udp to another host next to a rule with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "")},
+			"8080", "192.168.1.20", "80", "udp", fwdErrDuplicate},
+		{"udp to another host next to a hand-named rule with no protocol option", []string{fwdTestRedirect("mi_regla", "8080", "192.168.1.10", "80", "")},
+			"8080", "192.168.1.20", "80", "udp", fwdErrDuplicate},
+		{"tcp to the same host next to a rule with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "")},
+			"8080", "192.168.1.10", "80", "tcp", fwdErrDuplicate},
 
 		// Let through before and now: nothing is written over.
 		{"no rules yet", nil,
@@ -226,8 +234,14 @@ func TestUpdateFwdRuleDoesNotLandOnAnotherRule(t *testing.T) {
 			fwdSecB, "8080", "192.168.1.20", "90", "tcp", fwdErrDuplicate},
 		{"tcp+udp onto the port of a tcp rule", []string{tcpToHost, udpElsewhere},
 			fwdSecB, "8080", "192.168.1.20", "90", "tcpudp", fwdErrDuplicate},
+		{"onto the port of a rule with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", ""), udpElsewhere},
+			fwdSecB, "8080", "192.168.1.20", "90", "udp", fwdErrDuplicate},
+		{"onto the port and host of a rule with no protocol option", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", ""), udpElsewhere},
+			fwdSecB, "8080", "192.168.1.10", "80", "udp", fwdErrDuplicate},
 
 		// Let through before and now.
+		{"a rule with no protocol option edited in place", []string{fwdTestRedirect(fwdSecA, "8080", "192.168.1.10", "80", "")},
+			fwdSecA, "8080", "192.168.1.10", "80", "tcp", ""},
 		{"the rule itself to tcp+udp, which is what the refusal asks for", []string{tcpToHost},
 			fwdSecA, "8080", "192.168.1.10", "80", "tcpudp", ""},
 		{"a rule edited in place", []string{tcpToHost, udpElsewhere},
@@ -279,6 +293,19 @@ func TestFwdConflict(t *testing.T) {
 		{"tcp udp", "tcp", otherHost, duplicate},
 		{"tcp udp", "udp", otherHost, duplicate},
 		{"tcp udp", "tcpudp", otherHost, duplicate},
+		// No protocol option means TCP and UDP, as firewall4 reads it (#1855).
+		{"", "tcp", sameHost, duplicate},
+		{"", "udp", sameHost, duplicate},
+		{"", "tcpudp", sameHost, duplicate},
+		{"", "tcp", otherHost, duplicate},
+		{"", "udp", otherHost, duplicate},
+		{"", "tcpudp", otherHost, duplicate},
+		{"tcp", "", sameHost, merge},
+		{"tcp", "", otherHost, duplicate},
+		{"udp", "", sameHost, merge},
+		{"udp", "", otherHost, duplicate},
+		{"tcp udp", "", sameHost, duplicate},
+		{"tcp udp", "", otherHost, duplicate},
 	} {
 		inPlace := FwdRule{Section: fwdSecA, SrcDport: "8080", DestIP: sameHost, DestPort: "80", Proto: tc.existing, Kind: "forward", Managed: true}
 		moving := FwdRule{Section: fwdSecB, SrcDport: "9090", DestIP: otherHost, DestPort: "90", Proto: "udp", Kind: "forward", Managed: true}

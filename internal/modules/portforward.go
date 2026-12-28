@@ -332,9 +332,10 @@ const (
 )
 
 func fwdConflict(rules []FwdRule, editing, target, srcDport, destIP, proto string) error {
-	both := proto == "tcpudp" || proto == "tcp udp"
+	// A rule with no proto option takes both TCP and UDP, as firewall4 reads it.
+	both := proto == "" || proto == "tcpudp" || proto == "tcp udp"
 	covers := func(r FwdRule) bool {
-		return r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp"
+		return r.Proto == "" || r.Proto == proto || r.Proto == "tcpudp" || r.Proto == "tcp udp"
 	}
 	for _, r := range rules {
 		if r.Section == editing || r.Section != target {
