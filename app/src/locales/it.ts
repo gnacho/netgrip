@@ -2876,6 +2876,7 @@ export default {
     test: "Invia una prova",
     saved: "Impostazioni email salvate",
     sent: "Email di prova inviata",
+    testTimeout: "Il server di posta non ha risposto in tempo. Controlla host, porta e sicurezza.",
   },
   changes: {
     title: "Cronologia delle modifiche",

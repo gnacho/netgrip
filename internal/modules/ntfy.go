@@ -20,6 +20,14 @@ import (
 // ntfyConfigPath is a var (not const) so tests can point it at a temp dir.
 var ntfyConfigPath = "/etc/netgrip/ntfy.json"
 
+// SetNtfyConfigPathForTest points the saved ntfy config at path and returns
+// the restore func, for tests in other packages.
+func SetNtfyConfigPathForTest(path string) func() {
+	old := ntfyConfigPath
+	ntfyConfigPath = path
+	return func() { ntfyConfigPath = old }
+}
+
 const (
 	ntfyDefaultServer = "https://ntfy.sh"
 	ntfySendTimeout   = 10 * time.Second

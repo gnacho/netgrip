@@ -2850,6 +2850,7 @@ export default {
     test: "테스트 보내기",
     saved: "메일 설정을 저장했습니다",
     sent: "테스트 메일을 보냈습니다",
+    testTimeout: "메일 서버가 제시간에 응답하지 않았습니다. 호스트, 포트, 보안을 확인하세요.",
   },
   changes: {
     title: "변경 기록",

@@ -1087,15 +1087,62 @@ func (s *Server) handleEmailSet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, modules.ProbeEmailConfig())
 }
 
+// sendTestEmail is modules.SendEmail, replaceable in tests so the handler's
+// subject and body can be asserted without an SMTP server.
+var sendTestEmail = modules.SendEmail
+
+// emailTestMessages is the test email in each panel language. The request
+// names the language and never the text itself: nothing from the body reaches
+// the message (#1680).
+func emailTestMessage(lang string) (subject, body string) {
+	switch strings.ToLower(strings.TrimSpace(lang)) {
+	case "es":
+		return "NetGrip: prueba de avisos", "Si lees esto, los avisos por email funcionan."
+	case "de":
+		return "NetGrip: Testbenachrichtigung", "Wenn du das liest, funktionieren die E-Mail-Benachrichtigungen."
+	case "fr":
+		return "NetGrip : alerte de test", "Si vous lisez ceci, les alertes par e-mail fonctionnent."
+	case "id":
+		return "NetGrip: peringatan uji", "Jika Anda membaca ini, peringatan email berfungsi."
+	case "it":
+		return "NetGrip: avviso di prova", "Se stai leggendo questo, gli avvisi email funzionano."
+	case "pt":
+		return "NetGrip: alerta de teste", "Se você está lendo isto, os alertas por e-mail funcionam."
+	case "tr":
+		return "NetGrip: test uyarısı", "Bunu okuyorsanız e-posta uyarıları çalışıyor."
+	case "vi":
+		return "NetGrip: cảnh báo thử nghiệm", "Nếu bạn đang đọc dòng này, cảnh báo email đang hoạt động."
+	case "ru":
+		return "NetGrip: тестовое оповещение", "Если вы это читаете, оповещения по почте работают."
+	case "zh":
+		return "NetGrip：测试通知", "如果你看到这封邮件，说明邮件提醒功能正常。"
+	case "ja":
+		return "NetGrip: テスト通知", "このメールが読めるなら、メール通知は動作しています。"
+	case "ko":
+		return "NetGrip: 테스트 알림", "이 메일을 읽을 수 있다면 이메일 알림이 정상 동작합니다."
+	case "hi":
+		return "NetGrip: परीक्षण चेतावनी", "अगर आप यह पढ़ रहे हैं, तो ईमेल अलर्ट काम कर रहे हैं।"
+	case "bn":
+		return "NetGrip: পরীক্ষামূলক সতর্কতা", "আপনি এটি পড়ছেন মানে ইমেল সতর্কতা কাজ করছে।"
+	}
+	return "NetGrip: test alert", "If you are reading this, email alerts are working."
+}
+
 // handleEmailTest sends one message with the stored config: the password is
-// write-only, so testing what is saved is the only honest test.
-func (s *Server) handleEmailTest(w http.ResponseWriter, _ *http.Request) {
+// write-only, so testing what is saved is the only honest test. The message
+// follows the panel language instead of being fixed Spanish (#1680).
+func (s *Server) handleEmailTest(w http.ResponseWriter, r *http.Request) {
+	var msg struct {
+		Lang string `json:"lang"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 256)).Decode(&msg)
+	subject, body := emailTestMessage(msg.Lang)
 	cfg := modules.LoadEmailConfig()
 	if err := modules.ValidateEmailConfig(cfg); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := modules.SendEmail(cfg, "NetGrip: prueba de avisos", "Si lees esto, los avisos por email funcionan."); err != nil {
+	if err := sendTestEmail(cfg, subject, body); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

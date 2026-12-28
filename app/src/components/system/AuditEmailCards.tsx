@@ -69,7 +69,7 @@ export function AuditCard({ index = 0 }: { index?: number }) {
  * si hay una guardada y nunca la devuelve.
  */
 export function EmailSettings({ onStatus }: { onStatus?: (enabled: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { push } = useToast();
   const [cfg, setCfg] = useState<EmailSettings>();
   const [password, setPassword] = useState("");
@@ -111,12 +111,18 @@ export function EmailSettings({ onStatus }: { onStatus?: (enabled: boolean) => v
   const test = async () => {
     setBusy(true);
     setError(undefined);
+    // A mail server that accepts and stays silent held the button for the
+    // backend's whole 60 s without saying why; stop waiting at 20 s and say
+    // so (#1680).
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
-      await api.testEmail();
+      await api.testEmail(i18n.language, ctrl.signal);
       push({ tone: "ok", text: t("email.sent") });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("common.loadError"));
+      setError(ctrl.signal.aborted ? t("email.testTimeout") : err instanceof Error ? err.message : t("common.loadError"));
     } finally {
+      clearTimeout(timer);
       setBusy(false);
     }
   };

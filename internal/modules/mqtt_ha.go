@@ -139,8 +139,38 @@ func publishDiscovery(client *mq.Client, node, version string) {
 			log.Printf("mqtt: marshal discovery %s: %v", e.objectID, err)
 			continue
 		}
-		topic := "homeassistant/" + e.component + "/netgrip_" + node + "/" + e.objectID + "/config"
-		mqttPublish(client, topic, payload, true)
+		mqttPublish(client, discoveryTopic(node, e), payload, true)
+	}
+}
+
+// discoveryTopic is the retained Home Assistant config topic of one entity.
+func discoveryTopic(node string, e mqttEntity) string {
+	return "homeassistant/" + e.component + "/netgrip_" + node + "/" + e.objectID + "/config"
+}
+
+// mqttRetainedTopics lists the retained topics a node owns: its state and
+// every discovery config. Publishing an empty retained payload on each is how
+// they are deleted from the broker (#1680).
+func mqttRetainedTopics(node, version string) []string {
+	topics := []string{stateTopic(node)}
+	for _, e := range mqttDiscoveryEntities(node, version, "") {
+		topics = append(topics, discoveryTopic(node, e))
+	}
+	return topics
+}
+
+// mqttDeleteRetained removes one retained topic with an empty retained
+// payload. A var so tests can assert the list without a broker.
+var mqttDeleteRetained = func(client *mq.Client, topic string) {
+	mqttPublish(client, topic, []byte{}, true)
+}
+
+// clearMQTTRetained removes the retained state and discovery configs of node,
+// so Home Assistant drops the device instead of keeping the last one it saw
+// (#1680).
+func clearMQTTRetained(client *mq.Client, node, version string) {
+	for _, topic := range mqttRetainedTopics(node, version) {
+		mqttDeleteRetained(client, topic)
 	}
 }
 

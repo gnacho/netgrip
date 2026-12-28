@@ -643,6 +643,13 @@ func StartQuotaScheduler() {
 	})
 }
 
+// quotaNotice is one quota alert waiting to go out after the lock is
+// released.
+type quotaNotice struct {
+	q Quota
+	e quotaStateEntry
+}
+
 func quotaTick() {
 	defer func() {
 		if r := recover(); r != nil {
@@ -657,13 +664,21 @@ func quotaTick() {
 	if suspended {
 		return
 	}
+	// Notices go out with quotaMu released: a slow channel must not block
+	// quota reads and writes for the whole send (#1680).
+	for _, n := range quotaTickLocked() {
+		notifyQuotaExceeded(n.q, &n.e)
+	}
+}
+
+func quotaTickLocked() []quotaNotice {
 	quotaMu.Lock()
 	defer quotaMu.Unlock()
 
 	quotas := loadQuotaConfig()
 	if len(quotas) == 0 {
 		dropQuotaTable()
-		return
+		return nil
 	}
 	state := loadQuotaState()
 	now, ok := routerLocalNow()
@@ -671,9 +686,10 @@ func quotaTick() {
 		// The period key comes from this time: one read in UTC near
 		// midnight names another day and zeroes the usage. The counters
 		// stay in nftables and the next tick folds them.
-		return
+		return nil
 	}
 	changed := false
+	var notices []quotaNotice
 
 	for mac, q := range quotas {
 		e := state[mac]
@@ -708,7 +724,7 @@ func quotaTick() {
 				log.Printf("netgrip: quota table reload: %v", err)
 			}
 		}
-		return
+		return nil
 	}
 	if folded {
 		changed = true
@@ -717,7 +733,7 @@ func quotaTick() {
 	for mac, q := range quotas {
 		e := state[mac]
 		if q.Action == "notify" && shouldNotifyOnce(quotaExceeded(e.Used, q.Limit), e.Notified) {
-			notifyQuotaExceeded(q, e)
+			notices = append(notices, quotaNotice{q: q, e: *e})
 			e.Notified = true
 			changed = true
 		}
@@ -768,6 +784,7 @@ func quotaTick() {
 			quotaLastSave = time.Now()
 		}
 	}
+	return notices
 }
 
 func notifyQuotaExceeded(q Quota, e *quotaStateEntry) {

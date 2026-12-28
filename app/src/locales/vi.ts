@@ -2850,6 +2850,7 @@ export default {
     test: "Gửi thử",
     saved: "Đã lưu cài đặt email",
     sent: "Đã gửi email thử",
+    testTimeout: "Máy chủ thư không phản hồi kịp thời. Hãy kiểm tra máy chủ, cổng và bảo mật.",
   },
   changes: {
     title: "Lịch sử thay đổi",

@@ -25,7 +25,7 @@ func (s *Server) handleNtfySet(w http.ResponseWriter, r *http.Request) {
 		Enabled bool   `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, `{"error":"invalid_body"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
 
@@ -42,7 +42,7 @@ func (s *Server) handleNtfySet(w http.ResponseWriter, r *http.Request) {
 	cfg.Enabled = body.Enabled
 
 	if err := modules.SaveNtfyConfig(cfg); err != nil {
-		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -52,11 +52,11 @@ func (s *Server) handleNtfySet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleNtfyTest(w http.ResponseWriter, r *http.Request) {
 	cfg := modules.LoadNtfyConfig()
 	if !cfg.Enabled || cfg.Topic == "" {
-		http.Error(w, `{"error":"ntfy not configured or disabled"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "ntfy not configured or disabled")
 		return
 	}
 	if err := modules.SendNtfyTest(cfg); err != nil {
-		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})

@@ -2876,6 +2876,7 @@ export default {
     test: "Envoyer un test",
     saved: "Réglages e-mail enregistrés",
     sent: "E-mail de test envoyé",
+    testTimeout: "Le serveur de messagerie n'a pas répondu à temps. Vérifiez l'hôte, le port et la sécurité.",
   },
   changes: {
     title: "Historique des modifications",

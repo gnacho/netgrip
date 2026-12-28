@@ -323,8 +323,10 @@ func runMQTT(ctx context.Context, cfg MQTTConfig, node, version string) {
 
 		// Say goodbye cleanly: the retained availability must not stay
 		// "online" after an intentional stop (a graceful DISCONNECT
-		// suppresses the Will).
+		// suppresses the Will), and the retained state and discovery
+		// configs go too so Home Assistant drops the device (#1680).
 		publishAvailabilityPayload(client, node, "offline")
+		clearMQTTRetained(client, node, version)
 		_ = client.Disconnect(context.Background())
 		setMQTTDisconnected()
 		return
