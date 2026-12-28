@@ -6,8 +6,8 @@ github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHk
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
 github.com/gnacho/netpulse/agent v1.5.11 h1:ZWzTLimZ6Wqpt7Iyzlto5ppEWPGJ0lsvNQAcg6piHRQ=
 github.com/gnacho/netpulse/agent v1.5.11/go.mod h1:xIb+658hrSoKezMWIqVr6lcJQZtoJGDZgWKl7H+2ycE=
-github.com/gonzalop/mq v0.13.0 h1:P7Uphi2pVR022nvuDXGsafe0Q2YBeke0qfTUHonH584=
-github.com/gonzalop/mq v0.13.0/go.mod h1:buPXPkU0mKw/nbJka5JyhiIKIuwxjybiirxTgh5vxRc=
+github.com/gonzalop/mq v0.14.0 h1:8n2gtAZ59MCqn24Pv1Q+3TQLvzEj7u4tisbzUNHmqKE=
+github.com/gonzalop/mq v0.14.0/go.mod h1:buPXPkU0mKw/nbJka5JyhiIKIuwxjybiirxTgh5vxRc=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
 github.com/google/jsonschema-go v0.4.2 h1:tmrUohrwoLZZS/P3x7ex0WAVknEkBZM46iALbcqoRA8=
