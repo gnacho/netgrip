@@ -15,6 +15,7 @@ type TelemetryProbe struct {
 	Total         int `json:"total"`
 	Wifi24        int `json:"wifi24"`
 	Wifi5         int `json:"wifi5"`
+	Wifi6         int `json:"wifi6"`
 	Cable         int `json:"cable"`
 	Weak          int `json:"weak"`
 	WifiMinSignal int `json:"wifi_min_signal"`
@@ -113,13 +114,15 @@ func aggregateClients(clients []Client) *TelemetryProbe {
 		switch c.Type {
 		case "wifi5":
 			t.Wifi5++
+		case "wifi6":
+			t.Wifi6++
 		case "wifi24":
 			t.Wifi24++
 		default:
 			t.Cable++
 		}
 		// Only Wi-Fi clients with a real measurement feed the signal figures.
-		if (c.Type != "wifi24" && c.Type != "wifi5") || c.Signal == 0 {
+		if (c.Type != "wifi24" && c.Type != "wifi5" && c.Type != "wifi6") || c.Signal == 0 {
 			continue
 		}
 		signalSum += c.Signal

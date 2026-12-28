@@ -52,6 +52,7 @@ const TONE_COLOR: Record<string, string> = {
 function bandLabelKey(band: string): string {
   if (band === "2g") return "wifi.band24";
   if (band === "6g") return "channels.band6";
+  if (band === "60g") return "wifi.band60g";
   return "wifi.band5";
 }
 

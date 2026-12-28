@@ -466,8 +466,8 @@ export const demoWifiChan: T.WifiChanRadio[] = [
     neighbors: [
       { bssid: "77:88:99:AA:BB:CC", ssid: "Vecinos-5G", freq: 5180, channel: 36, signal: -75, width: 80 },
     ],
-    suggestion: { channel: 44, width: 80, htmode: "HE80", reason: "current_ok", confidence: "high" },
-    plan: {"radio":"radio1","band":"5g","channel":44,"width":80,"htmode":"HE80","utilization":12,"scores":[{"channel":36,"score":31,"neighbors":1,"strongest":-75,"dfs":false,"recommendable":true},{"channel":52,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":68,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":84,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false},{"channel":100,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":116,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":132,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":149,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":true}],"recommended":149,"current_score":1231,"best_score":0,"reason":"less_congested","confidence":"high"},
+    suggestion: { channel: 149, width: 80, htmode: "HE80", reason: "less_congested", confidence: "high" },
+    plan: {"radio":"radio1","band":"5g","channel":44,"width":80,"htmode":"HE80","utilization":12,"scores":[{"channel":36,"score":31,"neighbors":1,"strongest":-75,"dfs":false,"recommendable":true},{"channel":52,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":100,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":116,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":132,"score":0,"neighbors":0,"strongest":0,"dfs":true,"recommendable":false},{"channel":149,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":true},{"channel":165,"score":0,"neighbors":0,"strongest":0,"dfs":false,"recommendable":false}],"recommended":149,"current_score":1231,"best_score":0,"reason":"less_congested","confidence":"high"},
   },
 ];
 

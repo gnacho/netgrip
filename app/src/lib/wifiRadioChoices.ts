@@ -25,5 +25,11 @@ export function radioChoices(band: string): RadioChoices {
   if (band === "6g") {
     return { channels: CH_6G, htmodes: HT_6G, defaultHtmode: "HE80", bandLabel: "clients.band6g" };
   }
+  if (band === "60g") {
+    // 60 GHz has its own channels and modes this panel does not know, and
+    // offering the 2.4 GHz list was simply wrong (#1671): the input keeps
+    // whatever the radio has.
+    return { channels: [], htmodes: [], defaultHtmode: "", bandLabel: "wifi.band60g" };
+  }
   return { channels: CH_2G, htmodes: HT_2G, defaultHtmode: "HE20", bandLabel: "wifi.band24" };
 }

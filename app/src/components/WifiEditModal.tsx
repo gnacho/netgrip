@@ -7,6 +7,7 @@ import {
   ActionBanner, Banner, Button, Field, Input, Modal, Pill, SegmentedControl, SettingRow,
 } from "./ui";
 import { useActionCycle } from "./wifi/action";
+import { bandLabelKey } from "../lib/wifiBands";
 import { useRollbackConfirm } from "./rollback";
 
 type Sec = "psk2" | "sae" | "sae-mixed" | "none";
@@ -93,7 +94,7 @@ export function WifiEditModal({ iface, group, main, onClose, onSaved }: {
   // cuando hay una y es exacta.
   const uci = (option: string) =>
     target.length === 1 ? `wireless.${target[0].section}.${option}` : undefined;
-  const bandName = (b: string) => (b === "5g" ? t("wifi.band5") : t("wifi.band24"));
+  const bandName = (b: string) => t(bandLabelKey(b));
   const bands = [...new Set(target.map((i) => bandName(i.band)))];
   const bandLabel = bands.join(" + ");
   const keyError = key.length > 0 && key.length < 8 ? t("wifi.keyMin") : undefined;

@@ -152,7 +152,9 @@ function viaBandLabel(c: Client): string | undefined {
 function connectionKey(c: Client): string {
   const via = viaBandLabel(c);
   if (via) return via;
-  return c.type === "wifi5" ? "5G" : c.type === "wifi24" ? "2.4G" : "Cable";
+  if (c.type === "wifi5") return "5G";
+  if (c.type === "wifi6") return "6G";
+  return c.type === "wifi24" ? "2.4G" : "Cable";
 }
 
 /** Etiqueta + icono de conexión (2.4G / 5G / cable). */
@@ -163,9 +165,12 @@ function ConnectionChip({ c }: { c: Client }) {
   const wireless = c.type !== "cable" || !!via;
   const label = via
     ? t("clients.viaWifi", { band: key === "WiFi" ? "" : key }).trim()
-    : c.type === "wifi5" ? t("overview.band5") : c.type === "wifi24" ? t("overview.band24") : t("overview.cable");
+    : c.type === "wifi5" ? t("overview.band5")
+      : c.type === "wifi6" ? t("clients.band6g")
+        : c.type === "wifi24" ? t("overview.band24")
+          : t("overview.cable");
   const Icon = wireless ? Wifi : Cable;
-  const tone = wireless ? (c.type === "wifi5" || c.via_band === "5g" ? "accent" : "ok") : "muted";
+  const tone = wireless ? (c.type === "wifi5" || c.type === "wifi6" || c.via_band === "5g" || c.via_band === "6g" ? "accent" : "ok") : "muted";
   return (
     <span className="inline-flex items-center gap-1.5">
       <Icon size={14} className="text-muted shrink-0" aria-hidden="true" />

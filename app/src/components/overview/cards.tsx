@@ -19,6 +19,7 @@ import {
   Modal, Pill, SegmentedControl, SkeletonChart, SkeletonRows,
 } from "../ui";
 import { IlluDevices } from "../ui/illustrations";
+import { bandLabelKey } from "../../lib/wifiBands";
 import { CpuDetailModal } from "../CpuDetailModal";
 import { MemoryDetailModal } from "../MemoryDetailModal";
 import { FlashDetailModal } from "../FlashDetailModal";
@@ -48,6 +49,7 @@ function shortBand(t: TFunction, band: string): string {
   if (band === "2g") return t("overview.bandShort24");
   if (band === "5g") return t("overview.bandShort5");
   if (band === "6g") return t("overview.bandShort6");
+  if (band === "60g") return t("wifi.band60g");
   return band;
 }
 
@@ -149,7 +151,7 @@ export function HealthHero({ health, board, system, onNavigate, wireless, ports,
   // probe enumera las radios (en el AX9000 salen 5 GHz antes que 2,4 GHz).
   const bands = [...new Set(radios.map((r) => r.band))]
     .sort((a, b) => BAND_ORDER.indexOf(a) - BAND_ORDER.indexOf(b))
-    .map((b) => t(b === "5g" ? "wifi.band5" : "wifi.band24"));
+    .map((b) => t(bandLabelKey(b)));
   const emitting = radios.length > 0 && ifaces.length > 0;
   // #916, #918: la WiFi de la fila de identidad sale de las interfaces
   // activas, no de las radios, y deja fuera invitados e IoT, que se anuncian
@@ -861,10 +863,8 @@ export function LiveTrafficCard() {
 const BAND_ORDER = ["2g", "5g", "6g", "60g"];
 
 function bandName(t: TFunction, band: string): string {
-  if (band === "2g") return t("wifi.band24");
-  if (band === "5g") return t("wifi.band5");
-  if (band === "6g") return t("clients.band6g");
   if (band === "other") return t("overview.unknownBand");
+  if (band === "2g" || band === "5g" || band === "6g" || band === "60g") return t(bandLabelKey(band));
   return band;
 }
 
@@ -895,7 +895,7 @@ function countByBand(clients: Client[], wireless?: WirelessRadio[]): { wired: nu
     }
     const band = (c.iface && bandOfIface.get(c.iface))
       || (c.via_band && c.via === "wireless-ap" ? c.via_band : undefined)
-      || (c.type === "wifi5" ? "5g" : c.type === "wifi24" ? "2g" : "other");
+      || (c.type === "wifi5" ? "5g" : c.type === "wifi6" ? "6g" : c.type === "wifi24" ? "2g" : "other");
     counts.set(band, (counts.get(band) ?? 0) + 1);
     present.add(band);
   }

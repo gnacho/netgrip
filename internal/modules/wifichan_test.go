@@ -1,8 +1,7 @@
 package modules
 
 import (
-	"strconv"
-	"strings"
+	"fmt"
 	"testing"
 )
 
@@ -124,96 +123,50 @@ func TestRadioChannelResolvesAutoFromSurvey(t *testing.T) {
 	}
 }
 
-func TestRecommendPrefersFree24g(t *testing.T) {
-	// Current ch6 is crowded (high util + neighbors), ch1 and ch11 empty.
-	loads := []ChanLoad{
-		{Channel: 6, Utilization: 80, Neighbors: 4},
-		{Channel: 1, Utilization: 0, Neighbors: 0},
+// The old quick engine and the plan scored the same radio differently; the
+// suggestion now comes from the plan itself (#1671).
+func TestSuggestionComesFromThePlan(t *testing.T) {
+	radio := WifiChanRadio{Radio: "radio0", Band: "2g", Channel: 6, Width: 20, Htmode: "HE20", Utilization: 80, ScanComplete: true}
+	for i := 0; i < 4; i++ {
+		radio.Neighbors = append(radio.Neighbors, WifiChanNeighbor{Channel: 6, Freq: 2437, Signal: -55})
 	}
-	sug, reason := recommendChannel(loads, 6, 20, "2g", "HE20", true)
+	plan := buildChannelPlan(radio)
+	if plan == nil {
+		t.Fatal("no plan")
+	}
+	sug := suggestionFromPlan(plan, radio.Channel, radio.Htmode)
+	if sug.Channel != plan.Recommended || sug.Reason != plan.Reason || sug.Confidence != plan.Confidence || sug.Width != plan.Width {
+		t.Fatalf("suggestion %+v does not match plan %+v", sug, plan)
+	}
 	if sug.Channel != 1 && sug.Channel != 11 {
 		t.Errorf("suggestion = ch%d, want a free preferred channel", sug.Channel)
 	}
-	if reason != "less_congested" {
-		t.Errorf("reason = %q, want less_congested", reason)
-	}
-	if sug.Confidence != "high" {
-		t.Errorf("confidence = %q, want high", sug.Confidence)
+	if sug.Reason != "less_congested" || sug.Confidence != "high" {
+		t.Errorf("reason=%q confidence=%q, want less_congested/high", sug.Reason, sug.Confidence)
 	}
 }
 
-func TestRecommendStaysWhenCurrentIsGood(t *testing.T) {
-	loads := []ChanLoad{
-		{Channel: 6, Utilization: 10, Neighbors: 0},
-		{Channel: 1, Utilization: 0, Neighbors: 2},
-	}
-	sug, reason := recommendChannel(loads, 6, 20, "2g", "HE20", true)
-	if sug.Channel != 6 {
-		t.Errorf("suggestion = ch%d, want to stay on ch6", sug.Channel)
-	}
-	if reason != "current_ok" {
-		t.Errorf("reason = %q, want current_ok", reason)
+func TestSuggestionKeepsCurrentWhenPlanHasNoVerdict(t *testing.T) {
+	// A channel the band cannot read gives no recommendation (0): the card
+	// keeps the current channel instead of showing channel 0.
+	plan := &ChannelPlan{Channel: 36, Width: 80, Recommended: 0, Reason: "no_data", Confidence: "low"}
+	sug := suggestionFromPlan(plan, 36, "HE80")
+	if sug.Channel != 36 || sug.Width != 80 || sug.Htmode != "HE80" {
+		t.Fatalf("suggestion = %+v, want the current channel kept", sug)
 	}
 }
 
-func TestRecommendAvoidsDfs(t *testing.T) {
-	// Current ch52 (DFS) has light load; a non-DFS alternative exists at no
-	// extra congestion cost.
-	loads := []ChanLoad{
-		{Channel: 52, Utilization: 15, Neighbors: 0},
-		{Channel: 36, Utilization: 18, Neighbors: 0},
-	}
-	sug, reason := recommendChannel(loads, 52, 80, "5g", "HE80", true)
-	if reason != "avoid_dfs" {
-		t.Errorf("reason = %q, want avoid_dfs (suggested ch%d)", reason, sug.Channel)
-	}
-	if sug.Channel == 52 {
-		t.Error("should move off DFS")
-	}
-}
-
-func TestRecommendKeepsWorkingDfs(t *testing.T) {
-	// Current ch100 DFS is nearly idle; every non-DFS candidate carries load
-	// (a real scan covers the whole band), so the DFS penalty must not force
-	// a worse move.
-	loads := []ChanLoad{
-		{Channel: 100, Utilization: 5, Neighbors: 0},
-	}
-	for _, c := range chanCandidates("5g", 80, 36) {
-		loads = append(loads, ChanLoad{Channel: c, Utilization: 50, Neighbors: 2})
-	}
-	sug, _ := recommendChannel(loads, 100, 80, "5g", "HE80", true)
-	if sug.Channel != 100 {
-		t.Errorf("suggestion = ch%d, want to keep the working DFS channel", sug.Channel)
-	}
-}
-
-func TestRecommendPartialScan(t *testing.T) {
-	// No scan: neighbors unknown, suggestion differs but confidence is low
-	// and the reason flags the partial data.
-	loads := []ChanLoad{{Channel: 6, Utilization: 90}}
-	sug, reason := recommendChannel(loads, 6, 20, "2g", "HE20", false)
-	if sug.Channel == 6 {
-		t.Fatal("ch6 at 90% airtime should not be kept")
-	}
-	if reason != "partial" || sug.Confidence != "low" {
-		t.Errorf("reason=%q confidence=%q, want partial/low", reason, sug.Confidence)
-	}
-}
-
-func TestRecommendWidthKeepsSuggestions(t *testing.T) {
+func TestSuggestionWidthFollowsThePlan(t *testing.T) {
 	for _, width := range []int{20, 40, 80} {
-		sug, _ := recommendChannel(nil, 36, width, "5g", "HE80", true)
-		if sug.Width != width {
-			t.Errorf("width = %d, want %d", sug.Width, width)
+		radio := WifiChanRadio{Band: "5g", Channel: 36, Width: width, Htmode: fmt.Sprintf("HE%d", width), ScanComplete: true}
+		plan := buildChannelPlan(radio)
+		if plan == nil {
+			t.Fatalf("width %d: no plan", width)
 		}
-	}
-}
-
-func TestChanCandidates24g(t *testing.T) {
-	c := chanCandidates("2g", 20, 6)
-	if strings.Join(ints(c), ",") != "1,6,11" {
-		t.Errorf("2g candidates = %v", c)
+		sug := suggestionFromPlan(plan, radio.Channel, radio.Htmode)
+		if sug.Width != width || sug.Htmode != radio.Htmode {
+			t.Errorf("width %d: suggestion = %+v", width, sug)
+		}
 	}
 }
 
@@ -221,14 +174,6 @@ func TestHtmodeWidth(t *testing.T) {
 	if htmodeWidth("HE80") != 80 || htmodeWidth("VHT40") != 40 || htmodeWidth("") != 20 {
 		t.Error("htmodeWidth mismatch")
 	}
-}
-
-func ints(v []int) []string {
-	out := make([]string, len(v))
-	for i, n := range v {
-		out[i] = strconv.Itoa(n)
-	}
-	return out
 }
 
 // A signal can drop in the middle of a scan and leave a key without a value
@@ -262,5 +207,52 @@ func TestParseScanNeighborsKeepsKnownValues(t *testing.T) {
 	}
 	if got[0].Channel != 1 || got[0].Width != 20 || got[0].SSID != "casa" {
 		t.Fatalf("unexpected neighbour: %+v", got[0])
+	}
+}
+
+// Newer iw prints "* channel width:" inside a BSS, so the real width of every
+// neighbour was lost (#1671).
+func TestParseScanNeighborsReadsStarredChannelWidth(t *testing.T) {
+	fixture := "BSS aa:bb:cc:dd:ee:ff(on phy0-ap0)\n" +
+		"\tfreq: 5180\n" +
+		"\tsignal: -60.00 dBm\n" +
+		"\t* channel width: 80 MHz (80 MHz offset)\n" +
+		"\tSSID: vecino\n"
+	got, ok := parseScanNeighbors(fixture)
+	if !ok || len(got) != 1 || got[0].Width != 80 || got[0].Channel != 36 {
+		t.Fatalf("got %+v ok=%v, want width 80 on channel 36", got, ok)
+	}
+}
+
+// "BSS Load:" is an indented line inside the block; splitting on the bare
+// text "BSS " cut the block in two (#1671).
+func TestParseScanNeighborsDoesNotSplitOnBSSLoad(t *testing.T) {
+	fixture := "BSS aa:bb:cc:dd:ee:01(on phy0-ap0)\n" +
+		"\tfreq: 2412\n" +
+		"\tsignal: -50.00 dBm\n" +
+		"\tSSID: first\n" +
+		"\tBSS Load:\n" +
+		"\t\tstation count: 7\n" +
+		"\t\tchannel utilisation: 40/255\n" +
+		"\t* channel width: 40 MHz (40 MHz offset)\n" +
+		"BSS aa:bb:cc:dd:ee:02(on phy0-ap0)\n" +
+		"\tfreq: 2437\n" +
+		"\tsignal: -70.00 dBm\n" +
+		"\tSSID: second\n"
+	got, ok := parseScanNeighbors(fixture)
+	if !ok || len(got) != 2 {
+		t.Fatalf("got %d neighbours (%+v), want 2", len(got), got)
+	}
+	if got[0].SSID != "first" || got[0].Channel != 1 || got[0].Width != 40 || got[1].SSID != "second" || got[1].Channel != 6 {
+		t.Fatalf("parsed %+v", got)
+	}
+}
+
+func TestFreqBand(t *testing.T) {
+	cases := map[int]string{2412: "2g", 2484: "2g", 5180: "5g", 5895: "5g", 5955: "6g", 6135: "6g", 7115: "6g", 1000: ""}
+	for freq, want := range cases {
+		if got := freqBand(freq); got != want {
+			t.Errorf("freqBand(%d) = %q, want %q", freq, got, want)
+		}
 	}
 }

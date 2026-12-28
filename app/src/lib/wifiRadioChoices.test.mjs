@@ -43,6 +43,14 @@ test("a radio that reports no band keeps the lists it always got", () => {
   assert.deepEqual(radioChoices(""), radioChoices("2g"));
 });
 
+test("a 60 GHz radio is not offered the 2.4 GHz lists", () => {
+  const c = radioChoices("60g");
+  assert.deepEqual(c.channels, []);
+  assert.deepEqual(c.htmodes, []);
+  assert.equal(c.defaultHtmode, "");
+  assert.equal(label(c.bandLabel), "60 GHz");
+});
+
 test("no list offers a Wi-Fi 7 mode", () => {
   for (const band of ["2g", "5g", "6g", ""]) {
     for (const mode of radioChoices(band).htmodes) {

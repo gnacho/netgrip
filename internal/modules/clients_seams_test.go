@@ -30,16 +30,28 @@ func TestListClientsWithSeams(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fake := &fakeClientsBackend{radios: []ubus.WirelessRadio{{
-		Name: "radio0", Band: "5g", Up: true,
-		Interfaces: []ubus.WirelessInterface{{
-			Ifname: "phy0-ap0",
-			SSID:   "Home-IoT", Networks: []string{"iot"},
-			Clients: []ubus.WirelessClient{
-				{MAC: "AA:BB:CC:00:00:01", Signal: -50, RxBytes: 100, TxBytes: 200},
-			},
-		}},
-	}}}
+	fake := &fakeClientsBackend{radios: []ubus.WirelessRadio{
+		{
+			Name: "radio0", Band: "5g", Up: true,
+			Interfaces: []ubus.WirelessInterface{{
+				Ifname: "phy0-ap0",
+				SSID:   "Home-IoT", Networks: []string{"iot"},
+				Clients: []ubus.WirelessClient{
+					{MAC: "AA:BB:CC:00:00:01", Signal: -50, RxBytes: 100, TxBytes: 200},
+				},
+			}},
+		},
+		{
+			Name: "radio2", Band: "6g", Up: true,
+			Interfaces: []ubus.WirelessInterface{{
+				Ifname: "phy2-ap0",
+				SSID:   "Home",
+				Clients: []ubus.WirelessClient{
+					{MAC: "AA:BB:CC:00:00:03", Signal: -55, RxBytes: 10, TxBytes: 20},
+				},
+			}},
+		},
+	}}
 	ubus.SetBackendForTest(t, fake)
 
 	calls := 0
@@ -75,8 +87,8 @@ func TestListClientsWithSeams(t *testing.T) {
 	})
 
 	clients := ListClients("192.168.1.50")
-	if len(clients) != 2 {
-		t.Fatalf("ListClients returned %d clients, want 2: %+v", len(clients), clients)
+	if len(clients) != 3 {
+		t.Fatalf("ListClients returned %d clients, want 3: %+v", len(clients), clients)
 	}
 
 	byMAC := map[string]Client{}
@@ -99,6 +111,14 @@ func TestListClientsWithSeams(t *testing.T) {
 	}
 	if !wifi.Blockable {
 		t.Errorf("wifi client should be blockable")
+	}
+
+	six, ok := byMAC["aa:bb:cc:00:00:03"]
+	if !ok {
+		t.Fatalf("6 GHz client missing: %+v", byMAC)
+	}
+	if six.Type != "wifi6" || six.Iface != "phy2-ap0" {
+		t.Errorf("6 GHz client type/iface = %s/%s, want wifi6/phy2-ap0", six.Type, six.Iface)
 	}
 
 	cable, ok := byMAC["aa:bb:cc:00:00:02"]
