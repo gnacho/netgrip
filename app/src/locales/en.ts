@@ -4615,7 +4615,7 @@ export default {
       },
       "app-notifications": {
         title: "Alerts as notifications on your phone or computer",
-        body: "Telegram, ntfy and email are joined by notifications from the installed panel. Turn it on for one device in Alerts and integrations and send a test. It needs HTTPS with a certificate the device trusts, and on iPhone or iPad the panel has to be on the Home Screen.",
+        body: "Telegram, ntfy and email are joined by notifications from the installed panel. Turn it on for one device in Notifications & integrations and send a test. It needs HTTPS with a certificate the device trusts, and on iPhone or iPad the panel has to be on the Home Screen.",
       },
       "headscale-login": {
         title: "Bring your own Headscale server",
