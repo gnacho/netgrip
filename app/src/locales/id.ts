@@ -2257,6 +2257,7 @@ export default {
     titleHint: "mis. Selamat datang di Rumah Santoso",
     messageLabel: "Pesan",
     messageHint: "Ditampilkan kepada tamu di halaman pembuka",
+    textBad: "Tanpa titik koma, backtick, atau baris baru.",
     codeLabel: "Kode akses bersama",
     codeHint: "Opsional. Kosongkan untuk tombol Lanjutkan sekali ketuk.",
     codePlaceholder: "mis. tamu2026",

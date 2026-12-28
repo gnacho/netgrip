@@ -2280,6 +2280,7 @@ export default {
     titleHint: "p. ex. Bem-vindo a Casa Garcia",
     messageLabel: "Mensagem",
     messageHint: "Mostrado aos convidados na página de entrada",
+    textBad: "Sem ponto e vírgula, acentos graves nem quebras de linha.",
     codeLabel: "Código de acesso partilhado",
     codeHint: "Opcional. Deixa vazio para um Continuar direto.",
     codePlaceholder: "p. ex. convidados2026",

@@ -6,6 +6,7 @@ import type { CaptivePortalProbe } from "../../types";
 import {
   ActionBanner, AdvancedDisclosure, Button, ConfirmDialog, Field, Pill, SettingRow, SkeletonRows, Toggle,
 } from "../ui";
+import { portalTextBad } from "../../lib/captivePortalText";
 import { useActionCycle } from "./action";
 
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -51,6 +52,8 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
   const minutes = Number(sessionMinutes);
   const sessionOk = Number.isFinite(minutes) && minutes >= 0;
   const codeOk = accessCode === "" || /^[A-Za-z0-9_-]{4,32}$/.test(accessCode);
+  const titleBad = portalTextBad(title);
+  const messageBad = portalTextBad(message);
 
   const send = async (cfg: Parameters<typeof api.setCaptiveportal>[0], done: string) => {
     setDoneMsg(undefined);
@@ -154,6 +157,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
           {applicable && active && (
             <div className="pt-2 flex flex-col gap-3">
               <Field label={t("captiveportal.titleLabel")} icon={Type}
+                error={titleBad ? t("captiveportal.textBad") : undefined}
                 inputProps={{ value: title, onChange: (e) => setTitle(e.target.value), maxLength: 64, placeholder: t("captiveportal.titleHint") }} />
 
               <label className="block">
@@ -170,6 +174,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
                     placeholder:text-faint transition-[background-color,border-color,box-shadow] duration-[var(--dur-fast)]
                     hover:border-border-strong focus:bg-surface focus:shadow-[0_0_0_2px_var(--color-accent)]"
                 />
+                {messageBad && <p className="mt-1 text-caption text-danger">{t("captiveportal.textBad")}</p>}
               </label>
 
               <div>
@@ -230,7 +235,7 @@ export function CaptivePortalPanel({ gateway }: { gateway: boolean }) {
               </AdvancedDisclosure>
 
               <div className="flex gap-2">
-                <Button size="sm" loading={busy} disabled={!sessionOk || !codeOk} onClick={save}>
+                <Button size="sm" loading={busy} disabled={!sessionOk || !codeOk || titleBad || messageBad} onClick={save}>
                   {t("captiveportal.save")}
                 </Button>
               </div>

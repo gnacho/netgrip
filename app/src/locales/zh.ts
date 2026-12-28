@@ -2257,6 +2257,7 @@ export default {
     titleHint: "例如：欢迎来到 Casa Garcia",
     messageLabel: "欢迎语",
     messageHint: "在欢迎页上向访客显示",
+    textBad: "不能包含分号、反引号或换行。",
     codeLabel: "共享访问码",
     codeHint: "可选。留空则只需点一下「继续」。",
     codePlaceholder: "例如：guest2026",

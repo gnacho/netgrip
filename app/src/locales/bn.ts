@@ -2280,6 +2280,7 @@ export default {
     titleHint: "যেমন: Casa Garcia-তে স্বাগতম",
     messageLabel: "বার্তা",
     messageHint: "স্প্ল্যাশ পৃষ্ঠায় অতিথিদের দেখানো হয়",
+    textBad: "সেমিকোলন, ব্যাকটিক বা লাইন ব্রেক দেওয়া যাবে না।",
     codeLabel: "সাধারণ প্রবেশ কোড",
     codeHint: "ঐচ্ছিক। এক চাপে চালিয়ে যেতে ফাঁকা রাখুন।",
     codePlaceholder: "যেমন: guest2026",

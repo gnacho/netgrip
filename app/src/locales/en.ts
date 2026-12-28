@@ -2280,6 +2280,7 @@ export default {
     titleHint: "e.g. Welcome to Casa Garcia",
     messageLabel: "Message",
     messageHint: "Shown to guests on the splash page",
+    textBad: "No semicolons, backticks or line breaks.",
     codeLabel: "Shared access code",
     codeHint: "Optional. Leave empty for a one-tap Continue.",
     codePlaceholder: "e.g. guest2026",

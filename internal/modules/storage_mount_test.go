@@ -83,6 +83,7 @@ func TestStorageMountOptionsPerFilesystem(t *testing.T) {
 		{"vfat", true},
 		{"exfat", true},
 		{"ntfs", true},
+		{"ntfs3", true},
 		{"iso9660", true},
 		{"jfs", true},
 		{"ext4", false},
@@ -170,5 +171,51 @@ func TestMountStorageValidation(t *testing.T) {
 	}
 	if _, err := UnmountStorage("/etc"); err == nil {
 		t.Fatal("expected an unmount target validation error")
+	}
+}
+
+// blkid calls an NTFS volume "ntfs"; a kernel with only ntfs3 (OpenWrt's
+// kmod-fs-ntfs3) registers "ntfs3", so mount(2) has to try that first, the
+// way block-mount does, and fall back to ntfs only when ntfs3 is not there
+// (#1679).
+func TestMountStorageDeviceTriesNTFS3ForNTFS(t *testing.T) {
+	req := StorageMountRequest{Device: "/dev/sda1", Target: "/mnt/usb"}
+	newMount := func(errByType map[string]error, tries *[]string) func(string, string, string, uintptr, string) error {
+		return func(_, _, fstype string, _ uintptr, _ string) error {
+			*tries = append(*tries, fstype)
+			return errByType[fstype]
+		}
+	}
+
+	var tries []string
+	if err := mountStorageDevice(newMount(nil, &tries), req, "ntfs"); err != nil {
+		t.Fatalf("ntfs: %v", err)
+	}
+	if len(tries) != 1 || tries[0] != "ntfs3" {
+		t.Errorf("tried %v, want ntfs3 first and only", tries)
+	}
+
+	tries = nil
+	if err := mountStorageDevice(newMount(map[string]error{"ntfs3": syscall.ENODEV}, &tries), req, "ntfs"); err != nil {
+		t.Fatalf("ntfs fallback: %v", err)
+	}
+	if len(tries) != 2 || tries[0] != "ntfs3" || tries[1] != "ntfs" {
+		t.Errorf("tried %v, want ntfs3 then ntfs", tries)
+	}
+
+	tries = nil
+	if err := mountStorageDevice(newMount(map[string]error{"ntfs3": syscall.EACCES}, &tries), req, "ntfs"); !errors.Is(err, syscall.EACCES) {
+		t.Errorf("ntfs3 EACCES: err = %v", err)
+	}
+	if len(tries) != 1 {
+		t.Errorf("tried %v after EACCES, want no second attempt", tries)
+	}
+
+	tries = nil
+	if err := mountStorageDevice(newMount(nil, &tries), req, "ext4"); err != nil {
+		t.Fatalf("ext4: %v", err)
+	}
+	if len(tries) != 1 || tries[0] != "ext4" {
+		t.Errorf("ext4 tried %v, want only ext4", tries)
 	}
 }

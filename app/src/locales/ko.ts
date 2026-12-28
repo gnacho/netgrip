@@ -2257,6 +2257,7 @@ export default {
     titleHint: "예: Casa Garcia에 오신 것을 환영합니다",
     messageLabel: "메시지",
     messageHint: "안내 페이지에서 게스트에게 표시됩니다",
+    textBad: "세미콜론, 백틱, 줄바꿈은 사용할 수 없습니다.",
     codeLabel: "공용 접속 코드",
     codeHint: "선택 사항입니다. 비워 두면 한 번 눌러 바로 계속합니다.",
     codePlaceholder: "예: guest2026",
