@@ -278,18 +278,17 @@ func (p *vlanPlan) commit(configs []string, extra []executor.Op, check func() er
 		}
 		ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{c}})
 	}
-	reload := func() {
+	reload := func() error {
 		if slices.Contains(configs, "firewall") {
-			reloadNetworkStack()
-			return
+			return reloadNetworkStack()
 		}
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		return executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
 	restore := func() {
 		for i, c := range configs {
 			undo.restore(c, saved[i])
 		}
-		reload()
+		undo.reloaded(reload())
 	}
 
 	lanDevice := p.sections["lan"].Option("device")
@@ -301,7 +300,7 @@ func (p *vlanPlan) commit(configs []string, extra []executor.Op, check func() er
 		restore()
 		return true, err
 	}
-	reload()
+	_ = reload()
 	if lanWasUp && !waitInterfaceUpOn("lan", lanDevice) {
 		restore()
 		return true, fmt.Errorf("the LAN did not come back; previous configuration restored")

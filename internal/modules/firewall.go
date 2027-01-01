@@ -637,7 +637,7 @@ func AddFirewallRule(rule FirewallRuleAdd) (_ *FirewallProbe, rolledBack bool, e
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 		// El restore cambia la config: el probe final debe leer de nuevo,
 		// no la cache poblada por la verificacion previa (#444).
 		InvalidateKey("ucishow|firewall")
@@ -801,7 +801,7 @@ func UpdateFirewallRule(section string, rule FirewallRuleAdd) (_ *FirewallProbe,
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 		InvalidateKey("ucishow|firewall")
 	}
 	if err := executor.Apply(ops, nil); err != nil {
@@ -873,7 +873,7 @@ func DeleteFirewallRule(section string) (_ *FirewallProbe, rolledBack bool, err 
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	sections := fwRuleDeleteSections(before, section)
 	var ops []executor.Op

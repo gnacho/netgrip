@@ -406,7 +406,7 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (_ *FwdProbe, rolledBa
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
 	if err := executor.Apply(fwdAddOps(section, srcDport, destIP, destPort, proto), nil); err != nil {
@@ -537,7 +537,7 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (_ *
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
 	resolved := resolveFwdName(name, current.Name, managed, srcDport)
@@ -592,7 +592,7 @@ func RemoveFwdRule(section string) (_ *FwdProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	ops := []executor.Op{
 		{Kind: "uci_delete", Args: []string{"firewall." + section}},

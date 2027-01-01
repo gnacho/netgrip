@@ -77,7 +77,7 @@ func SetRemoteAccess(pingWAN, remoteHTTPS, remoteSSH *bool) (_ *RemoteAccess, ro
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
 	var ops []executor.Op

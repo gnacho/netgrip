@@ -1131,7 +1131,7 @@ func ApplyMultiWAN(req MultiWanRequest) (_ *MultiWanProbe, rolledBack bool, err 
 		if snap != "" {
 			undo.restore(mwanPkg, snap)
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{mwanPkg, "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{mwanPkg, "restart"}})
 	}
 
 	if err := executor.Apply(buildMwanOps(plan, cfg, takeover), nil); err != nil {

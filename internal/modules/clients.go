@@ -823,7 +823,7 @@ func SetClientReservation(mac, ip string, reserved bool) (_ *[]Client, rolledBac
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
 	var ops []executor.Op
@@ -938,7 +938,7 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (_ *[]Client, rolledB
 	}
 	rollback := func() {
 		undo.restore("wireless", snap)
-		_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
+		undo.reload(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 	}
 
 	sections := wifiIfaceSections()
@@ -1074,7 +1074,7 @@ func setCableBlocked(mac string, blocked, suspended bool) (_ *[]Client, rolledBa
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_block_" + strings.ReplaceAll(mac, ":", "")
 	var ops []executor.Op

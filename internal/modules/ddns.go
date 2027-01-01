@@ -218,7 +218,7 @@ func ddnsRollback(undo *undoLog, snap string) {
 	if snap != "" {
 		undo.restore("ddns", snap)
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"ddns", "reload"}})
+	undo.reload(executor.Op{Kind: "initd", Args: []string{"ddns", "reload"}})
 }
 
 // UpdateDDNS edits an existing entry in place. The section name is derived

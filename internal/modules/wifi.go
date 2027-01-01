@@ -158,16 +158,18 @@ func SetWifi(edit WifiEdit) (_ *WifiUI, rolledBack bool, err error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("snapshot wireless: %w", err)
 	}
-	reloadAll := func() {
+	reloadAll := func() error {
+		var errs []error
 		for _, sec := range sections {
 			if r := wirelessSectionDevice(sec); r != "" {
-				_ = executor.Run(executor.Op{Kind: "wifi_reload", Args: []string{r}})
+				errs = append(errs, executor.Run(executor.Op{Kind: "wifi_reload", Args: []string{r}}))
 			}
 		}
+		return errors.Join(errs...)
 	}
 	rollback := func() {
 		undo.restore("wireless", snap)
-		reloadAll()
+		undo.reloaded(reloadAll())
 	}
 
 	var ops []executor.Op
@@ -280,7 +282,7 @@ func SetWifiRadio(edit RadioEdit) (_ *ubus.WirelessRadio, rolledBack bool, err e
 		// A full bounce, not a reload: reload asks the running hostapd to
 		// reconfigure, and a hostapd that died (unsupported channel) has
 		// nobody to answer, leaving the radio dark (#452).
-		_ = executor.Run(executor.Op{Kind: "wifi_bounce", Args: []string{edit.Radio}})
+		undo.reload(executor.Op{Kind: "wifi_bounce", Args: []string{edit.Radio}})
 	}
 
 	ops := radioEditOps(edit)
