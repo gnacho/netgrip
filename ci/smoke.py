@@ -30,6 +30,7 @@ log and exits 1.
 
 import argparse
 import gzip
+import hashlib
 import os
 import re
 import shutil
@@ -42,8 +43,15 @@ import time
 import urllib.error
 import urllib.request
 
-OPENWRT_VERSION = "25.12.5"
-IMAGE_NAME = "openwrt-{v}-x86-64-generic-ext4-combined.img.gz"
+# The OpenWrt image the package is installed on (#1921). This is the runtime a
+# user upgrades to, not the SDK the package is built with: the SDK stays pinned
+# in the workflows with the release build. Besides a point release, --version
+# takes "latest" (newest point release of this series, read from
+# downloads.openwrt.org) and "<series>-SNAPSHOT" (the branch build), which the
+# weekly scheduled run uses to see OpenWrt changes before a user does.
+OPENWRT_VERSION = "25.12.7"
+DOWNLOADS = "https://downloads.openwrt.org/releases"
+IMAGE_SUFFIX = "-x86-64-generic-ext4-combined.img.gz"
 PANEL_PORT_IN_VM = 8090
 
 # Login needs the router's root password (the panel validates it through
@@ -177,6 +185,60 @@ def fetch(url, dest):
             time.sleep(5)
 
 
+def read_url(url):
+    """Small text file (index page, sha256sums), with the same retries."""
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception as exc:  # noqa: BLE001 - network stack, any error retries
+            if attempt == 3:
+                raise SystemExit("cannot read %s: %s" % (url, exc))
+            log("read of %s failed (%s), retrying" % (url, exc))
+            time.sleep(5)
+
+
+def newest_point_release(index_html, series):
+    """Highest <series>.N in the releases index; rc and snapshot dirs skipped."""
+    pat = re.compile(r'href="(%s\.(\d+))/"' % re.escape(series))
+    found = [(int(m.group(2)), m.group(1)) for m in pat.finditer(index_html)]
+    if not found:
+        raise SystemExit("no %s point release in %s/" % (series, DOWNLOADS))
+    return max(found)[1]
+
+
+def image_from_sums(sums):
+    """(file name, sha256) of the x86-64 ext4 image listed in sha256sums.
+
+    A point release names it openwrt-25.12.7-..., the branch build carries its
+    revision (openwrt-25.12-snapshot-r33570-c1ce215cbc-...), so the name is
+    read rather than built.
+    """
+    for line in sums.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*").endswith(IMAGE_SUFFIX):
+            return parts[1].lstrip("*"), parts[0].lower()
+    raise SystemExit("no *%s in sha256sums" % IMAGE_SUFFIX)
+
+
+def resolve_image(version):
+    """(version, url, sha256) of the image to boot for --version."""
+    if version == "latest":
+        series = ".".join(OPENWRT_VERSION.split(".")[:2])
+        version = newest_point_release(read_url(DOWNLOADS + "/"), series)
+    base = "%s/%s/targets/x86/64/" % (DOWNLOADS, version)
+    name, sha = image_from_sums(read_url(base + "sha256sums"))
+    return version, base + name, sha
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 class VM:
     def __init__(self, image, ssh_port, panel_port):
         qemu = shutil.which("qemu-system-x86_64")
@@ -225,7 +287,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--package", required=True)
     ap.add_argument("--format", choices=["apk", "ipk"], default="apk")
-    ap.add_argument("--version", default=OPENWRT_VERSION)
+    ap.add_argument("--version", default=OPENWRT_VERSION,
+                    help='point release, "latest" or "<series>-SNAPSHOT" (default %(default)s)')
     ap.add_argument("--image", help="local .img or .img.gz; skips the download")
     ap.add_argument("--boot-timeout", type=int, default=240)
     ap.add_argument("--keep", action="store_true")
@@ -250,17 +313,21 @@ def main():
             else:
                 shutil.copyfile(args.image, image)
         else:
-            url = ("https://downloads.openwrt.org/releases/%s/targets/x86/64/%s"
-                   % (args.version, IMAGE_NAME.format(v=args.version)))
+            version, url, sha = resolve_image(args.version)
+            log("OpenWrt %s (asked for %s)" % (version, args.version))
             log("downloading %s" % url)
             gz = os.path.join(work, "openwrt.img.gz")
             # downloads.openwrt.org truncates long transfers, and urllib has no
             # retry of its own: a short image fails later as a confusing gzip
-            # EOF. Size is checked against Content-Length and the gzip stream
-            # is validated before it is used, starting over if either fails.
+            # EOF. Size is checked against Content-Length, the file against
+            # the published sha256 and the gzip stream is validated before it
+            # is used, starting over if any of them fails.
             for attempt in range(1, 4):
                 fetch(url, gz)
                 try:
+                    got = sha256_file(gz)
+                    if got != sha:
+                        raise OSError("sha256 %s, expected %s" % (got, sha))
                     with gzip.open(gz, "rb") as fin, open(image, "wb") as fout:
                         shutil.copyfileobj(fin, fout)
                     break
