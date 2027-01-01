@@ -101,9 +101,9 @@ func SetGuest(cfg GuestConfig) (_ *GuestProbe, rolledBack bool, err error) {
 		for cfgName, snap := range snaps {
 			undo.restore(cfgName, snap)
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
-		_ = executor.Run(executor.Op{Kind: "wifi_reload", Args: []string{}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "wifi_reload", Args: []string{}})
 	}
 
 	ops, err := guestOps(cfg)

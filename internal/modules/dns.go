@@ -301,7 +301,7 @@ func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (_ *DNSConfig, r
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	var ops []executor.Op
 	if rebindProtect != nil {
@@ -389,9 +389,11 @@ func setHostsFile(path, ip, hostname string, remove bool, reload func() error) (
 		return undoErr == nil, errors.Join(err, undoErr)
 	}
 	if err := reload(); err != nil {
-		undoErr := undo()
-		_ = reload()
-		return undoErr == nil, errors.Join(err, undoErr)
+		failed := undoLog{err: undo()}
+		failed.reloaded(reload())
+		rolledBack := true
+		failed.report(&rolledBack, &err)
+		return rolledBack, err
 	}
 	return false, nil
 }

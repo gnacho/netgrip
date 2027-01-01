@@ -356,7 +356,9 @@ func clientTypeFor(mac string) string {
 
 // applyParentalWifi adds or removes a MAC from every wifi-iface macfilter deny
 // list, mirroring SetClientBlocked (radio reconf instead of a full reload).
-func applyParentalWifi(mac string, blocked bool) error {
+func applyParentalWifi(mac string, blocked bool) (err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	sections, err := denyListSections(wifiIfaceSections(), mac, blocked)
 	if err != nil {
 		return err
@@ -366,8 +368,8 @@ func applyParentalWifi(mac string, blocked bool) error {
 		return err
 	}
 	rollback := func() {
-		_ = executor.Restore("wireless", snap)
-		_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
+		undo.restore("wireless", snap)
+		undo.reload(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 	}
 	var ops []executor.Op
 	for _, section := range sections {
@@ -427,7 +429,7 @@ func applyParentalCable(mac string, blocked bool) (err error) {
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
 	var ops []executor.Op

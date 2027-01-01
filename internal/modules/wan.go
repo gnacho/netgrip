@@ -166,7 +166,7 @@ func ApplyWANConfig(cfg WANConfig) (_ WANConfig, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("network", snap)
-		_ = execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
 	if err := execOps(ops, nil); err != nil {
 		rollback()

@@ -802,7 +802,7 @@ func CreateModem(req ModemRequest) (_ *WwanProbe, rolledBack bool, err error) {
 	restore := func() {
 		undo.restore("network", snapNetwork)
 		undo.restore("firewall", snapFirewall)
-		reloadNetworkStack()
+		undo.reloaded(reloadNetworkStack())
 	}
 	zone, err := wanZoneForNewUplink("the modem")
 	if err != nil {

@@ -172,7 +172,7 @@ func reconcileLanServiceAlias(add, remove LanService) (err error) {
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
 	var ops []executor.Op

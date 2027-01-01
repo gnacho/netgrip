@@ -63,7 +63,7 @@ func SetMDNS(enabled bool) (_ *MDNSProbe, rolledBack bool, err error) {
 		if snap != "" {
 			undo.restore("umdns", snap)
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"umdns", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"umdns", "restart"}})
 	}
 
 	var ops []executor.Op

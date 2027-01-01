@@ -147,7 +147,7 @@ func SetUsteerConfig(s UsteerSettings) (_ UsteerProfile, rolledBack bool, err er
 	}
 	restore := func() {
 		undo.restore("usteer", snapshot)
-		_ = restartUsteerService()
+		undo.reloaded(restartUsteerService())
 	}
 
 	if err := executor.Apply(ops, nil); err != nil {
@@ -377,7 +377,7 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings, window UsteerWindow) (Flee
 			return
 		}
 		undo.restore("usteer", localSnap)
-		_ = restartUsteerService()
+		undo.reloaded(restartUsteerService())
 	}
 
 	// Apply every peer in parallel so all confirm windows fit inside 30 s.

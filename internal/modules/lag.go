@@ -231,7 +231,7 @@ func SetLAG(cfg LAGConfig) (_ *LAGProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("network", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 	}
 
 	var ops []executor.Op
@@ -351,7 +351,7 @@ func DeleteLAG(name string) (_ *LAGProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("network", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 	}
 
 	currentBridgePorts := map[string]bool{}

@@ -369,7 +369,7 @@ func SetPortRole(port, role string) (_ *PortRolesProbe, rolledBack bool, err err
 	}
 	if err := executor.Apply(ops, nil); err != nil {
 		undo.restore("network", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 		InvalidateKey("mode")
 		return ProbePortRoles(), true, err
 	}
@@ -441,7 +441,7 @@ func SetPortMAC(port, mac string) (_ *PortRolesProbe, rolledBack bool, err error
 	)
 	if err := executor.Apply(ops, nil); err != nil {
 		undo.restore("network", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 		return ProbePortRoles(), true, err
 	}
 	return ProbePortRoles(), false, nil

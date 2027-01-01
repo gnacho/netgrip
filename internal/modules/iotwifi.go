@@ -111,7 +111,7 @@ func SetIoT(cfg IoTConfig) (_ *IoTProbe, rolledBack bool, err error) {
 	rollback := func() {
 		undo.restore("wireless", snapWireless)
 		for _, radio := range radiosToReload(cfg.Band) {
-			_ = executor.Run(executor.Op{Kind: "wifi_reload", Args: []string{radio}})
+			undo.reload(executor.Op{Kind: "wifi_reload", Args: []string{radio}})
 		}
 	}
 

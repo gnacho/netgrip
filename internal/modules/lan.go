@@ -275,9 +275,9 @@ func SetLAN(cfg struct {
 		if len(dhcpOps) > 0 {
 			undo.restore("dhcp", snapDHCP)
 		}
-		_ = lanReload("network")
+		undo.reloaded(lanReload("network"))
 		if len(dhcpOps) > 0 {
-			_ = lanReload("dnsmasq")
+			undo.reloaded(lanReload("dnsmasq"))
 		}
 	}
 
@@ -349,7 +349,7 @@ func SetDHCP(cfg DHCPConfig) (_ *LANConfig, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
 	ops, err := dhcpSettingsOps(cfg, lanMove{})
@@ -668,7 +668,7 @@ func SetReservation(mac, ip, name string, reserved bool) (_ *LANConfig, rolledBa
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	// Si esa MAC ya tiene reserva (en otro panel o herramienta) se edita la
 	// suya: crear otra dejaria dos entradas para el mismo aparato (#621).
@@ -733,7 +733,7 @@ func UpdateReservation(oldMAC, mac, ip, name string) (_ *LANConfig, rolledBack b
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
 	base := "dhcp." + section
@@ -786,7 +786,7 @@ func ClearReservations() (_ *LANConfig, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("dhcp", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	var ops []executor.Op
 	for _, s := range sections {
