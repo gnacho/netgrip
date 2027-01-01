@@ -100,14 +100,16 @@ func ProbeIoT() *IoTProbe {
 
 // SetIoT applies the IoT SSID configuration with snapshot, per-radio reload
 // and rollback.
-func SetIoT(cfg IoTConfig) (*IoTProbe, bool, error) {
+func SetIoT(cfg IoTConfig) (_ *IoTProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("iotwifi")
 	snapWireless, err := executor.Snapshot("wireless")
 	if err != nil {
 		return nil, false, fmt.Errorf("snapshot wireless: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("wireless", snapWireless)
+		undo.restore("wireless", snapWireless)
 		for _, radio := range radiosToReload(cfg.Band) {
 			_ = executor.Run(executor.Op{Kind: "wifi_reload", Args: []string{radio}})
 		}

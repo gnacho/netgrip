@@ -132,7 +132,9 @@ func ipv6PassthroughOps(upstream string, enable bool) []executor.Op {
 
 // SetIPv6Passthrough applies relay mode with snapshot, healthcheck and
 // rollback, the same shape as the IPv6 toggle.
-func SetIPv6Passthrough(enable bool) (*IPv6PassthroughProbe, bool, error) {
+func SetIPv6Passthrough(enable bool) (_ *IPv6PassthroughProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ipv6")
 	up := ipv6Upstream()
 	if up == "" {
@@ -154,13 +156,13 @@ func SetIPv6Passthrough(enable bool) (*IPv6PassthroughProbe, bool, error) {
 	wasDnsmasqRunning := executor.ServiceRunning("dnsmasq")
 
 	if err := executor.Apply(ipv6PassthroughOps(up, enable), nil); err != nil {
-		rollbackIPv6(snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
+		rollbackIPv6(&undo, snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
 		probe := ProbeIPv6Passthrough()
 		return &probe, true, err
 	}
 	probe := ProbeIPv6Passthrough()
 	if probe.Enabled != enable {
-		rollbackIPv6(snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
+		rollbackIPv6(&undo, snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
 		after := ProbeIPv6Passthrough()
 		return &after, true, fmt.Errorf("passthrough did not reach the requested state, rolled back")
 	}

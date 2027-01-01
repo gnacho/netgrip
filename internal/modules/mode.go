@@ -123,7 +123,9 @@ func isGatewayByUplinkNames(ifaceNames []string, activeName string, activeSectio
 // destructive: it changes the network identity and may drop the current
 // management path, so it snapshots network/dhcp/firewall, runs a healthcheck
 // and rolls back on failure. The caller must confirm explicitly.
-func SetMode(target string) (*ModeProbe, bool, error) {
+func SetMode(target string) (_ *ModeProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("mode")
 	invalidateClients()
 	probe := ProbeMode()
@@ -147,9 +149,9 @@ func SetMode(target string) (*ModeProbe, bool, error) {
 		return probe, false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snapNetwork)
-		_ = executor.Restore("dhcp", snapDhcp)
-		_ = executor.Restore("firewall", snapFirewall)
+		undo.restore("network", snapNetwork)
+		undo.restore("dhcp", snapDhcp)
+		undo.restore("firewall", snapFirewall)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 		for _, op := range restoreServiceOps(probe) {
 			_ = executor.Run(op)

@@ -78,7 +78,9 @@ func ProbeIPv6() *IPv6Probe {
 
 // SetIPv6 applies the desired state with snapshot + healthcheck + rollback.
 // Returns the resulting probe, whether a rollback happened, and any error.
-func SetIPv6(enable bool) (*IPv6Probe, bool, error) {
+func SetIPv6(enable bool) (_ *IPv6Probe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ipv6")
 	snapNetwork, err := executor.Snapshot("network")
 	if err != nil {
@@ -94,14 +96,14 @@ func SetIPv6(enable bool) (*IPv6Probe, bool, error) {
 
 	ops := ipv6Ops(enable)
 	if err := executor.Apply(ops, nil); err != nil {
-		rollbackIPv6(snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
+		rollbackIPv6(&undo, snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
 		return ProbeIPv6(), true, err
 	}
 
 	// Healthcheck: the probe must reflect the desired state.
 	probe := ProbeIPv6()
 	if enable && probe.State != "enabled" || !enable && probe.State != "disabled" {
-		rollbackIPv6(snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
+		rollbackIPv6(&undo, snapNetwork, snapDhcp, wasOdhcpdEnabled, wasOdhcpdRunning, wasDnsmasqRunning)
 		return ProbeIPv6(), true, fmt.Errorf("healthcheck failed after apply (state=%s), rolled back", probe.State)
 	}
 	return probe, false, nil
@@ -147,9 +149,9 @@ func ipv6Ops(enable bool) []executor.Op {
 	return ops
 }
 
-func rollbackIPv6(snapNetwork, snapDhcp string, odhcpdEnabled, odhcpdRunning, dnsmasqRunning bool) {
-	_ = executor.Restore("network", snapNetwork)
-	_ = executor.Restore("dhcp", snapDhcp)
+func rollbackIPv6(undo *undoLog, snapNetwork, snapDhcp string, odhcpdEnabled, odhcpdRunning, dnsmasqRunning bool) {
+	undo.restore("network", snapNetwork)
+	undo.restore("dhcp", snapDhcp)
 	if odhcpdEnabled {
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"odhcpd", "enable"}})
 	} else {

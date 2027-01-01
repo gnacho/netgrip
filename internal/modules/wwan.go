@@ -724,7 +724,9 @@ func modemCreateOps(req ModemRequest, proto, section, control, zone string) []ex
 // CreateModem brings a QMI modem up as WAN, with the snapshot/rollback the
 // rest of the network writes use: an interface that never connects is
 // restored instead of left half-configured.
-func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
+func CreateModem(req ModemRequest) (_ *WwanProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	probe := ProbeWwan()
 	if err := ValidateModemRequest(req, probe.ControlDevices); err != nil {
 		return &probe, false, err
@@ -798,8 +800,8 @@ func CreateModem(req ModemRequest) (*WwanProbe, bool, error) {
 		return &probe, false, err
 	}
 	restore := func() {
-		_ = executor.Restore("network", snapNetwork)
-		_ = executor.Restore("firewall", snapFirewall)
+		undo.restore("network", snapNetwork)
+		undo.restore("firewall", snapFirewall)
 		reloadNetworkStack()
 	}
 	zone, err := wanZoneForNewUplink("the modem")

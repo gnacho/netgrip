@@ -1091,7 +1091,9 @@ func buildMwanOps(plan mwanPlan, cfg mwanConfig, takeover bool) []executor.Op {
 // includes the internet still being reachable. Every other module can be
 // wrong and leave the user annoyed; this one can be wrong and leave the
 // house offline.
-func ApplyMultiWAN(req MultiWanRequest) (*MultiWanProbe, bool, error) {
+func ApplyMultiWAN(req MultiWanRequest) (_ *MultiWanProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	probe := ProbeMultiWAN()
 	if !probe.Installed {
 		return probe, false, fmt.Errorf("the multi-WAN manager is not installed")
@@ -1127,7 +1129,7 @@ func ApplyMultiWAN(req MultiWanRequest) (*MultiWanProbe, bool, error) {
 	}
 	rollback := func() {
 		if snap != "" {
-			_ = executor.Restore(mwanPkg, snap)
+			undo.restore(mwanPkg, snap)
 		}
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{mwanPkg, "restart"}})
 	}

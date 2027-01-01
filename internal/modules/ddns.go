@@ -214,9 +214,9 @@ func ddnsSnapshot() string {
 	return ""
 }
 
-func ddnsRollback(snap string) {
+func ddnsRollback(undo *undoLog, snap string) {
 	if snap != "" {
-		_ = executor.Restore("ddns", snap)
+		undo.restore("ddns", snap)
 	}
 	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"ddns", "reload"}})
 }
@@ -225,7 +225,9 @@ func ddnsRollback(snap string) {
 // from the domain, so changing the domain moves it: the old section is
 // deleted in the same batch, otherwise the entry would be duplicated and
 // later toggles (which look it up by domain) would miss it (#641).
-func UpdateDDNS(section string, cfg DDNSConfig) (*DDNSProbe, bool, error) {
+func UpdateDDNS(section string, cfg DDNSConfig) (_ *DDNSProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !validDDNSSection(section) || !ddnsSectionExists("ddns."+section) {
 		return ProbeDDNS(), false, fmt.Errorf("ddns section %q not found", section)
 	}
@@ -248,7 +250,7 @@ func UpdateDDNS(section string, cfg DDNSConfig) (*DDNSProbe, bool, error) {
 		}, ops...)
 	}
 	if err := executor.Apply(ops, nil); err != nil {
-		ddnsRollback(snap)
+		ddnsRollback(&undo, snap)
 		return ProbeDDNS(), true, err
 	}
 
@@ -262,12 +264,14 @@ func UpdateDDNS(section string, cfg DDNSConfig) (*DDNSProbe, bool, error) {
 		}
 		time.Sleep(time.Second)
 	}
-	ddnsRollback(snap)
+	ddnsRollback(&undo, snap)
 	return ProbeDDNS(), true, fmt.Errorf("entry not present after edit, rolled back")
 }
 
 // SetDDNS creates or updates a single DDNS entry identified by its domain.
-func SetDDNS(cfg DDNSConfig) (*DDNSProbe, bool, error) {
+func SetDDNS(cfg DDNSConfig) (_ *DDNSProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if cfg.Domain == "" {
 		return ProbeDDNS(), false, fmt.Errorf("domain is required")
 	}
@@ -291,7 +295,7 @@ func SetDDNS(cfg DDNSConfig) (*DDNSProbe, bool, error) {
 		return ProbeDDNS(), false, err
 	}
 	if err := executor.Apply(ops, nil); err != nil {
-		ddnsRollback(snap)
+		ddnsRollback(&undo, snap)
 		return ProbeDDNS(), true, err
 	}
 
@@ -315,7 +319,7 @@ func SetDDNS(cfg DDNSConfig) (*DDNSProbe, bool, error) {
 		return false
 	}
 	if !ok() {
-		ddnsRollback(snap)
+		ddnsRollback(&undo, snap)
 		return ProbeDDNS(), true, fmt.Errorf("healthcheck failed after apply (enabled=%v), rolled back", cfg.Enabled)
 	}
 	return ProbeDDNS(), false, nil
@@ -331,7 +335,9 @@ func findDDNSEntry(entries []DDNSEntry, domain string) *DDNSEntry {
 }
 
 // DeleteDDNSSection removes one DDNS entry by its unique section id (#204).
-func DeleteDDNSSection(section string) (*DDNSProbe, bool, error) {
+func DeleteDDNSSection(section string) (_ *DDNSProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !validDDNSSection(section) {
 		return ProbeDDNS(), false, fmt.Errorf("invalid section name")
 	}
@@ -345,14 +351,16 @@ func DeleteDDNSSection(section string) (*DDNSProbe, bool, error) {
 		{Kind: "initd", Args: []string{"ddns", "reload"}},
 	}
 	if err := executor.Apply(ops, nil); err != nil {
-		ddnsRollback(snap)
+		ddnsRollback(&undo, snap)
 		return ProbeDDNS(), true, err
 	}
 	return ProbeDDNS(), false, nil
 }
 
 // DeleteDDNS removes every DDNS entry matching a domain (compat path).
-func DeleteDDNS(domain string) (*DDNSProbe, bool, error) {
+func DeleteDDNS(domain string) (_ *DDNSProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if domain == "" {
 		return ProbeDDNS(), false, fmt.Errorf("domain is required")
 	}
@@ -375,7 +383,7 @@ func DeleteDDNS(domain string) (*DDNSProbe, bool, error) {
 		executor.Op{Kind: "initd", Args: []string{"ddns", "reload"}},
 	)
 	if err := executor.Apply(ops, nil); err != nil {
-		ddnsRollback(snap)
+		ddnsRollback(&undo, snap)
 		return ProbeDDNS(), true, err
 	}
 	return ProbeDDNS(), false, nil

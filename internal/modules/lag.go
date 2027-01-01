@@ -178,7 +178,9 @@ func lagFindEntry(name string) *LAGEntry {
 // SetLAG creates or updates a LAG. Ports move from the bridge into the bond;
 // former slaves of an edited LAG that are no longer members go back to the
 // bridge. Snapshot + healthcheck + rollback included.
-func SetLAG(cfg LAGConfig) (*LAGProbe, bool, error) {
+func SetLAG(cfg LAGConfig) (_ *LAGProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lagNameRe.MatchString(cfg.Name) {
 		return ProbeLAGs(), false, fmt.Errorf("invalid LAG name")
 	}
@@ -228,7 +230,7 @@ func SetLAG(cfg LAGConfig) (*LAGProbe, bool, error) {
 		return ProbeLAGs(), false, fmt.Errorf("snapshot network: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snap)
+		undo.restore("network", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 	}
 
@@ -331,7 +333,9 @@ func lagHealth(name string, want []string) bool {
 }
 
 // DeleteLAG removes a LAG and returns its ports to the bridge.
-func DeleteLAG(name string) (*LAGProbe, bool, error) {
+func DeleteLAG(name string) (_ *LAGProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	entry := lagFindEntry(name)
 	if entry == nil {
 		return ProbeLAGs(), false, fmt.Errorf("LAG %q not found", name)
@@ -346,7 +350,7 @@ func DeleteLAG(name string) (*LAGProbe, bool, error) {
 		return ProbeLAGs(), false, fmt.Errorf("snapshot network: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snap)
+		undo.restore("network", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 	}
 

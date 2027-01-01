@@ -237,7 +237,9 @@ func SetLAN(cfg struct {
 	ApIsolation *bool   `json:"ap_isolation,omitempty"`
 
 	Dhcp *DHCPConfig `json:"dhcp,omitempty"`
-}) (*LANConfig, bool, error) {
+}) (_ *LANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lanApplicable() {
 		return ProbeLAN(), false, fmt.Errorf("LAN settings only apply on the gateway (static IP + dnsmasq)")
 	}
@@ -266,12 +268,12 @@ func SetLAN(cfg struct {
 		}
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snapNet)
+		undo.restore("network", snapNet)
 		if snapWifi != "" {
-			_ = executor.Restore("wireless", snapWifi)
+			undo.restore("wireless", snapWifi)
 		}
 		if len(dhcpOps) > 0 {
-			_ = executor.Restore("dhcp", snapDHCP)
+			undo.restore("dhcp", snapDHCP)
 		}
 		_ = lanReload("network")
 		if len(dhcpOps) > 0 {
@@ -335,7 +337,9 @@ func apIsolationOps(enabled bool) []executor.Op {
 }
 
 // SetDHCP applies the DHCP server settings (gateway only).
-func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
+func SetDHCP(cfg DHCPConfig) (_ *LANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lanApplicable() {
 		return ProbeLAN(), false, fmt.Errorf("DHCP settings only apply on the gateway (static IP + dnsmasq)")
 	}
@@ -344,7 +348,7 @@ func SetDHCP(cfg DHCPConfig) (*LANConfig, bool, error) {
 		return ProbeLAN(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
@@ -645,7 +649,9 @@ func isDHCPServerEntry(v string) bool {
 }
 
 // SetReservation adds, edits or removes a static DHCP reservation.
-func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, error) {
+func SetReservation(mac, ip, name string, reserved bool) (_ *LANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lanApplicable() {
 		return ProbeLAN(), false, fmt.Errorf("reservations only apply on the gateway (static IP + dnsmasq)")
 	}
@@ -661,7 +667,7 @@ func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, erro
 		return ProbeLAN(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	// Si esa MAC ya tiene reserva (en otro panel o herramienta) se edita la
@@ -702,7 +708,9 @@ func SetReservation(mac, ip, name string, reserved bool) (*LANConfig, bool, erro
 // UpdateReservation edits an existing reservation in place: destination IP,
 // name and even the MAC. The section keeps its name, so nothing that points at
 // it breaks; only the options change (#622).
-func UpdateReservation(oldMAC, mac, ip, name string) (*LANConfig, bool, error) {
+func UpdateReservation(oldMAC, mac, ip, name string) (_ *LANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lanApplicable() {
 		return ProbeLAN(), false, fmt.Errorf("reservations only apply on the gateway (static IP + dnsmasq)")
 	}
@@ -724,7 +732,7 @@ func UpdateReservation(oldMAC, mac, ip, name string) (*LANConfig, bool, error) {
 		return ProbeLAN(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 
@@ -756,7 +764,9 @@ func UpdateReservation(oldMAC, mac, ip, name string) (*LANConfig, bool, error) {
 }
 
 // ClearReservations removes every netgrip_* reservation (gateway only).
-func ClearReservations() (*LANConfig, bool, error) {
+func ClearReservations() (_ *LANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !lanApplicable() {
 		return ProbeLAN(), false, fmt.Errorf("reservations only apply on the gateway (static IP + dnsmasq)")
 	}
@@ -775,7 +785,7 @@ func ClearReservations() (*LANConfig, bool, error) {
 		return ProbeLAN(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	var ops []executor.Op

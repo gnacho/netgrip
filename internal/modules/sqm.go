@@ -154,7 +154,9 @@ func ProbeSQM() *SQMProbe {
 }
 
 // SetSQM applies the SQM configuration with snapshot, healthcheck and rollback.
-func SetSQM(cfg SQMConfig) (*SQMProbe, bool, error) {
+func SetSQM(cfg SQMConfig) (_ *SQMProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	probe := ProbeSQM()
 	if cfg.Enabled && !probe.HasWan {
 		return probe, false, fmt.Errorf("no WAN interface on this router (dumb AP): SQM does not apply")
@@ -167,7 +169,7 @@ func SetSQM(cfg SQMConfig) (*SQMProbe, bool, error) {
 	}
 	rollback := func() {
 		if snapSqm != "" {
-			_ = executor.Restore("sqm", snapSqm)
+			undo.restore("sqm", snapSqm)
 		} else {
 			_ = executor.Run(executor.Op{Kind: "uci_delete", Args: []string{"sqm." + sqmSection}})
 			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"sqm"}})

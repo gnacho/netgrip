@@ -156,7 +156,9 @@ func snmpdConfigManaged(sections map[string]uciSection) bool {
 // optional-packages catalog handles that). The snmpd config is snapshotted
 // and restored on failure; the daemon restarts only after the commit lands,
 // and an agent that does not come up rolls the config back.
-func SetSNMP(req SNMPRequest) (*SNMPProbe, bool, error) {
+func SetSNMP(req SNMPRequest) (_ *SNMPProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !pkgInstalled("snmpd") {
 		return ProbeSNMP(), false, fmt.Errorf("snmpd is not installed")
 	}
@@ -179,7 +181,7 @@ func SetSNMP(req SNMPRequest) (*SNMPProbe, bool, error) {
 		}
 	}
 	restore := func() {
-		_ = executor.Restore("snmpd", snap)
+		undo.restore("snmpd", snap)
 	}
 
 	// The managed config replaces everything: stock chains (com2sec public/

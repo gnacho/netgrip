@@ -242,7 +242,9 @@ var validUpnpActions = map[string]bool{
 // UpnpAction runs one service action through the executor and verifies the
 // resulting state, reversing the action as rollback when the healthcheck
 // fails.
-func UpnpAction(action string) (*UpnpProbe, bool, error) {
+func UpnpAction(action string) (_ *UpnpProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !validUpnpActions[action] {
 		return ProbeUpnp(), false, fmt.Errorf("unsupported action %q", action)
 	}
@@ -265,7 +267,7 @@ func UpnpAction(action string) (*UpnpProbe, bool, error) {
 		}
 		if err := executor.Apply(ops, nil); err != nil {
 			if snap != "" {
-				_ = executor.Restore("upnpd", snap)
+				undo.restore("upnpd", snap)
 			}
 			return ProbeUpnp(), true, err
 		}
@@ -280,7 +282,7 @@ func UpnpAction(action string) (*UpnpProbe, bool, error) {
 		}
 		if err := executor.Apply(ops, nil); err != nil {
 			if snap != "" {
-				_ = executor.Restore("upnpd", snap)
+				undo.restore("upnpd", snap)
 			}
 			return ProbeUpnp(), true, err
 		}
@@ -421,7 +423,9 @@ func upnpNextRuleSection(sections map[string]uciSection) string {
 // SetUpnpRule adds (add=true) or deletes (add=false) one ACL entry and
 // reloads miniupnpd. Deletes only target the panel's own netgrip_upnp_*
 // sections; stock rules are read-only.
-func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (*UpnpProbe, bool, error) {
+func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (_ *UpnpProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !upnpInstalled() {
 		return ProbeUpnp(), false, fmt.Errorf("upnpd is not installed")
 	}
@@ -437,14 +441,14 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (*UpnpProbe, bool
 		}
 		if err := executor.Apply(ops, nil); err != nil {
 			if snap != "" {
-				_ = executor.Restore("upnpd", snap)
+				undo.restore("upnpd", snap)
 			}
 			return ProbeUpnp(), true, err
 		}
 		for _, r := range ProbeUpnp().Rules {
 			if r.Section == section {
 				if snap != "" {
-					_ = executor.Restore("upnpd", snap)
+					undo.restore("upnpd", snap)
 				}
 				return ProbeUpnp(), true, fmt.Errorf("rule still present after delete, rolled back")
 			}
@@ -461,7 +465,7 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (*UpnpProbe, bool
 	snap, _ := executor.Snapshot("upnpd")
 	if err := executor.Apply(ops, nil); err != nil {
 		if snap != "" {
-			_ = executor.Restore("upnpd", snap)
+			undo.restore("upnpd", snap)
 		}
 		return ProbeUpnp(), true, err
 	}
@@ -471,7 +475,7 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (*UpnpProbe, bool
 		}
 	}
 	if snap != "" {
-		_ = executor.Restore("upnpd", snap)
+		undo.restore("upnpd", snap)
 	}
 	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"miniupnpd", "reload"}})
 	return ProbeUpnp(), true, fmt.Errorf("healthcheck failed after rule change, rolled back")

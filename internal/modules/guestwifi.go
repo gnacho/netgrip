@@ -81,7 +81,9 @@ func ProbeGuest() *GuestProbe {
 }
 
 // SetGuest applies the guest WiFi configuration with snapshots and rollback.
-func SetGuest(cfg GuestConfig) (*GuestProbe, bool, error) {
+func SetGuest(cfg GuestConfig) (_ *GuestProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("guestwifi")
 	probe := ProbeGuest()
 	if !probe.Gateway {
@@ -97,7 +99,7 @@ func SetGuest(cfg GuestConfig) (*GuestProbe, bool, error) {
 	}
 	rollback := func() {
 		for cfgName, snap := range snaps {
-			_ = executor.Restore(cfgName, snap)
+			undo.restore(cfgName, snap)
 		}
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})

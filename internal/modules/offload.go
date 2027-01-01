@@ -36,7 +36,9 @@ func defaultBool(option string) bool {
 
 // SetOffload applies the software flow offload toggle with snapshot, reload
 // and rollback. Hardware offload is not offered on mainline (see ProbeOffload).
-func SetOffload(enabled bool) (*OffloadProbe, bool, error) {
+func SetOffload(enabled bool) (_ *OffloadProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	probe := ProbeOffload()
 	if !probe.Applicable {
 		return probe, false, notApplicableOffload()
@@ -46,7 +48,7 @@ func SetOffload(enabled bool) (*OffloadProbe, bool, error) {
 		return probe, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	val := "0"

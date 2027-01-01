@@ -913,7 +913,9 @@ var validBanipActions = map[string]bool{
 // resulting state, reversing the action as rollback when the healthcheck
 // fails. reload/restart re-download the feeds; start/stop only restore from
 // the local backups (that is banIP behaviour, surfaced in the UI note).
-func BanipAction(action string) (*BanipProbe, bool, error) {
+func BanipAction(action string) (_ *BanipProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	defer banipInvalidate()
 	if !validBanipActions[action] {
 		return ProbeBanIP(), false, fmt.Errorf("unsupported action %q", action)
@@ -938,7 +940,7 @@ func BanipAction(action string) (*BanipProbe, bool, error) {
 		}
 		if err := executor.Apply(ops, nil); err != nil {
 			if snap != "" {
-				_ = executor.Restore("banip", snap)
+				undo.restore("banip", snap)
 			}
 			return ProbeBanIP(), true, err
 		}
@@ -953,7 +955,7 @@ func BanipAction(action string) (*BanipProbe, bool, error) {
 		}
 		if err := executor.Apply(ops, nil); err != nil {
 			if snap != "" {
-				_ = executor.Restore("banip", snap)
+				undo.restore("banip", snap)
 			}
 			return ProbeBanIP(), true, err
 		}
@@ -1152,7 +1154,9 @@ func banipFeedsMatch(opts map[string][]string, cfg BanipFeedsConfig) bool {
 // healthcheck (live UCI must match) and rollback. Feed names are validated
 // against the local catalog plus whatever is already configured in UCI, so
 // typos are rejected before any write.
-func SetBanipFeeds(cfg BanipFeedsConfig) (*BanipProbe, bool, error) {
+func SetBanipFeeds(cfg BanipFeedsConfig) (_ *BanipProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	defer banipInvalidate()
 	if !banipInstalled() {
 		return ProbeBanIP(), false, fmt.Errorf("banip is not installed")
@@ -1176,7 +1180,7 @@ func SetBanipFeeds(cfg BanipFeedsConfig) (*BanipProbe, bool, error) {
 	snap, _ := executor.Snapshot("banip")
 	if err := executor.Apply(ops, nil); err != nil {
 		if snap != "" {
-			_ = executor.Restore("banip", snap)
+			undo.restore("banip", snap)
 		}
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
 		return ProbeBanIP(), true, err
@@ -1188,7 +1192,7 @@ func SetBanipFeeds(cfg BanipFeedsConfig) (*BanipProbe, bool, error) {
 		time.Sleep(time.Second)
 	}
 	if snap != "" {
-		_ = executor.Restore("banip", snap)
+		undo.restore("banip", snap)
 	}
 	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
 	return ProbeBanIP(), true, fmt.Errorf("healthcheck failed after feed change, rolled back")

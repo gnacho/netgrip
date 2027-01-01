@@ -119,7 +119,9 @@ func adGuardRedirectLive(port int) bool {
 
 // AdGuardClientRequests turns the client redirect on or off. The handler arms
 // the confirm window; here we snapshot, apply, verify and roll back.
-func AdGuardClientRequests(enable bool) (*DNSConfig, bool, error) {
+func AdGuardClientRequests(enable bool) (_ *DNSConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !dnsApplicable() {
 		return ProbeDNS(), false, fmt.Errorf("DNS settings only apply on the gateway (dnsmasq)")
 	}
@@ -156,7 +158,7 @@ func AdGuardClientRequests(enable bool) (*DNSConfig, bool, error) {
 		return ProbeDNS(), false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	if err := executor.Apply(ops, nil); err != nil {

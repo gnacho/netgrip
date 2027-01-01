@@ -214,7 +214,9 @@ func ensureOVPNPKI() error {
 }
 
 // SetOVPN enables or disables the OpenVPN server.
-func SetOVPN(enable bool) (*OVPNProbe, bool, error) {
+func SetOVPN(enable bool) (_ *OVPNProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("openvpn")
 	snapOvpn := snapshotIfExists("openvpn")
 	snapNetwork, err := executor.Snapshot("network")
@@ -227,13 +229,13 @@ func SetOVPN(enable bool) (*OVPNProbe, bool, error) {
 	}
 	rollback := func() {
 		if snapOvpn != "" {
-			_ = executor.Restore("openvpn", snapOvpn)
+			undo.restore("openvpn", snapOvpn)
 		} else {
 			_ = executor.Run(executor.Op{Kind: "uci_delete", Args: []string{"openvpn." + ovpnSection}})
 			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"openvpn"}})
 		}
-		_ = executor.Restore("network", snapNetwork)
-		_ = executor.Restore("firewall", snapFirewall)
+		undo.restore("network", snapNetwork)
+		undo.restore("firewall", snapFirewall)
 		ovpnStopOurs()
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}

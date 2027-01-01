@@ -127,7 +127,9 @@ func usteerHealthy() bool {
 // SetUsteerConfig writes the settings with a snapshot of the whole package.
 // If the daemon does not come back the snapshot is restored, so a bad value
 // cannot leave a node without steering.
-func SetUsteerConfig(s UsteerSettings) (UsteerProfile, bool, error) {
+func SetUsteerConfig(s UsteerSettings) (_ UsteerProfile, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if err := s.validate(); err != nil {
 		return ProbeUsteerProfile(), false, err
 	}
@@ -144,7 +146,7 @@ func SetUsteerConfig(s UsteerSettings) (UsteerProfile, bool, error) {
 		return ProbeUsteerProfile(), false, fmt.Errorf("snapshot: %w", err)
 	}
 	restore := func() {
-		_ = executor.Restore("usteer", snapshot)
+		undo.restore("usteer", snapshot)
 		_ = restartUsteerService()
 	}
 
@@ -369,11 +371,12 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings, window UsteerWindow) (Flee
 		prepared = append(prepared, preparedUsteerPeer{node: node, session: session, profile: profile})
 	}
 
+	var undo undoLog
 	restoreLocal := func() {
 		if !applyLocal || localSnap == "" {
 			return
 		}
-		_ = executor.Restore("usteer", localSnap)
+		undo.restore("usteer", localSnap)
 		_ = restartUsteerService()
 	}
 
@@ -473,6 +476,7 @@ func ApplyFleetUsteer(ids []string, s UsteerSettings, window UsteerWindow) (Flee
 		profile, restarted, err := SetUsteerConfig(s)
 		if err != nil {
 			restoreLocal()
+			undo.report(nil, &err)
 			localResult.Error = err.Error()
 			for i := range prepared {
 				if rollbackErr := fleetConfirmRollback(prepared[i].session, confirmIDs[i]); rollbackErr != nil {
