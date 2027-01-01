@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"hash/crc32"
 	"net"
@@ -340,26 +339,36 @@ func repeaterApplyOps() []executor.Op {
 }
 
 // applyRepeater runs the ops with the wireless config saved, since it also
-// holds the router's own networks.
-func applyRepeater(ops []executor.Op) error {
+// holds the router's own networks. It reports whether a change that failed was
+// undone.
+func applyRepeater(ops []executor.Op) (rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	configs := []string{"wireless", "travelmate"}
 	saved := map[string]string{}
 	for _, c := range configs {
 		snap, err := executor.Snapshot(c)
 		if err != nil {
-			return err
+			return false, err
 		}
 		saved[c] = snap
 	}
 	defer InvalidateKey("wireless")
 	defer InvalidateKey("ucishow|wireless")
-	err := executor.Apply(ops, nil)
-	if err != nil {
+	was := noteService("travelmate", nil)
+	if err := executor.Apply(ops, nil); err != nil {
 		for _, c := range configs {
-			err = errors.Join(err, executor.Restore(c, saved[c]))
+			undo.restore(c, saved[c])
 		}
+		for _, op := range ops {
+			if op.Kind == "wifi_reload" {
+				undo.reload(op) // the radio the change took off its network
+			}
+		}
+		undo.service(was)
+		return true, err
 	}
-	return err
+	return false, nil
 }
 
 // SetRepeaterUplink saves a network and lets travelmate connect to it. The
@@ -379,8 +388,8 @@ func SetRepeaterUplink(n RepeaterNetwork) (*RepeaterProbe, bool, error) {
 		}
 		probe = *after
 	}
-	if err := applyRepeater(repeaterUplinkOps(probe, n)); err != nil {
-		return &probe, true, err
+	if rolledBack, err := applyRepeater(repeaterUplinkOps(probe, n)); err != nil {
+		return &probe, rolledBack, err
 	}
 	after := ProbeRepeater()
 	return &after, false, nil
@@ -422,8 +431,8 @@ func SetRepeaterEnabled(enable bool) (*RepeaterProbe, bool, error) {
 	if !probe.Installed {
 		return &probe, false, fmt.Errorf("travelmate is not installed")
 	}
-	if err := applyRepeater(repeaterEnabledOps(probe, enable)); err != nil {
-		return &probe, true, err
+	if rolledBack, err := applyRepeater(repeaterEnabledOps(probe, enable)); err != nil {
+		return &probe, rolledBack, err
 	}
 	after := ProbeRepeater()
 	return &after, false, nil
@@ -646,7 +655,7 @@ func DeleteRepeaterUplink(section string) (*RepeaterProbe, error) {
 			// travelmate forgets a deleted network but leaves the radio on it.
 			ops = append(ops, executor.Op{Kind: "wifi_reload", Args: []string{u.Radio}})
 		}
-		if err := applyRepeater(ops); err != nil {
+		if _, err := applyRepeater(ops); err != nil {
 			return &probe, err
 		}
 		after := ProbeRepeater()
@@ -685,7 +694,7 @@ func SetRepeaterUplinkEnabled(section string, enabled bool) (*RepeaterProbe, err
 		if u.Section != section {
 			continue
 		}
-		if err := applyRepeater(repeaterUplinkEnabledOps(u, enabled)); err != nil {
+		if _, err := applyRepeater(repeaterUplinkEnabledOps(u, enabled)); err != nil {
 			return &probe, err
 		}
 		after := ProbeRepeater()
