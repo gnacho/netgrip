@@ -49,7 +49,7 @@ func SetOffload(enabled bool) (_ *OffloadProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	val := "0"
 	if enabled {

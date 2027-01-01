@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -525,8 +526,11 @@ func DeleteVLANNetwork(vid int) ([]VLANNetwork, bool, error) {
 	return ProbeVLANNetworks(), rolledBack, err
 }
 
-func reloadNetworkStack() {
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
-	executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}})
+func reloadNetworkStack() error {
+	netErr := executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+	fwErr := executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+	if !serviceEnabledFn("firewall") {
+		fwErr = nil // an access point has no firewall loaded, and the reload fails
+	}
+	return errors.Join(netErr, fwErr, executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}}))
 }

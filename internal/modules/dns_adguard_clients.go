@@ -159,7 +159,7 @@ func AdGuardClientRequests(enable bool) (_ *DNSConfig, rolledBack bool, err erro
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	if err := executor.Apply(ops, nil); err != nil {
 		rollback()

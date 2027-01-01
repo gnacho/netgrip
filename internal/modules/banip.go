@@ -1178,7 +1178,7 @@ func SetBanipFeeds(cfg BanipFeedsConfig) (_ *BanipProbe, rolledBack bool, err er
 		if snap != "" {
 			undo.restore("banip", snap)
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
 		return ProbeBanIP(), true, err
 	}
 	for i := 0; i < 5; i++ {
@@ -1190,7 +1190,7 @@ func SetBanipFeeds(cfg BanipFeedsConfig) (_ *BanipProbe, rolledBack bool, err er
 	if snap != "" {
 		undo.restore("banip", snap)
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
+	undo.reload(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}})
 	return ProbeBanIP(), true, fmt.Errorf("healthcheck failed after feed change, rolled back")
 }
 

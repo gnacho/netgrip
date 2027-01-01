@@ -844,7 +844,7 @@ func SetWebAccess(cfg WebAccess) (_ *AccessProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("uhttpd", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
 	}
 
 	if err := executor.Apply(webOps(cfg), nil); err != nil {
@@ -1048,7 +1048,7 @@ func ApplyWebState(s WebState) (err error) {
 	}
 	restore := func() {
 		undo.restore("uhttpd", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
 	}
 	if err := executor.Apply(webStateOps(s), nil); err != nil {
 		restore()
@@ -1182,7 +1182,7 @@ func SetSSHAccess(cfg SSHAccess) (_ *AccessProbe, rolledBack bool, err error) {
 	}
 	rollback := func() {
 		undo.restore("dropbear", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dropbear", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dropbear", "restart"}})
 	}
 
 	if err := executor.Apply(sshOps(cfg), nil); err != nil {

@@ -102,7 +102,7 @@ func SetNlbwmon(cfg NlbwmonConfig) (_ *NlbwmonProbe, rolledBack bool, err error)
 
 	if err := executor.Apply(ops, nil); err != nil {
 		undo.restore("nlbwmon", snap)
-		executor.Run(executor.Op{Kind: "initd", Args: []string{"nlbwmon", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"nlbwmon", "restart"}})
 		return ProbeNlbwmon(), true, err
 	}
 	return ProbeNlbwmon(), false, nil

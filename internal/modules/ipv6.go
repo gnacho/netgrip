@@ -158,12 +158,12 @@ func rollbackIPv6(undo *undoLog, snapNetwork, snapDhcp string, odhcpdEnabled, od
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"odhcpd", "disable"}})
 	}
 	if odhcpdRunning {
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"odhcpd", "start"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"odhcpd", "start"}})
 	} else {
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"odhcpd", "stop"}})
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+	undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	if dnsmasqRunning {
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "restart"}})
 	}
 }

@@ -424,7 +424,7 @@ func applyParentalCable(mac string, blocked bool) (err error) {
 	}
 	rollback := func() {
 		undo.restore("firewall", snap)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_parental_" + strings.ReplaceAll(mac, ":", "")
 	var ops []executor.Op

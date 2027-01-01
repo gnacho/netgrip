@@ -152,12 +152,17 @@ func SetMode(target string) (_ *ModeProbe, rolledBack bool, err error) {
 		undo.restore("network", snapNetwork)
 		undo.restore("dhcp", snapDhcp)
 		undo.restore("firewall", snapFirewall)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "restart"}})
 		for _, op := range restoreServiceOps(probe) {
-			_ = executor.Run(op)
+			err := executor.Run(op)
+			// "start" fails on a firewall that is already up. The reload
+			// below tells whether it took the restored rules.
+			if op.Args[0] == "dnsmasq" && op.Args[1] == "start" {
+				undo.reloaded(err)
+			}
 		}
 		if executor.ServiceEnabled("firewall") {
-			_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+			undo.reload(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 		}
 	}
 

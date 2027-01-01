@@ -237,7 +237,7 @@ func SetOVPN(enable bool) (_ *OVPNProbe, rolledBack bool, err error) {
 		undo.restore("network", snapNetwork)
 		undo.restore("firewall", snapFirewall)
 		ovpnStopOurs()
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+		undo.reload(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
 
 	if enable {

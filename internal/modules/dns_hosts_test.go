@@ -330,7 +330,9 @@ func TestSetHostsFileUndoesAFailedReload(t *testing.T) {
 	for _, p := range []string{path, missing} {
 		reloads := 0
 		rolledBack, err := setHostsFile(p, "192.168.8.9", "printer", false, func() error {
-			reloads++
+			if reloads++; reloads > 1 {
+				return nil
+			}
 			return errors.New("reload failed")
 		})
 		if err == nil || !rolledBack || reloads != 2 {

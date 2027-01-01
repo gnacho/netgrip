@@ -477,7 +477,7 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (_ *UpnpProbe, ro
 	if snap != "" {
 		undo.restore("upnpd", snap)
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"miniupnpd", "reload"}})
+	undo.reload(executor.Op{Kind: "initd", Args: []string{"miniupnpd", "reload"}})
 	return ProbeUpnp(), true, fmt.Errorf("healthcheck failed after rule change, rolled back")
 }
 

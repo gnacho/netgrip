@@ -3,19 +3,44 @@ package modules
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"regexp"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
 
-// undoLog remembers the configs that could not be put back while a change is
-// being undone, so the change does not end up reported as rolled back.
-type undoLog struct{ err error }
+// undoLog remembers what went wrong while a change was being undone, so the
+// change does not end up reported as rolled back: the configs that could not be
+// put back, and the services that did not take the restored ones.
+type undoLog struct{ err, reloadErr error }
 
 func (u *undoLog) restore(config, snap string) {
-	if err := executor.Restore(config, snap); err != nil {
+	err := executor.Restore(config, snap)
+	if errors.Is(err, executor.ErrStagedNotDropped) {
+		// The config is back: this is a note for the log, not a failure.
+		log.Printf("netgrip: rollback: %v", err)
+		return
+	}
+	if err != nil {
 		u.err = errors.Join(u.err, fmt.Errorf("%s: %w", config, err))
+	}
+}
+
+// reload runs the reload or restart that follows a restore.
+func (u *undoLog) reload(op executor.Op) {
+	err := execRun(op)
+	if op.Kind == "initd" && op.Args[0] == "firewall" && !serviceEnabledFn("firewall") {
+		return // an access point has no firewall loaded, and the reload fails
+	}
+	u.reloaded(err)
+}
+
+// reloaded takes the result of a reload that already ran. A service without an
+// init script is not installed and has nothing to reload.
+func (u *undoLog) reloaded(err error) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		u.reloadErr = errors.Join(u.reloadErr, err)
 	}
 }
 
@@ -26,20 +51,26 @@ var reRolledBack = regexp.MustCompile(`([,;] (configuration )?rolled back|; prev
 // deferred with the named results; rolledBack is nil when there is no such
 // result.
 func (u *undoLog) report(rolledBack *bool, err *error) {
-	if u.err == nil {
+	var failed error
+	switch {
+	case u.err != nil:
+		failed = fmt.Errorf("rollback incomplete: %w", errors.Join(u.err, u.reloadErr))
+	case u.reloadErr != nil:
+		failed = fmt.Errorf("previous settings restored, but the service was not reloaded: %w", u.reloadErr)
+	default:
 		return
 	}
-	log.Printf("netgrip: rollback incomplete: %v", u.err)
+	log.Printf("netgrip: %v", failed)
 	if rolledBack != nil {
 		*rolledBack = false
 	}
 	if *err == nil {
-		*err = fmt.Errorf("rollback incomplete: %w", u.err)
+		*err = failed
 		return
 	}
 	cause := *err
 	if msg := cause.Error(); reRolledBack.MatchString(msg) {
 		cause = errors.New(reRolledBack.ReplaceAllString(msg, ""))
 	}
-	*err = undone(cause, u.err)
+	*err = fmt.Errorf("%w; %w", cause, failed)
 }

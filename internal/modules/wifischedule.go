@@ -289,7 +289,7 @@ func reconcileWifiSchedule(section string, off bool) (rolledBack bool, err error
 		ops := wifiScheduleOps([]string{section}, true)
 		if err := executor.Apply(ops, nil); err != nil {
 			undo.restore("wireless", snap)
-			_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
+			undo.reload(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 			log.Printf("netgrip: wifi schedule disable %s: %v", section, err)
 			return true, nil
 		}
@@ -305,7 +305,7 @@ func reconcileWifiSchedule(section string, off bool) (rolledBack bool, err error
 		}
 		rollback := func() {
 			undo.restore("wireless", snap)
-			_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
+			undo.reload(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 		}
 		ops := wifiScheduleOps([]string{section}, false)
 		if err := executor.Apply(ops, nil); err != nil {
