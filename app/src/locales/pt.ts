@@ -4616,6 +4616,22 @@ export default {
       oldest: "a mais antiga",
     },
     notes: {
+      "undo-reported": {
+        title: "Uma reversão falhada é comunicada como tal",
+        body: "Quando uma alteração falha e não é possível repor as definições anteriores, o painel diz isso e indica o que não foi reposto, em vez de a dar como revertida. SQM, SNMP, o repetidor, UPnP e banIP voltam a ficar ativos ou parados, como estavam antes da alteração.",
+      },
+      "update-rescue": {
+        title: "Uma atualização falhada volta à versão anterior",
+        body: "A atualização só é confirmada quando o painel já está à escuta. Uma versão nova que falhe antes disso é substituída pela anterior.",
+      },
+      "compare-live": {
+        title: "Comparar uma cópia com a configuração atual",
+        body: "O router compara com a configuração em uso sem guardar nada, por isso comparar a partir da app Android já não apaga a cópia mais antiga.",
+      },
+      "new-icon": {
+        title: "Um ícone novo",
+        body: "Ondas de sinal sobre um interruptor, o mesmo no painel, no painel instalado, no site e na app Android. O site fala agora os quinze idiomas do painel.",
+      },
       "restrictions-apply": {
         title: "Os bloqueios que pareciam aplicados agora funcionam",
         body: "As listas MAC por porta e as regras de bloqueio da firewall não paravam os teus dispositivos, e bloquear um dispositivo por cabo não lhe cortava a Internet. As listas de bloqueados guardadas começam a bloquear, e as listas de permitidos guardadas esperam que as confirmes. Para os bloqueios de uma versão anterior, volta a pôr os dos dispositivos por cabo, e abre e guarda as regras da firewall marcadas como 'só o router'.",

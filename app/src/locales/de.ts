@@ -4616,6 +4616,22 @@ export default {
       oldest: "älteste",
     },
     notes: {
+      "undo-reported": {
+        title: "Ein fehlgeschlagenes Rückgängigmachen wird gemeldet",
+        body: "Wenn eine Änderung fehlschlägt und die vorherigen Einstellungen nicht zurückkommen, sagt das Panel das und nennt, was nicht wiederhergestellt wurde, statt sie als rückgängig gemacht zu melden. SQM, SNMP, der Repeater, UPnP und banIP laufen danach wieder oder sind gestoppt, so wie vor der Änderung.",
+      },
+      "update-rescue": {
+        title: "Ein fehlgeschlagenes Update kehrt zur vorherigen Version zurück",
+        body: "Das Update gilt erst als bestätigt, wenn das Panel erreichbar ist. Eine neue Version, die vorher scheitert, wird durch die vorherige ersetzt.",
+      },
+      "compare-live": {
+        title: "Eine Sicherung mit der laufenden Konfiguration vergleichen",
+        body: "Der Router vergleicht mit der laufenden Konfiguration und speichert nichts. Ein Vergleich aus der Android-App verdrängt daher nicht mehr die älteste Sicherung.",
+      },
+      "new-icon": {
+        title: "Ein neues Symbol",
+        body: "Signalwellen über einem Schalter, gemeinsam für das Panel, das installierte Panel, die Website und die Android-App. Die Website spricht jetzt die fünfzehn Sprachen des Panels.",
+      },
       "restrictions-apply": {
         title: "Sperren, die angewendet aussahen, funktionieren jetzt",
         body: "MAC-Listen pro Port und die Blockierregeln in der Firewall haben deine Geräte nicht gestoppt, und das Blockieren eines kabelgebundenen Geräts hat ihm nicht das Internet gekappt. Gespeicherte Sperrlisten blockieren jetzt, und gespeicherte Erlaubnislisten warten auf deine Bestätigung. Bei Sperren aus einer älteren Version richte die für kabelgebundene Geräte erneut ein und öffne die als \"nur Router\" markierten Firewall-Regeln und speichere sie.",

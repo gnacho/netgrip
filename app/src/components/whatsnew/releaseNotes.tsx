@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { BadgeCheck, Bell, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Languages, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Stethoscope, Tag, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
+import { BadgeCheck, Bell, Cable, ChartColumn, CircleArrowUp, Crown, EyeOff, Fan, FolderSymlink, Gauge, GitCompareArrows, Globe, HardDrive, Languages, Layers, ListChecks, Network, PackageCheck, PlugZap, Radio, RefreshCw, Rows3, Save, Search, ShieldAlert, ShieldCheck, Sparkles, Stethoscope, Tag, Undo2, Usb, Waypoints, Wifi, Wrench } from "lucide-react";
 
 /**
  * In-app release notes (#996), modelled on NetPulse's What's new: one card
@@ -128,6 +128,30 @@ function LanguagesDemo() {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "undo-reported",
+    version: "0.93.1",
+    icon: Undo2,
+    pr: 1909,
+  },
+  {
+    id: "update-rescue",
+    version: "0.93.1",
+    icon: CircleArrowUp,
+    pr: 1894,
+  },
+  {
+    id: "compare-live",
+    version: "0.93.1",
+    icon: GitCompareArrows,
+    pr: 1905,
+  },
+  {
+    id: "new-icon",
+    version: "0.93.1",
+    icon: Sparkles,
+    pr: 1906,
+  },
   {
     id: "restrictions-apply",
     version: "0.93.0",

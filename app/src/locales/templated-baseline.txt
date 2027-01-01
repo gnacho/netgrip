@@ -601,7 +601,7 @@ wg.routeHint.full
 wg.routeHint.lan
 wg.routeHint.split
 
-# whatsNew.notes.${}  (96)
+# whatsNew.notes.${}  (104)
 whatsNew.notes.app-notifications.body
 whatsNew.notes.app-notifications.title
 whatsNew.notes.asu-progress.body
@@ -610,6 +610,8 @@ whatsNew.notes.client-name.body
 whatsNew.notes.client-name.title
 whatsNew.notes.clients-search.body
 whatsNew.notes.clients-search.title
+whatsNew.notes.compare-live.body
+whatsNew.notes.compare-live.title
 whatsNew.notes.daily-snapshot.body
 whatsNew.notes.daily-snapshot.title
 whatsNew.notes.doctor-fix.body
@@ -654,6 +656,8 @@ whatsNew.notes.maintenance-hub.body
 whatsNew.notes.maintenance-hub.title
 whatsNew.notes.mesh-wireless-clients.body
 whatsNew.notes.mesh-wireless-clients.title
+whatsNew.notes.new-icon.body
+whatsNew.notes.new-icon.title
 whatsNew.notes.openvpn-expiry.body
 whatsNew.notes.openvpn-expiry.title
 whatsNew.notes.poe-openwrt.body
@@ -676,10 +680,14 @@ whatsNew.notes.selfupdate-prerelease.body
 whatsNew.notes.selfupdate-prerelease.title
 whatsNew.notes.topology-names.body
 whatsNew.notes.topology-names.title
+whatsNew.notes.undo-reported.body
+whatsNew.notes.undo-reported.title
 whatsNew.notes.update-defaults.body
 whatsNew.notes.update-defaults.title
 whatsNew.notes.update-guard.body
 whatsNew.notes.update-guard.title
+whatsNew.notes.update-rescue.body
+whatsNew.notes.update-rescue.title
 whatsNew.notes.upgrade-health.body
 whatsNew.notes.upgrade-health.title
 whatsNew.notes.upload-limits.body

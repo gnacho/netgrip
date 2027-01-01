@@ -4577,6 +4577,22 @@ export default {
       oldest: "cũ nhất",
     },
     notes: {
+      "undo-reported": {
+        title: "Hoàn tác thất bại được báo đúng như vậy",
+        body: "Khi một thay đổi thất bại và không thể khôi phục cài đặt trước đó, bảng điều khiển sẽ báo điều đó và nêu phần chưa được khôi phục, thay vì báo là đã hoàn tác. SQM, SNMP, bộ lặp, UPnP và banIP trở lại trạng thái đang chạy hoặc đã dừng như trước khi thay đổi.",
+      },
+      "update-rescue": {
+        title: "Bản cập nhật thất bại quay về phiên bản trước",
+        body: "Bản cập nhật chỉ được xác nhận khi bảng điều khiển đã sẵn sàng nhận kết nối. Phiên bản mới thất bại trước đó sẽ được thay bằng phiên bản trước.",
+      },
+      "compare-live": {
+        title: "So sánh bản sao với cấu hình đang chạy",
+        body: "Router so sánh với cấu hình đang chạy mà không lưu gì, nên so sánh từ ứng dụng Android không còn xóa bản sao cũ nhất.",
+      },
+      "new-icon": {
+        title: "Biểu tượng mới",
+        body: "Sóng tín hiệu phía trên một công tắc, dùng chung cho bảng điều khiển, bảng điều khiển đã cài, trang web và ứng dụng Android. Trang web giờ có đủ mười lăm ngôn ngữ của bảng điều khiển.",
+      },
       "restrictions-apply": {
         title: "Những chặn tưởng như đã áp dụng giờ hoạt động",
         body: "Danh sách MAC theo cổng và các quy tắc chặn trong Tường lửa không ngăn được thiết bị của bạn, và chặn một thiết bị có dây không cắt Internet của nó. Danh sách từ chối đã lưu bắt đầu chặn, còn danh sách cho phép đã lưu chờ bạn xác nhận. Với các chặn từ phiên bản cũ, hãy đặt lại những chặn trên thiết bị có dây, rồi mở và lưu các quy tắc Tường lửa được đánh dấu chỉ router.",
