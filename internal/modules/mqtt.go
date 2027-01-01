@@ -175,7 +175,7 @@ func writeMQTTEnv(path string, cfg MQTTConfig) error {
 			b.WriteString("MQTT_TLS_INSECURE=1\n")
 		}
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o600)
+	return writePrivate(path, []byte(b.String()))
 }
 
 // SetMQTTConfig persists the config (empty password keeps the current one) and

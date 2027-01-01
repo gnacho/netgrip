@@ -53,7 +53,7 @@ func writeClientMeta(data map[string]ClientMeta) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(clientMetaPath, buf, 0o600)
+	return writePrivate(clientMetaPath, buf)
 }
 
 // clientMetaPayload is the response shape for GET /api/clients/meta.

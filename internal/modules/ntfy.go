@@ -78,7 +78,7 @@ func SaveNtfyConfig(cfg NtfyConfig) error {
 	if err != nil {
 		return fmt.Errorf("marshal: %w", err)
 	}
-	return os.WriteFile(ntfyConfigPath, data, 0600)
+	return writePrivate(ntfyConfigPath, data)
 }
 
 func validNtfyTopic(t string) bool {

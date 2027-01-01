@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const telegramConfigPath = "/etc/netgrip/telegram.json"
+var telegramConfigPath = "/etc/netgrip/telegram.json"
 
 type TelegramConfig struct {
 	BotToken string `json:"botToken"`
@@ -43,7 +43,7 @@ func SaveTelegramConfig(cfg TelegramConfig) error {
 	if err != nil {
 		return fmt.Errorf("marshal: %w", err)
 	}
-	return os.WriteFile(telegramConfigPath, data, 0600)
+	return writePrivate(telegramConfigPath, data)
 }
 
 type telegramPayload struct {

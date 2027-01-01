@@ -90,7 +90,7 @@ func SaveEmailConfig(cfg EmailConfig) error {
 	if err != nil {
 		return fmt.Errorf("marshal: %w", err)
 	}
-	return os.WriteFile(emailConfigPath, data, 0600)
+	return writePrivate(emailConfigPath, data)
 }
 
 // ValidateEmailConfig is the check the save and the test share, so a config

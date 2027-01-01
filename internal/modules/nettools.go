@@ -128,8 +128,13 @@ func CreateSnapshot() (*ConfigSnapshot, error) {
 	InvalidateKey("drift")
 	id := time.Now().Format("20060102-150405")
 	dir := filepath.Join(snapshotDir, id)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("mkdir: %w", err)
+	}
+	// They carry the Wi-Fi and VPN keys. The directory of older versions was
+	// open to every user, and closing it covers the copies already in it.
+	if err := os.Chmod(snapshotDir, 0o700); err != nil {
+		return nil, fmt.Errorf("chmod: %w", err)
 	}
 	count := 0
 	for _, cfg := range uciConfigs {
@@ -137,7 +142,7 @@ func CreateSnapshot() (*ConfigSnapshot, error) {
 		if err != nil {
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(dir, cfg+".uci"), []byte(content), 0644); err != nil {
+		if err := writePrivate(filepath.Join(dir, cfg+".uci"), []byte(content)); err != nil {
 			continue
 		}
 		count++
