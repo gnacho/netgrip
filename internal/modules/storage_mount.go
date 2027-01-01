@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"regexp"
 	"strings"
 	"syscall"
@@ -21,6 +22,12 @@ var (
 	reStorageTarget = regexp.MustCompile(`^/mnt/[A-Za-z0-9._-]+$`)
 	reBlockInfoLine = regexp.MustCompile(`^(\S+):.*UUID="([^"]*)".*TYPE="([^"]*)"`)
 )
+
+// validStorageTarget accepts a directory right under /mnt, and not "." or "..",
+// which name /mnt itself and the root.
+func validStorageTarget(target string) bool {
+	return reStorageTarget.MatchString(target) && path.Clean(target) == target
+}
 
 // StorageMountRequest is what the panel sends to mount a detected disk.
 type StorageMountRequest struct {
@@ -146,22 +153,39 @@ func storageMountManaged(target string) bool {
 	return false
 }
 
-// mountPointOf returns where device is mounted right now, or "".
-func mountPointOf(device string) string {
-	f, err := os.Open("/proc/mounts")
+// procMountsPath is a var so tests can point it elsewhere.
+var procMountsPath = "/proc/mounts"
+
+// mountTable returns the device and mount point of everything mounted now, in
+// order. The kernel hands the file over in pieces of a page, whatever the size
+// of the buffer, so one read misses what was mounted last (USB disks).
+func mountTable() ([][2]string, error) {
+	data, err := os.ReadFile(procMountsPath)
 	if err != nil {
-		return ""
+		return nil, err
 	}
-	defer f.Close()
-	buf := make([]byte, 64*1024)
-	n, _ := f.Read(buf)
-	for _, line := range strings.Split(string(buf[:n]), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == device {
-			return fields[1]
+	var table [][2]string
+	for _, line := range strings.Split(string(data), "\n") {
+		if fields := strings.Fields(line); len(fields) >= 2 {
+			table = append(table, [2]string{fields[0], fields[1]})
 		}
 	}
-	return ""
+	return table, nil
+}
+
+// storageTargetFree refuses a mount point that is in use, and one whose fstab
+// section belongs to another mount point: names that differ only in case or
+// punctuation share it, and writing the entry would replace the other one.
+func storageTargetFree(target string, table [][2]string, fstab map[string]uciSection) error {
+	for _, m := range table {
+		if m[1] == target {
+			return fmt.Errorf("%s is already in use by %s", target, m[0])
+		}
+	}
+	if other := fstab[StorageSectionName(target)].Option("target"); other != "" && other != target {
+		return fmt.Errorf("%s is too similar to %s, which is already set up: choose another name", target, other)
+	}
+	return nil
 }
 
 // storageFSTypes is the order mount(2) is tried with for a probed type.
@@ -201,14 +225,26 @@ func MountStorage(req StorageMountRequest) (StorageProbe, error) {
 	if !reStorageDevice.MatchString(req.Device) {
 		return ProbeStorage(), fmt.Errorf("invalid device %q", req.Device)
 	}
-	if !reStorageTarget.MatchString(req.Target) {
+	if !validStorageTarget(req.Target) {
 		return ProbeStorage(), fmt.Errorf("invalid mount point %q", req.Target)
 	}
-	if current := mountPointOf(req.Device); current != "" {
-		if current == req.Target {
+	table, err := mountTable()
+	if err != nil {
+		return ProbeStorage(), err
+	}
+	for _, m := range table {
+		if m[0] != req.Device {
+			continue
+		}
+		if m[1] == req.Target {
 			return ProbeStorage(), nil
 		}
-		return ProbeStorage(), fmt.Errorf("%s is already mounted at %s", req.Device, current)
+		return ProbeStorage(), fmt.Errorf("%s is already mounted at %s", req.Device, m[1])
+	}
+	// No fstab yet is an empty one.
+	fstab, _ := deadlineOutput("uci", "-q", "show", "fstab")
+	if err := storageTargetFree(req.Target, table, parseUCIShow(string(fstab), "fstab")); err != nil {
+		return ProbeStorage(), err
 	}
 	uuid, fstype, err := blockInfoFor(req.Device)
 	if err != nil {
@@ -233,7 +269,7 @@ func MountStorage(req StorageMountRequest) (StorageProbe, error) {
 // UnmountStorage unmounts and removes the fstab entry, but only for mounts
 // this panel created.
 func UnmountStorage(target string) (StorageProbe, error) {
-	if !reStorageTarget.MatchString(target) {
+	if !validStorageTarget(target) {
 		return ProbeStorage(), fmt.Errorf("invalid mount point %q", target)
 	}
 	if !storageMountManaged(target) {
