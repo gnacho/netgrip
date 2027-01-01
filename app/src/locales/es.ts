@@ -4614,6 +4614,22 @@ export default {
       oldest: "la más antigua",
     },
     notes: {
+      "undo-reported": {
+        title: "Un deshacer fallido se cuenta como tal",
+        body: "Cuando un cambio falla y no se puede volver a la configuración anterior, el panel lo dice y nombra lo que no se restauró, en vez de darlo por deshecho. SQM, SNMP, el repetidor, UPnP y banIP vuelven a quedar en marcha o parados, como estaban antes del cambio.",
+      },
+      "update-rescue": {
+        title: "Una actualización fallida vuelve a la versión anterior",
+        body: "La actualización solo se confirma cuando el panel ya escucha. Una versión nueva que falla antes se sustituye por la anterior.",
+      },
+      "compare-live": {
+        title: "Comparar una copia con la configuración actual",
+        body: "El router compara con la configuración en marcha sin guardar nada, así que comparar desde la app Android ya no borra la copia más antigua.",
+      },
+      "new-icon": {
+        title: "Un icono nuevo",
+        body: "Ondas de señal sobre un interruptor, el mismo en el panel, el panel instalado, la web y la app Android. La web habla ya los quince idiomas del panel.",
+      },
       "restrictions-apply": {
         title: "Los bloqueos que parecían aplicados ahora funcionan",
         body: "Las listas MAC por puerto y las reglas de bloqueo del cortafuegos no detenían a tus equipos, y bloquear un equipo por cable no le cortaba Internet. Las listas de bloqueados guardadas empiezan a bloquear, y las listas de permitidos guardadas esperan a que las confirmes. Para los bloqueos de una versión anterior, vuelve a poner los de los equipos por cable, y abre y guarda las reglas del cortafuegos marcadas como 'solo el router'.",

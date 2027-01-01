@@ -4616,6 +4616,22 @@ export default {
       oldest: "plus ancien",
     },
     notes: {
+      "undo-reported": {
+        title: "Une annulation ratée est signalée comme telle",
+        body: "Quand un changement échoue et que les réglages précédents ne peuvent pas être rétablis, le panneau le dit et indique ce qui n'a pas été restauré, au lieu de l'annoncer comme annulé. SQM, SNMP, le répéteur, UPnP et banIP reviennent en marche ou à l'arrêt, comme avant le changement.",
+      },
+      "update-rescue": {
+        title: "Une mise à jour ratée revient à la version précédente",
+        body: "La mise à jour n'est confirmée qu'une fois le panneau à l'écoute. Une nouvelle version qui échoue avant est remplacée par la précédente.",
+      },
+      "compare-live": {
+        title: "Comparer une sauvegarde avec la configuration en cours",
+        body: "Le routeur compare avec la configuration en cours sans rien enregistrer : comparer depuis l'application Android ne supprime plus la sauvegarde la plus ancienne.",
+      },
+      "new-icon": {
+        title: "Une nouvelle icône",
+        body: "Des ondes de signal au-dessus d'un interrupteur, communes au panneau, au panneau installé, au site web et à l'application Android. Le site parle désormais les quinze langues du panneau.",
+      },
       "restrictions-apply": {
         title: "Les blocages qui semblaient appliqués fonctionnent maintenant",
         body: "Les listes MAC par port et les règles de blocage du pare-feu n'arrêtaient pas vos appareils, et bloquer un appareil filaire ne lui coupait pas Internet. Les listes de refus enregistrées bloquent maintenant, et les listes d'autorisation enregistrées attendent votre confirmation. Pour les blocages d'une version antérieure, refaites ceux des appareils filaires et ouvrez puis enregistrez les règles du pare-feu marquées \"routeur seul\".",

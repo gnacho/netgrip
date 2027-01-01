@@ -4577,6 +4577,22 @@ export default {
       oldest: "terlama",
     },
     notes: {
+      "undo-reported": {
+        title: "Pembatalan yang gagal dilaporkan apa adanya",
+        body: "Saat perubahan gagal dan pengaturan sebelumnya tidak bisa dikembalikan, panel memberitahukannya dan menyebut apa yang tidak dipulihkan, bukan melaporkannya sebagai sudah dibatalkan. SQM, SNMP, repeater, UPnP, dan banIP kembali berjalan atau berhenti seperti sebelum perubahan.",
+      },
+      "update-rescue": {
+        title: "Pembaruan yang gagal kembali ke versi sebelumnya",
+        body: "Pembaruan baru dikonfirmasi setelah panel siap menerima koneksi. Versi baru yang gagal sebelum itu diganti dengan versi sebelumnya.",
+      },
+      "compare-live": {
+        title: "Bandingkan cadangan dengan konfigurasi yang berjalan",
+        body: "Router membandingkan dengan konfigurasi yang sedang berjalan tanpa menyimpan apa pun, jadi membandingkan dari aplikasi Android tidak lagi menghapus cadangan tertua.",
+      },
+      "new-icon": {
+        title: "Ikon baru",
+        body: "Gelombang sinyal di atas sakelar, sama untuk panel, panel yang terpasang, situs web, dan aplikasi Android. Situs web kini tersedia dalam lima belas bahasa panel.",
+      },
       "restrictions-apply": {
         title: "Blokir yang tampak diterapkan kini berfungsi",
         body: "Daftar MAC per port dan aturan blokir di Firewall tidak menghentikan perangkat Anda, dan memblokir perangkat berkabel tidak memutus Internetnya. Daftar blokir yang tersimpan kini mulai memblokir, dan daftar izin yang tersimpan menunggu konfirmasi Anda. Untuk blokir dari versi sebelumnya, atur ulang yang ada di perangkat berkabel, lalu buka dan simpan aturan Firewall yang ditandai \"hanya router\".",

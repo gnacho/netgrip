@@ -4585,6 +4585,22 @@ export default {
       oldest: "oldest",
     },
     notes: {
+      "undo-reported": {
+        title: "A failed undo is reported as one",
+        body: "When a change fails and the previous settings cannot be put back, the panel says so and names what was not restored, instead of reporting it as rolled back. SQM, SNMP, the repeater, UPnP and banIP go back to running or stopped, as they were before the change.",
+      },
+      "update-rescue": {
+        title: "A failed update goes back to the previous version",
+        body: "The update is confirmed only once the panel listens. A new version that fails before that is replaced by the previous one.",
+      },
+      "compare-live": {
+        title: "Compare a snapshot with the running configuration",
+        body: "The router compares against the live configuration and stores nothing, so comparing from the Android app no longer pushes out the oldest snapshot.",
+      },
+      "new-icon": {
+        title: "A new icon",
+        body: "Signal waves above a switch, shared by the panel, the installed panel, the website and the Android app. The website now speaks the panel's fifteen languages.",
+      },
       "restrictions-apply": {
         title: "Blocks that looked applied now work",
         body: "MAC lists per port and the block rules in Firewall did not stop your devices, and blocking a wired device did not cut its Internet. Saved deny lists start blocking, and saved allow lists wait for you to confirm them. For blocks from an earlier version, set the ones on wired devices again, and open and save the Firewall rules marked router only.",

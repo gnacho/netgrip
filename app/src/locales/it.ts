@@ -4616,6 +4616,22 @@ export default {
       oldest: "la più vecchia",
     },
     notes: {
+      "undo-reported": {
+        title: "Un annullamento fallito viene segnalato come tale",
+        body: "Quando una modifica fallisce e le impostazioni precedenti non si possono ripristinare, il pannello lo dice e indica cosa non è stato ripristinato, invece di darla per annullata. SQM, SNMP, il ripetitore, UPnP e banIP tornano attivi o fermi, come prima della modifica.",
+      },
+      "update-rescue": {
+        title: "Un aggiornamento fallito torna alla versione precedente",
+        body: "L'aggiornamento viene confermato solo quando il pannello è in ascolto. Una nuova versione che fallisce prima viene sostituita dalla precedente.",
+      },
+      "compare-live": {
+        title: "Confrontare una copia con la configurazione attuale",
+        body: "Il router confronta con la configurazione in uso senza salvare nulla, quindi il confronto dall'app Android non elimina più la copia più vecchia.",
+      },
+      "new-icon": {
+        title: "Una nuova icona",
+        body: "Onde di segnale sopra un interruttore, la stessa per il pannello, il pannello installato, il sito web e l'app Android. Il sito ora parla le quindici lingue del pannello.",
+      },
       "restrictions-apply": {
         title: "I blocchi che sembravano applicati ora funzionano",
         body: "Le liste MAC per porta e le regole di blocco del firewall non fermavano i tuoi dispositivi, e bloccare un dispositivo cablato non gli toglieva Internet. Le liste dei dispositivi bloccati salvate iniziano a bloccare, e quelle dei dispositivi consentiti salvate aspettano che tu le confermi. Per i blocchi di una versione precedente, imposta di nuovo quelli sui dispositivi cablati, e apri e salva le regole del firewall contrassegnate come 'solo router'.",

@@ -4616,6 +4616,22 @@ export default {
       oldest: "en eski",
     },
     notes: {
+      "undo-reported": {
+        title: "Başarısız bir geri alma artık öyle bildiriliyor",
+        body: "Bir değişiklik başarısız olduğunda önceki ayarlar geri getirilemezse panel bunu söyler ve neyin geri yüklenmediğini belirtir; değişikliği geri alınmış gibi göstermez. SQM, SNMP, tekrarlayıcı, UPnP ve banIP değişiklikten önceki gibi çalışır ya da durur.",
+      },
+      "update-rescue": {
+        title: "Başarısız bir güncelleme önceki sürüme döner",
+        body: "Güncelleme ancak panel bağlantı kabul etmeye başladığında onaylanır. Bundan önce başarısız olan yeni sürümün yerine önceki sürüm geçer.",
+      },
+      "compare-live": {
+        title: "Bir yedeği çalışan yapılandırmayla karşılaştırın",
+        body: "Yönlendirici çalışan yapılandırmayla karşılaştırır ve hiçbir şey kaydetmez; bu yüzden Android uygulamasından karşılaştırmak artık en eski yedeği silmez.",
+      },
+      "new-icon": {
+        title: "Yeni bir simge",
+        body: "Bir anahtarın üzerinde sinyal dalgaları; panelde, kurulu panelde, web sitesinde ve Android uygulamasında aynı. Web sitesi artık panelin on beş dilini konuşuyor.",
+      },
       "restrictions-apply": {
         title: "Uygulanmış gibi görünen engeller artık çalışıyor",
         body: "Port bazında MAC listeleri ve Güvenlik duvarı'ndaki engelleme kuralları cihazlarınızı durdurmuyordu ve kablolu bir cihazı engellemek internetini kesmiyordu. Kayıtlı engel listeleri engellemeye başlıyor, kayıtlı izin listeleri ise onaylamanızı bekliyor. Daha eski bir sürümden kalan engeller için kablolu cihazlardakileri yeniden ayarlayın ve yalnızca yönlendirici olarak işaretli Güvenlik duvarı kurallarını açıp kaydedin.",
