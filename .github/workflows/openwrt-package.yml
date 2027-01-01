@@ -515,7 +515,12 @@ jobs:
           # On an SDK bump, change the three values together and take the sum
           # from the sha256sums file in that directory.
           SDK_SHA="0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c"
-          curl -fsSL "${SDK_URL_DIR}${SDK_NAME}" -o sdk.tar.zst
+          # The mirror drops connections now and then (three failures in the
+          # v0.93.1 release, one after an hour stalled). Retry, and give up on
+          # a connection that crawls below 100 KB/s for a minute.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 \
+            --connect-timeout 30 --speed-limit 102400 --speed-time 60 \
+            "${SDK_URL_DIR}${SDK_NAME}" -o sdk.tar.zst
           SDK_GOT="$(sha256sum sdk.tar.zst | cut -d' ' -f1)"
           if [ "$SDK_GOT" != "$SDK_SHA" ]; then
             echo "::error::SDK checksum mismatch: got $SDK_GOT, want $SDK_SHA"
