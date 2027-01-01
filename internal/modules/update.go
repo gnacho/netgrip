@@ -383,10 +383,19 @@ const sysupgradeConf = "/etc/sysupgrade.conf"
 // panel comes back on first boot even though the apk package registry does
 // not survive: the binary, the init script and the autostart symlink.
 // Fully local: no download, no feed, works regardless of repo visibility.
+//
+// The state files outside /etc/config go too (#1929): without the tokens
+// every paired phone gets a 401 and asks for the admin password again, the
+// secret and the epoch keep the sessions valid, and the LAN state is the
+// address an AP router needs to go back.
 var survivalFiles = []string{
 	"/usr/sbin/netgrip",
 	"/etc/init.d/netgrip",
 	"/etc/rc.d/S99netgrip",
+	"/etc/netgrip.tokens",
+	"/etc/netgrip.secret",
+	"/etc/netgrip.epoch",
+	"/etc/netgrip-lan.json",
 }
 
 // EnsureSurvival lists the netgrip files in /etc/sysupgrade.conf so a
