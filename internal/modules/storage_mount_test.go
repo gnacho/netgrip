@@ -3,6 +3,8 @@ package modules
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 )
@@ -169,6 +171,14 @@ func TestMountStorageValidation(t *testing.T) {
 	if _, err := MountStorage(StorageMountRequest{Device: "/dev/sda", Target: "/etc"}); err == nil {
 		t.Fatal("expected a target validation error")
 	}
+	for _, target := range []string{"/mnt/.", "/mnt/.."} {
+		if validStorageTarget(target) {
+			t.Errorf("%s accepted as a mount point", target)
+		}
+	}
+	if !validStorageTarget("/mnt/..data") {
+		t.Error("/mnt/..data is an ordinary name")
+	}
 	if _, err := UnmountStorage("/etc"); err == nil {
 		t.Fatal("expected an unmount target validation error")
 	}
@@ -217,5 +227,54 @@ func TestMountStorageDeviceTriesNTFS3ForNTFS(t *testing.T) {
 	}
 	if len(tries) != 1 || tries[0] != "ext4" {
 		t.Errorf("ext4 tried %v, want only ext4", tries)
+	}
+}
+
+// Mounting over a disk in use hides it, and taking its fstab section leaves it
+// out at the next boot.
+func TestStorageTargetFree(t *testing.T) {
+	table := [][2]string{{"/dev/sda1", "/mnt/disk"}}
+	fstab := parseUCIShow("fstab.netgrip_disk=mount\nfstab.netgrip_disk.target='/mnt/disk'\n"+
+		"fstab.netgrip_old=mount\nfstab.netgrip_old.target='/mnt/old'\n", "fstab")
+	for target, free := range map[string]bool{
+		"/mnt/disk":  false, // mounted
+		"/mnt/Disk":  false, // same section as /mnt/disk
+		"/mnt/old":   true,  // set up before, nothing mounted: the entry is updated
+		"/mnt/old-":  false, // same section as /mnt/old
+		"/mnt/other": true,
+	} {
+		if err := storageTargetFree(target, table, fstab); (err == nil) != free {
+			t.Errorf("%s: err = %v, want free=%v", target, err, free)
+		}
+	}
+}
+
+// The kernel gives /proc/mounts a page at a time, and a USB disk is at the
+// end of it. A pipe gives short reads the same way.
+func TestMountTableReadsPastTheFirstChunk(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "mounts")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Skip(err)
+	}
+	old := procMountsPath
+	procMountsPath = fifo
+	t.Cleanup(func() { procMountsPath = old })
+	go func() {
+		f, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		for i := range 200 {
+			fmt.Fprintf(f, "overlay /mnt/layer-with-a-long-name-%d overlay rw,relatime 0 0\n", i)
+		}
+		fmt.Fprintln(f, "/dev/sdb1 /mnt/disk ext4 rw 0 0")
+	}()
+	table, err := mountTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(table) != 201 || table[200] != [2]string{"/dev/sdb1", "/mnt/disk"} {
+		t.Fatalf("read %d mounts, want 201 ending in the USB disk", len(table))
 	}
 }
