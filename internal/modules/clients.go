@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -945,6 +946,9 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (_ *[]Client, rolledB
 	if err != nil {
 		return nil, false, err
 	}
+	if sections, err = denyListSections(sections, mac, blocked); err != nil {
+		return nil, false, err
+	}
 	if blocked && suspended {
 		return nil, false, saveSuspendedWifiBlock(mac, sections)
 	}
@@ -1139,6 +1143,26 @@ func sectionsForBand(sections []string, band string, bandOf func(string) string)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no wireless interface on band %s", band)
+	}
+	return out, nil
+}
+
+// denyListSections leaves out the networks that only admit the devices on
+// their list (macfilter allow). Turning such a list into a deny list would
+// shut out the devices it admits and let in everybody else, and lifting a
+// block would take the device off it. A device that is not on the list is
+// already out. One that is cannot be blocked from here.
+func denyListSections(sections []string, mac string, blocked bool) ([]string, error) {
+	out := make([]string, 0, len(sections))
+	for _, section := range sections {
+		base := "wireless." + section
+		if uciGet(base+".macfilter") != "allow" {
+			out = append(out, section)
+			continue
+		}
+		if blocked && slices.Contains(strings.Fields(strings.ToLower(uciGet(base+".maclist"))), mac) {
+			return nil, fmt.Errorf("the Wi-Fi network %q only admits the devices on its list: take this one off the list instead", uciGet(base+".ssid"))
+		}
 	}
 	return out, nil
 }

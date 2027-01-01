@@ -357,6 +357,10 @@ func clientTypeFor(mac string) string {
 // applyParentalWifi adds or removes a MAC from every wifi-iface macfilter deny
 // list, mirroring SetClientBlocked (radio reconf instead of a full reload).
 func applyParentalWifi(mac string, blocked bool) error {
+	sections, err := denyListSections(wifiIfaceSections(), mac, blocked)
+	if err != nil {
+		return err
+	}
 	snap, err := executor.Snapshot("wireless")
 	if err != nil {
 		return err
@@ -365,7 +369,6 @@ func applyParentalWifi(mac string, blocked bool) error {
 		_ = executor.Restore("wireless", snap)
 		_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 	}
-	sections := wifiIfaceSections()
 	var ops []executor.Op
 	for _, section := range sections {
 		base := "wireless." + section
