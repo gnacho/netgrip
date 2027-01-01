@@ -30,12 +30,16 @@ import (
 // /etc/banip/banip.allowlist and /etc/banip/banip.blocklist.
 
 const (
-	banipAllowlistPath   = "/etc/banip/banip.allowlist"
-	banipBlocklistPath   = "/etc/banip/banip.blocklist"
 	banipFeedsPath       = "/etc/banip/banip.feeds"
 	banipCustomFeedsPath = "/etc/banip/banip.custom.feeds"
 	// banipCatalogCap bounds the catalog in case the feeds file is huge.
 	banipCatalogCap = 200
+)
+
+// Vars so tests can point them elsewhere.
+var (
+	banipAllowlistPath = "/etc/banip/banip.allowlist"
+	banipBlocklistPath = "/etc/banip/banip.blocklist"
 )
 
 // BanipFeed is one configured blocklist feed. Direction is "in", "out" or
@@ -1273,20 +1277,10 @@ func removeBanipEntryContent(content, entry string) string {
 	return strings.TrimRight(out, "\n") + "\n"
 }
 
-// writeBanipList writes a local list file with a backup and restore on
-// failure. The list files are plain text (not UCI), so the executor's UCI
-// snapshot does not apply; the backup lives next to the file.
+// writeBanipList replaces a local list file, never leaving half of it. The
+// list files are plain text (not UCI), so the executor's UCI snapshot does not
+// apply.
 func writeBanipList(path, content string) error {
-	backup := path + ".netgrip-bak"
-	if _, err := os.Stat(path); err == nil {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(backup, data, 0o600); err != nil {
-			return err
-		}
-	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -1299,18 +1293,16 @@ func writeBanipList(path, content string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	_ = os.Remove(backup)
 	return nil
 }
 
-func restoreBanipList(path string) {
-	backup := path + ".netgrip-bak"
-	data, err := os.ReadFile(backup)
-	if err != nil {
-		return
+// restoreBanipList puts a list back as it was before a change. existed is
+// false when there was no file.
+func restoreBanipList(path string, before []byte, existed bool) error {
+	if !existed {
+		return os.Remove(path)
 	}
-	_ = os.WriteFile(path, data, 0o600)
-	_ = os.Remove(backup)
+	return writeBanipList(path, string(before))
 }
 
 // BanipListEntries reads one local list without the full probe (the report
@@ -1344,6 +1336,7 @@ func SetBanipListEntry(list, entry string, remove bool) (*BanipProbe, bool, erro
 	if err != nil && !os.IsNotExist(err) {
 		return ProbeBanIP(), false, err
 	}
+	existed := err == nil
 	var next string
 	if remove {
 		next = removeBanipEntryContent(string(data), entry)
@@ -1351,12 +1344,11 @@ func SetBanipListEntry(list, entry string, remove bool) (*BanipProbe, bool, erro
 		next = addBanipEntryContent(string(data), entry)
 	}
 	if err := writeBanipList(path, next); err != nil {
-		restoreBanipList(path)
-		return ProbeBanIP(), true, err
+		return ProbeBanIP(), false, err
 	}
-	if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}}); err != nil {
-		restoreBanipList(path)
-		return ProbeBanIP(), true, err
+	if err := execRun(executor.Op{Kind: "initd", Args: []string{"banip", "reload"}}); err != nil {
+		undoErr := restoreBanipList(path, data, existed)
+		return ProbeBanIP(), undoErr == nil, undone(err, undoErr)
 	}
 	probe := ProbeBanIP()
 	entries := probe.Blocklist
@@ -1371,8 +1363,8 @@ func SetBanipListEntry(list, entry string, remove bool) (*BanipProbe, bool, erro
 		}
 	}
 	if found == remove {
-		restoreBanipList(path)
-		return probe, true, fmt.Errorf("healthcheck failed after list change, rolled back")
+		undoErr := restoreBanipList(path, data, existed)
+		return probe, undoErr == nil, undone(fmt.Errorf("healthcheck failed after list change"), undoErr)
 	}
 	return probe, false, nil
 }
