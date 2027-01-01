@@ -22,12 +22,20 @@ func watchdogEnv(t *testing.T) (dir, script, armed, done string) {
 	done = filepath.Join(dir, "rollback.done")
 
 	oldScript, oldArmed, oldDone := watchdogScriptPath, rollbackArmedPath, rollbackDonePath
-	oldDelay := watchdogDelay
+	oldDelay, oldLog, oldInit := watchdogDelay, rollbackLogPath, watchdogInitScript
 	watchdogScriptPath, rollbackArmedPath, rollbackDonePath = script, armed, done
+	rollbackLogPath = filepath.Join(dir, "rollback.log")
+	// The service script is a stub that records how it was called, so no
+	// test reaches the host's /etc/init.d and the order can be checked.
+	watchdogInitScript = filepath.Join(dir, "initd")
+	stub := "#!/bin/sh\necho \"$1\" >> " + shellQuote(filepath.Join(dir, "initd.calls")) + "\n"
+	if err := os.WriteFile(watchdogInitScript, []byte(stub), 0755); err != nil {
+		t.Fatalf("init stub: %v", err)
+	}
 	watchdogDelay = 0
 	t.Cleanup(func() {
 		watchdogScriptPath, rollbackArmedPath, rollbackDonePath = oldScript, oldArmed, oldDone
-		watchdogDelay = oldDelay
+		watchdogDelay, rollbackLogPath, watchdogInitScript = oldDelay, oldLog, oldInit
 	})
 	return dir, script, armed, done
 }
@@ -95,7 +103,7 @@ func TestArmUpdateWatchdogWritesScriptAndStartsIt(t *testing.T) {
 		t.Fatalf("script mode %v is not executable", perm)
 	}
 	body, _ := os.ReadFile(script)
-	for _, want := range []string{"/bin/netgrip", prev, "v1.2.4", "cp ", "/etc/init.d/netgrip restart"} {
+	for _, want := range []string{"/bin/netgrip", prev, "v1.2.4", "cp ", watchdogInitScript} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("script is missing %q", want)
 		}
@@ -272,6 +280,113 @@ func TestWatchdogScriptLeavesEverythingWhenThePanelIsUp(t *testing.T) {
 	}
 	if _, err := os.Stat(done); !os.IsNotExist(err) {
 		t.Fatal("a live panel must not produce a done marker: nothing fired")
+	}
+}
+
+// A version that hangs is still running when the watchdog fires, and the
+// stop may not end it. Copying over a running binary fails with "Text file
+// busy"; the rollback must still put the previous version back (#1888).
+func TestWatchdogScriptRestoresOverARunningBinary(t *testing.T) {
+	dir, _, armed, done := watchdogEnv(t)
+
+	sleepBin, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("no sleep binary on this host")
+	}
+	body, err := os.ReadFile(sleepBin)
+	if err != nil {
+		t.Fatalf("read sleep: %v", err)
+	}
+	bin := filepath.Join(t.TempDir(), "netgrip")
+	if err := os.WriteFile(bin, body, 0755); err != nil {
+		t.Fatalf("seed bin: %v", err)
+	}
+	hung := exec.Command(bin, "30")
+	if err := hung.Start(); err != nil {
+		t.Fatalf("start the hung binary: %v", err)
+	}
+	t.Cleanup(func() { _ = hung.Process.Kill(); _ = hung.Wait() })
+	// Proof the case is the one in the issue: a plain copy over it fails.
+	if err := os.WriteFile(bin, []byte("x"), 0755); err == nil {
+		t.Fatal("writing over the running binary worked; this host cannot reproduce the busy case")
+	}
+	prev := filepath.Join(t.TempDir(), "netgrip.prev")
+	if err := os.WriteFile(prev, []byte("old-good-binary"), 0755); err != nil {
+		t.Fatalf("seed prev: %v", err)
+	}
+	rendered, err := buildWatchdogScript(bin, prev, "v1.2.4")
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	_ = os.WriteFile(armed, []byte("v1.2.4"), 0644)
+
+	runWatchdog(t, rendered, map[string]string{
+		"NETGRIP_WATCH_PORT":     pickClosedPort(t),
+		"NETGRIP_WATCH_TRIES":    "1",
+		"NETGRIP_WATCH_POLLWAIT": "0",
+	})
+
+	if got, err := os.ReadFile(bin); err != nil || string(got) != "old-good-binary" {
+		t.Fatalf("the previous binary was not restored over the running one: got %d bytes, err=%v", len(got), err)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Fatalf("the done marker was not written: %v", err)
+	}
+	logBody, _ := os.ReadFile(rollbackLogPath)
+	if !strings.Contains(string(logBody), "rolled back") {
+		t.Fatalf("the rollback log does not say it rolled back: %q", logBody)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(dir, "initd.calls")); string(calls) != "stop\nstart\n" {
+		t.Fatalf("service calls = %q, want stop then start", calls)
+	}
+}
+
+// When the copy cannot be made at all, the log must say the rollback
+// failed instead of staying silent, and the service is still started once.
+func TestWatchdogScriptLogsARollbackThatFailed(t *testing.T) {
+	dir, _, armed, done := watchdogEnv(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through read-only directories")
+	}
+
+	ro := t.TempDir()
+	bin := filepath.Join(ro, "netgrip")
+	if err := os.WriteFile(bin, []byte("new-broken-binary"), 0755); err != nil {
+		t.Fatalf("seed bin: %v", err)
+	}
+	if err := os.Chmod(bin, 0555); err != nil {
+		t.Fatalf("chmod bin: %v", err)
+	}
+	if err := os.Chmod(ro, 0555); err != nil {
+		t.Fatalf("chmod dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ro, 0755) })
+	prev := filepath.Join(t.TempDir(), "netgrip.prev")
+	_ = os.WriteFile(prev, []byte("old-good-binary"), 0755)
+	rendered, err := buildWatchdogScript(bin, prev, "v1.2.4")
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	_ = os.WriteFile(armed, []byte("v1.2.4"), 0644)
+
+	runWatchdog(t, rendered, map[string]string{
+		"NETGRIP_WATCH_PORT":     pickClosedPort(t),
+		"NETGRIP_WATCH_TRIES":    "1",
+		"NETGRIP_WATCH_POLLWAIT": "0",
+	})
+
+	if got, _ := os.ReadFile(bin); string(got) != "new-broken-binary" {
+		t.Fatalf("bin changed in a read-only directory: %q", got)
+	}
+	logBody, _ := os.ReadFile(rollbackLogPath)
+	if !strings.Contains(string(logBody), "rollback failed") || strings.Contains(string(logBody), "rolled back") {
+		t.Fatalf("the log must report the failed rollback and only that: %q", logBody)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Fatalf("the done marker was not written: %v", err)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(dir, "initd.calls")); string(calls) != "stop\nstart\n" {
+		t.Fatalf("service calls = %q, want stop then start", calls)
 	}
 }
 

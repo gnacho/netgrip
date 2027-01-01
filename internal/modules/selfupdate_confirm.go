@@ -73,11 +73,14 @@ func markUpdatePending(p PendingUpdate) {
 	}
 }
 
-// ConfirmSelfUpdate runs at start, before anything else reports a version.
-// It is the only place that turns "installed" into "running".
+// ConfirmSelfUpdate runs once the panel's port is open, before the panel
+// serves its first request. It is the only place that turns "installed"
+// into "running". Not earlier: a version that starts and then cannot open
+// the port would confirm itself and call the watchdog off, and the router
+// would be left without a panel (#1888).
 func ConfirmSelfUpdate(currentVersion string) {
-	// Whatever came back, a start means the watchdog's decision window is
-	// over: it only spans the post-restart gap, and a stale armed marker
+	// Whatever came back and is listening, the watchdog's decision window
+	// is over: it only spans the post-restart gap, and a stale armed marker
 	// must not survive for a later run to consume.
 	clearRollbackArmed()
 

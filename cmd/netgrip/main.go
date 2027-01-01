@@ -218,9 +218,8 @@ func main() {
 	modules.StartNetifydClientIfRunning()
 	modules.StartNetPulseAgent(version)
 	modules.StartMQTT(version)
-	// Before anything reports a version: turn the last update from
-	// "installed" into "running", or record that it did not take (#1274).
-	modules.ConfirmSelfUpdate(version)
+	// The last update is confirmed once the panel's port is open, below
+	// (#1274, #1888). The scheduler's first check is 30 minutes away.
 	modules.StartSelfUpdateScheduler(version)
 	modules.StartSpeedTestScheduler()
 	modules.StartSysUpdateScheduler()
@@ -290,20 +289,28 @@ func main() {
 	panel.ResolvePendingApplyOnBoot()
 	panel.StartRemoteAccess(reloader)
 	scheme, srv := "http", newPanelServer(addr, panel)
-	serve := srv.ListenAndServe
-	if reloader != nil {
-		srv.TLSConfig = reloader.TLSConfig()
-		serve = func() error { return srv.ListenAndServeTLS("", "") }
-		scheme = "https"
-	}
-	log.Printf("netgrip %s listening on %s://%s (rpcd: %s)", version, scheme, addr, resolvedRPCd)
-	if err := serveUntil(stopping, srv, serve, panel.CloseTerminals); err != nil {
+	// Turn the last update from "installed" into "running", or record that
+	// it did not take, only once the port is open: a version that dies here
+	// is still the watchdog's to roll back (#1274, #1888).
+	ln, err := listenThenConfirm(addr, func() { modules.ConfirmSelfUpdate(version) })
+	if err != nil {
 		// One-shot actionable hint instead of a respawn loop of bare
 		// "address already in use" lines (#210).
 		log.Printf("cannot listen on %s: %v", addr, err)
 		if strings.Contains(err.Error(), "address already in use") {
 			log.Printf("port %d is busy; pick another with -port (GL.iNet firmware serves its own web UI on 8080)", *port)
 		}
+		log.Fatal(err)
+	}
+	serve := func() error { return srv.Serve(ln) }
+	if reloader != nil {
+		srv.TLSConfig = reloader.TLSConfig()
+		serve = func() error { return srv.ServeTLS(ln, "", "") }
+		scheme = "https"
+	}
+	log.Printf("netgrip %s listening on %s://%s (rpcd: %s)", version, scheme, addr, resolvedRPCd)
+	if err := serveUntil(stopping, srv, serve, panel.CloseTerminals); err != nil {
+		log.Printf("the panel stopped serving on %s: %v", addr, err)
 		log.Fatal(err)
 	}
 	modules.WaitHistoryFlushed(time.Second)

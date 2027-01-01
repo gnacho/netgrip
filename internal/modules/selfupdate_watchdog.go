@@ -26,8 +26,9 @@ import (
 //   - it sleeps past procd's respawn window (~60 s for ten tries at five
 //     seconds), then polls the panel on the address it serves;
 //   - if nothing answers and the armed marker is still there (meaning no
-//     process ever confirmed the update), it copies the rescue binary back
-//     over the panel binary, restarts the service once, and records why;
+//     process ever opened the panel's port), it stops the service, copies
+//     the rescue binary back over the panel binary, starts the service once,
+//     and records whether the copy worked (#1888);
 //   - it renames the armed marker to done, so it can never fire twice.
 //
 // One attempt, no loop: a watchdog that restores a binary that also fails
@@ -48,6 +49,10 @@ var (
 // one that belongs to the update being applied. A var so tests can point it
 // at a temporary directory.
 var watchdogScriptPath = "/tmp/netgrip.watchdog.sh"
+
+// watchdogInitScript is the service the watchdog stops before the copy and
+// starts after it. A var so tests can point it at a stub.
+var watchdogInitScript = "/etc/init.d/netgrip"
 
 // watchdogDelay is how long the watchdog sleeps before its first check. It
 // has to cover procd's full respawn window, which is ten tries five seconds
@@ -103,10 +108,12 @@ func armUpdateWatchdog(currentBin, prev, version string) error {
 	return runDetached(watchdogScriptPath)
 }
 
-// clearRollbackArmed runs at the start of whatever version came back: once
-// ANY process is serving the panel, the watchdog's decision window is over
-// and its marker must not survive for a stale run to consume. Called from
-// ConfirmSelfUpdate, which every start runs.
+// clearRollbackArmed runs once whatever version came back has opened the
+// panel's port: from then on the watchdog's decision window is over and its
+// marker must not survive for a stale run to consume. Called from
+// ConfirmSelfUpdate, which main runs right after the listen succeeds, not
+// at the start of the process: a version that starts and then cannot open
+// the port must still be rolled back (#1888).
 func clearRollbackArmed() {
 	_ = os.Remove(rollbackArmedPath)
 }
@@ -133,6 +140,7 @@ func buildWatchdogScript(currentBin, prev, version string) (string, error) {
 		"__MARKER__", q(rollbackArmedPath),
 		"__DONE__", q(rollbackDonePath),
 		"__LOG__", q(rollbackLogPath),
+		"__INITD__", q(watchdogInitScript),
 	)
 	return r.Replace(watchdogScript), nil
 }
@@ -157,6 +165,7 @@ DELAY=__DELAY__
 MARKER=__MARKER__
 DONE=__DONE__
 LOG=__LOG__
+INITD=__INITD__
 
 sleep "$DELAY"
 
@@ -196,11 +205,18 @@ done
 
 # Still armed and still silent: nothing ever confirmed this update. One
 # rollback attempt, then the marker becomes done so this can never loop.
+# Stop first: a version that hangs is still running, and copying over a
+# running binary fails with "Text file busy". If the copy still fails (the
+# stop could not end it), unlink the binary and create it again, the way
+# the updater installs it: the running process keeps its own inode (#1888).
 if [ -s "$PREV" ]; then
-	if cp "$PREV" "$BIN"; then
-		echo "$(date '+%Y-%m-%d %H:%M:%S') rolled back to the previous binary: update to $VERSION never started" >> "$LOG"
-		/etc/init.d/netgrip restart >/dev/null 2>&1
+	"$INITD" stop >/dev/null 2>&1
+	if cp "$PREV" "$BIN" 2>/dev/null || { rm -f "$BIN" && cp "$PREV" "$BIN"; }; then
+		echo "$(date '+%Y-%m-%d %H:%M:%S') rolled back to the previous binary: update to $VERSION never answered" >> "$LOG"
+	else
+		echo "$(date '+%Y-%m-%d %H:%M:%S') rollback failed: could not copy $PREV over $BIN after update to $VERSION" >> "$LOG"
 	fi
+	"$INITD" start >/dev/null 2>&1
 fi
 mv "$MARKER" "$DONE"
 exit 0
