@@ -60,3 +60,11 @@ jobs:
           rm -f symlinks.txt
           [ "$bad" -eq 0 ] || exit 1
           echo "no tracked symlink leaves the repository"
+
+  landing-i18n:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: the website's fifteen catalogs stay in step (#1903)
+        run: node landing/check-i18n.mjs

@@ -8,8 +8,21 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F7F9">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1013">
   <link rel="canonical" href="https://netgrip.cloudless.club/">
-  <link rel="alternate" hreflang="es" href="https://netgrip.cloudless.club/">
-  <link rel="alternate" hreflang="en" href="https://netgrip.cloudless.club/">
+  <link rel="alternate" hreflang="en" href="https://netgrip.cloudless.club/?lang=en">
+  <link rel="alternate" hreflang="de" href="https://netgrip.cloudless.club/?lang=de">
+  <link rel="alternate" hreflang="es" href="https://netgrip.cloudless.club/?lang=es">
+  <link rel="alternate" hreflang="fr" href="https://netgrip.cloudless.club/?lang=fr">
+  <link rel="alternate" hreflang="id" href="https://netgrip.cloudless.club/?lang=id">
+  <link rel="alternate" hreflang="it" href="https://netgrip.cloudless.club/?lang=it">
+  <link rel="alternate" hreflang="pt" href="https://netgrip.cloudless.club/?lang=pt">
+  <link rel="alternate" hreflang="tr" href="https://netgrip.cloudless.club/?lang=tr">
+  <link rel="alternate" hreflang="vi" href="https://netgrip.cloudless.club/?lang=vi">
+  <link rel="alternate" hreflang="ru" href="https://netgrip.cloudless.club/?lang=ru">
+  <link rel="alternate" hreflang="zh" href="https://netgrip.cloudless.club/?lang=zh">
+  <link rel="alternate" hreflang="ja" href="https://netgrip.cloudless.club/?lang=ja">
+  <link rel="alternate" hreflang="ko" href="https://netgrip.cloudless.club/?lang=ko">
+  <link rel="alternate" hreflang="hi" href="https://netgrip.cloudless.club/?lang=hi">
+  <link rel="alternate" hreflang="bn" href="https://netgrip.cloudless.club/?lang=bn">
   <link rel="alternate" hreflang="x-default" href="https://netgrip.cloudless.club/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NetGrip">
@@ -133,7 +146,7 @@
       } catch (e) { /* sin localStorage: tema por defecto del HTML */ }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=27">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="netgrip-favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -180,10 +193,27 @@
       </nav>
 
       <div class="header-actions">
-        <div class="lang-pill" role="group" aria-label="Idioma / Language">
-          <button class="lang-btn is-active" id="lang-es" data-lang="es" aria-label="Español">ES</button>
-          <button class="lang-btn" id="lang-en" data-lang="en" aria-label="English">EN</button>
-        </div>
+        <label class="lang-pill">
+          <svg class="lang-globe" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span class="lang-code" id="lang-code" aria-hidden="true">ES</span>
+          <select class="lang-select" id="lang-select" aria-label="Idioma">
+            <option value="en" lang="en">English</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="es" lang="es">Español</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="id" lang="id">Bahasa Indonesia</option>
+            <option value="it" lang="it">Italiano</option>
+            <option value="pt" lang="pt">Português</option>
+            <option value="tr" lang="tr">Türkçe</option>
+            <option value="vi" lang="vi">Tiếng Việt</option>
+            <option value="ru" lang="ru">Русский</option>
+            <option value="zh" lang="zh">简体中文</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="hi" lang="hi">हिन्दी</option>
+            <option value="bn" lang="bn">বাংলা</option>
+          </select>
+        </label>
         <button class="theme-toggle" id="theme-toggle" aria-label="Cambiar tema" data-i18n-aria="a11y.theme">
           <span class="sunmoon" aria-hidden="true">
             <span class="sunmoon-disc"></span>
@@ -687,6 +717,6 @@
   </div>
 
   <script data-goatcounter="https://stats.netgrip.cloudless.club/count" async src="https://stats.netgrip.cloudless.club/count.js"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
