@@ -103,10 +103,10 @@ func armUpdateWatchdog(currentBin, prev, version string) error {
 	return runDetached(watchdogScriptPath)
 }
 
-// clearRollbackArmed runs at the start of whatever version came back: once
+// clearRollbackArmed runs when whatever version came back is listening: once
 // ANY process is serving the panel, the watchdog's decision window is over
 // and its marker must not survive for a stale run to consume. Called from
-// ConfirmSelfUpdate, which every start runs.
+// ConfirmSelfUpdate, which every start that gets to listen runs.
 func clearRollbackArmed() {
 	_ = os.Remove(rollbackArmedPath)
 }
@@ -157,6 +157,7 @@ DELAY=__DELAY__
 MARKER=__MARKER__
 DONE=__DONE__
 LOG=__LOG__
+INIT=${NETGRIP_WATCH_INIT:-/etc/init.d/netgrip}
 
 sleep "$DELAY"
 
@@ -197,10 +198,13 @@ done
 # Still armed and still silent: nothing ever confirmed this update. One
 # rollback attempt, then the marker becomes done so this can never loop.
 if [ -s "$PREV" ]; then
+	# A process that hangs without serving still runs from $BIN, and cp cannot
+	# write over a running binary (ETXTBSY).
+	"$INIT" stop >/dev/null 2>&1
 	if cp "$PREV" "$BIN"; then
 		echo "$(date '+%Y-%m-%d %H:%M:%S') rolled back to the previous binary: update to $VERSION never started" >> "$LOG"
-		/etc/init.d/netgrip restart >/dev/null 2>&1
 	fi
+	"$INIT" restart >/dev/null 2>&1
 fi
 mv "$MARKER" "$DONE"
 exit 0
