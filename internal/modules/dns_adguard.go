@@ -393,7 +393,7 @@ func adGuardEnable(st dnsmasqState) (*DNSConfig, bool, error) {
 		if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
 			return ProbeDNS(), false, fmt.Errorf("creating %s: %w", filepath.Dir(cfgPath), err)
 		}
-		if err := os.WriteFile(cfgPath, []byte(adGuardMinimalYAMLWithUsers(port, adGuardAdminUser, string(hash))), 0o600); err != nil {
+		if err := replaceAdGuardYAML(cfgPath, []byte(adGuardMinimalYAMLWithUsers(port, adGuardAdminUser, string(hash)))); err != nil {
 			return ProbeDNS(), false, fmt.Errorf("writing %s: %w", cfgPath, err)
 		}
 		if err := saveAdGuardCred(&adGuardCredFile{Username: adGuardAdminUser, Password: password}); err != nil {
@@ -458,7 +458,7 @@ func adGuardEnableRollback(st dnsmasqState, removeYAML bool, restoreYAML []byte,
 	if removeYAML {
 		_ = os.Remove(cfgPath)
 	} else if restoreYAML != nil {
-		_ = os.WriteFile(cfgPath, restoreYAML, 0o600)
+		_ = replaceAdGuardYAML(cfgPath, restoreYAML)
 	}
 	if removeCred {
 		_ = os.Remove(adGuardCredPath)
