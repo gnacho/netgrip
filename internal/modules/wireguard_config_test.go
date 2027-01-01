@@ -9,22 +9,22 @@ import (
 // line present, a fixed ListenPort and the DNS pointing at the tunnel.
 func TestBuildWGClientConfigHasEveryLine(t *testing.T) {
 	got := buildWGClientConfig(wgClientConfig{
-		PrivateKey:   "MOX0kFhNYQwqegTPfjC+RKGbwMcuiZzwkFUkZn4t0E4=",
+		PrivateKey:   "WLnqI2qYqezEEj4yg7K2ovuBhef651W4CNgKER41AkY=",
 		Address:      "10.66.0.2/32",
 		DNS:          "10.66.0.1",
-		ServerKey:    "fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o=",
+		ServerKey:    "2aj3afnzd5mmgemKifwfiBE+b4V07C0rEHq2aKXWDEg=",
 		PresharedKey: "rvMZHh+Y/l+q+rnQcNEC7lqzoyn1Q1TjsbrcnNMRHKo=",
 		Endpoint:     "hub.example.com",
 		Port:         "51820",
 	})
 	want := `[Interface]
-PrivateKey = MOX0kFhNYQwqegTPfjC+RKGbwMcuiZzwkFUkZn4t0E4=
+PrivateKey = WLnqI2qYqezEEj4yg7K2ovuBhef651W4CNgKER41AkY=
 Address = 10.66.0.2/32
 DNS = 10.66.0.1
 ListenPort = 51820
 
 [Peer]
-PublicKey = fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o=
+PublicKey = 2aj3afnzd5mmgemKifwfiBE+b4V07C0rEHq2aKXWDEg=
 PresharedKey = rvMZHh+Y/l+q+rnQcNEC7lqzoyn1Q1TjsbrcnNMRHKo=
 AllowedIPs = 0.0.0.0/0
 Endpoint = hub.example.com:51820
