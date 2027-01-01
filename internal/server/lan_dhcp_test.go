@@ -154,8 +154,10 @@ func TestLANChangeWithBadDHCPAppliesNothing(t *testing.T) {
 // When dnsmasq does not take the new settings, both configs go back.
 func TestLANChangeUndoesBothWhenDnsmasqFails(t *testing.T) {
 	_, importDir, _ := lanRouter(t)
+	refused := false
 	modules.SetLANReloadForTest(t, func(service string) error {
-		if service == "dnsmasq" {
+		if service == "dnsmasq" && !refused {
+			refused = true
 			return os.ErrInvalid
 		}
 		return nil
