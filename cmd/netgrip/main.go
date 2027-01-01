@@ -218,9 +218,6 @@ func main() {
 	modules.StartNetifydClientIfRunning()
 	modules.StartNetPulseAgent(version)
 	modules.StartMQTT(version)
-	// Before anything reports a version: turn the last update from
-	// "installed" into "running", or record that it did not take (#1274).
-	modules.ConfirmSelfUpdate(version)
 	modules.StartSelfUpdateScheduler(version)
 	modules.StartSpeedTestScheduler()
 	modules.StartSysUpdateScheduler()
@@ -290,11 +287,16 @@ func main() {
 	panel.ResolvePendingApplyOnBoot()
 	panel.StartRemoteAccess(reloader)
 	scheme, srv := "http", newPanelServer(addr, panel)
-	serve := srv.ListenAndServe
 	if reloader != nil {
 		srv.TLSConfig = reloader.TLSConfig()
-		serve = func() error { return srv.ListenAndServeTLS("", "") }
 		scheme = "https"
+	}
+	// Once the port is ours and before the first answer: turn the last
+	// update from "installed" into "running", or record that it did not take
+	// (#1274). Any earlier and a version that dies on its way here would
+	// call off the watchdog that puts the previous one back.
+	serve := func() error {
+		return listenAndServe(srv, func() { modules.ConfirmSelfUpdate(version) })
 	}
 	log.Printf("netgrip %s listening on %s://%s (rpcd: %s)", version, scheme, addr, resolvedRPCd)
 	if err := serveUntil(stopping, srv, serve, panel.CloseTerminals); err != nil {

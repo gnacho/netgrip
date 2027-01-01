@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 )
@@ -30,4 +31,20 @@ func serveUntil(ctx context.Context, srv *http.Server, serve func() error, close
 		_ = srv.Close()
 	}
 	return nil
+}
+
+// listenAndServe opens srv's address, calls listening and serves, over TLS
+// when srv carries a TLS configuration. A port that cannot be opened returns
+// the error without calling listening.
+func listenAndServe(srv *http.Server, listening func()) error {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	listening()
+	if srv.TLSConfig != nil {
+		return srv.ServeTLS(ln, "", "")
+	}
+	return srv.Serve(ln)
 }

@@ -95,7 +95,7 @@ func TestArmUpdateWatchdogWritesScriptAndStartsIt(t *testing.T) {
 		t.Fatalf("script mode %v is not executable", perm)
 	}
 	body, _ := os.ReadFile(script)
-	for _, want := range []string{"/bin/netgrip", prev, "v1.2.4", "cp ", "/etc/init.d/netgrip restart"} {
+	for _, want := range []string{"/bin/netgrip", prev, "v1.2.4", "cp ", "/etc/init.d/netgrip", "restart"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("script is missing %q", want)
 		}
@@ -225,6 +225,66 @@ func TestWatchdogScriptRollsBackWhenThePanelNeverComesUp(t *testing.T) {
 	logBody, _ := os.ReadFile(rollbackLogPath)
 	if !strings.Contains(string(logBody), "v1.2.4") {
 		t.Fatalf("the rollback log does not name the failed version: %q", logBody)
+	}
+}
+
+// A new version that hangs instead of dying keeps its binary in use, and a
+// plain cp over it fails: the script has to stop the service first.
+func TestWatchdogScriptReplacesABinaryThatStillRuns(t *testing.T) {
+	_, script, armed, _ := watchdogEnv(t)
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("no sleep binary")
+	}
+	bin := filepath.Join(t.TempDir(), "netgrip")
+	if err := copyFile(sleep, bin); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	prev := filepath.Join(t.TempDir(), "netgrip.prev")
+	if err := os.WriteFile(prev, []byte("old-good-binary"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	hung := exec.Command(bin, "60")
+	hung.Args[0] = "sleep"
+	if err := hung.Start(); err != nil {
+		t.Fatal(err)
+	}
+	gone := make(chan struct{})
+	go func() { _ = hung.Wait(); close(gone) }()
+	t.Cleanup(func() { _ = hung.Process.Kill(); <-gone })
+
+	// procd in two lines: stop ends the process and waits for it.
+	calls := filepath.Join(t.TempDir(), "calls")
+	initd := filepath.Join(t.TempDir(), "initd")
+	pid := strconv.Itoa(hung.Process.Pid)
+	body := "#!/bin/sh\necho \"$1\" >> '" + calls + "'\n" +
+		"[ \"$1\" = stop ] && kill " + pid + "\nwhile kill -0 " + pid + " 2>/dev/null; do sleep 0.05; done\n"
+	if err := os.WriteFile(initd, []byte(body), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	rendered, err := buildWatchdogScript(bin, prev, "v1.2.4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte(rendered), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(armed, []byte("v1.2.4"), 0644)
+	runWatchdog(t, rendered, map[string]string{
+		"NETGRIP_WATCH_INIT":     initd,
+		"NETGRIP_WATCH_PORT":     pickClosedPort(t),
+		"NETGRIP_WATCH_TRIES":    "1",
+		"NETGRIP_WATCH_POLLWAIT": "0",
+	})
+	if got, err := os.ReadFile(bin); err != nil || string(got) != "old-good-binary" {
+		t.Fatalf("the hung binary was not replaced: %d bytes, err=%v", len(got), err)
+	}
+	if got, _ := os.ReadFile(calls); string(got) != "stop\nrestart\n" {
+		t.Fatalf("service calls = %q, want stop and then restart", got)
 	}
 }
 
