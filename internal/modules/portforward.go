@@ -386,7 +386,9 @@ func freshFwd() *FwdProbe {
 }
 
 // AddFwdRule creates a redirect rule with snapshot, reload and rollback.
-func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, error) {
+func AddFwdRule(srcDport, destIP, destPort, proto string) (_ *FwdProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
@@ -403,7 +405,7 @@ func AddFwdRule(srcDport, destIP, destPort, proto string) (*FwdProbe, bool, erro
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
@@ -492,7 +494,9 @@ func fwdUpdateOps(section, target, name, currentName, srcDport, destIP, destPort
 // nothing that points at the section breaks and no part of the firewall the
 // panel does not own is rewritten. Deleting still stays limited to NetGrip's
 // own rules.
-func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*FwdProbe, bool, error) {
+func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (_ *FwdProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
@@ -532,7 +536,7 @@ func UpdateFwdRule(section, name, srcDport, destIP, destPort, proto string) (*Fw
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 
@@ -571,7 +575,9 @@ func fwdRuleListed(rules []FwdRule, section string) bool {
 // person who administers the router remove what the panel shows. The caller
 // asks for confirmation, and the apply keeps the snapshot + reload + rollback
 // it always had.
-func RemoveFwdRule(section string) (*FwdProbe, bool, error) {
+func RemoveFwdRule(section string) (_ *FwdProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if err := fwdApplicable(); err != nil {
 		return ProbeFwd(), false, err
@@ -585,7 +591,7 @@ func RemoveFwdRule(section string) (*FwdProbe, bool, error) {
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	ops := []executor.Op{

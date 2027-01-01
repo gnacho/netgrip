@@ -148,7 +148,9 @@ func dnsHostNames() []string {
 // be dropped (rename or delete). On non-gateway devices it is a no-op: the
 // alias is stored but has no DNS effect, matching the gateway-only nature of
 // the dnsmasq feature.
-func reconcileLanServiceAlias(add, remove LanService) error {
+func reconcileLanServiceAlias(add, remove LanService) (err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	if !dnsApplicable() {
 		return nil
 	}
@@ -169,7 +171,7 @@ func reconcileLanServiceAlias(add, remove LanService) error {
 		return err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 

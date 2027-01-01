@@ -47,7 +47,9 @@ type NlbwmonConfig struct {
 	PreallocDays   *int  `json:"prealloc_days,omitempty"`
 }
 
-func SetNlbwmon(cfg NlbwmonConfig) (*NlbwmonProbe, bool, error) {
+func SetNlbwmon(cfg NlbwmonConfig) (_ *NlbwmonProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	freshInstall := false
 	if !ProbeNlbwmon().Installed {
 		if cfg.Enabled == nil || !*cfg.Enabled {
@@ -99,7 +101,7 @@ func SetNlbwmon(cfg NlbwmonConfig) (*NlbwmonProbe, bool, error) {
 	}
 
 	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("nlbwmon", snap)
+		undo.restore("nlbwmon", snap)
 		executor.Run(executor.Op{Kind: "initd", Args: []string{"nlbwmon", "restart"}})
 		return ProbeNlbwmon(), true, err
 	}

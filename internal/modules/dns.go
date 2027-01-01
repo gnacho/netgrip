@@ -289,7 +289,9 @@ func planForceDNSOps(current []string, routerIP string, enable bool) []executor.
 
 // SetDNS toggles DNS options (rebind protection, override client DNS, VPN
 // DNS, force router DNS).
-func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (*DNSConfig, bool, error) {
+func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (_ *DNSConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !dnsApplicable() {
 		return ProbeDNS(), false, fmt.Errorf("DNS settings only apply on the gateway (dnsmasq)")
 	}
@@ -298,7 +300,7 @@ func SetDNS(rebindProtect, overrideDNS, dnsVpn, forceDNS *bool) (*DNSConfig, boo
 		return ProbeDNS(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	var ops []executor.Op

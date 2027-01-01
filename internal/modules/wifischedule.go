@@ -264,15 +264,17 @@ func SetWifiSchedule(req WifiSchedule) ([]WifiScheduleState, bool, error) {
 		// schedule is saved and the ticker applies it when the clock is back.
 		return ProbeWifiSchedule(), false, nil
 	}
-	rolledBack := reconcileWifiSchedule(req.Section, wifiScheduleOffAt(now, req))
-	return ProbeWifiSchedule(), rolledBack, nil
+	rolledBack, err := reconcileWifiSchedule(req.Section, wifiScheduleOffAt(now, req))
+	return ProbeWifiSchedule(), rolledBack, err
 }
 
 // reconcileWifiSchedule brings one interface's disabled flag in line with
 // the schedule. Transitions act only when needed; the ledger makes the
 // scheduler re-enable only interfaces it disabled itself, so a manual
 // disable from the WiFi editor is never clobbered.
-func reconcileWifiSchedule(section string, off bool) (rolledBack bool) {
+func reconcileWifiSchedule(section string, off bool) (rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	wifiSchedMu.Lock()
 	defer wifiSchedMu.Unlock()
 
@@ -282,46 +284,46 @@ func reconcileWifiSchedule(section string, off bool) (rolledBack bool) {
 		snap, err := executor.Snapshot("wireless")
 		if err != nil {
 			log.Printf("netgrip: wifi schedule snapshot %s: %v", section, err)
-			return false
+			return false, nil
 		}
 		ops := wifiScheduleOps([]string{section}, true)
 		if err := executor.Apply(ops, nil); err != nil {
-			_ = executor.Restore("wireless", snap)
+			undo.restore("wireless", snap)
 			_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 			log.Printf("netgrip: wifi schedule disable %s: %v", section, err)
-			return true
+			return true, nil
 		}
 		ledger[section] = true
 		_ = saveWifiSchedLedger(ledger)
-		return false
+		return false, nil
 	}
 	if !off && current && ledger[section] {
 		snap, err := executor.Snapshot("wireless")
 		if err != nil {
 			log.Printf("netgrip: wifi schedule snapshot %s: %v", section, err)
-			return false
+			return false, nil
 		}
 		rollback := func() {
-			_ = executor.Restore("wireless", snap)
+			undo.restore("wireless", snap)
 			_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 		}
 		ops := wifiScheduleOps([]string{section}, false)
 		if err := executor.Apply(ops, nil); err != nil {
 			rollback()
 			log.Printf("netgrip: wifi schedule enable %s: %v", section, err)
-			return true
+			return true, nil
 		}
 		// Healthcheck: a re-enabled interface must come back up, else the
 		// rollback restores the snapshot and we keep the ledger entry.
 		if !waitIfaceUp(section) {
 			rollback()
 			log.Printf("netgrip: wifi schedule healthcheck failed for %s, rolled back", section)
-			return true
+			return true, nil
 		}
 		delete(ledger, section)
 		_ = saveWifiSchedLedger(ledger)
 	}
-	return false
+	return false, nil
 }
 
 // waitIfaceUp polls the interface up to ~16s after a reconf; coming back up

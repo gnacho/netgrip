@@ -412,7 +412,9 @@ func parentalCableSetOps(mac string) []executor.Op {
 // applyParentalCable adds or removes the parental firewall REJECT rules, mirroring
 // setCableBlocked but under the netgrip_parental_ prefix so manual and parental
 // cable blocks never clobber each other.
-func applyParentalCable(mac string, blocked bool) error {
+func applyParentalCable(mac string, blocked bool) (err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	if !serviceEnabledFn("firewall") {
 		return fmt.Errorf("blocking wired clients needs the firewall (gateway)")
 	}
@@ -421,7 +423,7 @@ func applyParentalCable(mac string, blocked bool) error {
 		return err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_parental_" + strings.ReplaceAll(mac, ":", "")

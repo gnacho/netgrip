@@ -64,7 +64,9 @@ func listFirewallRules() []fwRule {
 
 // SetRemoteAccess applies a remote-access toggle with snapshot, reload and
 // rollback. Only one toggle is applied per call (the non-nil flag wins).
-func SetRemoteAccess(pingWAN, remoteHTTPS, remoteSSH *bool) (*RemoteAccess, bool, error) {
+func SetRemoteAccess(pingWAN, remoteHTTPS, remoteSSH *bool) (_ *RemoteAccess, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	probe := ProbeRemoteAccess()
 	if !probe.Applicable {
 		return probe, false, fmt.Errorf("remote access only applies on the gateway (needs WAN and firewall)")
@@ -74,7 +76,7 @@ func SetRemoteAccess(pingWAN, remoteHTTPS, remoteSSH *bool) (*RemoteAccess, bool
 		return probe, false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 

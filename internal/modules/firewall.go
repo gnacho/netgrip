@@ -615,7 +615,9 @@ func trafficRuleOps(section string, rule FirewallRuleAdd) []executor.Op {
 
 // AddFirewallRule creates a named traffic rule with snapshot, reload and
 // rollback (AddFwdRule / ADR-003 pattern).
-func AddFirewallRule(rule FirewallRuleAdd) (*FirewallProbe, bool, error) {
+func AddFirewallRule(rule FirewallRuleAdd) (_ *FirewallProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if !executor.ServiceEnabled("firewall") {
 		return ProbeFirewall(), false, fmt.Errorf("firewall not enabled")
@@ -634,7 +636,7 @@ func AddFirewallRule(rule FirewallRuleAdd) (*FirewallProbe, bool, error) {
 		return nil, false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 		// El restore cambia la config: el probe final debe leer de nuevo,
 		// no la cache poblada por la verificacion previa (#444).
@@ -776,7 +778,9 @@ func planFWRuleUpdate(rules []FWRule, section string, rule FirewallRuleAdd) ([]e
 // validation, snapshot, reload and rollback as adding one. Rules created
 // elsewhere are editable; firmware rules and the ones the form cannot
 // represent are refused by planFWRuleUpdate. Delete is not part of this.
-func UpdateFirewallRule(section string, rule FirewallRuleAdd) (*FirewallProbe, bool, error) {
+func UpdateFirewallRule(section string, rule FirewallRuleAdd) (_ *FirewallProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if !executor.ServiceEnabled("firewall") {
 		return ProbeFirewall(), false, fmt.Errorf("firewall not enabled")
@@ -796,7 +800,7 @@ func UpdateFirewallRule(section string, rule FirewallRuleAdd) (*FirewallProbe, b
 		return nil, false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 		InvalidateKey("ucishow|firewall")
 	}
@@ -852,7 +856,9 @@ func fwRuleDeleteSections(rules []FWRule, section string) []string {
 // DeleteFirewallRule deletes a listed traffic rule by section: NetGrip's own
 // and the ones created elsewhere. The bootstrap allowances (DHCP renew, IGMP,
 // IPsec, the ICMPv6 baseline) are refused by planFWRuleDelete.
-func DeleteFirewallRule(section string) (*FirewallProbe, bool, error) {
+func DeleteFirewallRule(section string) (_ *FirewallProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("ucishow|firewall")
 	if !executor.ServiceEnabled("firewall") {
 		return ProbeFirewall(), false, fmt.Errorf("firewall not enabled")
@@ -866,7 +872,7 @@ func DeleteFirewallRule(section string) (*FirewallProbe, bool, error) {
 		return nil, false, fmt.Errorf("snapshot firewall: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	sections := fwRuleDeleteSections(before, section)

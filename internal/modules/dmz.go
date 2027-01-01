@@ -125,7 +125,9 @@ func dmzDevices() []DMZDevice {
 
 // SetDMZ points the DMZ at host ("" removes it). The previous sections are
 // snapshotted and restored if the apply fails.
-func SetDMZ(host string) (*DMZProbe, error) {
+func SetDMZ(host string) (_ *DMZProbe, err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	if !DMZApplicable() {
 		return ProbeDMZ(), fmt.Errorf("the DMZ needs a router mode with a WAN zone and the firewall running")
 	}
@@ -148,7 +150,7 @@ func SetDMZ(host string) (*DMZProbe, error) {
 	if err != nil {
 		return ProbeDMZ(), fmt.Errorf("snapshot firewall: %w", err)
 	}
-	rollback := func() { _ = executor.Restore("firewall", snap) }
+	rollback := func() { undo.restore("firewall", snap) }
 
 	ops := dmzOps(host)
 	if err := executor.Apply(ops, nil); err != nil {

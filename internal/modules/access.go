@@ -830,7 +830,9 @@ func parseListenPort(v string) int {
 }
 
 // SetWebAccess applies uhttpd HTTP/HTTPS ports and redirect_https.
-func SetWebAccess(cfg WebAccess) (*AccessProbe, bool, error) {
+func SetWebAccess(cfg WebAccess) (_ *AccessProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	if !executor.ServiceEnabled("uhttpd") {
 		if err := executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "enable"}}); err != nil {
 			return ProbeAccess(), false, fmt.Errorf("uhttpd service missing: %w", err)
@@ -841,7 +843,7 @@ func SetWebAccess(cfg WebAccess) (*AccessProbe, bool, error) {
 		return ProbeAccess(), false, fmt.Errorf("snapshot uhttpd: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("uhttpd", snap)
+		undo.restore("uhttpd", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
 	}
 
@@ -1037,13 +1039,15 @@ func webStateHealth(s WebState) bool {
 // ApplyWebState writes a complete uhttpd state, restarts it and checks the
 // listener answers. On failure it restores the previous configuration and
 // restarts again, so a half-applied move never stays on disk.
-func ApplyWebState(s WebState) error {
+func ApplyWebState(s WebState) (err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	snap, err := executor.Snapshot("uhttpd")
 	if err != nil {
 		return fmt.Errorf("snapshot uhttpd: %w", err)
 	}
 	restore := func() {
-		_ = executor.Restore("uhttpd", snap)
+		undo.restore("uhttpd", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"uhttpd", "restart"}})
 	}
 	if err := executor.Apply(webStateOps(s), nil); err != nil {
@@ -1169,13 +1173,15 @@ func WebActive() bool {
 }
 
 // SetSSHAccess applies dropbear enable + port.
-func SetSSHAccess(cfg SSHAccess) (*AccessProbe, bool, error) {
+func SetSSHAccess(cfg SSHAccess) (_ *AccessProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	snap, err := executor.Snapshot("dropbear")
 	if err != nil {
 		return ProbeAccess(), false, fmt.Errorf("snapshot dropbear: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("dropbear", snap)
+		undo.restore("dropbear", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dropbear", "restart"}})
 	}
 
@@ -1697,7 +1703,9 @@ func EnsureNetgripSection(name, sectionType string) error {
 // in /tmp/.uci, where the next unrelated `uci commit netgrip` - a plain
 // session-timeout save, for instance - would pick them up and apply a change
 // nobody had asked for.
-func applyNetgripConfig(ops []executor.Op) error {
+func applyNetgripConfig(ops []executor.Op) (err error) {
+	var undo undoLog
+	defer undo.report(nil, &err)
 	if err := ensureNetgripPackage(); err != nil {
 		return err
 	}
@@ -1707,7 +1715,7 @@ func applyNetgripConfig(ops []executor.Op) error {
 	}
 	ops = append(ops, executor.Op{Kind: "uci_commit", Args: []string{"netgrip"}})
 	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("netgrip", snap)
+		undo.restore("netgrip", snap)
 		return err
 	}
 	return nil

@@ -134,7 +134,9 @@ func planWANConfig(cfg WANConfig) (string, map[string]uciSection, []executor.Op,
 // ApplyWANConfig applies WAN settings with a snapshot/rollback so a bad
 // config does not leave the router without connectivity. The bool says
 // whether anything was written.
-func ApplyWANConfig(cfg WANConfig) (WANConfig, bool, error) {
+func ApplyWANConfig(cfg WANConfig) (_ WANConfig, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	_, sections, ops, err := planWANConfig(cfg)
 	if err != nil {
 		return ReadWANConfig(), false, err
@@ -163,7 +165,7 @@ func ApplyWANConfig(cfg WANConfig) (WANConfig, bool, error) {
 		return ReadWANConfig(), false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("network", snap)
+		undo.restore("network", snap)
 		_ = execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 	}
 	if err := execOps(ops, nil); err != nil {

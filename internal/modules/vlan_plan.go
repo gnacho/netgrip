@@ -255,7 +255,9 @@ func (p *vlanPlan) returnPortsToLAN() {
 // commit applies the plan together with extra ops on the given configs, and
 // puts all of them back when an op fails, the LAN does not return or check
 // is not happy. It reports whether it rolled back.
-func (p *vlanPlan) commit(configs []string, extra []executor.Op, check func() error) (bool, error) {
+func (p *vlanPlan) commit(configs []string, extra []executor.Op, check func() error) (rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	ops, err := p.ops()
 	if err != nil {
 		return false, err
@@ -285,7 +287,7 @@ func (p *vlanPlan) commit(configs []string, extra []executor.Op, check func() er
 	}
 	restore := func() {
 		for i, c := range configs {
-			_ = executor.Restore(c, saved[i])
+			undo.restore(c, saved[i])
 		}
 		reload()
 	}

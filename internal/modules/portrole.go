@@ -348,7 +348,9 @@ func portUserInterface(sections map[string]uciSection, port, wanIface string) (s
 
 // SetPortRole moves a port between LAN and WAN with a snapshot and rollback,
 // the same shape as every other connectivity-risky write.
-func SetPortRole(port, role string) (*PortRolesProbe, bool, error) {
+func SetPortRole(port, role string) (_ *PortRolesProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	sections := networkSections()
 	in := portRoleInput{
 		Bridge:     LANBridge(),
@@ -366,7 +368,7 @@ func SetPortRole(port, role string) (*PortRolesProbe, bool, error) {
 		return ProbePortRoles(), false, fmt.Errorf("snapshot network: %w", err)
 	}
 	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snap)
+		undo.restore("network", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 		InvalidateKey("mode")
 		return ProbePortRoles(), true, err
@@ -389,7 +391,9 @@ func physicalPortNames() []string {
 
 // SetPortMAC writes or clears the MAC of a single port through its device
 // section. The bridge keeps its own address; this only touches the port.
-func SetPortMAC(port, mac string) (*PortRolesProbe, bool, error) {
+func SetPortMAC(port, mac string) (_ *PortRolesProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	normalized, err := normalizePortMAC(mac)
 	if err != nil {
 		return ProbePortRoles(), false, err
@@ -436,7 +440,7 @@ func SetPortMAC(port, mac string) (*PortRolesProbe, bool, error) {
 		executor.Op{Kind: "initd", Args: []string{"network", "reload"}},
 	)
 	if err := executor.Apply(ops, nil); err != nil {
-		_ = executor.Restore("network", snap)
+		undo.restore("network", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
 		return ProbePortRoles(), true, err
 	}

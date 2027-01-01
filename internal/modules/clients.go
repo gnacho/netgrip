@@ -802,7 +802,9 @@ func reservationConflictIn(uciShow, mac, ip, except string) (macSection, ipSecti
 // SetClientReservation adds or removes a DHCP reservation for a MAC.
 // On the gateway itself it uses local dnsmasq/UCI. On APs it delegates the
 // same UCI operations to the gateway over SSH (#192).
-func SetClientReservation(mac, ip string, reserved bool) (*[]Client, bool, error) {
+func SetClientReservation(mac, ip string, reserved bool) (_ *[]Client, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	invalidateClients()
 	mac = strings.ToLower(mac)
 	if !reMac.MatchString(mac) || (reserved && !isIPv4Literal(ip)) {
@@ -819,7 +821,7 @@ func SetClientReservation(mac, ip string, reserved bool) (*[]Client, bool, error
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("dhcp", snap)
+		undo.restore("dhcp", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"dnsmasq", "reload"}})
 	}
 	section := "netgrip_host_" + strings.ReplaceAll(mac, ":", "")
@@ -915,7 +917,9 @@ func setGatewayClientReservation(mac, ip string, reserved bool) (*[]Client, bool
 // wired clients need a firewall REJECT rule (gateway/firewall only).
 // band selects the scope for WiFi: "" (all bands), "2g", "5g" or "6g";
 // unblocking with band "" removes every deny entry (#163).
-func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, error) {
+func SetClientBlocked(mac, typ, band string, blocked bool) (_ *[]Client, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	invalidateClients()
 	mac = strings.ToLower(mac)
 	if !reMac.MatchString(mac) {
@@ -932,7 +936,7 @@ func SetClientBlocked(mac, typ, band string, blocked bool) (*[]Client, bool, err
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("wireless", snap)
+		undo.restore("wireless", snap)
 		_ = executor.Run(executor.Op{Kind: "wifi_reconf", Args: []string{}})
 	}
 
@@ -1050,7 +1054,9 @@ func cableBlockSetOps(mac string) []executor.Op {
 	return wiredRejectSetOps("netgrip_block_"+strings.ReplaceAll(mac, ":", ""), "netgrip-block-"+mac, mac)
 }
 
-func setCableBlocked(mac string, blocked, suspended bool) (*[]Client, bool, error) {
+func setCableBlocked(mac string, blocked, suspended bool) (_ *[]Client, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	invalidateClients()
 	if !serviceEnabledFn("firewall") {
 		return nil, false, fmt.Errorf("blocking wired clients needs the firewall (gateway)")
@@ -1063,7 +1069,7 @@ func setCableBlocked(mac string, blocked, suspended bool) (*[]Client, bool, erro
 		return nil, false, err
 	}
 	rollback := func() {
-		_ = executor.Restore("firewall", snap)
+		undo.restore("firewall", snap)
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
 	}
 	section := "netgrip_block_" + strings.ReplaceAll(mac, ":", "")

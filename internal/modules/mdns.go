@@ -43,7 +43,9 @@ func ProbeMDNS() *MDNSProbe {
 
 // SetMDNS applies the mDNS reflector enable/disable with snapshot, reload and
 // rollback.
-func SetMDNS(enabled bool) (*MDNSProbe, bool, error) {
+func SetMDNS(enabled bool) (_ *MDNSProbe, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("mdns")
 	probe := ProbeMDNS()
 	if !probe.Installed && !enabled {
@@ -59,7 +61,7 @@ func SetMDNS(enabled bool) (*MDNSProbe, bool, error) {
 
 	rollback := func() {
 		if snap != "" {
-			_ = executor.Restore("umdns", snap)
+			undo.restore("umdns", snap)
 		}
 		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"umdns", "restart"}})
 	}

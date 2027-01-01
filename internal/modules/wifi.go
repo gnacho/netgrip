@@ -140,7 +140,9 @@ func missingWifiSections(seen map[string]bool, configured []string) []string {
 // edit.Sections is set (band steering), with a single snapshot of wireless,
 // a reload of every affected radio, a healthcheck per section, and rollback
 // on failure.
-func SetWifi(edit WifiEdit) (*WifiUI, bool, error) {
+func SetWifi(edit WifiEdit) (_ *WifiUI, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("wireless")
 	InvalidateKey("ucishow|wireless")
 	if edit.Section == "" {
@@ -164,7 +166,7 @@ func SetWifi(edit WifiEdit) (*WifiUI, bool, error) {
 		}
 	}
 	rollback := func() {
-		_ = executor.Restore("wireless", snap)
+		undo.restore("wireless", snap)
 		reloadAll()
 	}
 
@@ -246,7 +248,9 @@ func radioEditOps(edit RadioEdit) []executor.Op {
 // SetWifiRadio applies a RadioEdit (channel/txpower/htmode) to a wireless
 // device with a snapshot of wireless, a reload of that radio, a healthcheck
 // that the radio stays up on the requested channel, and rollback on failure.
-func SetWifiRadio(edit RadioEdit) (*ubus.WirelessRadio, bool, error) {
+func SetWifiRadio(edit RadioEdit) (_ *ubus.WirelessRadio, rolledBack bool, err error) {
+	var undo undoLog
+	defer undo.report(&rolledBack, &err)
 	InvalidateKey("wireless")
 	InvalidateKey("ucishow|wireless")
 	if edit.Radio == "" {
@@ -272,7 +276,7 @@ func SetWifiRadio(edit RadioEdit) (*ubus.WirelessRadio, bool, error) {
 		return nil, false, fmt.Errorf("snapshot wireless: %w", err)
 	}
 	rollback := func() {
-		_ = executor.Restore("wireless", snap)
+		undo.restore("wireless", snap)
 		// A full bounce, not a reload: reload asks the running hostapd to
 		// reconfigure, and a hostapd that died (unsupported channel) has
 		// nobody to answer, leaving the radio dark (#452).
