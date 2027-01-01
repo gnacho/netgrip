@@ -28,6 +28,18 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # A checker that looks at nothing also comes out green (#1922), so it
+      # first has to catch a known error. The bad file lives outside the
+      # checkout, where the real run cannot pick it up.
+      - name: gofmt catches a known error
+        run: |
+          dir="$(mktemp -d)"
+          printf 'package canary\nfunc  F( ) { }\n' > "$dir/canary.go"
+          if [ -z "$(gofmt -l "$dir")" ]; then
+            echo "::error::gofmt did not detect a known error"
+            exit 1
+          fi
+
       # Printing the names is not enough to act on, so the diff goes in the log
       # and the fix is spelled out. gofmt parses, it does not build, so this
       # runs over the whole tree without the frontend being present.
@@ -71,6 +83,18 @@ jobs:
         run: |
           mkdir -p internal/server/dist
           printf '<!doctype html>\n' > internal/server/dist/index.html
+
+      # Same reason as the gofmt one. The message is checked too: a toolchain
+      # that cannot load the package fails as well, without vetting anything.
+      - name: go vet catches a known error
+        run: |
+          dir="$(mktemp -d)"
+          printf 'package canary\n\nimport "fmt"\n\nfunc F() { fmt.Printf("%%d", "x") }\n' > "$dir/canary.go"
+          if out="$(go vet "$dir/canary.go" 2>&1)" || ! grep -q 'wrong type' <<< "$out"; then
+            echo "$out"
+            echo "::error::go vet did not detect a known error"
+            exit 1
+          fi
 
       - name: go vet
         run: go vet ./...

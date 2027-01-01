@@ -30,6 +30,25 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
 
+      # A checker that looks at nothing also comes out green (#1922), so each
+      # one first has to catch a known error.
+      - name: The checkers catch a known error
+        run: |
+          dir="$(mktemp -d)"
+          printf '#!/bin/sh\nif true; then\n' > "$dir/syntax.sh"
+          printf '#!/bin/sh\n[ "$1"=x ] && echo ok\n' > "$dir/lint.sh"
+          for sh in sh bash; do
+            if "$sh" -n "$dir/syntax.sh" 2>/dev/null; then
+              echo "::error::$sh -n did not detect a known error"
+              exit 1
+            fi
+          done
+          if out="$(shellcheck -S error -s sh "$dir/lint.sh")" || ! grep -q 'SC2077' <<< "$out"; then
+            echo "$out"
+            echo "::error::shellcheck did not detect a known error"
+            exit 1
+          fi
+
       - name: Parse and lint
         run: |
           set -u
