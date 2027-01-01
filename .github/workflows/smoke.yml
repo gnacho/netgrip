@@ -7,6 +7,22 @@ name: smoke
 #
 # Only runs when something that goes into the package changes, because the
 # SDK download is the expensive part.
+#
+# Two versions are in play (#1921). The SDK that builds the package stays
+# pinned with the release build in openwrt-package.yml (SDK_VERSION below).
+# The OpenWrt image the package is installed on is what a user upgrades to:
+# pull requests use the point release pinned in ci/smoke.py, and a weekly
+# scheduled run installs main on the newest point release and on the branch
+# build (25.12-SNAPSHOT), so an OpenWrt change that breaks us shows here
+# first. A scheduled run skips an image it already passed with the same
+# commit, and a failure opens (or comments on) one tracking issue.
+
+env:
+  SDK_VERSION: "25.12.5"
+  # Must match the SDK_SHA pinned in openwrt-package.yml (#1730).
+  SDK_SHA256: 0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c
+  SCHEDULED_IMAGES: '["latest", "25.12-SNAPSHOT"]'
+  TRACKING_TITLE: "Scheduled smoke test fails on a newer OpenWrt"
 
 on:
   pull_request:
@@ -28,13 +44,63 @@ on:
       - "app/**"
       - "ci/smoke.py"
       - "ci/e2e/**"
+  schedule:
+    # Mondays 05:41 UTC, off the hour: GitHub delays scheduled runs that pile
+    # up on round minutes.
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      openwrt:
+        description: 'OpenWrt image: a point release, "latest" or "25.12-SNAPSHOT" (empty = the pinned one)'
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  # Which images this run installs on. A push or pull request: the pinned one
+  # (empty = smoke.py's default). The schedule: every image in
+  # SCHEDULED_IMAGES whose published sha256 has not already passed with this
+  # commit, remembered as an empty cache entry by the install job.
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.openwrt }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            jq -cn --arg v "$INPUT" '[{openwrt: $v, key: ""}]' | sed 's/^/images=/' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          out='[]'
+          for v in $(jq -r '.[]' <<<"$SCHEDULED_IMAGES"); do
+            sha=$(python3 -c 'import sys; sys.path.insert(0, "ci"); import smoke; print(smoke.resolve_image(sys.argv[1])[2])' "$v")
+            key="smoke-passed-$v-${sha:0:16}-$GITHUB_SHA"
+            if [ -n "$(gh cache list -R "$GITHUB_REPOSITORY" -k "$key" --json key -q '.[].key')" ]; then
+              echo "$v: image ${sha:0:16} already passed with this commit, skipped"
+              continue
+            fi
+            out=$(jq -c --arg v "$v" --arg k "$key" '. + [{openwrt: $v, key: $k}]' <<<"$out")
+          done
+          echo "images=$out" >> "$GITHUB_OUTPUT"
+
   install:
-    name: Install on OpenWrt (QEMU)
+    name: Install on OpenWrt (QEMU, ${{ matrix.image.openwrt || 'pinned' }})
+    needs: plan
+    if: needs.plan.outputs.images != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
     runs-on: ubuntu-24.04
     # The SDK tarball is 270 MB and downloads.openwrt.org truncates long
     # transfers, so the first run resumes it for a while. Once that run saves
@@ -102,7 +168,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cache/openwrt-sdk
-          key: openwrt-sdk-25.12.5-x86/64
+          key: openwrt-sdk-${{ env.SDK_VERSION }}-x86/64
 
       - name: Package the apk
         env:
@@ -115,16 +181,59 @@ jobs:
           # verifies the tarball against the checksum before using it, so the
           # mirror cannot change what is built.
           SDK_MIRROR: https://ftp.halifax.rwth-aachen.de/openwrt
-          # The same SDK the apk-feed job pins (#1730): one value, and
-          # package.sh holds the cache to it too (#1735).
-          SDK_SHA256: 0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c
+          # SDK_SHA256 comes from the workflow env: the same SDK the apk-feed
+          # job pins (#1730), and package.sh holds the cache to it too (#1735).
         run: |
-          bash deploy/openwrt/package.sh 25.12.5 x86/64 "" apk /tmp/netgrip-linux-amd64
+          bash deploy/openwrt/package.sh "$SDK_VERSION" x86/64 "" apk /tmp/netgrip-linux-amd64
           ls -l dist/packages/*.apk
 
       - name: Install it on OpenWrt, check it runs and drive the panel
-        run: python3 ci/smoke.py --package dist/packages/*.apk --e2e
+        env:
+          OPENWRT: ${{ matrix.image.openwrt }}
+        run: python3 ci/smoke.py --package dist/packages/*.apk --e2e ${OPENWRT:+--version "$OPENWRT"}
+
+      # The scheduled run remembers an image it passed with this commit, so
+      # next week's plan skips it unless OpenWrt or main moved.
+      - name: Remember the pass
+        if: matrix.image.key != ''
+        run: mkdir -p /tmp/smoke-passed && date -u > /tmp/smoke-passed/at
+      - if: matrix.image.key != ''
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/smoke-passed
+          key: ${{ matrix.image.key }}
 
       - name: Console and kernel log on failure
         if: failure()
         run: sudo dmesg | tail -50 || true
+
+  # Scheduled runs only: a failure opens one tracking issue (or comments on
+  # the open one), so it does not die quietly in the Actions tab; the next
+  # green scheduled run closes it.
+  report:
+    needs: [plan, install]
+    if: always() && github.event_name == 'schedule' && needs.plan.outputs.images != '[]'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.install.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IMAGES: ${{ needs.plan.outputs.images }}
+        run: |
+          images=$(jq -r 'map(.openwrt) | join(", ")' <<<"$IMAGES")
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TRACKING_TITLE\" in:title" --json number -q '.[0].number')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" -R "$GITHUB_REPOSITORY" -c "Green again on $images with $GITHUB_SHA: $RUN"
+            fi
+            exit 0
+          fi
+          body="The weekly smoke test ($RESULT) on OpenWrt $images with main at $GITHUB_SHA: $RUN"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" -b "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" -t "$TRACKING_TITLE" -b "$body" -l infra -l github_actions
+          fi
