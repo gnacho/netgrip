@@ -8,7 +8,7 @@ be disclosed.
 
 - Send 0.92.4 or later. Up to 0.92.3 the first VLAN takes the LAN down (#1539),
   and the panel would still update itself from GitHub.
-- The Makefile points at 0.92.4. If there is a newer release, move it and run
+- The Makefile points at 0.93.0. If there is a newer release, move it and run
   `check-hashes.sh`.
 - Build it, install it in a 25.12 VM or router and use it. Their AI policy wants
   to know where and how it was tested, and only real tests count.
@@ -48,9 +48,12 @@ be disclosed.
    - The frontend really is embedded: `dist/index.html` and the
      `dist/assets/*.js.gz` chunks are in the binary.
 
-   Built again on 26-Dic-2026 from the published 0.92.4, in the 25.12.7 SDK for
-   x86/64: `netgrip-0.92.4-r1.apk`, 7.5 MB, 17 MB installed. Installed in a
-   25.12.7 virtual machine, where it kept the settings and the panel answered.
+   Built again on 1-Ene-2027 from the published 0.93.0, in the 25.12.7 SDK for
+   x86/64: `make package/netgrip/compile` rc=0 in 8m26s cold,
+   `netgrip-0.93.0-r1.apk`, 8.9 MB, 18 MB installed. Installed with `apk add`
+   in a clean 25.12.7 virtual machine (it pulled `ethtool-full` from the
+   feed): `netgrip --version` prints `0.93.0`, the service is running,
+   `/etc/config/netgrip` is 0600 and the panel answers on port 8090.
 
    Re-run it rather than trusting this: the numbers move with every release.
 
