@@ -139,6 +139,28 @@ func TestSnapshotDiffHidesSecrets(t *testing.T) {
 	}
 }
 
+// Comparing with the running configuration must not store a copy: the router
+// keeps two, so one more would push out the oldest.
+func TestSnapshotDiffAgainstCurrentKeepsTheCopies(t *testing.T) {
+	rig := newRedactRig(t)
+	for _, token := range rig.callers() {
+		body := rig.get(t, "/api/config/diff?from="+redactOldID+"&to=current", token)
+		wantNoSecrets(t, body)
+		wantAll(t, body, "option channel '36'", "option channel '44'")
+	}
+	if snaps := modules.ListSnapshots(); len(snaps) != 1 || snaps[0].ID != redactOldID {
+		t.Errorf("stored copies = %+v, want only %s", snaps, redactOldID)
+	}
+}
+
+func TestSnapshotDiffRejectsAMissingCopy(t *testing.T) {
+	rig := newRedactRig(t)
+	rec := doAs(t, rig.server, http.MethodGet, "/api/config/diff?from="+redactNewID+"&to=current", "", rig.owner)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "snapshot not found") {
+		t.Errorf("diff of a missing copy = %d %s, want 404 snapshot not found", rec.Code, rec.Body.String())
+	}
+}
+
 func TestDriftHidesSecrets(t *testing.T) {
 	rig := newRedactRig(t)
 	for role, token := range rig.callers() {

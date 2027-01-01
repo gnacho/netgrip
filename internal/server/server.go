@@ -4122,6 +4122,10 @@ func (s *Server) handleSnapshotDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	diffs, err := modules.DiffSnapshots(from, to)
+	if errors.Is(err, modules.ErrSnapshotNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
