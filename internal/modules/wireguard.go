@@ -560,24 +560,25 @@ func wgPeers() []WGPeer {
 }
 
 func wgApply(ops []executor.Op, snapNetwork, snapFirewall string, check func() bool) (bool, error) {
-	if err := executor.Apply(ops, nil); err != nil {
-		rollbackWG(snapNetwork, snapFirewall)
-		return true, err
+	err := executor.Apply(ops, nil)
+	if err == nil {
+		if check() {
+			return false, nil
+		}
+		err = errors.New("healthcheck failed after apply")
 	}
-	if !check() {
-		rollbackWG(snapNetwork, snapFirewall)
-		return true, fmt.Errorf("healthcheck failed after apply, rolled back")
-	}
-	return false, nil
+	return true, undone(err, rollbackWG(snapNetwork, snapFirewall))
 }
 
-func rollbackWG(snapNetwork, snapFirewall string) {
-	_ = executor.Restore("network", snapNetwork)
+// rollbackWG puts every config back even when one of them fails, and reports
+// what could not be restored or reloaded.
+func rollbackWG(snapNetwork, snapFirewall string) error {
+	err := executor.Restore("network", snapNetwork)
 	if snapFirewall != "" {
-		_ = executor.Restore("firewall", snapFirewall)
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}})
+		err = errors.Join(err, executor.Restore("firewall", snapFirewall),
+			execRun(executor.Op{Kind: "initd", Args: []string{"firewall", "reload"}}))
 	}
-	_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"network", "reload"}})
+	return errors.Join(err, execRun(executor.Op{Kind: "initd", Args: []string{"network", "reload"}}))
 }
 
 // SetWG enables or disables the WireGuard server. Enabling is refused on
