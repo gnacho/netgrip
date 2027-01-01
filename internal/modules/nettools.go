@@ -198,14 +198,17 @@ func snapshotReader(id string) (func(cfg string) (string, error), error) {
 	if !isValidSnapshotID(id) {
 		return nil, fmt.Errorf("invalid snapshot id")
 	}
-	dir := filepath.Join(snapshotDir, id)
-	if _, err := os.Stat(dir); err != nil {
-		return nil, ErrSnapshotNotFound
+	for _, snap := range ListSnapshots() {
+		if snap.ID != id {
+			continue
+		}
+		dir := filepath.Join(snapshotDir, snap.ID)
+		return func(cfg string) (string, error) {
+			content, err := os.ReadFile(filepath.Join(dir, cfg+".uci"))
+			return string(content), err
+		}, nil
 	}
-	return func(cfg string) (string, error) {
-		content, err := os.ReadFile(filepath.Join(dir, cfg+".uci"))
-		return string(content), err
-	}, nil
+	return nil, ErrSnapshotNotFound
 }
 
 // RollbackSnapshot restores every config the snapshot holds and reloads the
