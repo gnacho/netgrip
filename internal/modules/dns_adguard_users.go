@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -227,11 +228,40 @@ func writeAdGuardYAML(path string, data []byte) error {
 			return fmt.Errorf("backing up %s: %w", path, err)
 		}
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	return replaceAdGuardYAML(path, data)
+}
+
+// replaceAdGuardYAML swaps the config for a new one in a single step: cut
+// short, a write over it would leave a file AdGuard Home does not start with,
+// and the network without DNS. The new file keeps the owner and mode of the
+// old one, because the service does not run as root on every release.
+func replaceAdGuardYAML(path string, data []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	if st, err := os.Stat(path); err == nil {
+		if owner, ok := st.Sys().(*syscall.Stat_t); ok {
+			if err := tmp.Chown(int(owner.Uid), int(owner.Gid)); err != nil {
+				return err
+			}
+		}
+		if err := tmp.Chmod(st.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // adGuardProvisionUsers writes a fresh credential set into a config that has
@@ -260,7 +290,7 @@ func adGuardProvisionUsers() (*adGuardCredFile, error) {
 	if err := saveAdGuardCred(cred); err != nil {
 		// Leave no users block without its plaintext: that combination reads
 		// as "external" and would lock the panel out of its own credential.
-		_ = os.WriteFile(adGuardConfigPathNow(), data, 0o600)
+		_ = replaceAdGuardYAML(adGuardConfigPathNow(), data)
 		return nil, err
 	}
 	return cred, nil
