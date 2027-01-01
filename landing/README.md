@@ -8,9 +8,12 @@ plain HTML + CSS + JS.
 - `index.html` - the whole page: hero with the 38 second promo, why switch,
   features, screenshots, install, Android, community
 - `styles.css` - theme (light/dark via `data-theme`), canvas-based look
-- `app.js` - ES/EN i18n dictionary (`data-i18n` attributes in the HTML),
-  theme toggle, mobile nav, star count, reveal-on-scroll, hero video, install
+- `app.js` - ES and EN i18n dictionaries (`data-i18n` attributes in the
+  HTML), the language picker (same fifteen languages as the panel: `?lang=`,
+  then the saved choice, then the browser, then English), theme toggle, mobile nav, star count, reveal-on-scroll, hero video, install
   copy button and video modal
+- `i18n/<code>.json` - the other thirteen languages (de fr id it pt tr vi ru
+  zh ja ko hi bn), same keys as `en`, fetched only when picked
 - `announcements.json` - in-app announcement channel; the NetGrip panel
   fetches this file and shows matching entries. Schema:
   `id`, `urgency` ("info" | "warn"), `title`/`body`/`urlLabel` as
@@ -20,13 +23,16 @@ plain HTML + CSS + JS.
   `promo-hero-poster-v2.webp` cover and `promo-hero-poster-v2.jpg` for the
   VideoObject metadata
 - `assets/fonts/` - Plus Jakarta Sans and JetBrains Mono, served from here
-  instead of a font CDN: one variable WOFF2 per family, latin subset, with
-  its OFL licence next to it. A language outside that subset needs more files
+  instead of a font CDN: one variable WOFF2 per family and subset (latin,
+  latin-ext, vietnamese, and cyrillic for JetBrains Mono), with the OFL
+  licences next to them. `unicode-range` means a subset is only downloaded
+  when the page uses it. Plus Jakarta Sans has no basic Cyrillic, so Russian,
+  like Chinese, Japanese, Korean, Hindi and Bengali, uses the system font
 - `og.png`, `robots.txt`, `sitemap.xml`
 
 ## Editing rules
 
-- Both `es` and `en` strings always, in the same commit.
+- A new key goes into `es`, `en` and every `i18n/*.json` in the same commit.
 - No em dashes; plain hyphens.
 - Voice: direct, honest, no hype (see the existing copy).
 - Never put real IPs, SSIDs, hostnames or credentials in this folder.

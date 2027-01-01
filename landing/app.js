@@ -12,12 +12,14 @@ const HERO_SHOT = {
 };
 
 /* ==========================================================================
-   Diccionario i18n - ES (defecto) / EN
+   Diccionario i18n - ES y EN van aquí; los otros 13 idiomas del panel están
+   en i18n/<código>.json y se descargan solo cuando se eligen.
    Tokens disponibles en los valores: {DEMO_URL} {REPO_URL} {NETPULSE_URL}
    ========================================================================== */
 const I18N = {
   es: {
     "a11y.skip": "Saltar al contenido",
+    "a11y.lang": "Idioma",
     "a11y.theme": "Cambiar entre tema claro y oscuro",
     "a11y.star": "Dale una estrella a NetGrip en GitHub",
     "a11y.menu": "Abrir o cerrar el menú de navegación",
@@ -203,6 +205,7 @@ const I18N = {
 
   en: {
     "a11y.skip": "Skip to content",
+    "a11y.lang": "Language",
     "a11y.theme": "Switch between light and dark theme",
     "a11y.star": "Star NetGrip on GitHub",
     "a11y.menu": "Open or close the navigation menu",
@@ -446,10 +449,31 @@ const I18N = {
   } catch (e) { /* noop */ }
 
   /* ---------- Idioma ---------- */
-  const langButtons = document.querySelectorAll(".lang-btn");
+  /* Los mismos 15 idiomas que el panel y la app, en el mismo orden. */
+  const LANGS = ["en", "de", "es", "fr", "id", "it", "pt", "tr", "vi", "ru", "zh", "ja", "ko", "hi", "bn"];
+  const langSelect = document.getElementById("lang-select");
 
   function currentLang() {
-    return root.getAttribute("lang") === "en" ? "en" : "es";
+    const l = root.getAttribute("lang");
+    return I18N[l] ? l : "es";
+  }
+
+  /* Descarga el catálogo de un idioma que no viene en este fichero. */
+  function loadLang(lang) {
+    if (I18N[lang]) return Promise.resolve(lang);
+    return fetch("i18n/" + lang + ".json")
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((dict) => { I18N[lang] = dict; return lang; });
+  }
+
+  /* El primer idioma del navegador que el sitio habla, o null. */
+  function browserLang() {
+    const prefs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
+    for (const p of prefs) {
+      const base = String(p).toLowerCase().split("-")[0];
+      if (LANGS.includes(base)) return base;
+    }
+    return null;
   }
 
   function translate(str) {
@@ -460,7 +484,12 @@ const I18N = {
   }
 
   function applyLang(lang, persist) {
-    const dict = I18N[lang] || I18N.es;
+    if (!I18N[lang]) {
+      loadLang(lang).then(() => applyLang(lang, persist))
+        .catch(() => { if (lang !== "en") applyLang("en", false); });
+      return;
+    }
+    const dict = I18N[lang];
     root.setAttribute("lang", lang);
     if (persist) {
       try { localStorage.setItem(LS_LANG, lang); } catch (e) { /* noop */ }
@@ -483,27 +512,35 @@ const I18N = {
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", dict["meta.description"]);
 
-    langButtons.forEach((btn) => {
-      const active = btn.getAttribute("data-lang") === lang;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-    });
+    if (langSelect) {
+      langSelect.value = lang;
+      const code = document.getElementById("lang-code");
+      if (code) code.textContent = lang.toUpperCase();
+      if (dict["a11y.lang"]) langSelect.setAttribute("aria-label", dict["a11y.lang"]);
+    }
 
     updateHeroShot();
   }
 
-  langButtons.forEach((btn) => {
-    btn.addEventListener("click", () => applyLang(btn.getAttribute("data-lang"), true));
-  });
+  if (langSelect) {
+    langSelect.addEventListener("change", () => applyLang(langSelect.value, true));
+  }
 
-  /* Idioma inicial: ES por defecto; solo se cambia si el usuario lo guardó */
-  let initialLang = "es";
+  /* Idioma inicial: ?lang= (enlaces hreflang), luego lo que el usuario
+     eligió, luego el idioma del navegador y, si no lo hablamos, inglés. */
+  let initialLang = null;
   try {
-    const saved = localStorage.getItem(LS_LANG);
-    if (saved === "es" || saved === "en") initialLang = saved;
+    const q = new URLSearchParams(window.location.search).get("lang");
+    if (q && LANGS.includes(q)) initialLang = q;
   } catch (e) { /* noop */ }
-  if (initialLang !== "es") applyLang(initialLang, false);
-  else applyLang("es", false); // asegura estado de botones y meta
+  if (!initialLang) {
+    try {
+      const saved = localStorage.getItem(LS_LANG);
+      if (saved && LANGS.includes(saved)) initialLang = saved;
+    } catch (e) { /* noop */ }
+  }
+  if (!initialLang) initialLang = browserLang() || "en";
+  applyLang(initialLang, false);
 
   /* ---------- Header con blur al scroll ---------- */
   const header = document.getElementById("header");
@@ -625,7 +662,7 @@ const I18N = {
         const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
         try { copied = document.execCommand("copy"); } catch (err2) { copied = false; }
       }
-      const dict = I18N[root.getAttribute("lang")] || I18N.es;
+      const dict = I18N[currentLang()];
       if (!copied) { label.textContent = dict["inst.copy"]; return; }
       copyBtn.classList.add("copied"); label.textContent = dict["inst.copied"];
       window.setTimeout(() => { copyBtn.classList.remove("copied"); label.textContent = dict["inst.copy"]; }, 1800);
