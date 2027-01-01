@@ -8,7 +8,7 @@ be disclosed.
 
 - Send 0.92.4 or later. Up to 0.92.3 the first VLAN takes the LAN down (#1539),
   and the panel would still update itself from GitHub.
-- The Makefile points at 0.93.0. If there is a newer release, move it and run
+- The Makefile points at 0.93.1. If there is a newer release, move it and run
   `check-hashes.sh`.
 - Build it, install it in a 25.12 VM or router and use it. Their AI policy wants
   to know where and how it was tested, and only real tests count.
