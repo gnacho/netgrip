@@ -163,26 +163,57 @@ func DeleteSnapshot(id string) error {
 	return os.RemoveAll(filepath.Join(snapshotDir, id))
 }
 
+// snapshotCurrent stands for the running configuration in DiffSnapshots.
+const snapshotCurrent = "current"
+
+// ErrSnapshotNotFound means the copy asked for is no longer stored.
+var ErrSnapshotNotFound = errors.New("snapshot not found")
+
+// DiffSnapshots compares two stored copies, or a copy with the running
+// configuration when to is "current". That one is read live and not stored:
+// with maxSnapshots copies kept, one more would push out the oldest.
 func DiffSnapshots(from, to string) ([]ConfigDiff, error) {
-	if !isValidSnapshotID(from) || !isValidSnapshotID(to) {
-		return nil, fmt.Errorf("invalid snapshot id")
+	readFrom, err := snapshotReader(from)
+	if err != nil {
+		return nil, err
 	}
-	fromDir := filepath.Join(snapshotDir, from)
-	toDir := filepath.Join(snapshotDir, to)
+	readTo := executor.Snapshot
+	if to != snapshotCurrent {
+		if readTo, err = snapshotReader(to); err != nil {
+			return nil, err
+		}
+	}
 	var diffs []ConfigDiff
 	for _, cfg := range uciConfigs {
-		before, _ := os.ReadFile(filepath.Join(fromDir, cfg+".uci"))
-		after, _ := os.ReadFile(filepath.Join(toDir, cfg+".uci"))
-		if string(before) == string(after) {
+		before, _ := readFrom(cfg)
+		after, _ := readTo(cfg)
+		if before == after {
 			continue
 		}
 		diffs = append(diffs, ConfigDiff{
 			Config: cfg,
-			Before: string(before),
-			After:  string(after),
+			Before: before,
+			After:  after,
 		})
 	}
 	return diffs, nil
+}
+
+func snapshotReader(id string) (func(cfg string) (string, error), error) {
+	if !isValidSnapshotID(id) {
+		return nil, fmt.Errorf("invalid snapshot id")
+	}
+	for _, snap := range ListSnapshots() {
+		if snap.ID != id {
+			continue
+		}
+		dir := filepath.Join(snapshotDir, snap.ID)
+		return func(cfg string) (string, error) {
+			content, err := os.ReadFile(filepath.Join(dir, cfg+".uci"))
+			return string(content), err
+		}, nil
+	}
+	return nil, ErrSnapshotNotFound
 }
 
 // RollbackSnapshot restores every config the snapshot holds and reloads the
