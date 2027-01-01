@@ -17,7 +17,7 @@ network.wgserver.config='main_server'
 network.wgserver.disabled='0'
 network.wg0=interface
 network.wg0.proto='wireguard'
-network.wg0.private_key='8HsDWqXe+LMWaP3XyPfLEtBgGnULCd02/8A6QT5xkV4='
+network.wg0.private_key='SIYrYD9HleovSQEBQuZb1pyLAUgaT4BZiUuUhv4vkEk='
 network.wg0.listen_port='51820'
 network.wg0.addresses='10.66.0.1/24'
 `
@@ -32,34 +32,34 @@ wireguard_server.main_server.port='59999'
 wireguard_server.main_server.access='ACCEPT'
 wireguard_server.main_server.client_to_client='0'
 wireguard_server.main_server.masq='1'
-wireguard_server.main_server.address_v6='fd00:1e84:8f70:af74::1/64'
-wireguard_server.main_server.private_key='AOjat21QKy+OBbB8jRdNfbFerpS0lXJFr8RqW0ICglw='
-wireguard_server.main_server.public_key='fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o='
+wireguard_server.main_server.address_v6='fd00:db8:1:2::1/64'
+wireguard_server.main_server.private_key='qNPi5AdXTfYs0PuFP7GCWUxvtRAVW2a0dxP9kB0TQ1o='
+wireguard_server.main_server.public_key='2aj3afnzd5mmgemKifwfiBE+b4V07C0rEHq2aKXWDEg='
 wireguard_server.peer_3087=peers
-wireguard_server.peer_3087.name='nacho-movil'
+wireguard_server.peer_3087.name='phone-one'
 wireguard_server.peer_3087.peer_id='3087'
 wireguard_server.peer_3087.presharedkey_enable='0'
-wireguard_server.peer_3087.dns='10.1.0.1,fd00:1e84:8f70:af74::1,64.6.64.6'
+wireguard_server.peer_3087.dns='10.1.0.1,fd00:db8:1:2::1,64.6.64.6'
 wireguard_server.peer_3087.allowed_ips='0.0.0.0/0, ::/0'
 wireguard_server.peer_3087.mtu='1420'
 wireguard_server.peer_3087.persistent_keepalive='25'
-wireguard_server.peer_3087.public_key='2NNHZIbUfQKzq7I9AqXAr5mEgJy0fyCx7Td54G6g1Vc='
-wireguard_server.peer_3087.private_key='MOX0kFhNYQwqegTPfjC+RKGbwMcuiZzwkFUkZn4t0E4='
-wireguard_server.peer_3087.client_ip='10.1.0.2/24,fd00:1e84:8f70:af74::2/64'
+wireguard_server.peer_3087.public_key='4388o7vRBTaCOepsiU/OmFBnE3PJ+G+pDWYB8Her93A='
+wireguard_server.peer_3087.private_key='WLnqI2qYqezEEj4yg7K2ovuBhef651W4CNgKER41AkY='
+wireguard_server.peer_3087.client_ip='10.1.0.2/24,fd00:db8:1:2::2/64'
 wireguard_server.peer_3087.deprecated='0'
 wireguard_server.peer_7665=peers
-wireguard_server.peer_7665.name='ana-movil'
+wireguard_server.peer_7665.name='phone-two'
 wireguard_server.peer_7665.peer_id='7665'
-wireguard_server.peer_7665.public_key='RdCMMffqmUA9knY0Hbk2PfAXfe1G3gk0YH9O9axp2w8='
-wireguard_server.peer_7665.private_key='iN5URtoOwY9a9COSubGEOK6c09WPfSsW5Rh0zBpqcU8='
-wireguard_server.peer_7665.client_ip='10.1.0.3/24,fd00:1e84:8f70:af74::3/64'
+wireguard_server.peer_7665.public_key='nLPMBhgBMxl5a2nRTIgM/kBmh4HUvGPNB0Va0pPTvno='
+wireguard_server.peer_7665.private_key='+BYKMccx4eMn/XHQg3IpOrGhDw2CexKarvkIbwSZG3c='
+wireguard_server.peer_7665.client_ip='10.1.0.3/24,fd00:db8:1:2::3/64'
 wireguard_server.peer_7665.allowed_ips='0.0.0.0/0,::/0'
 wireguard_server.peer_7665.deprecated='0'
 wireguard_server.peer_9999=peers
 wireguard_server.peer_9999.name='old-phone'
 wireguard_server.peer_9999.public_key='zzzzIbUfQKzq7I9AqXAr5mEgJy0fyCx7Td54G6g1Vc='
 wireguard_server.peer_9999.private_key='yyyykFhNYQwqegTPfjC+RKGbwMcuiZzwkFUkZn4t0E4='
-wireguard_server.peer_9999.client_ip='10.1.0.9/24,fd00:1e84:8f70:af74::9/64'
+wireguard_server.peer_9999.client_ip='10.1.0.9/24,fd00:db8:1:2::9/64'
 wireguard_server.peer_9999.deprecated='1'
 `
 
@@ -75,7 +75,7 @@ func TestParseWGGLTunnelsFlint2Shape(t *testing.T) {
 	if tun.Address != "10.1.0.1/24" || tun.Port != "59999" {
 		t.Errorf("server details wrong: %+v", tun)
 	}
-	if tun.PublicKey != "fVOXQebJWhXsIHb/E9Rt2VqoHhIDiNx1xxGGxqA6R0o=" {
+	if tun.PublicKey != "2aj3afnzd5mmgemKifwfiBE+b4V07C0rEHq2aKXWDEg=" {
 		t.Errorf("server public key wrong: %q", tun.PublicKey)
 	}
 	// 3 peers in the file, one deprecated: 2 must surface.
@@ -83,10 +83,10 @@ func TestParseWGGLTunnelsFlint2Shape(t *testing.T) {
 		t.Fatalf("want 2 live peers (deprecated filtered), got %d: %+v", len(tun.Peers), tun.Peers)
 	}
 	first := tun.Peers[0]
-	if first.Name != "nacho-movil" || first.Section != "peer_3087" {
+	if first.Name != "phone-one" || first.Section != "peer_3087" {
 		t.Errorf("peer identity wrong: %+v", first)
 	}
-	if len(first.AllowedIPs) != 2 || first.AllowedIPs[0] != "10.1.0.2/24" || first.AllowedIPs[1] != "fd00:1e84:8f70:af74::2/64" {
+	if len(first.AllowedIPs) != 2 || first.AllowedIPs[0] != "10.1.0.2/24" || first.AllowedIPs[1] != "fd00:db8:1:2::2/64" {
 		t.Errorf("client_ip not split into allowed ips: %+v", first.AllowedIPs)
 	}
 	for _, p := range tun.Peers {
@@ -124,8 +124,8 @@ func TestParseWGGLTunnelsStockOpenWrt(t *testing.T) {
 }
 
 func TestSplitGLList(t *testing.T) {
-	got := splitGLList("10.1.0.2/24, fd00:1e84:8f70:af74::2/64 ,,")
-	if len(got) != 2 || got[0] != "10.1.0.2/24" || got[1] != "fd00:1e84:8f70:af74::2/64" {
+	got := splitGLList("10.1.0.2/24, fd00:db8:1:2::2/64 ,,")
+	if len(got) != 2 || got[0] != "10.1.0.2/24" || got[1] != "fd00:db8:1:2::2/64" {
 		t.Errorf("split wrong: %+v", got)
 	}
 	if got := splitGLList(""); len(got) != 0 {
