@@ -383,7 +383,7 @@ func writeNetPulseEnv(path string, cfg NetPulseConfig) error {
 		enabled = "1"
 	}
 	b.WriteString("NETPULSE_ENABLED=" + enabled + "\n")
-	return os.WriteFile(path, []byte(b.String()), 0o600)
+	return writePrivate(path, []byte(b.String()))
 }
 
 func dirOf(path string) string {
