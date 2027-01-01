@@ -119,16 +119,15 @@ export function IlluParty({ size = 120 }: { size?: number }) {
   );
 }
 
-/** logo NetGrip: pinza/puño estilizado sobre nodo de red. 32×32 */
+/** logo NetGrip: arcos de señal sobre un interruptor, el mismo símbolo que
+ * el icono de la app, la PWA y la web. Hereda el color con currentColor. */
 export function Logo({ size = 32 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" stroke="currentColor"
-      strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="16" cy="7" r="3" />
-      <path d="M16 10 v5" />
-      <path d="M16 15 L9 22 M16 15 l7 7" />
-      <circle cx="9" cy="25" r="2.6" fill="currentColor" stroke="none" />
-      <circle cx="23" cy="25" r="2.6" />
+    <svg viewBox="86 90 340 340" width={size} height={size} fill="none" stroke="currentColor"
+      strokeWidth={40} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M123.7 186.9A178 178 0 0 1 388.3 186.9M177.2 235.1A106 106 0 0 1 334.8 235.1" />
+      <path fill="currentColor" stroke="none" fillRule="evenodd"
+        d="M192 294H320A58 58 0 0 1 320 410H192A58 58 0 0 1 192 294ZM320 316A36 36 0 1 0 320 388A36 36 0 1 0 320 316Z" />
     </svg>
   );
 }
