@@ -66,10 +66,11 @@ func ProbeEmailConfig() EmailConfig {
 }
 
 // SaveEmailConfig stores the config. An empty password keeps the stored one,
-// so the UI can save the other fields without ever handling the secret.
+// so the UI can save the other fields without ever handling the secret, as
+// long as it is the same server.
 func SaveEmailConfig(cfg EmailConfig) error {
 	stored := LoadEmailConfig()
-	if strings.TrimSpace(cfg.Password) == "" {
+	if strings.TrimSpace(cfg.Password) == "" && strings.EqualFold(strings.TrimSpace(cfg.Host), strings.TrimSpace(stored.Host)) {
 		cfg.Password = stored.Password
 	}
 	cfg.HasPassword = false

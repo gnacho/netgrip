@@ -31,6 +31,10 @@ func (s *Server) handleNtfySet(w http.ResponseWriter, r *http.Request) {
 
 	cfg := modules.LoadNtfyConfig()
 	if body.Server != "" {
+		// The stored token belongs to the server it was entered for.
+		if !modules.SameNtfyServer(body.Server, cfg.Server) {
+			cfg.Token = ""
+		}
 		cfg.Server = body.Server
 	}
 	if body.Topic != "" {

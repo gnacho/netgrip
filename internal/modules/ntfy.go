@@ -59,10 +59,7 @@ func LoadNtfyConfig() NtfyConfig {
 // back to ntfy.sh); topic must match [a-zA-Z0-9_-]{1,64} (empty clears the
 // channel, which is allowed).
 func SaveNtfyConfig(cfg NtfyConfig) error {
-	cfg.Server = strings.TrimRight(strings.TrimSpace(cfg.Server), "/")
-	if cfg.Server == "" {
-		cfg.Server = ntfyDefaultServer
-	}
+	cfg.Server = normalNtfyServer(cfg.Server)
 	if !strings.HasPrefix(cfg.Server, "http://") && !strings.HasPrefix(cfg.Server, "https://") {
 		return fmt.Errorf("server must be an http(s) URL")
 	}
@@ -79,6 +76,20 @@ func SaveNtfyConfig(cfg NtfyConfig) error {
 		return fmt.Errorf("marshal: %w", err)
 	}
 	return os.WriteFile(ntfyConfigPath, data, 0600)
+}
+
+// normalNtfyServer is the form the server is stored in.
+func normalNtfyServer(server string) string {
+	server = strings.TrimRight(strings.TrimSpace(server), "/")
+	if server == "" {
+		return ntfyDefaultServer
+	}
+	return server
+}
+
+// SameNtfyServer reports whether two values name the same server once stored.
+func SameNtfyServer(a, b string) bool {
+	return strings.EqualFold(normalNtfyServer(a), normalNtfyServer(b))
 }
 
 func validNtfyTopic(t string) bool {
