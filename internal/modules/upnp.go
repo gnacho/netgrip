@@ -24,10 +24,12 @@ import (
 // a mapping to the requesting LAN host and is the "restricted to LAN" switch.
 
 const (
-	upnpInitd        = "/etc/init.d/miniupnpd"
 	upnpLeaseFileDef = "/var/run/miniupnpd.leases"
 	upnpRulePrefix   = "netgrip_upnp_"
 )
+
+// upnpInitd is a var so tests can point it elsewhere.
+var upnpInitd = "/etc/init.d/miniupnpd"
 
 // UpnpLease is one active port mapping read from the miniupnpd lease file.
 type UpnpLease struct {
@@ -200,7 +202,7 @@ func ProbeUpnpStatus() *UpnpStatus {
 		return s
 	}
 	s.Enabled = uciGet("upnpd.config.enabled") == "1"
-	s.Running = executor.ServiceRunning("miniupnpd")
+	s.Running = serviceRunningFn("miniupnpd")
 	return s
 }
 
@@ -251,11 +253,22 @@ func UpnpAction(action string) (_ *UpnpProbe, rolledBack bool, err error) {
 	if !upnpInstalled() {
 		return ProbeUpnp(), false, fmt.Errorf("upnpd is not installed")
 	}
-	before := ProbeUpnpStatus()
+	was := noteService("miniupnpd", nil)
+	snap := ""
+	if action == "enable" || action == "disable" {
+		if snap, err = executor.Snapshot("upnpd"); err != nil {
+			return ProbeUpnp(), false, fmt.Errorf("snapshot upnpd: %w", err)
+		}
+	}
+	rollback := func() {
+		if snap != "" {
+			undo.restore("upnpd", snap)
+		}
+		undo.service(was)
+	}
 	var ops []executor.Op
 	switch action {
 	case "enable":
-		snap, _ := executor.Snapshot("upnpd")
 		// secure_mode=1 restricts each mapping to the requesting LAN host.
 		// It is forced on here so enabling UPnP never exposes the whole LAN.
 		ops = []executor.Op{
@@ -266,14 +279,11 @@ func UpnpAction(action string) (_ *UpnpProbe, rolledBack bool, err error) {
 			{Kind: "initd", Args: []string{"miniupnpd", "start"}},
 		}
 		if err := executor.Apply(ops, nil); err != nil {
-			if snap != "" {
-				undo.restore("upnpd", snap)
-			}
+			rollback()
 			return ProbeUpnp(), true, err
 		}
-		return upnpActionVerify("enable", before)
+		return upnpActionVerify("enable", was.running, rollback)
 	case "disable":
-		snap, _ := executor.Snapshot("upnpd")
 		ops = []executor.Op{
 			{Kind: "uci_set", Args: []string{"upnpd.config.enabled", "0"}},
 			{Kind: "uci_commit", Args: []string{"upnpd"}},
@@ -281,26 +291,23 @@ func UpnpAction(action string) (_ *UpnpProbe, rolledBack bool, err error) {
 			{Kind: "initd", Args: []string{"miniupnpd", "disable"}},
 		}
 		if err := executor.Apply(ops, nil); err != nil {
-			if snap != "" {
-				undo.restore("upnpd", snap)
-			}
+			rollback()
 			return ProbeUpnp(), true, err
 		}
-		return upnpActionVerify("disable", before)
+		return upnpActionVerify("disable", was.running, rollback)
 	default:
 		ops = []executor.Op{{Kind: "initd", Args: []string{"miniupnpd", action}}}
 		if err := executor.Apply(ops, nil); err != nil {
 			return ProbeUpnp(), false, err
 		}
-		return upnpActionVerify(action, before)
+		return upnpActionVerify(action, was.running, rollback)
 	}
 }
 
 // upnpActionVerify healthchecks a service action by polling the light status.
 // reload/restart keep the previous running state; start/enable must come up,
 // stop/disable must go down.
-func upnpActionVerify(action string, before *UpnpStatus) (*UpnpProbe, bool, error) {
-	want := before.Running
+func upnpActionVerify(action string, want bool, rollback func()) (*UpnpProbe, bool, error) {
 	switch action {
 	case "start", "enable":
 		want = true
@@ -320,22 +327,10 @@ func upnpActionVerify(action string, before *UpnpStatus) (*UpnpProbe, bool, erro
 		} else if st.Running == want {
 			return ProbeUpnp(), false, nil
 		}
-		time.Sleep(time.Second)
+		time.Sleep(serviceSettle)
 	}
-	probe := ProbeUpnp()
-	reverse := map[string]string{"start": "stop", "stop": "start", "enable": "disable", "disable": "enable"}
-	if r, ok := reverse[action]; ok {
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"miniupnpd", r}})
-		if action == "enable" || action == "disable" {
-			val := "0"
-			if action == "disable" {
-				val = "1"
-			}
-			_ = executor.Run(executor.Op{Kind: "uci_set", Args: []string{"upnpd.config.enabled", val}})
-			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"upnpd"}})
-		}
-	}
-	return probe, true, fmt.Errorf("healthcheck failed after %q, rolled back", action)
+	rollback()
+	return ProbeUpnp(), true, fmt.Errorf("healthcheck failed after %q, rolled back", action)
 }
 
 // UpnpRuleConfig is the write model for a perm_rule (ACL entry).
@@ -429,27 +424,33 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (_ *UpnpProbe, ro
 	if !upnpInstalled() {
 		return ProbeUpnp(), false, fmt.Errorf("upnpd is not installed")
 	}
+	was := noteService("miniupnpd", nil)
+	snap := ""
+	rollback := func() {
+		if snap != "" {
+			undo.restore("upnpd", snap)
+		}
+		undo.service(was)
+	}
 	if !add {
 		if !strings.HasPrefix(section, upnpRulePrefix) {
 			return ProbeUpnp(), false, fmt.Errorf("not a netgrip rule")
 		}
-		snap, _ := executor.Snapshot("upnpd")
+		if snap, err = executor.Snapshot("upnpd"); err != nil {
+			return ProbeUpnp(), false, fmt.Errorf("snapshot upnpd: %w", err)
+		}
 		ops := []executor.Op{
 			{Kind: "uci_delete", Args: []string{"upnpd." + section}},
 			{Kind: "uci_commit", Args: []string{"upnpd"}},
 			{Kind: "initd", Args: []string{"miniupnpd", "reload"}},
 		}
 		if err := executor.Apply(ops, nil); err != nil {
-			if snap != "" {
-				undo.restore("upnpd", snap)
-			}
+			rollback()
 			return ProbeUpnp(), true, err
 		}
 		for _, r := range ProbeUpnp().Rules {
 			if r.Section == section {
-				if snap != "" {
-					undo.restore("upnpd", snap)
-				}
+				rollback()
 				return ProbeUpnp(), true, fmt.Errorf("rule still present after delete, rolled back")
 			}
 		}
@@ -462,11 +463,11 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (_ *UpnpProbe, ro
 	if err != nil {
 		return ProbeUpnp(), false, err
 	}
-	snap, _ := executor.Snapshot("upnpd")
+	if snap, err = executor.Snapshot("upnpd"); err != nil {
+		return ProbeUpnp(), false, fmt.Errorf("snapshot upnpd: %w", err)
+	}
 	if err := executor.Apply(ops, nil); err != nil {
-		if snap != "" {
-			undo.restore("upnpd", snap)
-		}
+		rollback()
 		return ProbeUpnp(), true, err
 	}
 	for _, r := range ProbeUpnp().Rules {
@@ -474,10 +475,7 @@ func SetUpnpRule(add bool, cfg UpnpRuleConfig, section string) (_ *UpnpProbe, ro
 			return ProbeUpnp(), false, nil
 		}
 	}
-	if snap != "" {
-		undo.restore("upnpd", snap)
-	}
-	undo.reload(executor.Op{Kind: "initd", Args: []string{"miniupnpd", "reload"}})
+	rollback()
 	return ProbeUpnp(), true, fmt.Errorf("healthcheck failed after rule change, rolled back")
 }
 

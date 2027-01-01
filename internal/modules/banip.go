@@ -431,14 +431,17 @@ func ProbeBanipStatus() *BanipStatus {
 	if runningFromPidfile("/var/run/banip.pid", "/proc") {
 		s.Running = true
 	} else {
-		s.Running = executor.ServiceRunning("banip")
+		s.Running = serviceRunningFn("banip")
 	}
 	return s
 }
 
+// banipInitd is a var so tests can point it elsewhere.
+var banipInitd = "/etc/init.d/banip"
+
 // banipInstalled reports whether the banIP init script is present.
 func banipInstalled() bool {
-	_, err := os.Stat("/etc/init.d/banip")
+	_, err := os.Stat(banipInitd)
 	return err == nil
 }
 
@@ -923,11 +926,22 @@ func BanipAction(action string) (_ *BanipProbe, rolledBack bool, err error) {
 	if !banipInstalled() {
 		return ProbeBanIP(), false, fmt.Errorf("banip is not installed")
 	}
-	before := ProbeBanIP()
+	was := noteService("banip", func() bool { return ProbeBanipStatus().Running })
+	snap := ""
+	if action == "enable" || action == "disable" {
+		if snap, err = executor.Snapshot("banip"); err != nil {
+			return ProbeBanIP(), false, fmt.Errorf("snapshot banip: %w", err)
+		}
+	}
+	rollback := func() {
+		if snap != "" {
+			undo.restore("banip", snap)
+		}
+		undo.service(was)
+	}
 	var ops []executor.Op
 	switch action {
 	case "enable":
-		snap, _ := executor.Snapshot("banip")
 		// banIP's start_service refuses to run without the rc.d autostart
 		// symlink (`/etc/init.d/banip enabled` check): toggling only the UCI
 		// master switch leaves the service unable to start, so enable both
@@ -939,14 +953,11 @@ func BanipAction(action string) (_ *BanipProbe, rolledBack bool, err error) {
 			{Kind: "initd", Args: []string{"banip", "start"}},
 		}
 		if err := executor.Apply(ops, nil); err != nil {
-			if snap != "" {
-				undo.restore("banip", snap)
-			}
+			rollback()
 			return ProbeBanIP(), true, err
 		}
-		return banipActionVerify("enable", before)
+		return banipActionVerify("enable", was.running, rollback)
 	case "disable":
-		snap, _ := executor.Snapshot("banip")
 		ops = []executor.Op{
 			{Kind: "uci_set", Args: []string{"banip.global.ban_enabled", "0"}},
 			{Kind: "uci_commit", Args: []string{"banip"}},
@@ -954,26 +965,23 @@ func BanipAction(action string) (_ *BanipProbe, rolledBack bool, err error) {
 			{Kind: "initd", Args: []string{"banip", "disable"}},
 		}
 		if err := executor.Apply(ops, nil); err != nil {
-			if snap != "" {
-				undo.restore("banip", snap)
-			}
+			rollback()
 			return ProbeBanIP(), true, err
 		}
-		return banipActionVerify("disable", before)
+		return banipActionVerify("disable", was.running, rollback)
 	default:
 		ops = []executor.Op{{Kind: "initd", Args: []string{"banip", action}}}
 		if err := executor.Apply(ops, nil); err != nil {
 			return ProbeBanIP(), false, err
 		}
-		return banipActionVerify(action, before)
+		return banipActionVerify(action, was.running, rollback)
 	}
 }
 
 // banipActionVerify healthchecks a service action by polling the running
 // state. reload/restart keep the previous running state; start must come up,
 // stop must go down, enable must come up, disable must go down.
-func banipActionVerify(action string, before *BanipProbe) (*BanipProbe, bool, error) {
-	want := before.Running
+func banipActionVerify(action string, want bool, rollback func()) (*BanipProbe, bool, error) {
 	switch action {
 	case "start", "enable":
 		want = true
@@ -997,22 +1005,10 @@ func banipActionVerify(action string, before *BanipProbe) (*BanipProbe, bool, er
 		} else if st.Running == want {
 			return ProbeBanIP(), false, nil
 		}
-		time.Sleep(time.Second)
+		time.Sleep(serviceSettle)
 	}
-	probe := ProbeBanIP()
-	reverse := map[string]string{"start": "stop", "stop": "start", "enable": "disable", "disable": "enable"}
-	if r, ok := reverse[action]; ok {
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"banip", r}})
-		if action == "enable" || action == "disable" {
-			val := "0"
-			if action == "disable" {
-				val = "1"
-			}
-			_ = executor.Run(executor.Op{Kind: "uci_set", Args: []string{"banip.global.ban_enabled", val}})
-			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"banip"}})
-		}
-	}
-	return probe, true, fmt.Errorf("healthcheck failed after %q, rolled back", action)
+	rollback()
+	return ProbeBanIP(), true, fmt.Errorf("healthcheck failed after %q, rolled back", action)
 }
 
 // BanipFeedsConfig is the write model for the feeds endpoint: the full

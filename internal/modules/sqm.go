@@ -3,6 +3,8 @@ package modules
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -131,6 +133,32 @@ func sqmCakePresent(dev string) bool {
 	return err == nil && strings.Contains(string(out), "cake")
 }
 
+// sqmStateDir holds one .state file per interface being shaped. A var so tests
+// can point it elsewhere.
+var sqmStateDir = "/var/run/sqm"
+
+// sqmQueues lists the queues that are up, NetGrip's or not. The init script
+// cannot tell: it has no process, so its "running" always says no.
+func sqmQueues() []string {
+	up, _ := filepath.Glob(filepath.Join(sqmStateDir, "*.state"))
+	return up
+}
+
+// noteSQM takes the state of SQM. It is back when every queue that was up is
+// up again, or when none is if there were none.
+func noteSQM() serviceState {
+	before := sqmQueues()
+	return noteService("sqm", func() bool {
+		now := sqmQueues()
+		for _, q := range before {
+			if !slices.Contains(now, q) {
+				return false
+			}
+		}
+		return len(now) > 0
+	})
+}
+
 // ProbeSQM reads the SQM state.
 func ProbeSQM() *SQMProbe {
 	p := &SQMProbe{Installed: sqmInstalled(), WebUIApp: pkgInstalled("luci-app-sqm")}
@@ -163,10 +191,11 @@ func SetSQM(cfg SQMConfig) (_ *SQMProbe, rolledBack bool, err error) {
 	}
 	snapSqm := ""
 	if _, err := os.Stat("/etc/config/sqm"); err == nil {
-		if s, err := executor.Snapshot("sqm"); err == nil {
-			snapSqm = s
+		if snapSqm, err = executor.Snapshot("sqm"); err != nil {
+			return probe, false, fmt.Errorf("snapshot sqm: %w", err)
 		}
 	}
+	was := noteSQM()
 	rollback := func() {
 		if snapSqm != "" {
 			undo.restore("sqm", snapSqm)
@@ -174,7 +203,7 @@ func SetSQM(cfg SQMConfig) (_ *SQMProbe, rolledBack bool, err error) {
 			_ = executor.Run(executor.Op{Kind: "uci_delete", Args: []string{"sqm." + sqmSection}})
 			_ = executor.Run(executor.Op{Kind: "uci_commit", Args: []string{"sqm"}})
 		}
-		_ = executor.Run(executor.Op{Kind: "initd", Args: []string{"sqm", "stop"}})
+		undo.service(was)
 	}
 
 	ops, err := sqmOps(cfg, probe)

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"regexp"
+	"time"
 
 	"github.com/gnacho/netgrip/internal/executor"
 )
@@ -41,6 +42,46 @@ func (u *undoLog) reload(op executor.Op) {
 func (u *undoLog) reloaded(err error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		u.reloadErr = errors.Join(u.reloadErr, err)
+	}
+}
+
+// serviceRunningFn and serviceSettle, the wait between two looks at a service,
+// are vars for the tests.
+var (
+	serviceRunningFn = executor.ServiceRunning
+	serviceSettle    = time.Second
+)
+
+// serviceState is a service as it was before a change.
+type serviceState struct {
+	name             string
+	enabled, running bool
+	isRunning        func() bool
+}
+
+// noteService takes the state of a service. isRunning is nil when the init
+// script can tell.
+func noteService(name string, isRunning func() bool) serviceState {
+	if isRunning == nil {
+		isRunning = func() bool { return serviceRunningFn(name) }
+	}
+	return serviceState{name, serviceEnabledFn(name), isRunning(), isRunning}
+}
+
+// service puts a service back as it was: running on the restored config, or
+// stopped. The init scripts answer well even when nothing came up, so it looks.
+func (u *undoLog) service(was serviceState) {
+	u.reloaded(restoreService(was.name, was.enabled, was.running))
+	for range 5 {
+		time.Sleep(serviceSettle)
+		if was.isRunning() == was.running {
+			return
+		}
+	}
+	if was.running {
+		u.reloaded(fmt.Errorf("%s did not start again", was.name))
+	} else {
+		u.reloaded(fmt.Errorf("%s is still running", was.name))
 	}
 }
 

@@ -180,8 +180,10 @@ func SetSNMP(req SNMPRequest) (_ *SNMPProbe, rolledBack bool, err error) {
 			return nil, false, fmt.Errorf("snapshot snmpd: %w", err)
 		}
 	}
+	was := noteService("snmpd", nil)
 	restore := func() {
 		undo.restore("snmpd", snap)
+		undo.service(was)
 	}
 
 	// The managed config replaces everything: stock chains (com2sec public/
