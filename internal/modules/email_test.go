@@ -42,6 +42,30 @@ func TestEmailConfigKeepsThePasswordWithoutReturningIt(t *testing.T) {
 	}
 }
 
+// The stored password belongs to the server it was entered for.
+func TestEmailPasswordIsNotCarriedToAnotherServer(t *testing.T) {
+	t.Cleanup(SetEmailPathForTest(filepath.Join(t.TempDir(), "email.json")))
+	cfg := EmailConfig{Host: "smtp.example.com", From: "a@example.com", To: "b@example.com", User: "a", Password: "stored"}
+	if err := SaveEmailConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Password = ""
+	cfg.Host = " SMTP.example.com "
+	if err := SaveEmailConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadEmailConfig().Password; got != "stored" {
+		t.Fatalf("password for the same server = %q, want it kept", got)
+	}
+	cfg.Host = "smtp.example.net"
+	if err := SaveEmailConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadEmailConfig().Password; got != "" {
+		t.Fatalf("password after changing the server = %q, want none", got)
+	}
+}
+
 func TestEmailConfigRejectsIncompleteSettings(t *testing.T) {
 	t.Cleanup(SetEmailPathForTest(filepath.Join(t.TempDir(), "email.json")))
 	cases := []EmailConfig{
