@@ -128,7 +128,7 @@ export function VpnOutPage() {
         </Card>
       )}
 
-      {probe.configured && probe.zones.length > 1 && (
+      {probe.configured && (probe.zones.length > 1 || some) && (
         <Card title={t("vpnout.whoTitle")} icon={Network} index={1}>
           <p className="text-small text-muted">{t("vpnout.whoBody")}</p>
           <div className="mt-2 flex flex-col">
