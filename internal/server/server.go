@@ -612,6 +612,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	frameHeaders(w.Header())
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -659,6 +660,7 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	// which looks like a bug in whatever changed, not like a stale page.
 	w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", pagePolicy(data))
 	w.Write(data)
 }
 
