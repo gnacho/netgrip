@@ -826,27 +826,18 @@ func installSelfUpdate(tmpPath, currentBin string) error {
 
 	dir := filepath.Dir(currentBin)
 
-	// The current binary is unlinked below before the new copy lands, so
-	// its space counts towards the budget; without it the pre-check
-	// demands the whole new binary from free space alone and every update
-	// on a tiny overlay fails even though the swap itself would fit (#547).
-	// Apparent size is used on purpose: on compressing filesystems (ubifs)
-	// it overestimates what the unlink actually frees, which is the safe
-	// direction for a pre-check (a false "not enough" only fails the
-	// update; a false "enough" defers ENOSPC to the copy, which is already
-	// handled gracefully).
+	// The current binary is unlinked below before the new copy lands. Its
+	// space only counts towards the budget when the unlink really frees it
+	// (see freedByUnlink, #1931).
 	// The rescue copy is no longer only for hand recovery: right before
 	// the restart the updater arms a detached watchdog that restores this
 	// copy when the new binary never starts (#1274, part A).
-	var freed uint64
-	if cur, err := os.Stat(currentBin); err == nil && cur.Size() > 0 {
-		freed = uint64(cur.Size())
-	}
+	freed := freedByUnlink(currentBin)
 
 	if !spaceFor(dir, uint64(info.Size()), freed) {
 		// Best effort: drop the package cache to make room on tiny
 		// overlays. No-op where the directory does not exist.
-		os.RemoveAll("/etc/apk/cache")
+		os.RemoveAll(apkCachePath)
 		if !spaceFor(dir, uint64(info.Size()), freed) {
 			return fmt.Errorf("not enough space on %s for the new binary (need ~%d bytes)", dir, info.Size())
 		}
@@ -914,18 +905,64 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// apkCachePath is the package cache the install drops to make room. A
+// variable so a test that reaches that branch does not touch the host's.
+var apkCachePath = "/etc/apk/cache"
+
+// runningExePath names the binary of this process. A variable so tests can
+// point it elsewhere.
+var runningExePath = "/proc/self/exe"
+
+// freedByUnlink is what unlinking currentBin gives back to the filesystem
+// before the new binary is written.
+//
+// Counting the old binary lets a tiny overlay take an update whose swap fits
+// even though the new binary alone does not (#547). But the path normally is
+// this very process, and a running binary keeps its blocks until it exits:
+// the unlink frees nothing until the restart. Counting it then let the check
+// pass on a nearly full overlay and the copy run out of space, with the
+// rescue copy needing that same space to come back (#1931).
+//
+// So it only counts when the path is no longer the running binary (an
+// earlier update already swapped it and the restart never came). When that
+// cannot be told, it does not count, which errs towards refusing: a false
+// "not enough"
+// only fails the update cleanly, before anything is touched. Apparent size
+// overestimates what ubifs frees, the safe direction as well.
+func freedByUnlink(currentBin string) uint64 {
+	cur, err := os.Stat(currentBin)
+	if err != nil || cur.Size() <= 0 {
+		return 0
+	}
+	self, err := os.Stat(runningExePath)
+	if err != nil || os.SameFile(cur, self) {
+		return 0
+	}
+	return uint64(cur.Size())
+}
+
 // spaceFor reports whether dir has at least needed bytes available plus a
 // small headroom, counting freed bytes that the install is about to
 // release (the current binary being replaced). Unknown filesystems (statfs
 // failure) are treated as having room so the update is never blocked by an
 // exotic mount.
 func spaceFor(dir string, needed, freed uint64) bool {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(dir, &st); err != nil || st.Bsize <= 0 {
+	free, ok := statfsAvail(dir)
+	if !ok {
 		return true
 	}
-	avail := uint64(st.Bavail)*uint64(st.Bsize) + freed
-	return avail >= needed+(1<<20)
+	return free+freed >= needed+(1<<20)
+}
+
+// statfsAvail is the space an unprivileged write can use on dir's
+// filesystem; ok is false when statfs cannot tell. A variable so tests can
+// stage a nearly full overlay.
+var statfsAvail = func(dir string) (uint64, bool) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil || st.Bsize <= 0 {
+		return 0, false
+	}
+	return uint64(st.Bavail) * uint64(st.Bsize), true
 }
 
 func copyFile(src, dst string) error {
