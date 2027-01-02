@@ -156,7 +156,7 @@ func main() {
 	// an older boot script brought back is lifted here (#1684).
 	modules.EnforceSuspension()
 	modules.CloseVPNOutAtBoot()
-	go modules.BlockVPNOutAtBoot()
+	go modules.CompleteVPNOutAtBoot()
 	// A panel killed outright leaves its ttyd running, and this start is the
 	// first chance anyone has to end it (#1762).
 	modules.ReapOrphanTerminalAtBoot()
