@@ -3,6 +3,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -78,6 +79,94 @@ func TestSpaceForCountsFreedBytes(t *testing.T) {
 	// The 1MiB headroom is still required on top of avail+freed.
 	if spaceFor(dir, avail+20<<20, 20<<20) {
 		t.Fatal("spaceFor without the 1MiB headroom = true, want false")
+	}
+}
+
+// Unlinking the running binary frees nothing until the process exits, so it
+// must not count as free space (#1931). A binary that is no longer the
+// running one (an earlier swap whose restart never came) does.
+func TestFreedByUnlinkIgnoresTheRunningBinary(t *testing.T) {
+	// The real thing first: this test binary is running, so /proc/self/exe
+	// is the same file as os.Executable().
+	if self, err := os.Executable(); err == nil {
+		if _, err := os.Stat(runningExePath); err == nil {
+			if got := freedByUnlink(self); got != 0 {
+				t.Fatalf("freedByUnlink(running test binary) = %d, want 0", got)
+			}
+		}
+	}
+
+	dir := t.TempDir()
+	current := filepath.Join(dir, "netgrip")
+	if err := os.WriteFile(current, make([]byte, 4096), 0755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other")
+	if err := os.WriteFile(other, []byte("x"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	orig := runningExePath
+	t.Cleanup(func() { runningExePath = orig })
+
+	runningExePath = current
+	if got := freedByUnlink(current); got != 0 {
+		t.Fatalf("path is the running binary: freed = %d, want 0", got)
+	}
+
+	runningExePath = other
+	if got := freedByUnlink(current); got != 4096 {
+		t.Fatalf("path is not the running binary: freed = %d, want 4096", got)
+	}
+
+	// Cannot tell what is running: do not count it.
+	runningExePath = filepath.Join(dir, "missing")
+	if got := freedByUnlink(current); got != 0 {
+		t.Fatalf("running binary unknown: freed = %d, want 0", got)
+	}
+
+	if got := freedByUnlink(filepath.Join(dir, "gone")); got != 0 {
+		t.Fatalf("missing current binary: freed = %d, want 0", got)
+	}
+}
+
+// On a nearly full overlay where only the old binary's space would make room,
+// an install over the running binary must refuse before touching anything:
+// that space is not released until the restart (#1931).
+func TestInstallSelfUpdateRefusesWhenOnlyTheRunningBinaryWouldMakeRoom(t *testing.T) {
+	dir := t.TempDir()
+	current := filepath.Join(dir, "netgrip")
+	if err := os.WriteFile(current, make([]byte, 3<<20), 0755); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(t.TempDir(), "netgrip.update")
+	if err := os.WriteFile(staged, make([]byte, 2<<20), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origPrev, origExe, origAvail, origCache := prevBinaryPath, runningExePath, statfsAvail, apkCachePath
+	t.Cleanup(func() {
+		prevBinaryPath, runningExePath, statfsAvail, apkCachePath = origPrev, origExe, origAvail, origCache
+	})
+	apkCachePath = filepath.Join(t.TempDir(), "apk-cache")
+	prevBinaryPath = filepath.Join(t.TempDir(), "netgrip.prev")
+	statfsAvail = func(string) (uint64, bool) { return 512 << 10, true }
+
+	// Not the running binary: its 3 MiB count, and the 2 MiB update fits.
+	runningExePath = staged
+	if err := installSelfUpdate(staged, current); err != nil {
+		t.Fatalf("install over a binary that is not running: %v", err)
+	}
+
+	// The running binary: nothing is freed, 512 KiB is not enough.
+	if err := os.WriteFile(current, make([]byte, 3<<20), 0755); err != nil {
+		t.Fatal(err)
+	}
+	runningExePath = current
+	err := installSelfUpdate(staged, current)
+	if err == nil || !strings.Contains(err.Error(), "not enough space") {
+		t.Fatalf("install over the running binary = %v, want a not-enough-space refusal", err)
+	}
+	if fi, err := os.Stat(current); err != nil || fi.Size() != 3<<20 {
+		t.Fatalf("current binary after the refusal: %v, %v; want it untouched", fi, err)
 	}
 }
 
