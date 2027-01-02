@@ -29,6 +29,10 @@ import (
 // is added. There is nothing to keep running: a router that boots, loses the
 // tunnel or loses this panel stays closed.
 //
+// The routing is closed as well (#1948): restarting the firewall leaves the
+// router without rules for a moment, and what does not fit in the tunnel would
+// take the uplink.
+//
 // The router itself keeps its own way out, because it needs it to reach the
 // VPN server, set the clock and find login pages. That is why the tunnel has
 // a routing table of its own, used only by what comes from the local networks.
@@ -48,6 +52,7 @@ const (
 	vpnOutPrioOpen  = "1040"
 	vpnOutPrioLocal = "1050"
 	vpnOutPrioOut   = "1051"
+	vpnOutPrioBlock = "1052"
 	// What goes out directly for a login page carries this mark.
 	vpnOutOpenMark = "0x4000000"
 	// What answers a connection that came in through a port forward carries
@@ -486,6 +491,17 @@ func (s vpnOutState) blocked() string {
 	return ""
 }
 
+// unblocked says a network inside the VPN has no rule that closes its routing:
+// it was switched on by a version that did not write it.
+func (s vpnOutState) unblocked() bool {
+	_, networks := s.routed()
+	return slices.ContainsFunc(networks, func(n string) bool {
+		_, v4 := s.network[vpnOutRule("block", n)]
+		_, v6 := s.network[vpnOutRule("block6", n)]
+		return !v4 || !v6
+	})
+}
+
 func vpnOutRule(kind, network string) string {
 	return vpnOutIface + "_" + kind + "_" + strings.ReplaceAll(network, "-", "_")
 }
@@ -501,6 +517,15 @@ const vpnOutInboundRules = `# Written by NetGrip: port forwards while the outgoi
 chain netgrip_vpnout_inbound {
 	type filter hook prerouting priority mangle; policy accept;
 	ct status dnat meta mark set meta mark or ` + vpnOutInboundMark + `
+}
+`
+
+// vpnOutInbound6Rules does the same for the IPv6 ports the owner opened, which
+// are not redirected. Only for a VPN without IPv6: no device starts an IPv6
+// connection then, so what it answers came from outside.
+const vpnOutInbound6Rules = `chain netgrip_vpnout_inbound6 {
+	type filter hook prerouting priority mangle; policy accept;
+	meta nfproto ipv6 ct direction reply meta mark set meta mark or ` + vpnOutInboundMark + `
 }
 `
 
@@ -531,8 +556,12 @@ func (s vpnOutState) nameless(network string) bool {
 // they were for. This router would answer over IPv6 too, and would ask the
 // provider: refused, devices use IPv4.
 func (s vpnOutState) nftRules() string {
+	inbound := vpnOutInboundRules
+	if !s.ipv6() {
+		inbound += vpnOutInbound6Rules
+	}
 	if !s.split() {
-		return vpnOutInboundRules
+		return inbound
 	}
 	_, networks := s.routed()
 	devs := []string{}
@@ -544,14 +573,14 @@ func (s vpnOutState) nftRules() string {
 		}
 	}
 	if len(devs) == 0 {
-		return vpnOutInboundRules
+		return inbound
 	}
 	dns, from := s.network[vpnOutIface].Option("netgrip_dns"), "iifname { "+strings.Join(devs, ", ")+" }"
 	// A redirected query is not a port forward: marked, it would leave by the
 	// uplink from its second packet on.
 	// fw4 accepts anything redirected in a zone that has a port forward, so
 	// without the tunnel it would also leave by the uplink. Seen in a VM.
-	return strings.Replace(vpnOutInboundRules, "ct status dnat ", "ct status dnat ct reply ip saddr != "+dns+" ", 1) +
+	return strings.Replace(inbound, "ct status dnat ", "ct status dnat ct reply ip saddr != "+dns+" ", 1) +
 		`chain netgrip_vpnout_dns {
 	type nat hook prerouting priority dstnat - 5; policy accept;
 	` + from + ` meta mark & ` + vpnOutOpenMark + ` == 0 meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to ` + dns + `
@@ -584,31 +613,32 @@ func vpnOutOnOps(s vpnOutState) []executor.Op {
 
 	keep := map[string]bool{}
 	set("network."+vpnOutIface+".disabled", "0")
-	inbound := "network." + vpnOutIface + "_inbound"
-	set(inbound, "rule")
-	set(inbound+".mark", vpnOutInboundMark+"/"+vpnOutInboundMark)
-	set(inbound+".lookup", "main")
-	set(inbound+".priority", vpnOutPrioInbound)
-	families := []string{"rule"}
-	if s.ipv6() {
-		families = append(families, "rule6")
-	}
-	for _, n := range networks {
-		for _, family := range families {
-			suffix := strings.TrimPrefix(family, "rule")
-			local, out := "network."+vpnOutRule("local"+suffix, n), "network."+vpnOutRule("out"+suffix, n)
+	for _, family := range []string{"rule", "rule6"} {
+		suffix := strings.TrimPrefix(family, "rule")
+		inbound := "network." + vpnOutIface + "_inbound" + suffix
+		keep[inbound] = true
+		set(inbound, family)
+		set(inbound+".mark", vpnOutInboundMark+"/"+vpnOutInboundMark)
+		set(inbound+".lookup", "main")
+		set(inbound+".priority", vpnOutPrioInbound)
+		for _, n := range networks {
+			rule := func(kind, priority string) string {
+				name := "network." + vpnOutRule(kind+suffix, n)
+				keep[name] = true
+				set(name, family)
+				set(name+".in", n)
+				set(name+".priority", priority)
+				return name
+			}
 			// The local networks still see each other: the main table without
 			// its default route.
-			keep[local], keep[out] = true, true
-			set(local, family)
-			set(local+".in", n)
+			local := rule("local", vpnOutPrioLocal)
 			set(local+".lookup", "main")
 			set(local+".suppress_prefixlength", "0")
-			set(local+".priority", vpnOutPrioLocal)
-			set(out, family)
-			set(out+".in", n)
-			set(out+".lookup", vpnOutTable)
-			set(out+".priority", vpnOutPrioOut)
+			if suffix == "" || s.ipv6() {
+				set(rule("out", vpnOutPrioOut)+".lookup", vpnOutTable)
+			}
+			set(rule("block", vpnOutPrioBlock)+".action", "unreachable")
 		}
 	}
 
@@ -638,7 +668,7 @@ func vpnOutOnOps(s vpnOutState) []executor.Op {
 	}
 	// Last, because deleting renumbers the sections without a name.
 	for _, name := range sortedKeys(s.network) {
-		if isVPNOutRule(name, s.network[name]) && name != vpnOutIface+"_inbound" && !keep["network."+name] {
+		if isVPNOutRule(name, s.network[name]) && !keep["network."+name] {
 			ops = append(ops, executor.Op{Kind: "uci_delete", Args: []string{"network." + name}})
 		}
 	}
@@ -1007,6 +1037,11 @@ func KeepVPNOutClosed() {
 		return
 	}
 	log.Printf("vpnout: closing what the last change left outside the VPN: %s", strings.Join(gaps, ", "))
+	applyVPNOutAgain(s)
+}
+
+// applyVPNOutAgain writes what is missing of a VPN that is already on.
+func applyVPNOutAgain(s vpnOutState) {
 	loaded := func() error { return nil }
 	if err := syncNftFile(vpnOutInboundFile, s.nftRules(), nftFileCheck, loaded); err != nil {
 		log.Printf("vpnout: %v", err)
@@ -1228,4 +1263,20 @@ func CloseVPNOutAtBoot() {
 	if vpnOutEnabled() {
 		closeVPNOut(true)
 	}
+}
+
+// BlockVPNOutAtBoot closes the routing of a VPN that an older version switched
+// on. It runs once after the update, later there is nothing missing.
+func BlockVPNOutAtBoot() {
+	vpnOutMu.Lock()
+	defer vpnOutMu.Unlock()
+	if !vpnOutEnabled() {
+		return
+	}
+	s := readVPNOutState()
+	if !s.unblocked() {
+		return
+	}
+	log.Printf("vpnout: closing the routing of the networks inside the VPN")
+	applyVPNOutAgain(s)
 }

@@ -433,7 +433,7 @@ func TestVPNOutChoice(t *testing.T) {
 
 func TestVPNOutSplitRules(t *testing.T) {
 	s := vpnOutTestState()
-	if s.nftRules() != vpnOutInboundRules {
+	if s.nftRules() != vpnOutInboundRules+vpnOutInbound6Rules {
 		t.Error("the DNS rules are only for when a zone is left out")
 	}
 	s.network["guest"] = uciSection{Type: "interface", Options: map[string][]string{"device": {"br-guest"}}}
@@ -455,5 +455,47 @@ func TestVPNOutSplitRules(t *testing.T) {
 	s.network["guest"].Options["device"] = []string{"@lan"}
 	if got := s.devices("guest"); !slices.Equal(got, []string{"br-lan"}) {
 		t.Errorf("alias = %v", got)
+	}
+}
+
+// Without a firewall, and with the tunnel down or unable to carry IPv6, the
+// routing alone has to keep the networks in (#1948).
+func TestVPNOutClosesTheRouting(t *testing.T) {
+	for _, addresses := range [][]string{{"10.2.0.2/32"}, {"10.2.0.2/32", "fd02::2/128"}} {
+		before := vpnOutTestState()
+		before.network["vpnout"].Options["addresses"] = addresses
+		on := runVPNOutOps(t, before, vpnOutOnOps(before))
+		v6 := len(addresses) == 2
+		for _, n := range []string{"guest", "lan", "wg0"} {
+			for suffix, family := range map[string]string{"": "rule", "6": "rule6"} {
+				local, block := on.network["vpnout_local"+suffix+"_"+n], on.network["vpnout_block"+suffix+"_"+n]
+				if block.Type != family || block.Option("in") != n || block.Option("action") != "unreachable" || block.Option("priority") != vpnOutPrioBlock {
+					t.Errorf("%v: %s%s is not closed: %v", addresses, n, suffix, block)
+				}
+				if local.Type != family || local.Option("suppress_prefixlength") != "0" {
+					t.Errorf("%v: %s%s does not reach the other networks: %v", addresses, n, suffix, local)
+				}
+			}
+			if _, ok := on.network["vpnout_out6_"+n]; ok != v6 {
+				t.Errorf("%v: IPv6 of %s into the tunnel = %v", addresses, n, ok)
+			}
+		}
+		if strings.Contains(on.nftRules(), "ct direction reply") == v6 {
+			t.Errorf("%v: wrong rules for the open IPv6 ports:\n%s", addresses, on.nftRules())
+		}
+		if on.unblocked() {
+			t.Errorf("%v: reported as not closed", addresses)
+		}
+		// What an older version left, which is completed after the update.
+		delete(on.network, "vpnout_block6_lan")
+		if !on.unblocked() || runVPNOutOps(t, on, vpnOutOnOps(on)).unblocked() {
+			t.Errorf("%v: the missing rule is not put back", addresses)
+		}
+		off := runVPNOutOps(t, on, vpnOutOffOps(on))
+		for name := range off.network {
+			if strings.HasPrefix(name, "vpnout_") && name != "vpnout_peer" {
+				t.Errorf("%v: %s stays after switching off", addresses, name)
+			}
+		}
 	}
 }
