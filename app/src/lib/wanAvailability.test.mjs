@@ -24,7 +24,13 @@ test("day status: no data, clean, some downtime, mostly down", () => {
   assert.equal(classifyDay(0, 0), "nodata");
   assert.equal(classifyDay(3600, 0), "ok");
   assert.equal(classifyDay(3000, 600), "partial");
-  assert.equal(classifyDay(600, 600), "down");
+  assert.equal(classifyDay(3600, 3600), "down");
+});
+
+test("a short drop on a day with little data is amber, not red", () => {
+  // 5 min measured, 2.5 of them down: most of the time, but not a lost day.
+  assert.equal(classifyDay(150, 150), "partial");
+  assert.equal(classifyDay(600, 600), "partial");
 });
 
 test("an outage lands on its day with its duration, the rest of the day is up", () => {

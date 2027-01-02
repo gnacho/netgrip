@@ -62,11 +62,16 @@ export function dayStarts(now: number, count = 31): number[] {
   return res;
 }
 
+/** Red needs real downtime as well as most of the measured time: on a day with
+ *  only minutes of data (panel just installed, router back from a long
+ *  stop), a 2-minute drop would otherwise paint the day as mostly down. */
+export const DOWN_DAY_MIN_SEC = 3600;
+
 export function classifyDay(upSec: number, downSec: number): DayStatus {
   const covered = upSec + downSec;
   if (covered <= 0) return "nodata";
   if (downSec <= 0) return "ok";
-  return downSec * 2 >= covered ? "down" : "partial";
+  return downSec * 2 >= covered && downSec >= DOWN_DAY_MIN_SEC ? "down" : "partial";
 }
 
 export function summarize(u: WanAvailUplink, now: number, interval: number, count = 31): AvailSummary {
