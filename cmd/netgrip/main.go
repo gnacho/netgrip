@@ -131,6 +131,7 @@ func main() {
 	// pre-HTTPS init forever and its UCI https toggle stayed a no-op
 	// (#544). No-op off-router (guarded by /etc/openwrt_release).
 	modules.SyncInitScriptAtBoot(version)
+	modules.EnsureStateSurvivalAtBoot()
 
 	// Same for the helper scripts the package ships (the apk registry heal
 	// and the rule restorer): self-update never replaces them, so a fix in

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -377,26 +378,36 @@ func StartUpgrade(withReinstall bool, versionFrom, versionTo string, ignoredDefa
 	return nil
 }
 
-const sysupgradeConf = "/etc/sysupgrade.conf"
+// sysupgradeConf is a variable so tests can point it at a temp file.
+var sysupgradeConf = "/etc/sysupgrade.conf"
 
-// survivalFiles are the netgrip files preserved across a sysupgrade so the
-// panel comes back on first boot even though the apk package registry does
-// not survive: the binary, the init script and the autostart symlink.
-// Fully local: no download, no feed, works regardless of repo visibility.
+// survivalBinaryFiles keep the panel itself across a sysupgrade, so it comes
+// back on first boot even though the apk package registry does not survive:
+// the binary, the init script and the autostart symlink. Fully local: no
+// download, no feed, works regardless of repo visibility.
 //
-// The state files outside /etc/config go too (#1929): without the tokens
-// every paired phone gets a 401 and asks for the admin password again, the
-// secret and the epoch keep the sessions valid, and the LAN state is the
-// address an AP router needs to go back.
-var survivalFiles = []string{
+// Only for installs whose new image does not bring NetGrip: on a feed
+// install the preserved old binary would overwrite the one in the image.
+var survivalBinaryFiles = []string{
 	"/usr/sbin/netgrip",
 	"/etc/init.d/netgrip",
 	"/etc/rc.d/S99netgrip",
+}
+
+// survivalStateFiles are the state files outside /etc/config (#1929):
+// without the tokens every paired phone gets a 401 and asks for the admin
+// password again, the secret and the epoch keep the sessions valid, and the
+// LAN state is the address an AP router needs to go back. They are data, so
+// keeping them is right for every install type (#1937).
+var survivalStateFiles = []string{
 	"/etc/netgrip.tokens",
 	"/etc/netgrip.secret",
 	"/etc/netgrip.epoch",
 	"/etc/netgrip-lan.json",
 }
+
+// survivalFiles is everything EnsureSurvival keeps.
+var survivalFiles = append(slices.Clone(survivalBinaryFiles), survivalStateFiles...)
 
 // EnsureSurvival lists the netgrip files in /etc/sysupgrade.conf so a
 // sysupgrade (manual or via owut/ASU) preserves them and procd starts the
@@ -410,6 +421,26 @@ func EnsureSurvival() error {
 		}
 	}
 	return nil
+}
+
+// EnsureStateSurvivalAtBoot lists the state files in /etc/sysupgrade.conf on
+// every start. The postinst scripts only run when a package is installed, and
+// EnsureSurvival only before a firmware upgrade the panel starts with a
+// reinstall, so an opkg router that updates by replacing its binary, or a
+// feed install, never got them and lost its paired phones on the next
+// firmware upgrade (#1937). Only the state set: the binary set would make a
+// feed install keep its old binary over the new image's. Off a router (dev
+// machine, demo) there is no sysupgrade and nothing is written.
+func EnsureStateSurvivalAtBoot() {
+	if _, err := os.Stat(openwrtReleasePath); err != nil {
+		return
+	}
+	for _, f := range survivalStateFiles {
+		if err := ensureLine(sysupgradeConf, f, ""); err != nil {
+			log.Printf("netgrip: sysupgrade.conf: %v", err)
+			return
+		}
+	}
 }
 
 // ensureLine appends a line to a file when not already present. When
