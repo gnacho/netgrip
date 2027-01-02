@@ -49,6 +49,9 @@ const (
 	// wanAvailMaxSegments bounds one uplink's list, whatever happens: a link
 	// flapping every sample for 31 days must not grow the file without end.
 	wanAvailMaxSegments = 4000
+	// wanAvailBootGrace is how long after boot an uplink may still be
+	// coming up. Until it is up once, or this passes, it is no data.
+	wanAvailBootGrace = 3 * time.Minute
 )
 
 // WanAvailSegment is a stretch of samples with the same verdict. Start and
@@ -104,10 +107,20 @@ type wanAvailStore struct {
 	current   []string
 	dirty     bool
 	lastWrite int64
+	// settling is set while the router is still booting; seenUp is what
+	// has been up since the panel started.
+	settling bool
+	seenUp   map[string]bool
 }
 
 func newWanAvailStore() *wanAvailStore {
-	return &wanAvailStore{uplinks: map[string]*wanAvailLog{}}
+	return &wanAvailStore{uplinks: map[string]*wanAvailLog{}, seenUp: map[string]bool{}}
+}
+
+func (s *wanAvailStore) setSettling(on bool) {
+	s.mu.Lock()
+	s.settling = on
+	s.mu.Unlock()
 }
 
 // observe records one sample of every current uplink at now. It returns true
@@ -130,6 +143,14 @@ func (s *wanAvailStore) observe(now int64, verdicts map[string]wanAvailVerdict) 
 	gap := int64(wanAvailGap / time.Second)
 	for _, name := range names {
 		v := verdicts[name]
+		if v.up {
+			s.seenUp[name] = true
+		} else if s.settling && !s.seenUp[name] {
+			// Still dialling after a boot. Without an RTC the clock
+			// also resumes right where the record ends, so this would
+			// read as an outage that starts at the last sample.
+			continue
+		}
 		l := s.uplinks[name]
 		if l == nil {
 			l = &wanAvailLog{}
@@ -336,6 +357,14 @@ func WanAvailabilityNow() WanAvailability {
 	return wanAvail.snapshot(time.Now().Unix())
 }
 
+// wanAvailBooting reports whether the router started less than
+// wanAvailBootGrace ago. It reads the uptime, not the clock, which jumps when
+// NTP answers.
+func wanAvailBooting() bool {
+	up, err := systemUptime()
+	return err == nil && up < wanAvailBootGrace
+}
+
 func wanAvailWrite(now int64, force bool) {
 	data, ok := wanAvail.encode(now, force)
 	if !ok {
@@ -396,6 +425,7 @@ func wanAvailLoop() {
 			states = readMwanStates()
 		}
 		cfg := mwanCfg
+		wanAvail.setSettling(wanAvailBooting())
 		if wanAvail.observe(now.Unix(), wanAvailVerdicts(cands, cfg, states)) {
 			wanAvailWrite(now.Unix(), true)
 			return

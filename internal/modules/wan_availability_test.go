@@ -234,3 +234,54 @@ func TestWanAvailVerdictPrefersTheMwan3CheckWhenItTracksTheLink(t *testing.T) {
 		t.Fatalf("without mwan3, wan = %+v", got["wan"])
 	}
 }
+
+func TestWanAvailARebootIsNotAnOutage(t *testing.T) {
+	up := map[string]wanAvailVerdict{"wan": {up: true, source: "link"}}
+	down := map[string]wanAvailVerdict{"wan": {up: false, source: "link"}}
+	before := newWanAvailStore()
+	before.observe(1000, up)
+	before.observe(1030, up)
+	data, _ := before.encode(1030, true)
+
+	boot := func() *wanAvailStore {
+		s := newWanAvailStore()
+		if err := s.load(data, 1060); err != nil {
+			t.Fatal(err)
+		}
+		s.setSettling(true)
+		return s
+	}
+	downs := func(s *wanAvailStore, now int64) []WanAvailSegment {
+		var out []WanAvailSegment
+		for _, seg := range s.snapshot(now).Uplinks[0].Segments {
+			if !seg.Up {
+				out = append(out, seg)
+			}
+		}
+		return out
+	}
+
+	// The clock resumes where the record ends and the WAN takes a minute.
+	s := boot()
+	s.observe(1060, down)
+	s.observe(1090, down)
+	s.observe(1120, up)
+	if got := downs(s, 1120); len(got) != 0 {
+		t.Fatalf("a reboot was recorded as an outage: %+v", got)
+	}
+	// It was up already: a drop counts, still inside the grace.
+	s.observe(1150, down)
+	if got := downs(s, 1150); len(got) != 1 {
+		t.Fatalf("a drop after coming up was lost: %+v", got)
+	}
+
+	// It never comes up: an outage from the end of the grace on.
+	s = boot()
+	s.observe(1060, down)
+	s.setSettling(false)
+	s.observe(1240, down)
+	s.observe(1270, down)
+	if got := downs(s, 1270); len(got) != 1 || got[0].Start != 1240 {
+		t.Fatalf("a WAN that stays down after a boot was lost: %+v", got)
+	}
+}

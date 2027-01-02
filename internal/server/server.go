@@ -1290,14 +1290,14 @@ func (s *Server) handleWanConfigGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ReadWANConfig())
 }
 
-// handleWanPublicIP asks an outside service what address this router comes
-// from. A POST, not a GET: it leaves the network, and that should not
-// happen on a refresh.
 // handleWanAvailability is the 31-day up/down record of each uplink (#1932).
 func (s *Server) handleWanAvailability(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.WanAvailabilityNow())
 }
 
+// handleWanPublicIP asks an outside service what address this router comes
+// from. A POST, not a GET: it leaves the network, and that should not
+// happen on a refresh.
 func (s *Server) handleWanPublicIP(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Force bool `json:"force"`
