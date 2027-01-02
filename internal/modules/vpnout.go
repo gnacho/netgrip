@@ -47,12 +47,15 @@ const (
 	vpnOutIface = ubus.VPNOutInterface
 	vpnOutPeer  = vpnOutIface + "_peer"
 	vpnOutTable = "1051"
-	// The local networks first, then the tunnel. Opening for a login page
-	// goes before both.
-	vpnOutPrioOpen  = "1040"
-	vpnOutPrioLocal = "1050"
-	vpnOutPrioOut   = "1051"
-	vpnOutPrioBlock = "1052"
+	// The local networks first, then the Tailscale network, then the tunnel.
+	// Opening for a login page goes before all of them.
+	vpnOutPrioOpen    = "1040"
+	vpnOutPrioLocal   = "1049"
+	vpnOutPrioTailnet = "1050"
+	vpnOutPrioOut     = "1051"
+	vpnOutPrioBlock   = "1052"
+	// tailscaled keeps its routes here and its own rules come after these.
+	vpnOutTailnetTable = "52"
 	// What goes out directly for a login page carries this mark.
 	vpnOutOpenMark = "0x4000000"
 	// What answers a connection that came in through a port forward carries
@@ -491,14 +494,15 @@ func (s vpnOutState) blocked() string {
 	return ""
 }
 
-// unblocked says a network inside the VPN has no rule that closes its routing:
-// it was switched on by a version that did not write it.
-func (s vpnOutState) unblocked() bool {
+// incomplete says a network inside the VPN lacks a routing rule: it was
+// switched on by a version that did not write it.
+func (s vpnOutState) incomplete() bool {
 	_, networks := s.routed()
 	return slices.ContainsFunc(networks, func(n string) bool {
-		_, v4 := s.network[vpnOutRule("block", n)]
-		_, v6 := s.network[vpnOutRule("block6", n)]
-		return !v4 || !v6
+		return slices.ContainsFunc([]string{"block", "block6", "tailnet", "tailnet6"}, func(kind string) bool {
+			_, ok := s.network[vpnOutRule(kind, n)]
+			return !ok
+		})
 	})
 }
 
@@ -635,6 +639,11 @@ func vpnOutOnOps(s vpnOutState) []executor.Op {
 			local := rule("local", vpnOutPrioLocal)
 			set(local+".lookup", "main")
 			set(local+".suppress_prefixlength", "0")
+			// Without its default route too: an exit node puts one there, and
+			// the Internet traffic would go around the VPN (#1950).
+			tailnet := rule("tailnet", vpnOutPrioTailnet)
+			set(tailnet+".lookup", vpnOutTailnetTable)
+			set(tailnet+".suppress_prefixlength", "0")
 			if suffix == "" || s.ipv6() {
 				set(rule("out", vpnOutPrioOut)+".lookup", vpnOutTable)
 			}
@@ -1265,18 +1274,18 @@ func CloseVPNOutAtBoot() {
 	}
 }
 
-// BlockVPNOutAtBoot closes the routing of a VPN that an older version switched
-// on. It runs once after the update, later there is nothing missing.
-func BlockVPNOutAtBoot() {
+// CompleteVPNOutAtBoot writes the routing rules missing from a VPN that an
+// older version switched on. It runs once after the update, later there is nothing missing.
+func CompleteVPNOutAtBoot() {
 	vpnOutMu.Lock()
 	defer vpnOutMu.Unlock()
 	if !vpnOutEnabled() {
 		return
 	}
 	s := readVPNOutState()
-	if !s.unblocked() {
+	if !s.incomplete() {
 		return
 	}
-	log.Printf("vpnout: closing the routing of the networks inside the VPN")
+	log.Printf("vpnout: adding the routing rules an older version did not write")
 	applyVPNOutAgain(s)
 }

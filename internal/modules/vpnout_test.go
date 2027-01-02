@@ -483,12 +483,12 @@ func TestVPNOutClosesTheRouting(t *testing.T) {
 		if strings.Contains(on.nftRules(), "ct direction reply") == v6 {
 			t.Errorf("%v: wrong rules for the open IPv6 ports:\n%s", addresses, on.nftRules())
 		}
-		if on.unblocked() {
-			t.Errorf("%v: reported as not closed", addresses)
+		if on.incomplete() {
+			t.Errorf("%v: reported as incomplete", addresses)
 		}
 		// What an older version left, which is completed after the update.
 		delete(on.network, "vpnout_block6_lan")
-		if !on.unblocked() || runVPNOutOps(t, on, vpnOutOnOps(on)).unblocked() {
+		if !on.incomplete() || runVPNOutOps(t, on, vpnOutOnOps(on)).incomplete() {
 			t.Errorf("%v: the missing rule is not put back", addresses)
 		}
 		off := runVPNOutOps(t, on, vpnOutOffOps(on))
@@ -497,5 +497,40 @@ func TestVPNOutClosesTheRouting(t *testing.T) {
 				t.Errorf("%v: %s stays after switching off", addresses, name)
 			}
 		}
+	}
+}
+
+// The Tailscale network is looked up after the local ones, so a subnet route
+// of another node cannot take them, and before the tunnel (#1950).
+func TestVPNOutReachesTheTailnet(t *testing.T) {
+	before := vpnOutTestState()
+	on := runVPNOutOps(t, before, vpnOutOnOps(before))
+	for _, n := range []string{"guest", "lan", "wg0"} {
+		for suffix, family := range map[string]string{"": "rule", "6": "rule6"} {
+			name := "vpnout_tailnet" + suffix + "_" + n
+			r := on.network[name]
+			if r.Type != family || r.Option("in") != n || r.Option("lookup") != "52" {
+				t.Errorf("%s = %v", name, r)
+			}
+			if r.Option("suppress_prefixlength") != "0" {
+				t.Errorf("%s: an exit node would take the Internet traffic out of the VPN", name)
+			}
+			prev := on.network["vpnout_local"+suffix+"_"+n].Option("priority")
+			next := on.network["vpnout_block"+suffix+"_"+n].Option("priority")
+			if out, ok := on.network["vpnout_out"+suffix+"_"+n]; ok {
+				next = out.Option("priority")
+			}
+			if p := r.Option("priority"); p <= prev || p >= next {
+				t.Errorf("%s has priority %s, between %s and %s expected", name, p, prev, next)
+			}
+			delete(on.network, name)
+			if !on.incomplete() {
+				t.Errorf("%s is not added after an update", name)
+			}
+			on = runVPNOutOps(t, on, vpnOutOnOps(on))
+		}
+	}
+	if on.incomplete() {
+		t.Error("still incomplete after writing the rules")
 	}
 }
