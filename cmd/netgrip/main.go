@@ -211,6 +211,7 @@ func main() {
 	stopping, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	modules.StartHistoryCollector()
+	modules.StartWanAvailability()
 	modules.StartMonitor()
 	// A manager that was away learns at once if its fleet moved on (#1494).
 	modules.StartFleetRosterBootSync(45 * time.Second)
@@ -309,5 +310,6 @@ func main() {
 		log.Fatal(err)
 	}
 	modules.WaitHistoryFlushed(time.Second)
+	modules.WaitWanAvailabilityFlushed(time.Second)
 	log.Printf("netgrip %s stopped", version)
 }

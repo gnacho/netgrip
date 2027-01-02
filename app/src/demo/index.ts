@@ -1175,6 +1175,36 @@ export const demoApi: typeof api = {
   })(),
   l2clients: () => get(D.demoL2Clients),
   multiwan: () => get(state.mwan),
+  // 31 days with a few short drops, one long one on the fibre, a reboot
+  // (no data, not an outage) and an LTE backup that flaps more (#1932).
+  wanAvailability: () => {
+    const now = Math.floor(Date.now() / 1000);
+    const day = 86400;
+    const since = now - 31 * day;
+    const build = (cuts: Array<[number, number]>, gaps: Array<[number, number]>) => {
+      // cuts/gaps: [days ago, minutes]; sorted from the oldest.
+      const marks = [
+        ...cuts.map(([d, m]) => ({ at: now - d * day, len: m * 60, up: false })),
+        ...gaps.map(([d, m]) => ({ at: now - d * day, len: m * 60, up: null as boolean | null })),
+      ].sort((a, b) => a.at - b.at);
+      const segs: Array<{ start: number; end: number; up: boolean }> = [];
+      let t = since + 3 * day; // the panel was installed 28 days ago
+      for (const m of marks) {
+        if (m.at > t) segs.push({ start: t, end: m.at, up: true });
+        if (m.up === false) segs.push({ start: m.at, end: m.at + m.len, up: false });
+        t = m.at + m.len;
+      }
+      segs.push({ start: t, end: now - 5, up: true });
+      return segs;
+    };
+    const uplinks = [
+      { name: "wan", source: "mwan3" as const, current: true, segments: build([[26.3, 4], [19.6, 95], [11.2, 2], [3.4, 7]], [[14.1, 40]]) },
+    ];
+    if (state.mwan.installed) {
+      uplinks.push({ name: "lte", source: "mwan3" as const, current: true, segments: build([[24.5, 12], [22.1, 3], [15.8, 30], [9.9, 6], [6.2, 240], [1.3, 9]], [[14.1, 40]]) });
+    }
+    return get({ since, now, interval: 30, uplinks });
+  },
   setMultiwan: async (req) => {
     const m = state.mwan;
     m.installed = true;
