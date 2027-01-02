@@ -177,6 +177,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	// helps nobody. POST because it answers about a body, not about state.
 	s.mux.HandleFunc("POST /api/wan/config/plan", s.requireAuth(s.handleWanConfigPlan))
 	s.mux.HandleFunc("POST /api/wan/public-ip", s.requireAuth(s.handleWanPublicIP))
+	s.mux.HandleFunc("GET /api/wan/availability", s.requireAuth(s.handleWanAvailability))
 	s.mux.HandleFunc("GET /api/multiwan", s.requireAuth(s.handleMultiWanGet))
 	s.mux.HandleFunc("POST /api/multiwan", s.requireAuth(s.handleMultiWanSet))
 	s.mux.HandleFunc("POST /api/multiwan/primary", s.requireAuth(s.handleMultiWanPrimary))
@@ -1288,6 +1289,11 @@ func (s *Server) handleWan(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleWanConfigGet(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, modules.ReadWANConfig())
+}
+
+// handleWanAvailability is the 31-day up/down record of each uplink (#1932).
+func (s *Server) handleWanAvailability(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, modules.WanAvailabilityNow())
 }
 
 // handleWanPublicIP asks an outside service what address this router comes

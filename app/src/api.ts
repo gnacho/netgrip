@@ -758,6 +758,7 @@ const realApi = {
       body: JSON.stringify({ login_server, auth_key, lan_access }),
     }),
   multiwan: () => request<import("./types").MultiWanProbe>("/api/multiwan"),
+  wanAvailability: () => request<import("./types").WanAvailability>("/api/wan/availability"),
   setMultiwan: (req: import("./types").MultiWanRequest) =>
     request<import("./types").ModuleResult<import("./types").MultiWanProbe>>("/api/multiwan", {
       method: "POST",

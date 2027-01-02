@@ -71,6 +71,7 @@ var registry = []entry{
 	{Value: modules.DisplayNameState{}, Endpoint: "GET /api/board (added fields), POST /api/system/display-name"},
 	{Value: modules.WANPlan{}, Endpoint: "POST /api/wan/config/plan"},
 	{Value: modules.PublicIP{}, Endpoint: "GET /api/wan/public-ip"},
+	{Value: modules.WanAvailability{}, Endpoint: "GET /api/wan/availability"}, // card: WanAvailabilityCard
 	{Value: ubus.WanStatus{}, Endpoint: "WAN status (ubus)"},
 	{Value: apiview.ModuleResult{}, Endpoint: "every mutating endpoint", Generic: "T", Raw: map[string]string{"state": "T"}},
 	{Value: modules.UpnpProbe{}, Endpoint: "GET /api/upnp"},

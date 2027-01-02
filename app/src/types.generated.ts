@@ -18,6 +18,7 @@
 //   DisplayNameState         GET /api/board (added fields), POST /api/system/display-name
 //   WANPlan                  POST /api/wan/config/plan
 //   PublicIP                 GET /api/wan/public-ip
+//   WanAvailability          GET /api/wan/availability
 //   WanStatus                WAN status (ubus)
 //   ModuleResult             every mutating endpoint
 //   UpnpProbe                GET /api/upnp
@@ -1039,6 +1040,27 @@ export interface WANPlan {
   iface?: string;
   changes: UCIChange[];
   reload?: string[];
+}
+
+export interface WanAvailSegment {
+  start: number;
+  end: number;
+  up: boolean;
+}
+
+export interface WanAvailUplink {
+  name: string;
+  source: "mwan3" | "link";
+  current: boolean;
+  segments: WanAvailSegment[];
+}
+
+/** GET /api/wan/availability */
+export interface WanAvailability {
+  since: number;
+  now: number;
+  interval: number;
+  uplinks: WanAvailUplink[];
 }
 
 export interface WanExposure {

@@ -8,6 +8,7 @@ import {
   Banner, Button, Card, Field, Modal, Pill, SegmentedControl, SkeletonRows, UciPath, useToast,
 } from "../components/ui";
 import { MultiWanCard } from "../components/wan/MultiWanCard";
+import { WanAvailabilityCard } from "../components/wan/WanAvailabilityCard";
 import { ModeCard } from "../components/system/ModeCard";
 import { UCIChangeList } from "../components/system/UCIChangeList";
 import { useRollbackConfirm } from "../components/rollback";
@@ -337,6 +338,10 @@ export function WanPage({ mwan, onMwanChange, hideMode = false }: {
       {(labs || mwan?.applicable || mwan?.installed) && (
         <MultiWanCard probe={mwan} onChange={onMwanChange} index={3} />
       )}
+
+      {/* Outages per uplink over 31 days (#1932). It says so itself when
+          the device has no uplink to track. */}
+      <WanAvailabilityCard index={4} />
     </div>
   );
 }
