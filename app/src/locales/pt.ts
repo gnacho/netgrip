@@ -4616,6 +4616,14 @@ export default {
       oldest: "a mais antiga",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Os telemóveis emparelhados mantêm-se após atualizar o firmware",
+        body: "Depois de atualizar o firmware, a app Android continua emparelhada e as sessões abertas continuam iniciadas. Um router em modo ponto de acesso mantém o endereço LAN de que precisa para voltar. Aplica-se às atualizações feitas com a 0.93.2 já instalada.",
+      },
+      "update-space": {
+        title: "Uma atualização que não cabe é recusada sem mexer em nada",
+        body: "Num router quase cheio, a atualização contava a versão em execução como espaço livre, mas esse espaço só é libertado ao reiniciar. Agora recusa antes de mexer em qualquer coisa, em vez de arriscar um router sem painel.",
+      },
       "undo-reported": {
         title: "Uma reversão falhada é comunicada como tal",
         body: "Quando uma alteração falha e não é possível repor as definições anteriores, o painel diz isso e indica o que não foi reposto, em vez de a dar como revertida. SQM, SNMP, o repetidor, UPnP e banIP voltam a ficar ativos ou parados, como estavam antes da alteração.",

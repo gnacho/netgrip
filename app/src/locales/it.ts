@@ -4616,6 +4616,14 @@ export default {
       oldest: "la più vecchia",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "I telefoni associati restano dopo un aggiornamento del firmware",
+        body: "Dopo un aggiornamento del firmware l'app Android resta associata e le sessioni aperte restano connesse. Un router in modalità access point mantiene l'indirizzo LAN che gli serve per tornare. Vale per gli aggiornamenti fatti con la 0.93.2 già installata.",
+      },
+      "update-space": {
+        title: "Un aggiornamento che non ci sta viene rifiutato senza danni",
+        body: "Su un router quasi pieno, l'aggiornamento contava la versione in esecuzione come spazio libero, ma quello spazio si libera solo al riavvio. Ora rifiuta prima di toccare qualsiasi cosa, invece di rischiare un router senza pannello.",
+      },
       "undo-reported": {
         title: "Un annullamento fallito viene segnalato come tale",
         body: "Quando una modifica fallisce e le impostazioni precedenti non si possono ripristinare, il pannello lo dice e indica cosa non è stato ripristinato, invece di darla per annullata. SQM, SNMP, il ripetitore, UPnP e banIP tornano attivi o fermi, come prima della modifica.",

@@ -4616,6 +4616,14 @@ export default {
       oldest: "plus ancien",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Les téléphones appairés restent après une mise à jour du firmware",
+        body: "Après une mise à jour du firmware, l'application Android reste appairée et les sessions ouvertes restent connectées. Un routeur en mode point d'accès garde l'adresse LAN dont il a besoin pour revenir. Cela vaut pour les mises à jour faites une fois la 0.93.2 installée.",
+      },
+      "update-space": {
+        title: "Une mise à jour qui ne tient pas est refusée proprement",
+        body: "Sur un routeur presque plein, la mise à jour comptait la version en cours comme espace libre, alors que cet espace n'est libéré qu'au redémarrage. Elle refuse désormais avant de toucher à quoi que ce soit, au lieu de risquer un routeur sans panneau.",
+      },
       "undo-reported": {
         title: "Une annulation ratée est signalée comme telle",
         body: "Quand un changement échoue et que les réglages précédents ne peuvent pas être rétablis, le panneau le dit et indique ce qui n'a pas été restauré, au lieu de l'annoncer comme annulé. SQM, SNMP, le répéteur, UPnP et banIP reviennent en marche ou à l'arrêt, comme avant le changement.",

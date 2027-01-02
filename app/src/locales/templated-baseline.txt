@@ -601,7 +601,7 @@ wg.routeHint.full
 wg.routeHint.lan
 wg.routeHint.split
 
-# whatsNew.notes.${}  (104)
+# whatsNew.notes.${}  (108)
 whatsNew.notes.app-notifications.body
 whatsNew.notes.app-notifications.title
 whatsNew.notes.asu-progress.body
@@ -688,8 +688,12 @@ whatsNew.notes.update-guard.body
 whatsNew.notes.update-guard.title
 whatsNew.notes.update-rescue.body
 whatsNew.notes.update-rescue.title
+whatsNew.notes.update-space.body
+whatsNew.notes.update-space.title
 whatsNew.notes.upgrade-health.body
 whatsNew.notes.upgrade-health.title
+whatsNew.notes.upgrade-keeps-pairing.body
+whatsNew.notes.upgrade-keeps-pairing.title
 whatsNew.notes.upload-limits.body
 whatsNew.notes.upload-limits.title
 whatsNew.notes.usb-wan-lan.body

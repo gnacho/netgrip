@@ -4585,6 +4585,14 @@ export default {
       oldest: "oldest",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Paired phones survive a firmware upgrade",
+        body: "After a firmware upgrade the Android app stays paired and open sessions stay signed in. A router in access point mode keeps the LAN address it needs to come back. This covers upgrades made once 0.93.2 is installed.",
+      },
+      "update-space": {
+        title: "An update that does not fit is refused cleanly",
+        body: "On a nearly full router, the update counted the running version as free space, but that space is only released at the restart. It now refuses before touching anything, instead of risking a router without a panel.",
+      },
       "undo-reported": {
         title: "A failed undo is reported as one",
         body: "When a change fails and the previous settings cannot be put back, the panel says so and names what was not restored, instead of reporting it as rolled back. SQM, SNMP, the repeater, UPnP and banIP go back to running or stopped, as they were before the change.",
