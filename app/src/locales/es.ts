@@ -4614,6 +4614,14 @@ export default {
       oldest: "la más antigua",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Los móviles emparejados siguen tras actualizar el firmware",
+        body: "Después de actualizar el firmware, la app de Android sigue emparejada y las sesiones abiertas no se cierran. Un router en modo punto de acceso conserva la dirección LAN que necesita para volver. Vale para las actualizaciones hechas con la 0.93.2 ya instalada.",
+      },
+      "update-space": {
+        title: "Una actualización que no cabe se rechaza sin tocar nada",
+        body: "En un router casi lleno, la actualización contaba la versión en marcha como espacio libre, pero ese espacio solo se libera al reiniciar. Ahora se rechaza antes de tocar nada, en vez de arriesgarse a dejar el router sin panel.",
+      },
       "undo-reported": {
         title: "Un deshacer fallido se cuenta como tal",
         body: "Cuando un cambio falla y no se puede volver a la configuración anterior, el panel lo dice y nombra lo que no se restauró, en vez de darlo por deshecho. SQM, SNMP, el repetidor, UPnP y banIP vuelven a quedar en marcha o parados, como estaban antes del cambio.",

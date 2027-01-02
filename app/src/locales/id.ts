@@ -4577,6 +4577,14 @@ export default {
       oldest: "terlama",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Ponsel yang dipasangkan tetap terhubung setelah pembaruan firmware",
+        body: "Setelah pembaruan firmware, aplikasi Android tetap terpasang dan sesi yang terbuka tetap masuk. Router dalam mode access point menyimpan alamat LAN yang dibutuhkannya untuk kembali. Ini berlaku untuk pembaruan yang dilakukan setelah 0.93.2 terpasang.",
+      },
+      "update-space": {
+        title: "Pembaruan yang tidak muat ditolak dengan bersih",
+        body: "Pada router yang hampir penuh, pembaruan menghitung versi yang sedang berjalan sebagai ruang kosong, padahal ruang itu baru dilepas saat restart. Sekarang pembaruan ditolak sebelum menyentuh apa pun, alih-alih berisiko membuat router tanpa panel.",
+      },
       "undo-reported": {
         title: "Pembatalan yang gagal dilaporkan apa adanya",
         body: "Saat perubahan gagal dan pengaturan sebelumnya tidak bisa dikembalikan, panel memberitahukannya dan menyebut apa yang tidak dipulihkan, bukan melaporkannya sebagai sudah dibatalkan. SQM, SNMP, repeater, UPnP, dan banIP kembali berjalan atau berhenti seperti sebelum perubahan.",

@@ -4616,6 +4616,14 @@ export default {
       oldest: "en eski",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Eşleştirilmiş telefonlar yazılım güncellemesinden sonra da kalır",
+        body: "Yazılım (firmware) güncellemesinden sonra Android uygulaması eşleşmiş kalır ve açık oturumlar kapanmaz. Erişim noktası modundaki bir yönlendirici, geri dönmek için gereken LAN adresini korur. Bu, 0.93.2 kurulduktan sonra yapılan güncellemeler için geçerlidir.",
+      },
+      "update-space": {
+        title: "Sığmayan bir güncelleme temiz şekilde reddedilir",
+        body: "Neredeyse dolu bir yönlendiricide güncelleme, çalışan sürümü boş alan sayıyordu, oysa bu alan ancak yeniden başlatmada boşalır. Artık panelsiz bir yönlendirici riskine girmek yerine hiçbir şeye dokunmadan reddediyor.",
+      },
       "undo-reported": {
         title: "Başarısız bir geri alma artık öyle bildiriliyor",
         body: "Bir değişiklik başarısız olduğunda önceki ayarlar geri getirilemezse panel bunu söyler ve neyin geri yüklenmediğini belirtir; değişikliği geri alınmış gibi göstermez. SQM, SNMP, tekrarlayıcı, UPnP ve banIP değişiklikten önceki gibi çalışır ya da durur.",

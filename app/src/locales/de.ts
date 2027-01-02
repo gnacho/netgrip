@@ -4616,6 +4616,14 @@ export default {
       oldest: "älteste",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Gekoppelte Handys bleiben nach einem Firmware-Update",
+        body: "Nach einem Firmware-Update bleibt die Android-App gekoppelt und offene Sitzungen bleiben angemeldet. Ein Router im Access-Point-Modus behält die LAN-Adresse, die er zum Zurückkommen braucht. Das gilt für Updates, die nach der Installation von 0.93.2 gemacht werden.",
+      },
+      "update-space": {
+        title: "Ein Update, das nicht passt, wird sauber abgelehnt",
+        body: "Auf einem fast vollen Router zählte das Update die laufende Version als freien Platz, doch dieser Platz wird erst beim Neustart frei. Jetzt lehnt es ab, bevor es etwas anfasst, statt einen Router ohne Panel zu riskieren.",
+      },
       "undo-reported": {
         title: "Ein fehlgeschlagenes Rückgängigmachen wird gemeldet",
         body: "Wenn eine Änderung fehlschlägt und die vorherigen Einstellungen nicht zurückkommen, sagt das Panel das und nennt, was nicht wiederhergestellt wurde, statt sie als rückgängig gemacht zu melden. SQM, SNMP, der Repeater, UPnP und banIP laufen danach wieder oder sind gestoppt, so wie vor der Änderung.",

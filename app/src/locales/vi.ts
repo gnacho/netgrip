@@ -4577,6 +4577,14 @@ export default {
       oldest: "cũ nhất",
     },
     notes: {
+      "upgrade-keeps-pairing": {
+        title: "Điện thoại đã ghép nối vẫn giữ sau khi nâng cấp firmware",
+        body: "Sau khi nâng cấp firmware, ứng dụng Android vẫn được ghép nối và các phiên đang mở vẫn đăng nhập. Router ở chế độ điểm truy cập giữ địa chỉ LAN mà nó cần để quay lại. Điều này áp dụng cho các lần nâng cấp sau khi đã cài 0.93.2.",
+      },
+      "update-space": {
+        title: "Bản cập nhật không đủ chỗ sẽ bị từ chối gọn gàng",
+        body: "Trên router gần đầy, bản cập nhật tính phiên bản đang chạy là dung lượng trống, nhưng dung lượng đó chỉ được giải phóng khi khởi động lại. Giờ nó từ chối trước khi đụng vào bất cứ thứ gì, thay vì liều để router không còn bảng điều khiển.",
+      },
       "undo-reported": {
         title: "Hoàn tác thất bại được báo đúng như vậy",
         body: "Khi một thay đổi thất bại và không thể khôi phục cài đặt trước đó, bảng điều khiển sẽ báo điều đó và nêu phần chưa được khôi phục, thay vì báo là đã hoàn tác. SQM, SNMP, bộ lặp, UPnP và banIP trở lại trạng thái đang chạy hoặc đã dừng như trước khi thay đổi.",
