@@ -200,6 +200,7 @@ func New(rpcdURL, version string, secure bool, servingCert string, listenPort in
 	s.mux.HandleFunc("POST /api/vpnout", s.requireAuth(s.handleVPNOutImport))
 	s.mux.HandleFunc("DELETE /api/vpnout", s.requireAuth(s.handleVPNOutDelete))
 	s.mux.HandleFunc("POST /api/vpnout/enabled", s.requireAuth(s.oneApplyAtATime(s.handleVPNOutEnabled)))
+	s.mux.HandleFunc("POST /api/vpnout/networks", s.requireAuth(s.oneApplyAtATime(s.handleVPNOutNetworks)))
 	s.mux.HandleFunc("POST /api/vpnout/open", s.requireAuth(s.handleVPNOutOpen))
 	// Real certificates (#1104): state of the pair in use, import after
 	// vetting, export of what is served.
@@ -1540,16 +1541,38 @@ func (s *Server) handleVPNOutEnabled(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	// Undoing that change would bring back the network and the firewall of
-	// before the VPN, and leave half of it.
-	s.confirmMu.Lock()
-	pending := s.confirm != nil
-	s.confirmMu.Unlock()
-	if pending {
-		writeError(w, http.StatusConflict, "another change is waiting for you to keep it or undo it")
+	if s.changePending(w) {
 		return
 	}
 	probe, rolledBack, err := modules.SetVPNOutEnabled(req.Enabled)
+	writeModuleResult(w, probe, rolledBack, err)
+}
+
+// changePending refuses to touch the VPN while another change waits to be
+// kept. Undoing that one would bring back the network and the firewall of
+// before the VPN, and leave half of it.
+func (s *Server) changePending(w http.ResponseWriter) bool {
+	s.confirmMu.Lock()
+	defer s.confirmMu.Unlock()
+	if s.confirm == nil {
+		return false
+	}
+	writeError(w, http.StatusConflict, "another change is waiting for you to keep it or undo it")
+	return true
+}
+
+func (s *Server) handleVPNOutNetworks(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Direct []string `json:"direct"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if s.changePending(w) {
+		return
+	}
+	probe, rolledBack, err := modules.SetVPNOutDirect(req.Direct)
 	writeModuleResult(w, probe, rolledBack, err)
 }
 

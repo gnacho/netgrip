@@ -325,3 +325,135 @@ func TestVPNOutInboundRule(t *testing.T) {
 		t.Errorf("rule = %v, want %v", got, want)
 	}
 }
+
+// Zones left out (#1941) keep everything they had. The rest stay closed.
+func TestVPNOutLeavesZonesOut(t *testing.T) {
+	before := vpnOutTestState()
+	before.firewall["lan_ntp"] = uciSection{Type: "rule", Options: map[string][]string{"src": {"lan"}, "dest": {"wan"}, "target": {"ACCEPT"}}}
+	choose := func(s vpnOutState, zones ...string) vpnOutState {
+		t.Helper()
+		next, err := s.choose(zones)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on := runVPNOutOps(t, next, vpnOutOnOps(next))
+		on.nft = on.nftRules()
+		if len(on.outside()) != 0 {
+			t.Fatalf("without %v, still outside: %v", zones, on.outside())
+		}
+		return on
+	}
+	check := func(s vpnOutState) {
+		t.Helper()
+		for _, name := range []string{"@forwarding[0]", "lan_ntp"} {
+			if s.firewall[name].Option("enabled") == "0" || s.firewall[name].Option(vpnOutMark) != "" {
+				t.Errorf("%s was touched: %v", name, s.firewall[name])
+			}
+		}
+		if s.firewall["guest_wan"].Option("enabled") != "0" {
+			t.Error("the guests can go around the VPN")
+		}
+		for _, name := range []string{"vpnout_local_lan", "vpnout_out_lan", "vpnout_out_wg0"} {
+			if _, ok := s.network[name]; ok {
+				t.Errorf("%s sends a direct network into the tunnel", name)
+			}
+		}
+		if _, ok := s.firewall["vpnout_from_lan"]; ok {
+			t.Error("the direct network may use the tunnel")
+		}
+		if got := s.dhcp["@dnsmasq[0]"]; !maps.EqualFunc(got.Options, before.dhcp["@dnsmasq[0]"].Options, func(a, b []string) bool {
+			return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+		}) {
+			t.Errorf("dnsmasq changed: %v", got)
+		}
+	}
+	fresh := choose(before, "lan")
+	check(fresh)
+	// From everything in the VPN to the same choice, and back.
+	all := choose(before)
+	moved := choose(all, "lan")
+	check(moved)
+	again := choose(moved)
+	if _, networks := again.routed(); !slices.Equal(networks, []string{"guest", "lan", "wg0"}) {
+		t.Errorf("networks = %v", networks)
+	}
+	// Something new that lets the guests out is noticed, for the LAN it is fine.
+	moved.firewall["x"] = uciSection{Type: "forwarding", Options: map[string][]string{"src": {"guest"}, "dest": {"wan"}}}
+	moved.firewall["y"] = uciSection{Type: "forwarding", Options: map[string][]string{"src": {"lan"}, "dest": {"wan"}}}
+	moved.nft = ""
+	if got := moved.outside(); !slices.Equal(got, []string{"dns", "guest"}) {
+		t.Errorf("outside = %v", got)
+	}
+	// A network that appears later is inside.
+	moved.firewall["cams_wan"] = uciSection{Type: "forwarding", Options: map[string][]string{"src": {"cams"}, "dest": {"wan"}}}
+	if zones, _ := moved.routed(); !slices.Equal(zones, []string{"cams", "guest"}) {
+		t.Errorf("zones = %v", zones)
+	}
+	off := runVPNOutOps(t, fresh, vpnOutOffOps(fresh))
+	if len(off.firewall) != len(before.firewall) || off.firewall["guest_wan"].Option("enabled") != "1" {
+		t.Errorf("switching off does not restore the firewall: %v", off.firewall)
+	}
+}
+
+func TestVPNOutChoice(t *testing.T) {
+	s := vpnOutTestState()
+	for _, zones := range [][]string{{"guest", "lan"}, {"nope"}, {"cams"}, {"wan"}} {
+		if _, err := s.choose(zones); err == nil {
+			t.Errorf("%v was accepted", zones)
+		}
+	}
+	s, err := s.choose([]string{"lan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// dnsmasq somewhere else is fine: the firewall takes the queries.
+	s.dhcp["@dnsmasq[0]"].Options["port"] = []string{"5353"}
+	if got := s.blocked(); got != "" {
+		t.Errorf("blocked = %q", got)
+	}
+	guest := s.network["guest"]
+	s.network["guest"] = uciSection{Type: "interface", Options: map[string][]string{"proto": {"static"}}}
+	if got := s.blocked(); got != "no_device" {
+		t.Errorf("a network without a bridge: %q", got)
+	}
+	if got := s.outside(); !slices.Contains(got, "dns") {
+		t.Errorf("outside = %v", got)
+	}
+	s.network["guest"] = guest
+	s.firewall["any"] = uciSection{Type: "forwarding", Options: map[string][]string{"src": {"*"}, "dest": {"wan"}}}
+	if got := s.blocked(); got != "shared_rule" {
+		t.Errorf("a rule for every zone: %q", got)
+	}
+	// Another file keeps the choice.
+	c, _ := parseVPNOutConf(vpnOutFile())
+	if got := runVPNOutOps(t, s, vpnOutConfOps(c, s.network)).direct(); !slices.Equal(got, []string{"lan"}) {
+		t.Errorf("direct = %v", got)
+	}
+}
+
+func TestVPNOutSplitRules(t *testing.T) {
+	s := vpnOutTestState()
+	if s.nftRules() != vpnOutInboundRules {
+		t.Error("the DNS rules are only for when a zone is left out")
+	}
+	s.network["guest"] = uciSection{Type: "interface", Options: map[string][]string{"device": {"br-guest"}}}
+	s.network["lan"] = uciSection{Type: "interface", Options: map[string][]string{"device": {"br-lan"}}}
+	rules := s.withDirect([]string{"lan"}).nftRules()
+	for _, want := range []string{
+		"ct status dnat ct reply ip saddr != 10.2.0.1 meta mark set",
+		`iifname { "br-guest" } meta mark & 0x4000000 == 0 meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to 10.2.0.1`,
+		`iifname { "br-guest" } meta mark & 0x4000000 == 0 ct status dnat ct reply ip saddr 10.2.0.1 oifname != "vpnout" reject`,
+		`iifname { "br-guest" } meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 reject`,
+	} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("missing %q in:\n%s", want, rules)
+		}
+	}
+	if strings.Contains(rules, "br-lan") {
+		t.Error("the DNS of a direct network goes to the VPN")
+	}
+	s.network["guest"].Options["device"] = []string{"@lan"}
+	if got := s.devices("guest"); !slices.Equal(got, []string{"br-lan"}) {
+		t.Errorf("alias = %v", got)
+	}
+}

@@ -209,6 +209,12 @@ const realApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  setVpnOutDirect: (direct: string[]) =>
+    request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout/networks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ direct }),
+    }),
   openVpnOut: (open: boolean) =>
     request<import("./types").ModuleResult<import("./types").VPNOutProbe>>("/api/vpnout/open", {
       method: "POST",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileUp, Globe, Lock } from "lucide-react";
+import { FileUp, Globe, Lock, Network } from "lucide-react";
 import { api } from "../api";
 import { usePolling } from "../hooks/usePolling";
 import type { ModuleResult, VPNOutProbe } from "../types";
@@ -9,7 +9,8 @@ import { fmtBytes } from "../lib/format";
 
 /**
  * Outgoing VPN (#1512): every device goes out through a WireGuard server
- * somewhere else, and only through it. There is one file and one switch. What
+ * somewhere else, and only through it, unless its network is left out (#1941).
+ * There is one file and one switch. What
  * matters on this page is whether the house has Internet and, when it does
  * not, why.
  */
@@ -19,6 +20,8 @@ export function VpnOutPage() {
   const [probe, setProbe] = useState<VPNOutProbe>();
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
+  // The networks being chosen, before saving. Undefined: as the router has it.
+  const [draft, setDraft] = useState<string[]>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -49,6 +52,12 @@ export function VpnOutPage() {
   if (!probe) return <Card title={t("vpnout.title")} icon={Globe}><SkeletonRows rows={3} /></Card>;
 
   const open = probe.enabled && Boolean(probe.open_until);
+  const saved = probe.zones.filter((z) => z.direct).map((z) => z.name);
+  const direct = draft ?? saved;
+  const changed = direct.length !== saved.length || direct.some((z) => !saved.includes(z));
+  const some = saved.length > 0;
+  const choose = (zone: string) =>
+    setDraft(direct.includes(zone) ? direct.filter((z) => z !== zone) : [...direct, zone]);
   const status = !probe.enabled ? <Pill tone="muted">{t("vpnout.state.off")}</Pill>
     : open ? <Pill tone="warn">{t("vpnout.state.open")}</Pill>
     : probe.connected ? <Pill tone="ok">{t("vpnout.state.connected")}</Pill>
@@ -66,7 +75,7 @@ export function VpnOutPage() {
           {t("vpnout.outside", { list: probe.outside.map((o) => (o === "dns" ? "DNS" : o)).join(", ") })}
         </Banner>
       )}
-      {probe.enabled && !probe.connected && !open && <Banner tone="danger">{t("vpnout.downBody")}</Banner>}
+      {probe.enabled && !probe.connected && !open && <Banner tone="danger">{t(some ? "vpnout.downSome" : "vpnout.downBody")}</Banner>}
 
       {!probe.configured ? (
         <Card title={t("vpnout.title")} icon={Globe}>
@@ -100,7 +109,7 @@ export function VpnOutPage() {
           }>
           {!open && (
             <p className="text-small text-muted">
-              {probe.enabled ? t("vpnout.body") : busy ? t("vpnout.waiting") : t("vpnout.bodyOff")}
+              {!probe.enabled && busy ? t("vpnout.waiting") : some ? t("vpnout.bodySome") : t(probe.enabled ? "vpnout.body" : "vpnout.bodyOff")}
             </p>
           )}
           <KeyValue className="mt-2" items={[
@@ -119,8 +128,32 @@ export function VpnOutPage() {
         </Card>
       )}
 
+      {probe.configured && probe.zones.length > 1 && (
+        <Card title={t("vpnout.whoTitle")} icon={Network} index={1}>
+          <p className="text-small text-muted">{t("vpnout.whoBody")}</p>
+          <div className="mt-2 flex flex-col">
+            {probe.zones.map((z) => (
+              <label key={z.name} className="flex min-h-11 items-center gap-3">
+                <input type="checkbox" className="h-4 w-4 accent-accent" disabled={busy}
+                  checked={!direct.includes(z.name)} onChange={() => choose(z.name)} />
+                <span className="font-mono text-small text-text">{z.networks.join(", ") || z.name}</span>
+              </label>
+            ))}
+          </div>
+          {direct.length > 0 && <p className="mt-1 text-small text-muted">{t("vpnout.whoDns")}</p>}
+          {changed && (
+            <div className="mt-3">
+              <Button size="sm" loading={busy} disabled={direct.length === probe.zones.length}
+                onClick={() => void run(() => api.setVpnOutDirect(direct)).then((ok) => { if (ok) setDraft(undefined); })}>
+                {t("vpnout.save")}
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
+
       {probe.enabled && (
-        <Card title={t("vpnout.loginTitle")} icon={Lock} iconTone={open ? "warn" : "accent"} index={1}
+        <Card title={t("vpnout.loginTitle")} icon={Lock} iconTone={open ? "warn" : "accent"} index={2}
           action={
             <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => api.openVpnOut(!open))}>
               {t(open ? "vpnout.closeNow" : "vpnout.open")}

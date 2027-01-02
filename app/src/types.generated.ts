@@ -1007,9 +1007,16 @@ export interface VPNOutProbe {
   tx_bytes: number;
   open_until?: number;
   networks: string[];
+  zones: VPNOutZone[];
   outside: string[];
   filter_paused: boolean;
   blocked?: string;
+}
+
+export interface VPNOutZone {
+  name: string;
+  networks: string[];
+  direct: boolean;
 }
 
 /** GET /api/wan/config */
