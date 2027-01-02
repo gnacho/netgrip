@@ -269,16 +269,17 @@ function demoRepeater(): T.RepeaterProbe {
   };
 }
 
-let demoVpnOut = { configured: true, enabled: true, openUntil: 0 };
+let demoVpnOut = { configured: true, enabled: true, openUntil: 0, direct: [] as string[] };
 let remoteTunnel: T.RemoteTunnelProbe = {
   installed: true, enabled: false, server: "", port: 7000, token_set: false, url: "", state: "off",
 };
 function demoVpnOutProbe(): T.VPNOutProbe {
-  const { configured, enabled, openUntil } = demoVpnOut;
+  const { configured, enabled, openUntil, direct } = demoVpnOut;
+  const zones = ["guest", "lan"].map((name) => ({ name, networks: [name], direct: direct.includes(name) }));
   const now = Math.floor(Date.now() / 1000);
   return {
-    installed: true, configured, enabled, connected: enabled, ipv6: false, networks: ["guest", "lan"], outside: [],
-    filter_paused: enabled, rx_bytes: enabled ? 734003200 : 0, tx_bytes: enabled ? 52428800 : 0,
+    installed: true, configured, enabled, connected: enabled, ipv6: false, outside: [],
+    zones, networks: zones.filter((z) => !z.direct).map((z) => z.name), filter_paused: enabled && direct.length === 0, rx_bytes: enabled ? 734003200 : 0, tx_bytes: enabled ? 52428800 : 0,
     ...(configured ? { endpoint: "vpn.example.com:51820", address: "10.2.0.2/32", dns: "10.2.0.1" } : {}),
     ...(enabled ? { handshake: now - 40 } : {}),
     ...(enabled && openUntil > now ? { open_until: openUntil } : {}),
@@ -478,8 +479,9 @@ export const demoApi: typeof api = {
   repeater: () => get(demoRepeater()),
   vpnOut: () => get(demoVpnOutProbe()),
   importVpnOut: () => demoVpnOutSet({ configured: true }),
-  deleteVpnOut: () => demoVpnOutSet({ configured: false }),
+  deleteVpnOut: () => demoVpnOutSet({ configured: false, direct: [] }),
   setVpnOutEnabled: (enabled) => demoVpnOutSet({ enabled, openUntil: 0 }),
+  setVpnOutDirect: (direct) => demoVpnOutSet({ direct, openUntil: 0 }),
   openVpnOut: (open) => demoVpnOutSet({ openUntil: open ? Math.floor(Date.now() / 1000) + 300 : 0 }),
   setRepeaterUplink: async (n) => {
     const section = `ng_${n.ssid.toLowerCase()}`;

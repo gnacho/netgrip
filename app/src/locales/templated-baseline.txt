@@ -584,11 +584,13 @@ vlan.pvid
 vlan.tagged
 vlan.untagged
 
-# vpnout.blocked.${}  (4)
+# vpnout.blocked.${}  (6)
 vpnout.blocked.dns
 vpnout.blocked.mwan3
+vpnout.blocked.no_device
 vpnout.blocked.no_way_out
 vpnout.blocked.pbr
+vpnout.blocked.shared_rule
 
 # wan.exposure.${}  (4)
 wan.exposure.cgnat
